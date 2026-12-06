@@ -13,6 +13,7 @@ import com.igloo.blindpenguincoder.playback.model.PLAYBACK_SERVER_UNREACHABLE_ME
 import com.igloo.blindpenguincoder.playback.model.PLAYBACK_SESSION_LOST_MESSAGE
 import com.igloo.blindpenguincoder.playback.model.PLAYBACK_UNAUTHORIZED_MESSAGE
 import com.igloo.blindpenguincoder.playback.model.WATCH_ROOM_TRACKS_CHANGED_MESSAGE
+import com.igloo.blindpenguincoder.playback.model.WATCH_ROOM_TRACKS_CHANGED_STATUS
 import com.igloo.blindpenguincoder.playback.model.playbackServerRefusedMessage
 
 /** The first HTTP status failure in [error]'s cause chain; null for non-HTTP failures. */
@@ -20,6 +21,9 @@ internal fun httpErrorCause(error: Throwable): HttpDataSource.InvalidResponseCod
     error.causeChain()
         .filterIsInstance<HttpDataSource.InvalidResponseCodeException>()
         .firstOrNull()
+
+internal val HttpDataSource.HttpDataSourceException.requestPath: String?
+    get() = dataSpec.uri.path
 
 /**
  * One mapped failure. Deliberately not a player event: movies and albums have their own event
@@ -39,7 +43,7 @@ internal fun PlaybackException.toPlaybackFailure(
         errorCodeName = errorCodeName,
         httpResponseCode = http?.responseCode,
         isHls = isHls,
-        httpRequestPath = http?.dataSpec?.uri?.path,
+        httpRequestPath = http?.requestPath,
         mediaNoun = mediaNoun,
     )
 }
@@ -67,7 +71,7 @@ internal fun playerFailure(
         PlaybackFailure(PLAYBACK_SESSION_LOST_MESSAGE)
     httpResponseCode == 503 && isVideoHlsRequestPath(httpRequestPath) ->
         PlaybackFailure(PLAYBACK_SERVER_BUSY_MESSAGE)
-    httpResponseCode == 409 && httpRequestPath?.startsWith(WATCH_ROOM_PATH_PREFIX) == true ->
+    httpResponseCode == WATCH_ROOM_TRACKS_CHANGED_STATUS && httpRequestPath?.startsWith(WATCH_ROOM_PATH_PREFIX) == true ->
         PlaybackFailure(WATCH_ROOM_TRACKS_CHANGED_MESSAGE)
     httpResponseCode != null -> PlaybackFailure(
         playbackServerRefusedMessage(httpResponseCode),

@@ -9,6 +9,7 @@ import androidx.media3.common.C
 import androidx.media3.common.ForwardingPlayer
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
+import com.igloo.blindpenguincoder.playback.model.msToSec
 
 /**
  * How many events every engine's flow replays: an engine starts working in its constructor, and
@@ -54,7 +55,7 @@ internal val Player.isReadyOrBuffering: Boolean
 
 /** The current item's length in seconds; null while ExoPlayer still reports `TIME_UNSET`. */
 internal fun Player.durationSecOrNull(): Double? =
-    duration.takeIf { it != C.TIME_UNSET }?.div(1000.0)
+    duration.takeIf { it != C.TIME_UNSET }?.msToSec()
 
 /**
  * The MediaSession's view of a player, with transport routed back through the engine so

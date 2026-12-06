@@ -14,7 +14,7 @@ data class RoomPlayhead(
 ) {
     /** Where the room is at [nowMs]: still while paused, moving on in real time while playing. */
     fun positionAt(nowMs: Long): Double =
-        if (paused) positionSec else positionSec + (nowMs - atMs).coerceAtLeast(0) / MILLIS_PER_SECOND
+        if (paused) positionSec else positionSec + (nowMs - atMs).coerceAtLeast(0).msToSec()
 }
 
 /** One TalkBack announcement of what another member did; a new [id] makes the same words a second one. */
@@ -42,5 +42,3 @@ fun followRoom(localSec: Double, playhead: RoomPlayhead, nowMs: Long): RoomFollo
 
 /** The web client's `WATCH_ROOM_SYNC_DRIFT_THRESHOLD_SEC`, so both clients settle the same way. */
 const val ROOM_DRIFT_TOLERANCE_SEC = 1.5
-
-private const val MILLIS_PER_SECOND = 1000.0

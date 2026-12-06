@@ -17,6 +17,8 @@ import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import com.igloo.blindpenguincoder.playback.model.MusicPlayRequest
 import com.igloo.blindpenguincoder.playback.model.MusicPlayTrack
 import com.igloo.blindpenguincoder.playback.model.MusicPlayerEvent
+import com.igloo.blindpenguincoder.playback.model.msToSec
+import com.igloo.blindpenguincoder.playback.model.secToMs
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
@@ -105,7 +107,7 @@ internal class ExoMusicPlayerEngine(
             false
         } else {
             if (player.isReadyOrBuffering) {
-                emit(MusicPlayerEvent.Time(player.currentPosition / 1000.0, durationSec()))
+                emit(MusicPlayerEvent.Time(player.currentPosition.msToSec(), durationSec()))
             }
             true
         }
@@ -133,7 +135,7 @@ internal class ExoMusicPlayerEngine(
         player.setMediaItems(
             tracks.map(::mediaItem),
             startTrackIndex.coerceIn(0, tracks.size - 1),
-            (startPositionSec * 1000).toLong().coerceAtLeast(0L),
+            startPositionSec.secToMs().coerceAtLeast(0L),
         )
         playlistSet = true
         player.playWhenReady = playbackIntent.shouldPlay
@@ -161,7 +163,7 @@ internal class ExoMusicPlayerEngine(
 
     override fun seekTo(seconds: Double) {
         if (!playbackIntent.acceptsCommands) return
-        player.seekTo((seconds * 1000).toLong())
+        player.seekTo(seconds.secToMs())
     }
 
     override fun skipToNext() {

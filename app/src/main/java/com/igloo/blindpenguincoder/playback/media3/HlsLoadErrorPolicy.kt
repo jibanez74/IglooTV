@@ -23,7 +23,7 @@ internal class HlsLoadErrorPolicy : DefaultLoadErrorHandlingPolicy() {
     override fun getRetryDelayMsFor(loadErrorInfo: LoadErrorHandlingPolicy.LoadErrorInfo): Long {
         val http = httpErrorCause(loadErrorInfo.exception)
         val defaultDelayMs = super.getRetryDelayMsFor(loadErrorInfo)
-        val requestPath = http?.dataSpec?.uri?.path
+        val requestPath = http?.requestPath
         val videoHlsResponseCode = http?.responseCode?.takeIf {
             isVideoHlsRequestPath(requestPath)
         }

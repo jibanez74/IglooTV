@@ -21,6 +21,11 @@ internal fun clampSecondsToDuration(seconds: Double, durationSec: Double): Doubl
 internal fun nonShrinkingDuration(incoming: Double, known: Double): Double =
     if (incoming > 0.0) incoming else known
 
+/** Seconds as Media3's milliseconds, truncated toward zero. */
+internal fun Double.secToMs(): Long = (this * 1000).toLong()
+
+internal fun Long.msToSec(): Double = this / 1000.0
+
 /** Where a finished playhead rests: the end of a known duration, else wherever it stopped. */
 internal fun endedPositionSec(currentSec: Double, durationSec: Double): Double =
     durationSec.takeIf { it > 0.0 } ?: currentSec

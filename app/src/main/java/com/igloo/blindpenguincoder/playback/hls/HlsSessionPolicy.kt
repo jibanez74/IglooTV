@@ -81,6 +81,9 @@ private val VIDEO_HLS_REQUEST_PATH =
 
 private val VIDEO_HLS_SEGMENT_PATH = Regex(VIDEO_HLS_PREFIX + "segment_[0-9]+\\.m4s$")
 
+private fun isVideoHlsSegmentPath(path: String?): Boolean =
+    path != null && VIDEO_HLS_SEGMENT_PATH.matches(path)
+
 /** True only for the video HLS routes whose assets are owned by an ephemeral FFmpeg session. */
 fun isVideoHlsRequestPath(path: String?): Boolean =
     path != null && VIDEO_HLS_REQUEST_PATH.matches(path)
@@ -153,7 +156,7 @@ fun shouldRecoverLostHlsSession(
 ): Boolean = recoveries < HLS_SESSION_LOST_MAX_ATTEMPTS &&
     when (responseCode) {
         404 -> isVideoHlsRequestPath(requestPath)
-        500 -> requestPath != null && VIDEO_HLS_SEGMENT_PATH.matches(requestPath)
+        500 -> isVideoHlsSegmentPath(requestPath)
         else -> false
     }
 
@@ -167,7 +170,7 @@ fun isPastEndHlsSegment(
     requestPath: String?,
     headerFields: Map<out String?, List<String>>?,
 ): Boolean = responseCode == 404 &&
-    requestPath != null && VIDEO_HLS_SEGMENT_PATH.matches(requestPath) &&
+    isVideoHlsSegmentPath(requestPath) &&
     headerValueFrom(headerFields, HLS_SEGMENT_STATUS_HEADER) == HLS_SEGMENT_STATUS_PAST_END
 
 /**
@@ -202,7 +205,7 @@ internal fun hlsLoadRetryDelayMs(
     defaultRetryCount: Int,
     defaultRetryDelayMs: Long?,
 ): Long? {
-    val segment = requestPath != null && VIDEO_HLS_SEGMENT_PATH.matches(requestPath)
+    val segment = isVideoHlsSegmentPath(requestPath)
     return when {
         responseCode == 503 && segment && errorCount > HLS_SEGMENT_NOT_READY_MAX_RETRIES -> null
         responseCode == 503 -> capacityRetryDelayMs(errorCount, retryAfterSec)

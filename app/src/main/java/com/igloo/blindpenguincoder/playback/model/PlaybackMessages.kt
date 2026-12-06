@@ -19,7 +19,9 @@ const val PLAYBACK_SERVER_BUSY_MESSAGE =
 const val PLAYBACK_SERVER_UNREACHABLE_MESSAGE =
     "The server could not be reached. Check the connection and try again."
 
-/** A room's 409: a rescan replaced its movie's file and moved the tracks the room fixed. */
+/** A rescan replaced a room's movie file and moved the tracks the room fixed. */
+internal const val WATCH_ROOM_TRACKS_CHANGED_STATUS = 409
+
 const val WATCH_ROOM_TRACKS_CHANGED_MESSAGE =
     "This room's movie file was replaced. The room has to be closed and created again."
 

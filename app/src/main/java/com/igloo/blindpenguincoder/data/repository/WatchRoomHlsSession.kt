@@ -7,6 +7,7 @@ import com.igloo.blindpenguincoder.playback.hls.HlsSessionSpec
 import com.igloo.blindpenguincoder.playback.hls.parseHlsManifestResponse
 import com.igloo.blindpenguincoder.playback.model.PlaybackMediaRef
 import com.igloo.blindpenguincoder.playback.model.WATCH_ROOM_TRACKS_CHANGED_MESSAGE
+import com.igloo.blindpenguincoder.playback.model.WATCH_ROOM_TRACKS_CHANGED_STATUS
 
 /**
  * A watch room's one shared HLS session, behind the interface the session controller drives for a
@@ -27,7 +28,7 @@ internal class WatchRoomHlsSession(
      */
     override suspend fun fetchHlsManifest(spec: HlsSessionSpec, keepalive: Boolean): HlsManifestResult =
         hlsManifestResult(request = { api.hlsPlaylist(roomId) }) { status, header ->
-            if (status == TRACKS_CHANGED_STATUS) {
+            if (status == WATCH_ROOM_TRACKS_CHANGED_STATUS) {
                 HlsManifestResult.Failed(WATCH_ROOM_TRACKS_CHANGED_MESSAGE)
             } else {
                 // The session's media starts at 0 whatever start this player asked for.
@@ -43,5 +44,3 @@ internal class WatchRoomHlsSession(
     override fun subtitleStreamUrl(media: PlaybackMediaRef, trackIndex: Int, startSec: Double): String =
         movies.subtitleStreamUrl(media, trackIndex, startSec)
 }
-
-private const val TRACKS_CHANGED_STATUS = 409

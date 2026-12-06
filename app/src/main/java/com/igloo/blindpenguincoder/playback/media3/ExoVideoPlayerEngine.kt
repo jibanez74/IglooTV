@@ -57,8 +57,10 @@ import com.igloo.blindpenguincoder.playback.model.TrackOption
 import com.igloo.blindpenguincoder.playback.model.TransportCommand
 import com.igloo.blindpenguincoder.playback.model.evaluatePlaybackGate
 import com.igloo.blindpenguincoder.playback.model.hlsAudioConversionFor
+import com.igloo.blindpenguincoder.playback.model.msToSec
 import com.igloo.blindpenguincoder.playback.model.noun
 import com.igloo.blindpenguincoder.playback.model.playbackModeLabel
+import com.igloo.blindpenguincoder.playback.model.secToMs
 import kotlin.math.floor
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -341,13 +343,13 @@ internal class ExoVideoPlayerEngine(
                 dropHeldRebase()
                 pendingRestart = pending.copy(targetSec = seconds)
             }
-            !isHls -> player.seekTo((seconds * 1000).toLong())
+            !isHls -> player.seekTo(seconds.secToMs())
             !roomSession && shouldRebaseHlsSeek(seconds, timelineOffsetSec, settledAbsoluteSec) ->
                 holdRebase(seconds)
             else -> {
                 // Back in range: a far target the same run passed through is dropped.
                 dropHeldRebase()
-                player.seekTo(((seconds - timelineOffsetSec) * 1000).toLong())
+                player.seekTo((seconds - timelineOffsetSec).secToMs())
             }
         }
     }
@@ -550,7 +552,7 @@ internal class ExoVideoPlayerEngine(
             effectiveMode = PlaybackMode.Direct
             timelineOffsetSec = 0.0
             preparedHlsStart = null
-            prepareSource(directMediaSource(), (targetAbsoluteSec * 1000).toLong())
+            prepareSource(directMediaSource(), targetAbsoluteSec.secToMs())
             committedRequestedMode = mode
             pendingMode = null
             emitQualityOptions()
@@ -581,7 +583,7 @@ internal class ExoVideoPlayerEngine(
                 timelineOffsetSec = start.actualStartSec
                 // Seeks made during the preflight may have moved the target within the session.
                 val targetSec = pendingRestart?.targetSec ?: targetAbsoluteSec
-                val relativeMs = ((targetSec - start.actualStartSec).coerceAtLeast(0.0) * 1000).toLong()
+                val relativeMs = (targetSec - start.actualStartSec).coerceAtLeast(0.0).secToMs()
                 preparedHlsStart = start
                 prepareSource(hlsMediaSource(start), relativeMs)
                 committedRequestedMode = mode
@@ -620,7 +622,7 @@ internal class ExoVideoPlayerEngine(
         player.setMediaSource(source, positionMs)
         player.playWhenReady = playbackIntent.shouldPlay
         player.prepare()
-        settledAbsoluteSec = timelineOffsetSec + positionMs / 1000.0
+        settledAbsoluteSec = timelineOffsetSec + positionMs.msToSec()
     }
 
     /** Selecting the active row is an explicit cancellation of a different pending switch. */
@@ -751,7 +753,7 @@ internal class ExoVideoPlayerEngine(
         val requestPath = error.causeChain()
             .filterIsInstance<HttpDataSource.HttpDataSourceException>()
             .firstOrNull()
-            ?.dataSpec?.uri?.path
+            ?.requestPath
         if (requestPath != null && SUBTITLE_STREAM_PATH.containsMatchIn(requestPath)) return true
         val rendererFormat = (error as? ExoPlaybackException)
             ?.takeIf { it.type == ExoPlaybackException.TYPE_RENDERER }
@@ -834,7 +836,7 @@ internal class ExoVideoPlayerEngine(
      */
     private fun endAtPastEndSegment(error: PlaybackException): Boolean {
         val http = httpErrorCause(error)
-        if (!isPastEndHlsSegment(http?.responseCode, http?.dataSpec?.uri?.path, http?.headerFields)) {
+        if (!isPastEndHlsSegment(http?.responseCode, http?.requestPath, http?.headerFields)) {
             return false
         }
         emit(VideoPlayerEvent.Ended)
@@ -854,7 +856,7 @@ internal class ExoVideoPlayerEngine(
         if (
             !shouldRecoverLostHlsSession(
                 responseCode = http?.responseCode,
-                requestPath = http?.dataSpec?.uri?.path,
+                requestPath = http?.requestPath,
                 recoveries = sessionLostRecoveries,
             )
         ) return false
@@ -882,7 +884,7 @@ internal class ExoVideoPlayerEngine(
         ?.let { (group, trackIndex) -> TrackSelectionOverride(group.mediaTrackGroup, trackIndex) }
 
     private fun currentAbsoluteSec(): Double =
-        player.currentPosition / 1000.0 + timelineOffsetSec
+        player.currentPosition.msToSec() + timelineOffsetSec
 
     /**
      * Where the viewer is headed: a held rebase's target, then a pending session's, then the
@@ -951,28 +953,28 @@ internal class ExoVideoPlayerEngine(
         onPause = { sessionTransport(TransportCommand.Pause) },
     ) {
         private val offsetMs: Long
-            get() = (timelineOffsetSec * 1000).toLong()
+            get() = timelineOffsetSec.secToMs()
 
         override fun getCurrentPosition(): Long = super.getCurrentPosition() + offsetMs
         override fun getContentPosition(): Long = super.getContentPosition() + offsetMs
         override fun getBufferedPosition(): Long = super.getBufferedPosition() + offsetMs
 
         override fun getDuration(): Long =
-            durationSec().takeIf { it > 0.0 }?.let { (it * 1000).toLong() } ?: super.getDuration()
+            durationSec().takeIf { it > 0.0 }?.secToMs() ?: super.getDuration()
 
         override fun getContentDuration(): Long = getDuration()
 
         override fun seekTo(positionMs: Long) {
-            sessionTransport(TransportCommand.SeekTo(positionMs / 1000.0))
+            sessionTransport(TransportCommand.SeekTo(positionMs.msToSec()))
         }
 
         override fun seekTo(mediaItemIndex: Int, positionMs: Long) {
-            sessionTransport(TransportCommand.SeekTo(positionMs / 1000.0))
+            sessionTransport(TransportCommand.SeekTo(positionMs.msToSec()))
         }
 
-        override fun seekBack() = sessionSeekBy(-seekBackIncrement / 1000.0)
+        override fun seekBack() = sessionSeekBy((-seekBackIncrement).msToSec())
 
-        override fun seekForward() = sessionSeekBy(seekForwardIncrement / 1000.0)
+        override fun seekForward() = sessionSeekBy(seekForwardIncrement.msToSec())
 
     }
 
