@@ -29,6 +29,7 @@ import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -173,7 +174,7 @@ private fun ProfileTile(
         announce = signingIn,
         enabled = enabled,
         onClick = onClick,
-        modifier = modifier,
+        modifier = modifier.testTag("profile_tile_${profile.userId}"),
     ) {
         IglooAvatar(
             name = profile.name,

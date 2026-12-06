@@ -15,6 +15,7 @@ import io.ktor.client.request.HttpRequestData
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpMethod
 import io.ktor.http.HttpStatusCode
+import io.ktor.http.Url
 import io.ktor.http.headersOf
 import io.ktor.utils.io.ByteReadChannel
 import java.io.IOException
@@ -71,6 +72,23 @@ class VideoPlaybackRepositoryTest(
                 "?playback_session=5e0f8f2a-9df1-4f2f-8a53-0d9f8f2a9df1&start=90&audio_track=1",
             http.videoPlaybackRepository.hlsPlaylistUrl(hlsSpec()),
         )
+    }
+
+    @Test
+    fun `preflight and playback playlist URLs round-trip reserved query characters`() = runTest {
+        var request: HttpRequestData? = null
+        val http = TestHttp {
+            request = it
+            respond(content = "#EXTM3U", status = HttpStatusCode.OK)
+        }
+        val codecs = "a&b#c+d"
+        val spec = hlsSpec(videoCodecs = codecs)
+
+        http.videoPlaybackRepository.fetchHlsManifest(spec)
+        val playlist = Url(http.videoPlaybackRepository.hlsPlaylistUrl(spec))
+
+        assertEquals(codecs, requireNotNull(request).url.parameters["video_codecs"])
+        assertEquals(codecs, playlist.parameters["video_codecs"])
     }
 
     @Test

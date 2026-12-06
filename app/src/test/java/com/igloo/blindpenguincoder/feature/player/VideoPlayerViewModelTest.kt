@@ -278,6 +278,15 @@ class VideoPlayerViewModelTest {
         }
 
     @Test
+    fun `exiting after ten seconds of playback skips the progress write and refresh`() = test { viewModel ->
+        viewModel.play(0.0, 10.0)
+        viewModel.endSession(PlaybackMediaRef.Movie(7), 10.0, 600.0)
+        advanceUntilIdle()
+        assertTrue(requests.isEmpty())
+        assertEquals(0, refreshes)
+    }
+
+    @Test
     fun `a session that never played writes nothing but still refreshes on exit`() =
         test { viewModel ->
             viewModel.onTick(300.0, 600.0, isPlaying = false)

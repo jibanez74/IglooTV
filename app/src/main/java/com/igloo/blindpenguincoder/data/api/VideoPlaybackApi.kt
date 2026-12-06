@@ -9,6 +9,7 @@ import io.ktor.client.request.parameter
 import io.ktor.client.request.post
 import io.ktor.client.request.put
 import io.ktor.client.statement.HttpResponse
+import io.ktor.http.URLBuilder
 
 class VideoPlaybackApi(
     private val client: HttpClient,
@@ -29,10 +30,9 @@ class VideoPlaybackApi(
         media: PlaybackMediaRef,
         profileId: String,
         query: List<Pair<String, String>>,
-    ): String {
-        val suffix = query.joinToString("&") { (name, value) -> "$name=$value" }
-        return "${mediaBase(media)}/hls/$profileId/playlist.m3u8?$suffix"
-    }
+    ): String = URLBuilder("${mediaBase(media)}/hls/$profileId/playlist.m3u8").apply {
+        query.forEach { (name, value) -> parameters.append(name, value) }
+    }.buildString()
 
     suspend fun stopHlsSession(media: PlaybackMediaRef, sessionUuid: String): HttpResponse =
         client.post("${mediaBase(media)}/hls/session/stop") {

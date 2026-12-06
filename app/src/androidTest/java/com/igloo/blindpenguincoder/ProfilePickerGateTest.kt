@@ -5,8 +5,10 @@ import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.pressKey
@@ -41,11 +43,16 @@ class ProfilePickerGateTest {
 
     @Test
     fun theLastUsedProfileIsFocusedFirst() {
-        seedTwoProfiles()
+        seedInactiveProfiles(
+            "http://192.0.2.1:8080/api",
+            testUser(1, "Ana"),
+            testUser(2, "Ana"),
+        )
 
         ActivityScenario.launch(MainActivity::class.java).use {
             composeRule.awaitScreen("Who's watching?")
-            composeRule.onNodeWithContentDescription("Ana").assertIsFocused().assertFullyOnscreen(composeRule)
+            composeRule.onAllNodesWithContentDescription("Ana").assertCountEquals(2)
+            composeRule.onNodeWithTag("profile_tile_2").assertIsFocused().assertFullyOnscreen(composeRule)
         }
     }
 
