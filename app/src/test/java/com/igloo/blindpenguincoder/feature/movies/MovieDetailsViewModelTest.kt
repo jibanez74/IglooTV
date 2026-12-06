@@ -1,6 +1,5 @@
 package com.igloo.blindpenguincoder.feature.movies
 
-import com.igloo.blindpenguincoder.MainDispatcherRule
 import com.igloo.blindpenguincoder.core.ui.RatingTier
 import com.igloo.blindpenguincoder.data.model.PlaybackMode
 import com.igloo.blindpenguincoder.data.repository.TEST_SERVER
@@ -9,12 +8,10 @@ import com.igloo.blindpenguincoder.data.repository.audioStreamJson
 import com.igloo.blindpenguincoder.data.repository.castMemberJson
 import com.igloo.blindpenguincoder.data.repository.crewMemberJson
 import com.igloo.blindpenguincoder.data.repository.extraVideoJson
-import com.igloo.blindpenguincoder.data.repository.genreJson
 import com.igloo.blindpenguincoder.data.repository.jsonResponse
 import com.igloo.blindpenguincoder.data.repository.likeStatusJson
 import com.igloo.blindpenguincoder.data.repository.likeToggleJson
 import com.igloo.blindpenguincoder.data.repository.movieDetailsJson
-import com.igloo.blindpenguincoder.data.repository.productionCompanyJson
 import com.igloo.blindpenguincoder.data.repository.serverError
 import com.igloo.blindpenguincoder.data.repository.subtitleJson
 import com.igloo.blindpenguincoder.data.repository.technicalDetailsJson
@@ -25,13 +22,11 @@ import com.igloo.blindpenguincoder.feature.shared.CrewEntry
 import com.igloo.blindpenguincoder.feature.shared.DetailsState
 import com.igloo.blindpenguincoder.feature.shared.FactUi
 import com.igloo.blindpenguincoder.feature.shared.ProgressUi
-import io.ktor.client.engine.mock.MockRequestHandler
 import io.ktor.client.engine.mock.toByteArray
 import io.ktor.http.HttpStatusCode
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withTimeout
@@ -39,55 +34,10 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
-import org.junit.Rule
 import org.junit.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
-class MovieDetailsViewModelTest {
-    @get:Rule
-    val main = MainDispatcherRule()
-
-    private fun viewModel(
-        http: TestHttp,
-        onWatchedStateCommitted: () -> Unit = {},
-        onLikeStateCommitted: () -> Unit = {},
-    ) =
-        MovieDetailsViewModel(
-            http.movieRepository,
-            http.serverUrl,
-            onWatchedStateCommitted,
-            onLikeStateCommitted,
-            canPlayVideoMime = { true },
-            canPlayAudioMime = { _, _ -> true },
-        )
-            .also { main.closeAfter(it::close) }
-
-    /**
-     * `open` fires four requests in parallel; handlers route by path. The mock engine runs on
-     * the caller's scheduler so the responses and the view model share one clock — a real
-     * thread hop can resume after the test has finished and fail whichever test is running by
-     * then (see TestHttp's note on the health probe).
-     */
-    private fun TestScope.routedHttp(
-        details: MockRequestHandler = { jsonResponse(populatedDetailsJson()) },
-        technical: MockRequestHandler = { jsonResponse(technicalDetailsJson()) },
-        progress: MockRequestHandler = { jsonResponse(watchProgressJson()) },
-        likeStatus: MockRequestHandler = { jsonResponse(likeStatusJson()) },
-        likeToggle: MockRequestHandler = { jsonResponse(likeToggleJson()) },
-        setWatched: MockRequestHandler = { jsonResponse(watchedUpdateJson()) },
-    ) = TestHttp(UnconfinedTestDispatcher(testScheduler)) { request ->
-        val path = request.url.encodedPath
-        when {
-            path.startsWith("/api/movies/details/") -> details(request)
-            path.endsWith("/technical-details") -> technical(request)
-            path.endsWith("/watch-progress/watched") -> setWatched(request)
-            path.endsWith("/watch-progress") -> progress(request)
-            path.endsWith("/like-status") -> likeStatus(request)
-            path.endsWith("/like") -> likeToggle(request)
-            else -> error("Unrouted path: $path")
-        }
-    }
-
+class MovieDetailsViewModelTest : MovieDetailsTestHarness() {
     private suspend fun MovieDetailsViewModel.awaitLoaded(): MovieDetailsUi =
         (uiState.first { it.details is DetailsState.Loaded }.details as DetailsState.Loaded)
             .value
@@ -1458,36 +1408,6 @@ class MovieDetailsViewModelTest {
 
     private companion object {
         const val WRITE_TIMEOUT_MS = 5_000L
-
-        fun populatedDetailsJson(id: Long = 1) = movieDetailsJson(
-            id = id,
-            cast = listOf(
-                // Wire order is not cast order: the mapper must sort.
-                castMemberJson(
-                    id = 2,
-                    castOrder = 1,
-                    artistName = "Robert De Niro",
-                    character = "Neil McCauley",
-                    artistProfile = "/deniro.jpg",
-                ),
-                castMemberJson(
-                    id = 1,
-                    castOrder = 0,
-                    artistName = "Al Pacino",
-                    character = "Vincent Hanna",
-                    artistProfile = "/pacino.jpg",
-                ),
-            ),
-            crew = listOf(
-                crewMemberJson(id = 1, job = "Director", department = "Directing", artistName = "Michael Mann"),
-                crewMemberJson(id = 2, job = "Writer", department = "Writing", artistName = "Michael Mann"),
-            ),
-            genres = listOf(genreJson(id = 1, tag = "Crime"), genreJson(id = 2, tag = "Drama")),
-            productionCompanies = listOf(
-                productionCompanyJson(id = 1, name = "Regency Enterprises"),
-                productionCompanyJson(id = 2, name = "Forward Pass"),
-            ),
-        )
     }
 
     private fun List<FactUi>.fact(label: String): String? = firstOrNull { it.label == label }?.value
