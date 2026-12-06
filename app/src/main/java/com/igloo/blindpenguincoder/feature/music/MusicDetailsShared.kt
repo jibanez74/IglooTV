@@ -43,7 +43,7 @@ import com.igloo.blindpenguincoder.feature.shared.DetailChip
 import com.igloo.blindpenguincoder.feature.shared.DetailsScreenFrame
 import com.igloo.blindpenguincoder.feature.shared.DetailsScrollColumn
 import com.igloo.blindpenguincoder.feature.shared.DetailsState
-import com.igloo.blindpenguincoder.feature.shared.HeroArtwork
+import com.igloo.blindpenguincoder.feature.shared.HeroArtworkRow
 import com.igloo.blindpenguincoder.feature.shared.TrackRow
 import com.igloo.blindpenguincoder.feature.shared.TrackRowMenu
 import com.igloo.blindpenguincoder.feature.shared.TrackRowRequesters
@@ -236,53 +236,44 @@ internal fun MusicDetailsHeader(
     modifier: Modifier = Modifier,
     info: @Composable (requester: FocusRequester, downRequester: FocusRequester) -> Unit,
 ) {
-    Row(
+    HeroArtworkRow(
+        imageUrl = artworkUrl,
+        aspect = IglooTheme.layout.albumAspect,
+        radius = artworkRadius,
+        fallbackIcon = fallbackIcon,
         modifier = modifier,
-        horizontalArrangement = Arrangement.spacedBy(IglooTheme.spacing.xl),
-        verticalAlignment = Alignment.Bottom,
     ) {
-        HeroArtwork(
-            imageUrl = artworkUrl,
-            aspect = IglooTheme.layout.albumAspect,
-            radius = artworkRadius,
-            fallbackIcon = fallbackIcon,
-        )
-        Column(
-            modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(IglooTheme.spacing.sm),
-        ) {
-            // With no action row, down from the summary is the first section below.
-            info(focus.heroInfo, if (focus.hasActions) focus.primary else downRequester)
-            if (focus.hasActions) {
-                MusicHeroActionRow(
-                    primaryText = primaryText,
-                    primarySemanticLabel = primarySemanticLabel,
-                    primaryTag = primaryTag,
-                    shuffleSemanticLabel = shuffleSemanticLabel,
-                    shuffleTag = shuffleTag,
-                    overMedia = overMedia,
-                    primaryRequester = focus.primary,
-                    primaryReturnRequester =
-                        playReturnRequester.takeIf { focus.launchSite == PlayLaunchSite.Primary },
-                    shuffleRequester = focus.shuffle,
-                    shuffleReturnRequester =
-                        playReturnRequester.takeIf { focus.launchSite == PlayLaunchSite.Shuffle },
-                    // Up reaches the hero's reading stop only while a screen reader runs;
-                    // otherwise the row keeps its pinned top edge.
-                    upRequester = if (focus.summaryFirst) focus.heroInfo else Cancel,
-                    downRequester = downRequester,
-                    onActionFocused = { focus.lastFocusedAction = it },
-                    onPrimary = {
-                        focus.launchSite = PlayLaunchSite.Primary
-                        onPrimary()
-                    },
-                    onShuffle = {
-                        focus.launchSite = PlayLaunchSite.Shuffle
-                        onShuffle()
-                    },
-                    modifier = Modifier.padding(top = IglooTheme.spacing.sm),
-                )
-            }
+        // With no action row, down from the summary is the first section below.
+        info(focus.heroInfo, if (focus.hasActions) focus.primary else downRequester)
+        if (focus.hasActions) {
+            MusicHeroActionRow(
+                primaryText = primaryText,
+                primarySemanticLabel = primarySemanticLabel,
+                primaryTag = primaryTag,
+                shuffleSemanticLabel = shuffleSemanticLabel,
+                shuffleTag = shuffleTag,
+                overMedia = overMedia,
+                primaryRequester = focus.primary,
+                primaryReturnRequester =
+                    playReturnRequester.takeIf { focus.launchSite == PlayLaunchSite.Primary },
+                shuffleRequester = focus.shuffle,
+                shuffleReturnRequester =
+                    playReturnRequester.takeIf { focus.launchSite == PlayLaunchSite.Shuffle },
+                // Up reaches the hero's reading stop only while a screen reader runs;
+                // otherwise the row keeps its pinned top edge.
+                upRequester = if (focus.summaryFirst) focus.heroInfo else Cancel,
+                downRequester = downRequester,
+                onActionFocused = { focus.lastFocusedAction = it },
+                onPrimary = {
+                    focus.launchSite = PlayLaunchSite.Primary
+                    onPrimary()
+                },
+                onShuffle = {
+                    focus.launchSite = PlayLaunchSite.Shuffle
+                    onShuffle()
+                },
+                modifier = Modifier.padding(top = IglooTheme.spacing.sm),
+            )
         }
     }
 }

@@ -22,7 +22,6 @@ import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleStartEffect
 import com.igloo.blindpenguincoder.core.design.IglooTheme
 import com.igloo.blindpenguincoder.core.design.OVER_MEDIA_SECONDARY
@@ -47,7 +46,8 @@ import com.igloo.blindpenguincoder.feature.shared.DetailsHeroSkeleton
 import com.igloo.blindpenguincoder.feature.shared.DetailsScreenFrame
 import com.igloo.blindpenguincoder.feature.shared.DetailsScrollColumn
 import com.igloo.blindpenguincoder.feature.shared.DetailsState
-import com.igloo.blindpenguincoder.feature.shared.HeroArtwork
+import com.igloo.blindpenguincoder.feature.shared.HERO_ACTION_STUB_WIDTH
+import com.igloo.blindpenguincoder.feature.shared.HeroArtworkRow
 import com.igloo.blindpenguincoder.feature.shared.HeroReadingStop
 import com.igloo.blindpenguincoder.feature.shared.HeroTitle
 import com.igloo.blindpenguincoder.feature.shared.MissingBackdrop
@@ -108,7 +108,7 @@ fun WatchRoomScreen(
             DetailsHeroSkeleton(
                 artworkAspect = IglooTheme.layout.posterAspect,
                 artworkShape = RoundedCornerShape(IglooTheme.radius.lg),
-                anchorWidth = 160.dp.scaled(),
+                anchorWidth = HERO_ACTION_STUB_WIDTH.scaled(),
                 loadingLabel = "Loading watch room",
                 anchorRequester = entryRequester,
                 trailingStubWidths = emptyList(),
@@ -200,54 +200,45 @@ private fun RoomContent(
                 backdropTag = "watch_room_backdrop",
                 missingBackdrop = MissingBackdrop.Poster(page.posterUrl),
             ) { overMedia ->
-                Row(
+                HeroArtworkRow(
+                    imageUrl = page.posterUrl,
+                    aspect = IglooTheme.layout.posterAspect,
+                    radius = IglooTheme.radius.lg,
+                    fallbackIcon = IglooIcons.Movies,
                     modifier = Modifier.heroHeaderModifier(this),
-                    horizontalArrangement = Arrangement.spacedBy(IglooTheme.spacing.xl),
-                    verticalAlignment = Alignment.Bottom,
                 ) {
-                    HeroArtwork(
-                        imageUrl = page.posterUrl,
-                        aspect = IglooTheme.layout.posterAspect,
-                        radius = IglooTheme.radius.lg,
-                        fallbackIcon = IglooIcons.Movies,
-                    )
-                    Column(
-                        modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(IglooTheme.spacing.sm),
+                    HeroReadingStop(
+                        enabled = stops,
+                        tag = "watch_room_info",
+                        overMedia = overMedia,
+                        requester = infoRequester,
+                        downRequester = watchRequester,
+                        // The status as it stands, not ticking: a description that changed
+                        // every second would be read again and again.
+                        description = listOf(page.title, page.hostLine, page.settingsLine, status.spoken)
+                            .joinToString(". "),
                     ) {
-                        HeroReadingStop(
-                            enabled = stops,
-                            tag = "watch_room_info",
-                            overMedia = overMedia,
-                            requester = infoRequester,
-                            downRequester = watchRequester,
-                            // The status as it stands, not ticking: a description that changed
-                            // every second would be read again and again.
-                            description = listOf(page.title, page.hostLine, page.settingsLine, status.spoken)
-                                .joinToString(". "),
-                        ) {
-                            HeroTitle(page.title, overMedia)
-                            HeroLine(page.hostLine, overMedia)
-                            HeroLine(page.settingsLine, overMedia, maxLines = 2)
-                            RoomStatusLine(status, overMedia)
-                        }
-                        RoomActionRow(
-                            page = page,
-                            canWatch = playhead != null,
-                            actions = actions,
-                            overMedia = overMedia,
-                            watchRequester = watchRequester,
-                            closeRequester = closeRequester,
-                            leaveRequester = leaveRequester,
-                            editRequester = editRequester,
-                            watchReturnRequester = watchReturnRequester,
-                            upRequester = if (stops) infoRequester else Cancel,
-                            downRequester = peopleRequester,
-                            onActionFocused = { lastAction = it },
-                        )
-                        state.notice?.let { notice ->
-                            IglooNotice(text = notice, modifier = Modifier.testTag("watch_room_notice"))
-                        }
+                        HeroTitle(page.title, overMedia)
+                        HeroLine(page.hostLine, overMedia)
+                        HeroLine(page.settingsLine, overMedia, maxLines = 2)
+                        RoomStatusLine(status, overMedia)
+                    }
+                    RoomActionRow(
+                        page = page,
+                        canWatch = playhead != null,
+                        actions = actions,
+                        overMedia = overMedia,
+                        watchRequester = watchRequester,
+                        closeRequester = closeRequester,
+                        leaveRequester = leaveRequester,
+                        editRequester = editRequester,
+                        watchReturnRequester = watchReturnRequester,
+                        upRequester = if (stops) infoRequester else Cancel,
+                        downRequester = peopleRequester,
+                        onActionFocused = { lastAction = it },
+                    )
+                    state.notice?.let { notice ->
+                        IglooNotice(text = notice, modifier = Modifier.testTag("watch_room_notice"))
                     }
                 }
             }

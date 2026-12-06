@@ -211,6 +211,30 @@ internal fun HeroArtwork(
     }
 }
 
+/** The hero's content block: [HeroArtwork] left, bottom-aligned with the text column [content]. */
+@Composable
+internal fun HeroArtworkRow(
+    imageUrl: String?,
+    aspect: Float,
+    radius: Dp,
+    fallbackIcon: ImageVector,
+    modifier: Modifier = Modifier,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    Row(
+        modifier = modifier,
+        horizontalArrangement = Arrangement.spacedBy(IglooTheme.spacing.xl),
+        verticalAlignment = Alignment.Bottom,
+    ) {
+        HeroArtwork(imageUrl = imageUrl, aspect = aspect, radius = radius, fallbackIcon = fallbackIcon)
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(IglooTheme.spacing.sm),
+            content = content,
+        )
+    }
+}
+
 /**
  * The hero's prose as one reading stop. TV TalkBack follows input focus and never traverses
  * plain text, so while a screen reader runs the whole block is a focus target — the page's entry
@@ -577,3 +601,6 @@ internal fun ResumeProgress(
 
 /** About 60% of the reference viewport's height (section 8.1); contains text, so a minimum. */
 private val HERO_MIN_HEIGHT = 320.dp
+
+/** A hero Play/Resume or Watch button's approximate footprint, so the loading stand-ins match it. */
+internal val HERO_ACTION_STUB_WIDTH = 160.dp

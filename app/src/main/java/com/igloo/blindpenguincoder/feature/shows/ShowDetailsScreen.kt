@@ -36,6 +36,7 @@ import com.igloo.blindpenguincoder.feature.shared.DetailsScreenFrame
 import com.igloo.blindpenguincoder.feature.shared.DetailsScrollColumn
 import com.igloo.blindpenguincoder.feature.shared.DetailsState
 import com.igloo.blindpenguincoder.feature.shared.ExtraVideosSection
+import com.igloo.blindpenguincoder.feature.shared.HERO_ACTION_STUB_WIDTH
 import com.igloo.blindpenguincoder.feature.shared.KeyCrewSection
 import com.igloo.blindpenguincoder.feature.shared.MissingBackdrop
 import com.igloo.blindpenguincoder.feature.shared.OverviewSection
@@ -119,7 +120,7 @@ fun ShowDetailsScreen(
             DetailsHeroSkeleton(
                 artworkAspect = IglooTheme.layout.posterAspect,
                 artworkShape = RoundedCornerShape(IglooTheme.radius.lg),
-                anchorWidth = PLAY_STUB_WIDTH.scaled(),
+                anchorWidth = HERO_ACTION_STUB_WIDTH.scaled(),
                 loadingLabel = "Loading show details",
                 anchorRequester = entryRequester,
                 trailingStubWidths = emptyList(),

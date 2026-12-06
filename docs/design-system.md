@@ -929,7 +929,7 @@ the way the cut card at the panel's end reads as it continuing right (§8.2).
 | `SectionHeading` | The one section heading style (`titleMedium`, `foreground`, `heading()`): every details section and every Home rail. |
 
 The details overlays share their hero from `feature/shared` — `DetailsHero` (the full-bleed
-backdrop, its two scrims and the decode-gated `overMedia` flag), `HeroArtwork`,
+backdrop, its two scrims and the decode-gated `overMedia` flag), `HeroArtwork`, `HeroArtworkRow` (the artwork beside the hero's text column),
 `HeroReadingStop` (a `ReadingStopColumn`, like the Overview and Key Crew stops), `HeroTitle`, `DetailChip`, `DetailsHeroSkeleton`, `DetailsHeroInfo` (title,
 tagline, the metadata row of rating badge, chips and plain line spoken as one sentence, and the
 genres line inside the summary stop), `HeroSingleActionRow` (one Primary button, nullable press,

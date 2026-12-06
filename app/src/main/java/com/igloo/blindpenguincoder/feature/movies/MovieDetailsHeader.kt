@@ -12,7 +12,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.FocusRequester.Companion.Cancel
@@ -33,7 +32,7 @@ import com.igloo.blindpenguincoder.core.ui.IglooNotice
 import com.igloo.blindpenguincoder.core.ui.joinedLine
 import com.igloo.blindpenguincoder.feature.shared.DetailsHeroInfo
 import com.igloo.blindpenguincoder.feature.shared.DetailsProgressSyncRetry
-import com.igloo.blindpenguincoder.feature.shared.HeroArtwork
+import com.igloo.blindpenguincoder.feature.shared.HeroArtworkRow
 import com.igloo.blindpenguincoder.feature.shared.HeroSingleActionRow
 import com.igloo.blindpenguincoder.feature.shared.ResumeProgress
 
@@ -77,98 +76,88 @@ internal fun MovieDetailsHeader(
     val actionUpRequester = if (spokenAccessibilityEnabled) heroInfoRequester else Cancel
     val hasActionRow = actions is MovieDetailsActions.Library || onPlayTrailer != null
 
-    Row(
+    HeroArtworkRow(
+        imageUrl = movie.posterUrl,
+        aspect = IglooTheme.layout.posterAspect,
+        radius = IglooTheme.radius.lg,
+        fallbackIcon = IglooIcons.Movies,
         modifier = modifier,
-        horizontalArrangement = Arrangement.spacedBy(IglooTheme.spacing.xl),
-        verticalAlignment = Alignment.Bottom,
     ) {
-        HeroArtwork(
-            imageUrl = movie.posterUrl,
-            aspect = IglooTheme.layout.posterAspect,
-            radius = IglooTheme.radius.lg,
-            fallbackIcon = IglooIcons.Movies,
+        DetailsHeroInfo(
+            title = movie.title,
+            tagline = movie.tagline,
+            ratingBadge = movie.ratingBadge,
+            chips = listOfNotNull(movie.certification) + movie.mediaBadges,
+            plainLine = joinedLine(listOfNotNull(movie.runtimeText, movie.releaseDateText), " · "),
+            metadataDescription = movie.metadataDescription,
+            genresLine = movie.genresLine,
+            readingStopDescription = movie.heroInfoDescription,
+            overMedia = overMedia,
+            readingStop = spokenAccessibilityEnabled,
+            requester = heroInfoRequester,
+            // Down from the summary is the primary action, or with no action row (an
+            // in-theaters movie without a trailer) the first section below.
+            downRequester = if (hasActionRow) primaryRequester else downRequester ?: Cancel,
         )
-
-        Column(
-            modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(IglooTheme.spacing.sm),
-        ) {
-            DetailsHeroInfo(
-                title = movie.title,
-                tagline = movie.tagline,
-                ratingBadge = movie.ratingBadge,
-                chips = listOfNotNull(movie.certification) + movie.mediaBadges,
-                plainLine = joinedLine(listOfNotNull(movie.runtimeText, movie.releaseDateText), " · "),
-                metadataDescription = movie.metadataDescription,
-                genresLine = movie.genresLine,
-                readingStopDescription = movie.heroInfoDescription,
+        val actionRowModifier = Modifier.padding(top = IglooTheme.spacing.sm)
+        when (actions) {
+            is MovieDetailsActions.Library -> LibraryActionRow(
+                movie = movie,
                 overMedia = overMedia,
-                readingStop = spokenAccessibilityEnabled,
-                requester = heroInfoRequester,
-                // Down from the summary is the primary action, or with no action row (an
-                // in-theaters movie without a trailer) the first section below.
-                downRequester = if (hasActionRow) primaryRequester else downRequester ?: Cancel,
+                actions = actions,
+                onPlay = onPlay,
+                playReturnRequester = playReturnRequester,
+                playRequester = primaryRequester,
+                watchedRequester = watchedRequester,
+                likeRequester = likeRequester,
+                moreRequester = moreRequester,
+                upRequester = actionUpRequester,
+                downRequester = downRequester,
+                onActionFocused = onActionFocused,
+                onOpenMoreMenu = onOpenMoreMenu,
+                onMoreAnchorPositioned = onMoreAnchorPositioned,
+                modifier = actionRowModifier,
             )
-            val actionRowModifier = Modifier.padding(top = IglooTheme.spacing.sm)
-            when (actions) {
-                is MovieDetailsActions.Library -> LibraryActionRow(
-                    movie = movie,
-                    overMedia = overMedia,
-                    actions = actions,
-                    onPlay = onPlay,
-                    playReturnRequester = playReturnRequester,
-                    playRequester = primaryRequester,
-                    watchedRequester = watchedRequester,
-                    likeRequester = likeRequester,
-                    moreRequester = moreRequester,
+
+            // The in-theaters row is Play Trailer alone, composed only when TMDB lists a
+            // trailer (section 11.4.2). "Play", not the poster default's "Open": the
+            // announced action has to say what pressing does (section 12).
+            is MovieDetailsActions.Theater -> if (onPlayTrailer != null) {
+                HeroSingleActionRow(
+                    text = "Play Trailer",
+                    semanticLabel = "Play Trailer",
+                    onClick = onPlayTrailer,
+                    tag = "details_play_trailer",
+                    requester = primaryRequester,
+                    returnRequester = heroTrailerReturnRequester,
                     upRequester = actionUpRequester,
                     downRequester = downRequester,
-                    onActionFocused = onActionFocused,
-                    onOpenMoreMenu = onOpenMoreMenu,
-                    onMoreAnchorPositioned = onMoreAnchorPositioned,
+                    onFocused = { onActionFocused(primaryRequester) },
                     modifier = actionRowModifier,
                 )
-
-                // The in-theaters row is Play Trailer alone, composed only when TMDB lists a
-                // trailer (section 11.4.2). "Play", not the poster default's "Open": the
-                // announced action has to say what pressing does (section 12).
-                is MovieDetailsActions.Theater -> if (onPlayTrailer != null) {
-                    HeroSingleActionRow(
-                        text = "Play Trailer",
-                        semanticLabel = "Play Trailer",
-                        onClick = onPlayTrailer,
-                        tag = "details_play_trailer",
-                        requester = primaryRequester,
-                        returnRequester = heroTrailerReturnRequester,
-                        upRequester = actionUpRequester,
-                        downRequester = downRequester,
-                        onFocused = { onActionFocused(primaryRequester) },
-                        modifier = actionRowModifier,
-                    )
-                }
             }
-            if (mutationNotice != null) {
-                IglooNotice(
-                    text = mutationNotice,
-                    modifier = Modifier.testTag("details_mutation_notice"),
-                )
-            }
-            if (playbackNotice != null) {
-                IglooNotice(
-                    text = playbackNotice,
-                    modifier = Modifier.testTag("details_playback_notice"),
-                )
-            }
-            if (progressSyncError != null) {
-                DetailsProgressSyncRetry(
-                    message = progressSyncError,
-                    onRetry = onRetryProgressSync,
-                    requester = progressRetryRequester,
-                    upRequester = progressRetryUpRequester,
-                    downRequester = progressRetryDownRequester,
-                    onFocusChanged = onProgressRetryFocusChanged,
-                )
-            }
+        }
+        if (mutationNotice != null) {
+            IglooNotice(
+                text = mutationNotice,
+                modifier = Modifier.testTag("details_mutation_notice"),
+            )
+        }
+        if (playbackNotice != null) {
+            IglooNotice(
+                text = playbackNotice,
+                modifier = Modifier.testTag("details_playback_notice"),
+            )
+        }
+        if (progressSyncError != null) {
+            DetailsProgressSyncRetry(
+                message = progressSyncError,
+                onRetry = onRetryProgressSync,
+                requester = progressRetryRequester,
+                upRequester = progressRetryUpRequester,
+                downRequester = progressRetryDownRequester,
+                onFocusChanged = onProgressRetryFocusChanged,
+            )
         }
     }
 }
