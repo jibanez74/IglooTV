@@ -32,7 +32,6 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.key.utf16CodePoint
-import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -270,8 +269,7 @@ private fun KeypadKey(
                     if (enabled) onClick()
                     enabled
                 }
-            }
-            .testTag("pin_key_$key"),
+            },
         contentAlignment = Alignment.Center,
     ) {
         IglooText(

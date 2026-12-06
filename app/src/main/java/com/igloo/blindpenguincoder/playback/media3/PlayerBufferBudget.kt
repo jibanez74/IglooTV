@@ -89,15 +89,15 @@ internal class HeapBoundedLoadControl(
  * `onPlaybackStateChanged`: without it, a stalled player's only way past the cap is a cancelled
  * load (see [BoundedAllocator]).
  */
-internal fun heapBoundedLoadControl(
-    maxHeapBytes: Long = Runtime.getRuntime().maxMemory(),
-): HeapBoundedLoadControl =
-    HeapBoundedLoadControl(
+internal fun heapBoundedLoadControl(): HeapBoundedLoadControl {
+    val maxHeapBytes = Runtime.getRuntime().maxMemory()
+    return HeapBoundedLoadControl(
         delegate = DefaultLoadControl.Builder()
             .setTargetBufferBytes(videoBufferBudgetBytes(maxHeapBytes))
             .build(),
         capBytes = allocationCapBytes(maxHeapBytes),
     )
+}
 
 internal fun videoBufferBudgetBytes(maxHeapBytes: Long): Int =
     minOf(maxHeapBytes / 3, MEDIA3_DEFAULT_BUFFER_BYTES.toLong()).toInt()
