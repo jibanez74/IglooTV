@@ -358,6 +358,10 @@ fun IglooApp(
     // it and which requester its own close returns focus to (section 6.3). Kept after the
     // close so a failed exit save can still be reported on the surface that launched it.
     var videoPlayOrigin by rememberSaveable { mutableStateOf<VideoPlayOrigin?>(null) }
+    val launchVideo: (VideoPlayRequest, VideoPlayOrigin) -> Unit = { request, origin ->
+        videoPlayRequest = request
+        videoPlayOrigin = origin
+    }
     val playerOpen = videoPlayRequest != null
     // The player advanced to a next episode at least once since it opened: its close then tells
     // the show page which episode it is really on. Reset by every way the player goes down.
@@ -426,10 +430,7 @@ fun IglooApp(
         playRequests.collect { request ->
             val eligible = deferredPlayArmed && deferredPlayContext.accepts(request)
             deferredPlayArmed = false
-            if (eligible) {
-                videoPlayRequest = request
-                videoPlayOrigin = VideoPlayOrigin.MovieDetails
-            }
+            if (eligible) launchVideo(request, VideoPlayOrigin.MovieDetails)
         }
     }
     // Home's episode launches: accepted only while Home is what the user is looking at — a
@@ -446,12 +447,10 @@ fun IglooApp(
     LaunchedEffect(homePlayRequests) {
         homePlayRequests.collect { request ->
             if (launchablePane == IglooDestination.Home) {
-                videoPlayRequest = request
-                videoPlayOrigin = if (homeResumeFromHero) {
-                    VideoPlayOrigin.HomeHero
-                } else {
-                    VideoPlayOrigin.ContinueWatchingRail
-                }
+                launchVideo(
+                    request,
+                    if (homeResumeFromHero) VideoPlayOrigin.HomeHero else VideoPlayOrigin.ContinueWatchingRail,
+                )
             }
         }
     }
@@ -466,10 +465,7 @@ fun IglooApp(
         showPlayRequests.collect { request ->
             val site = showPlayArmedSite
             showPlayArmedSite = null
-            if (site != null && showCanPlay) {
-                videoPlayRequest = request
-                videoPlayOrigin = site.origin
-            }
+            if (site != null && showCanPlay) launchVideo(request, site.origin)
         }
     }
     // The room's Watch: accepted only while the room is what the user is looking at.
@@ -478,10 +474,7 @@ fun IglooApp(
     )
     LaunchedEffect(roomPlayRequests) {
         roomPlayRequests.collect { request ->
-            if (roomCanPlay) {
-                videoPlayRequest = request
-                videoPlayOrigin = VideoPlayOrigin.WatchRoom
-            }
+            if (roomCanPlay) launchVideo(request, VideoPlayOrigin.WatchRoom)
         }
     }
     LaunchedEffect(showDetails.openShowId) {
@@ -519,35 +512,37 @@ fun IglooApp(
             musicPlayOrigin = null
         }
     }
-    // The Music pane's launches: a row's Play and Play all arrive at once, Shuffle all once its
-    // first batch has landed. Accepted only while the pane is what the user is looking at — a
-    // batch landing after they opened an overlay or left for Home would put a player over a
-    // surface that never asked for one.
-    LaunchedEffect(musicPlayRequests) {
-        musicPlayRequests.collect { request ->
-            if (launchablePane == IglooDestination.Music) {
-                musicPlayRequest = request
-                musicPlayOrigin = MusicPlayOrigin.MusicPane
-            }
-        }
-    }
-    // The Search pane's launches, under the Music pane's rule.
-    LaunchedEffect(searchPlayRequests) {
-        searchPlayRequests.collect { request ->
-            if (launchablePane == IglooDestination.Search) {
-                musicPlayRequest = request
-                musicPlayOrigin = MusicPlayOrigin.SearchPane
-            }
-        }
-    }
-    // A details page's Play, Shuffle or row Play: the request is built from the page already
-    // on screen, and the origin decides whose closing takes the player with it.
+    // The origin decides whose closing takes the player with it.
     val launchMusic: (MusicPlayOrigin, () -> MusicPlayRequest?) -> Unit = { origin, build ->
         build()?.let { request ->
             musicPlayRequest = request
             musicPlayOrigin = origin
         }
     }
+    // The Music pane's launches: a row's Play and Play all arrive at once, Shuffle all once its
+    // first batch has landed. Accepted only while the pane is what the user is looking at — a
+    // batch landing after they opened an overlay or left for Home would put a player over a
+    // surface that never asked for one.
+    LaunchedEffect(musicPlayRequests) {
+        musicPlayRequests.collect { request ->
+            if (launchablePane == IglooDestination.Music) launchMusic(MusicPlayOrigin.MusicPane) { request }
+        }
+    }
+    // The Search pane's launches, under the Music pane's rule.
+    LaunchedEffect(searchPlayRequests) {
+        searchPlayRequests.collect { request ->
+            if (launchablePane == IglooDestination.Search) launchMusic(MusicPlayOrigin.SearchPane) { request }
+        }
+    }
+    // A music page's Play, Shuffle and row Play, each built from the page already on screen.
+    val musicPageLaunches: (MusicPlayOrigin, (startIndex: Int) -> MusicPlayRequest?) -> MusicPageLaunches =
+        { origin, build ->
+            MusicPageLaunches(
+                play = { launchMusic(origin) { build(0) } },
+                shuffle = { launchMusic(origin) { build(0)?.shuffled() } },
+                playTrack = { index -> launchMusic(origin) { build(index) } },
+            )
+        }
     val loadedAlbum = (albumDetails.details as? DetailsState.Loaded)?.value
     val loadedMusician = (musicianDetails.details as? DetailsState.Loaded)?.value
     // Every overlay's close restores focus through this, in the close callback rather than an
@@ -842,15 +837,16 @@ fun IglooApp(
         // restores onto) but leaves TalkBack traversal, exactly as the shell does under it.
         if (musicianOpen) {
             // The one details slot's fourth occupant, on the album layer's exact contract.
+            val launches = musicPageLaunches(MusicPlayOrigin.MusicianDetails) { index ->
+                loadedMusician?.let { toMusicPlayRequest(it, startIndex = index) }
+            }
             DetailsLayer(hiddenFromAccessibility = musicPlayerOpen) {
                 MusicianDetailsScreen(
                     state = musicianDetails.details,
                     onRetry = onRetryMusicianDetails,
-                    onPlayAll = { launchMusic(MusicPlayOrigin.MusicianDetails) { loadedMusician?.let(::toMusicPlayRequest) } },
-                    onShuffle = { launchMusic(MusicPlayOrigin.MusicianDetails) { loadedMusician?.let { toMusicPlayRequest(it).shuffled() } } },
-                    onPlayTrack = { index ->
-                        launchMusic(MusicPlayOrigin.MusicianDetails) { loadedMusician?.let { toMusicPlayRequest(it, startIndex = index) } }
-                    },
+                    onPlayAll = launches.play,
+                    onShuffle = launches.shuffle,
+                    onPlayTrack = launches.playTrack,
                     likes = trackLikes,
                     onToggleLike = onToggleTrackLike,
                     // A same-slot replacement: the origin stays what opened this overlay, so
@@ -863,18 +859,18 @@ fun IglooApp(
         } else if (albumOpen) {
             // The one details slot's third occupant, hidden from TalkBack while the music player
             // covers it.
+            // The album page only composes the action row with a loaded, non-empty track list,
+            // so the press maps the details already on screen — no deferred-play flow.
+            val launches = musicPageLaunches(MusicPlayOrigin.AlbumDetails) { index ->
+                loadedAlbum?.let { toMusicPlayRequest(it, startIndex = index) }
+            }
             DetailsLayer(hiddenFromAccessibility = musicPlayerOpen) {
                 AlbumDetailsScreen(
                     state = albumDetails.details,
                     onRetry = onRetryAlbumDetails,
-                    // The album page only composes the action row with a loaded, non-empty
-                    // track list, so the press maps the details already on screen — no
-                    // deferred-play flow, unlike the movie's async technical details.
-                    onPlayAlbum = { launchMusic(MusicPlayOrigin.AlbumDetails) { loadedAlbum?.let(::toMusicPlayRequest) } },
-                    onShuffle = { launchMusic(MusicPlayOrigin.AlbumDetails) { loadedAlbum?.let { toMusicPlayRequest(it).shuffled() } } },
-                    onPlayTrack = { index ->
-                        launchMusic(MusicPlayOrigin.AlbumDetails) { loadedAlbum?.let { toMusicPlayRequest(it, startIndex = index) } }
-                    },
+                    onPlayAlbum = launches.play,
+                    onShuffle = launches.shuffle,
+                    onPlayTrack = launches.playTrack,
                     likes = trackLikes,
                     onToggleLike = onToggleTrackLike,
                     // Same-slot replacement, origin untouched (see the musician layer above).
@@ -1448,6 +1444,12 @@ private fun paneBranchOf(destination: IglooDestination): IglooDestination? =
 
 /** Which surface launched the music player; see `musicPlayOrigin` in [IglooApp]. */
 private enum class MusicPlayOrigin { AlbumDetails, MusicianDetails, MusicPane, SearchPane }
+
+private class MusicPageLaunches(
+    val play: () -> Unit,
+    val shuffle: () -> Unit,
+    val playTrack: (Int) -> Unit,
+)
 
 /** Which surface launched the video player; see `videoPlayOrigin` in [IglooApp]. */
 private enum class VideoPlayOrigin {
