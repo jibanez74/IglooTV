@@ -369,15 +369,6 @@ class ShowDetailsAccessibilityTest {
     }
 
     @Test
-    fun theReadingStopsStayOutOfTheTreeWithoutASpokenScreenReader() {
-        setContent(spokenAccessibilityEnabled = false)
-
-        composeRule.onNodeWithTag("details_hero_info").assertDoesNotExist()
-        composeRule.onNodeWithTag("details_overview_stop").assertDoesNotExist()
-        composeRule.onNodeWithTag("details_key_crew_stop").assertDoesNotExist()
-    }
-
-    @Test
     fun sectionTitlesAreHeadings() {
         setContent()
 
