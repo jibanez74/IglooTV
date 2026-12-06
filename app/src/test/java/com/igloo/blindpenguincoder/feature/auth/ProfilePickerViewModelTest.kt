@@ -1,13 +1,11 @@
 package com.igloo.blindpenguincoder.feature.auth
 
 import com.igloo.blindpenguincoder.MainDispatcherRule
-import com.igloo.blindpenguincoder.core.storage.InMemoryPreferencesDataStore
-import com.igloo.blindpenguincoder.core.storage.ServerSettingsStore
 import com.igloo.blindpenguincoder.data.repository.ProfileRepository
-import com.igloo.blindpenguincoder.data.repository.TEST_SERVER
 import com.igloo.blindpenguincoder.data.repository.TestHttp
 import com.igloo.blindpenguincoder.data.repository.authUserJson
 import com.igloo.blindpenguincoder.data.repository.jsonResponse
+import com.igloo.blindpenguincoder.data.repository.picker
 import com.igloo.blindpenguincoder.data.repository.testStoredProfile
 import io.ktor.client.engine.mock.MockRequestHandler
 import kotlinx.coroutines.flow.first
@@ -24,66 +22,21 @@ class ProfilePickerViewModelTest {
     @get:Rule
     val main = MainDispatcherRule()
 
-    private class Fixture(
-        val viewModel: ProfilePickerViewModel,
-        val sessionManager: SessionManager,
-        val http: TestHttp,
-    ) {
-        var requestCount = 0
-        val picker get() = sessionManager.state.value as AppAuthState.ChooseProfile
-    }
+    private class Fixture(val viewModel: ProfilePickerViewModel, val sessionManager: SessionManager)
 
-    private suspend fun fixture(
-        profileCount: Int = 2,
-        hasPin: Boolean = false,
-        handler: MockRequestHandler,
-    ): Fixture {
-        val settings = ServerSettingsStore(InMemoryPreferencesDataStore())
-        settings.save(TEST_SERVER)
-        lateinit var fixture: Fixture
-        val http = TestHttp { request ->
-            fixture.requestCount += 1
-            handler(request)
-        }
-        val sessionManager = http.sessionManager(main.newScope(), settings)
-        fixture = Fixture(ProfilePickerViewModel(sessionManager), sessionManager, http)
-        http.seedVault(
-            *(1..profileCount).map {
-                testStoredProfile(userId = it.toLong(), name = "User$it", hasPin = hasPin)
-            }.toTypedArray(),
+    private suspend fun fixture(profileCount: Int = 2, handler: MockRequestHandler): Fixture {
+        val sessionManager = TestHttp(handler = handler).restoredSession(
+            main.newScope(),
+            *(1..profileCount).map { testStoredProfile(userId = it.toLong(), name = "User$it") }.toTypedArray(),
         )
-        sessionManager.restore()
-        return fixture
+        return Fixture(ProfilePickerViewModel(sessionManager), sessionManager)
     }
 
     @Test
     fun `selecting a profile without a PIN signs it in`() = runTest {
         val fixture = fixture { jsonResponse(authUserJson(id = 1, name = "User1")) }
 
-        fixture.viewModel.select(fixture.picker.profiles.first { it.userId == 1L })
-
-        fixture.sessionManager.state.first { it is AppAuthState.Authenticated }
-    }
-
-    @Test
-    fun `the server decides the PIN gate, not the tile's badge`() = runTest {
-        // Stored without a PIN, because that was true when this TV last signed User1 in.
-        val fixture = fixture { jsonResponse(authUserJson(id = 1, name = "User1", hasPin = true)) }
-
-        fixture.viewModel.select(fixture.picker.profiles.first { it.userId == 1L })
-
-        val state = fixture.sessionManager.state
-            .first { it is AppAuthState.NeedsPin } as AppAuthState.NeedsPin
-        assertEquals(1L, state.profile.userId)
-    }
-
-    @Test
-    fun `a stale PIN badge does not strand a profile whose PIN was removed`() = runTest {
-        val fixture = fixture(hasPin = true) {
-            jsonResponse(authUserJson(id = 1, name = "User1"))
-        }
-
-        fixture.viewModel.select(fixture.picker.profiles.first { it.userId == 1L })
+        fixture.viewModel.select(fixture.sessionManager.picker.profiles.first { it.userId == 1L })
 
         fixture.sessionManager.state.first { it is AppAuthState.Authenticated }
     }
@@ -91,7 +44,7 @@ class ProfilePickerViewModelTest {
     @Test
     fun `reset clears a failure left by an earlier visit to the gate`() = runTest {
         val fixture = fixture { throw java.io.IOException("offline") }
-        fixture.viewModel.select(fixture.picker.profiles.first())
+        fixture.viewModel.select(fixture.sessionManager.picker.profiles.first())
         assertNotNull(fixture.viewModel.uiState.first { it.error != null }.error)
 
         fixture.viewModel.reset()
@@ -103,7 +56,7 @@ class ProfilePickerViewModelTest {
     fun `a transient failure leaves an error on the picker`() = runTest {
         val fixture = fixture { throw java.io.IOException("offline") }
 
-        fixture.viewModel.select(fixture.picker.profiles.first())
+        fixture.viewModel.select(fixture.sessionManager.picker.profiles.first())
 
         assertNotNull(fixture.viewModel.uiState.first { it.error != null }.error)
         assertTrue(fixture.sessionManager.state.value is AppAuthState.ChooseProfile)

@@ -26,7 +26,9 @@ import com.igloo.blindpenguincoder.data.api.SearchApi
 import com.igloo.blindpenguincoder.data.api.ShowApi
 import com.igloo.blindpenguincoder.data.api.VideoPlaybackApi
 import com.igloo.blindpenguincoder.data.api.WatchRoomApi
+import com.igloo.blindpenguincoder.feature.auth.AppAuthState
 import com.igloo.blindpenguincoder.feature.auth.SessionManager
+import com.igloo.blindpenguincoder.feature.auth.SignInResult
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.MockEngineConfig
@@ -91,6 +93,14 @@ class TestHttp(
         authRepository, profiles, settings, serverUrl, authEvents, scope, imageCache, elapsed, networkAccess,
     )
 
+    /** A session manager restored over [profiles] with [TEST_SERVER] saved: two or more is the picker. */
+    suspend fun restoredSession(scope: CoroutineScope, vararg profiles: StoredProfile): SessionManager {
+        val manager = sessionManager(scope, savedServerSettings())
+        seedVault(*profiles)
+        manager.restore()
+        return manager
+    }
+
     /** Puts profiles in the vault without going through a sign-in. */
     fun seedVault(
         vararg profiles: StoredProfile,
@@ -119,6 +129,16 @@ fun testStoredProfile(
     hasPin = hasPin,
     lastUsedAtEpochMillis = lastUsedAtEpochMillis,
 )
+
+/** A settings store with [TEST_SERVER] saved, as the server screen's connect leaves it. */
+suspend fun savedServerSettings() = ServerSettingsStore(InMemoryPreferencesDataStore()).apply { save(TEST_SERVER) }
+
+val SessionManager.picker: AppAuthState.ChooseProfile
+    get() = state.value as AppAuthState.ChooseProfile
+
+/** Picks the stored profile [userId] off the picker, as a press on its tile would. */
+suspend fun SessionManager.signInAsStored(userId: Long): SignInResult =
+    signInAs(picker.profiles.first { it.userId == userId })
 
 fun testServerAddress(origin: String = "http://igloo.test:8080"): ServerAddress =
     (parseServerAddress(origin) as ServerAddressParseResult.Valid).address
