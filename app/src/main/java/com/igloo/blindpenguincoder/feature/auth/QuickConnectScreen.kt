@@ -86,10 +86,7 @@ fun QuickConnectScreen(
     )
 }
 
-/**
- * The screen without its view model, so the vertical budget in docs/design-system.md section 11.1.3
- * can be measured at a fixed phase instead of racing a live pairing loop.
- */
+/** Without its view model, so the §11.1.3 vertical budget can be measured at a fixed phase. */
 @Composable
 internal fun QuickConnectContent(
     phase: QuickConnectPhase,
@@ -100,11 +97,6 @@ internal fun QuickConnectContent(
     onRetryPairing: () -> Unit,
     onSwitchToPassword: () -> Unit,
     onLeave: () -> Unit,
-    /**
-     * Signing out the last profile lands here rather than on the picker, so this screen carries
-     * the same notice slot. A degraded state, so it may push the card into its internal scroll
-     * (section 11.1.3); defaulted, so the layout test's resting-state measurement is unaffected.
-     */
     notice: String? = null,
     spokenAccessibilityEnabled: Boolean = rememberSpokenAccessibilityEnabled(),
 ) {
@@ -201,10 +193,8 @@ internal fun QuickConnectContent(
         }
     }
 
-    // The pairing characters are only focusable while spoken accessibility is on and a code is
-    // up; when they go away they take focus with them. Keyed on exactly that, and not on the
-    // phase itself — a phase flip with spoken accessibility off destroys nothing, and re-firing
-    // there would drag the user off whichever button they were on, mid-approval.
+    // Keyed on whether the code characters exist, not on the phase: re-firing on a phase flip
+    // with spoken accessibility off would drag the user off their button mid-approval.
     val accessibleCodeShown = spokenAccessibilityEnabled && phase is QuickConnectPhase.CodeReady
     LaunchedEffect(accessibleCodeShown) {
         if (!accessibleCodeShown) switchFocus.requestFocus()
@@ -322,8 +312,7 @@ private fun AccessiblePairingCode(
 ) {
     val colors = IglooTheme.colors
     val focusManager = LocalFocusManager.current
-    // Read from the style rather than repeated: IglooTypography scales letterSpacing, so a copy
-    // would lose tracking parity with the same code rendered in sighted mode.
+    // From the style: IglooTypography scales letterSpacing, so a copy would lose tracking parity.
     val characterSpacing = with(LocalDensity.current) {
         IglooTheme.typography.displayCode.letterSpacing.toDp()
     }
@@ -341,10 +330,8 @@ private fun AccessiblePairingCode(
         if (code.isEmpty()) return@LaunchedEffect
         val firstCharacter = pairingCharacterDescription(code, 0)
         onPresented()
-        // Re-anchors on every rotation, including from elsewhere on the screen. That looks like
-        // focus theft and was nearly "fixed" as such, but it is deliberate and asserted by
-        // PairingCodeAccessibilityTest: the code the user is being read has just stopped being
-        // valid, so leaving them on a stale one is the worse failure.
+        // Re-anchoring on every rotation is deliberate (PairingCodeAccessibilityTest): the code
+        // being read has just stopped being valid.
         firstCharacterDescription = if (isReplacement) {
             "Pairing code changed. Focus moved to the first character. $firstCharacter"
         } else {
@@ -374,9 +361,8 @@ private fun AccessiblePairingCode(
                 modifier = Modifier
                     .focusRequester(focusRequesters[index])
                     .onFocusChanged { focusState ->
-                        // Written by index rather than a bare flag so stepping between two
-                        // characters — which unfocuses one and focuses the next in either
-                        // order — never reads as having left the group.
+                        // By index rather than a flag: stepping between two characters unfocuses
+                        // and focuses in either order, which must not read as leaving the group.
                         if (focusState.isFocused) {
                             focusedIndex = index
                         } else if (focusedIndex == index) {
@@ -390,8 +376,6 @@ private fun AccessiblePairingCode(
                             arrivalFocusReceived = false
                         }
                     }
-                    // These characters are the reason this mode exists, and they were the only
-                    // focusables in the app that showed no focus at all.
                     .focusRing(
                         focused = focusedIndex == index,
                         radius = IglooTheme.radius.md,

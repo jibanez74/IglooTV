@@ -6,11 +6,10 @@ import com.igloo.blindpenguincoder.core.ui.countNoun
 import com.igloo.blindpenguincoder.data.api.SearchRoute
 import com.igloo.blindpenguincoder.feature.shared.TabPresentation
 
-/** The five categories the server searches, in the order the All view stacks them. */
+/** In the order the All view stacks them. */
 enum class SearchKind(
-    /** The section heading and the category tab's label. */
     val title: String,
-    /** The spoken form of [title]; the same unless the eye reads an abbreviation. */
+    /** The same as [title] unless the eye reads an abbreviation. */
     val spokenTitle: String,
     private val singular: String,
     private val route: SearchRoute,
@@ -22,10 +21,8 @@ enum class SearchKind(
     Tracks("Tracks", "Tracks", "track", SearchRoute.Tracks),
     ;
 
-    /** The route's path segment: the key every tag and focus-ownership key is built from. */
     val key: String get() = route.segment
 
-    /** `"movie"` / `"movies"`, `"TV show"` / `"TV shows"`, by [count]. */
     fun noun(count: Long): String = countNoun(count, singular)
 
     val icon: ImageVector
@@ -36,11 +33,9 @@ enum class SearchKind(
             Musicians -> IglooIcons.Person
         }
 
-    /** The category's own tab; [SearchTab.kind] is the one place the pairing is spelled. */
     val tab: SearchTab get() = SearchTab.entries.first { it.kind == this }
 }
 
-/** The pane's tab strip: every category at once, then one tab per category. */
 enum class SearchTab(val kind: SearchKind?) {
     All(null),
     Movies(SearchKind.Movies),

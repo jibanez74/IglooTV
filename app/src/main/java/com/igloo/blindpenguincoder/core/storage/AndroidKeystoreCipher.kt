@@ -14,19 +14,12 @@ import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
-/**
- * AES-256/GCM through the AndroidKeyStore. The provider generates a fresh IV per
- * encryption; it is prepended to the ciphertext before Base64 encoding.
- *
- * Every failure returns null rather than throwing: the caller treats that as
- * "no stored secret" and re-authenticates. Nothing is ever logged.
- */
+/** Every failure returns null, never throws: the caller treats it as no stored secret. */
 class AndroidKeystoreCipher(
     private val keyAlias: String = DEFAULT_KEY_ALIAS,
 ) : SecretCipher {
 
-    // Not eager: the container is built on the main thread, and minting a
-    // TEE-backed key there would show up as cold-start jank.
+    // Not eager: the container is built on the main thread, where minting a TEE key is jank.
     private val keyStore: KeyStore by lazy {
         KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }
     }
@@ -72,9 +65,7 @@ class AndroidKeystoreCipher(
                 .setKeySize(KEY_SIZE_BITS)
                 // Forbids caller-supplied IVs, so IV reuse is impossible by construction.
                 .setRandomizedEncryptionRequired(true)
-                // A TV has no lock screen and must restore its session on boot
-                // with nobody present, so neither user auth nor an unlocked
-                // device may gate decryption.
+                // A TV has no lock screen and must restore its session on boot unattended.
                 .setUserAuthenticationRequired(false)
                 .build(),
         )

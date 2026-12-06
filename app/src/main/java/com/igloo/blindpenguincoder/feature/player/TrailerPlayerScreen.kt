@@ -30,13 +30,7 @@ import com.igloo.blindpenguincoder.playback.youtube.onEvent
 import kotlinx.coroutines.delay
 
 /**
- * The trailer player (docs/design-system.md section 11.8.1): a full-screen in-tree overlay whose
- * video surface is the engine's WebView, full-bleed per section 2.5, with all input and chrome
- * in Compose — the surface itself can never take focus. No progress is saved and nothing talks
- * to the Igloo backend; Ended closes the player the same way Back does.
- *
- * The host owns close and focus restoration; this screen's own [BackHandler] handles only
- * chrome dismissal and otherwise calls [onClose]. [engineFactory] has no default because the
+ * §11.8.1. The WebView surface never takes focus. [engineFactory] has no default because the
  * real engine needs the server origin, which is the host's to know.
  */
 @Composable
@@ -67,9 +61,7 @@ fun TrailerPlayerScreen(
         engine.events.collect { event -> state = state.onEvent(event) }
     }
 
-    // The ready watchdog (section 11.8.1): a player that never reaches ready must resolve into
-    // an error the user can act on, not an indefinite spinner. onWatchdogExpired no-ops once
-    // ready, so the expiry needs no cancellation bookkeeping.
+    // Ready watchdog (§11.8.1). onWatchdogExpired no-ops once ready, so it needs no cancelling.
     LaunchedEffect(engine) {
         delay(READY_WATCHDOG_MS)
         state = state.onWatchdogExpired()
@@ -96,8 +88,7 @@ fun TrailerPlayerScreen(
         state = state.onSeekApplied(target)
     }
 
-    // Entry focus: Play/Pause anchors the screen (section 11.4's primary-action pattern); the
-    // error state moves it to Retry, the only control that state has.
+    // Entry focus on Play/Pause (§11.4); the error state moves it to Retry.
     LaunchedEffect(state.phase == TrailerPhase.Error) {
         if (state.phase == TrailerPhase.Error) {
             retryRequester.requestFocus()
@@ -110,8 +101,7 @@ fun TrailerPlayerScreen(
         if (chrome.visible && playing) chrome.visible = false else onClose()
     }
 
-    // Standby must silence playback; on return the user resumes deliberately, so only the
-    // WebView's pipeline is resumed, not the video.
+    // Standby must silence playback; on return only the WebView's pipeline resumes, not the video.
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(engine, lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
@@ -140,7 +130,6 @@ fun TrailerPlayerScreen(
             )
         },
     ) {
-        // The video surface, full-bleed. Fakes have no surface; the black ground stands in.
         key(engine) {
             engine.surface()?.let { surfaceView ->
                 AndroidView(
@@ -187,7 +176,6 @@ fun TrailerPlayerScreen(
     }
 }
 
-/** The chrome: a top title bar and a bottom transport, each on its own section 3.2 scrim. */
 @Composable
 private fun PlayerChrome(
     title: String,

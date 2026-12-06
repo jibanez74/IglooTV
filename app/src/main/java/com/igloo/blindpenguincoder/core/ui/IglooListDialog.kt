@@ -23,19 +23,8 @@ import androidx.compose.ui.semantics.paneTitle
 import com.igloo.blindpenguincoder.core.design.IglooTheme
 
 /**
- * A scrimmed card over one flat, scrolling list of rows, with actions pinned under it: the
- * Playback Settings dialog, the player's track and chapter menus — radio lists with a Done — and
- * the Watch Together dialog's invite checklist with its own buttons. The [IglooConfirmDialog]
- * recipe throughout (section 9.3) — in-tree, one alpha reveal, no exit animation, Back dismisses,
- * focus trapped, and the invoker restores focus in [onDismiss].
- *
- * [rows] draws the rows in list order, giving row `n` the `rowFocus(n)` modifier: up and down
- * walk the list and continue onto the first action, and every other direction cancels so focus
- * search terminates inside the card instead of falling through the scrim. Entry focus lands on
- * row [entryIndex], or on the first action while there are no rows, and moves to the row once a
- * list that arrives late lands. [header] sits above the list, [footer] between it and [buttons],
- * which wires its first action to `entry` (Down from the last row lands there) and its Up to `up`,
- * the last row or null with none. Done, by default.
+ * The [IglooConfirmDialog] recipe (§9.3). Every direction but up/down cancels so focus can't fall
+ * through the scrim; entry focus moves to row [entryIndex] once a late list lands.
  */
 @Composable
 internal fun IglooListDialog(
@@ -61,17 +50,13 @@ internal fun IglooListDialog(
     },
     rows: @Composable ColumnScope.(rowFocus: Modifier.(index: Int) -> Modifier) -> Unit,
 ) {
-    // The host gates its own Back handlers while this is composed (section 9.3).
+    // The host gates its own Back handlers while this is composed (§9.3).
     BackHandler(onBack = onDismiss)
 
     val rowRequesters = remember(rowCount) { List(rowCount) { FocusRequester() } }
     val actionRequester = remember { FocusRequester() }
-    // Entry focus, and again when the remote takes over from touch: a card opened by touch
-    // opens in touch mode, where its clickable rows cannot take focus, so the first key would
-    // otherwise land wherever focus search from nothing goes.
-    // Rows arriving late (a list still loading on entry) take it from the action, but rows going
-    // away take nothing: the player's track menu empties as its engine is replaced, in the frame
-    // that closes it and hands focus back to the transport.
+    // Again when the remote takes over from touch: in touch mode clickable rows can't take focus.
+    // Rows going away take nothing: the track menu empties in the frame that closes it.
     val inputMode = LocalInputModeManager.current.inputMode
     var entered by remember { mutableStateOf(false) }
     LaunchedEffect(inputMode, rowCount > 0) {

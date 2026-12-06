@@ -14,7 +14,6 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.withContext
 
-/** Shared by server setup, restoration, API requests, images, and Media3 loader threads. */
 interface NetworkAccess {
     suspend fun awaitAccess(url: String)
     /** Loader-thread check: never wait for UI while ExoPlayer may be releasing on main. */
@@ -37,11 +36,7 @@ data class LocalNetworkPermissionState(
 
 class LocalNetworkPermissionException : IOException("Allow local network access to connect to this server.")
 
-/**
- * Permission policy independent of Android and injectable in tests. One automatic request per
- * installation; denial leaves work suspended until an explicit Retry or Settings recovery.
- * No credentials or server settings belong to this coordinator.
- */
+/** One automatic request per installation; a denial suspends work until Retry or Settings. */
 class LocalNetworkPermissionCoordinator(
     private val permissionGranted: () -> Boolean,
     private val wasRequested: () -> Boolean,
@@ -91,7 +86,7 @@ class LocalNetworkPermissionCoordinator(
         _state.update { it.copy(requestPending = true, requestId = it.requestId + 1) }
     }
 
-    /** Claim delivery once across Activity recreation; process recreation starts a fresh claim. */
+    /** Delivered once across Activity recreation; process recreation starts a fresh claim. */
     @Synchronized
     fun claimPermissionRequest(requestId: Int): Boolean {
         if (!state.value.requestPending || state.value.requestId != requestId || deliveredRequest == requestId) return false
@@ -105,13 +100,11 @@ class LocalNetworkPermissionCoordinator(
         refresh()
     }
 
-    /** Activity Result callback; a denial does not request again or discard the pending work. */
     fun onPermissionResult() {
         _state.update { it.copy(requestPending = false) }
         refresh()
     }
 
-    /** Re-read on resume, including return from system settings and permission revocation. */
     fun refresh() {
         val granted = permissionGranted()
         _state.update {
@@ -123,24 +116,18 @@ class LocalNetworkPermissionCoordinator(
         }
     }
 
-    /** Switching servers cancels old work; saved settings and credentials are untouched. */
+    /** Cancels old work on a server switch; saved settings and credentials are untouched. */
     fun cancelPending() {
         _state.update { it.copy(blockedHost = null, cancelled = it.cancelled + 1) }
     }
 }
 
-/**
- * Every scheme that opens a socket to the host. A watch room's WebSocket upgrade reaches the gate
- * with a `ws`/`wss` URL, so leaving those out would let the room connect to a LAN server without
- * the permission.
- */
+/** `ws`/`wss` too, or a watch room's WebSocket could reach a LAN server without permission. */
 private val NETWORK_SCHEMES = setOf("http", "https", "ws", "wss")
 
 /**
- * Resolve ordinary DNS off main as well: a public-looking hostname can resolve to a LAN IP.
- * Recognise .local before resolving, since mDNS itself needs permission. Failed DNS is left to
- * the HTTP stack to report normally. Android remains the final authority for redirects and
- * addresses that change between DNS resolution and socket connection.
+ * Resolves DNS too, as a public-looking name can resolve to a LAN IP; `.local` is recognised first
+ * since mDNS itself needs permission. Android stays the final authority on redirects.
  */
 internal fun isLocalNetworkUrl(
     url: String,

@@ -16,19 +16,13 @@ import coil3.compose.AsyncImage
 import coil3.compose.AsyncImagePainter
 import com.igloo.blindpenguincoder.core.design.IglooTheme
 
-/**
- * Whether the artwork at [imageUrl] is on screen: it is until the decode fails, and [loaded] says
- * the decode has landed. Hoisted through [rememberArtworkState] by a surface whose own treatment
- * depends on it — text drawn over the art needs the over-media colours only while there is art
- * under it (section 3.2), and a URL alone would paint them over the bare fill while it loads.
- */
+/** Over-media text colours apply only while art is under them (§3.2), not while it loads. */
 @Stable
 internal class ArtworkState(val imageUrl: String?) {
     var loaded by mutableStateOf(false)
     var failed by mutableStateOf(false)
     val showsArtwork: Boolean get() = imageUrl != null && !failed
 
-    /** What the image's painter reports, wherever the image is drawn: decoded, or failed. */
     fun onPainterState(painter: AsyncImagePainter.State) {
         when (painter) {
             is AsyncImagePainter.State.Success -> loaded = true
@@ -42,11 +36,7 @@ internal class ArtworkState(val imageUrl: String?) {
 internal fun rememberArtworkState(imageUrl: String?): ArtworkState =
     remember(imageUrl) { ArtworkState(imageUrl) }
 
-/**
- * Artwork cropped to fill its box, or [fallbackIcon] at `icons.lg` when there is none or it fails
- * to load; the caller's box centres the glyph and paints the ground both sit on. Decorative: the
- * text beside it says everything, so neither reaches TalkBack.
- */
+/** Decorative: the text beside it says everything. */
 @Composable
 internal fun ArtworkOrGlyph(
     imageUrl: String?,
@@ -61,7 +51,6 @@ internal fun ArtworkOrGlyph(
     }
 }
 
-/** [state]'s artwork cropped to fill its box, reporting the decode back into [state]. Decorative. */
 @Composable
 internal fun ArtworkImage(state: ArtworkState, modifier: Modifier = Modifier) {
     AsyncImage(

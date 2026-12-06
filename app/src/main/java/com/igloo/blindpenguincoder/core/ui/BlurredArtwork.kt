@@ -18,12 +18,7 @@ import coil3.transform.Transformation
 import com.igloo.blindpenguincoder.core.design.IglooMotion
 import com.igloo.blindpenguincoder.core.design.iglooTween
 
-/**
- * A hero's picture: the title's backdrop, or — when it has none, or it fails to load — its
- * poster as a soft wash filling the same box, so the band still reads as that title's media
- * (docs/design-system.md section 3.2). With neither, nothing is drawn and the caller's
- * missing-media tile shows. [backdrop] and [poster] report their decodes as [ArtworkImage] does.
- */
+/** §3.2: with no backdrop, the poster fills the same box as a soft wash. */
 @Composable
 internal fun BackdropOrBlurredPoster(
     backdrop: ArtworkState,
@@ -36,10 +31,6 @@ internal fun BackdropOrBlurredPoster(
     }
 }
 
-/**
- * The alpha a hero's [BackdropOrBlurredPoster] fades in on: 0 until [backdrop], or [poster]
- * standing in for it, has decoded, then 1 over a page's motion.
- */
 @Composable
 internal fun animatePictureAlpha(backdrop: ArtworkState, poster: ArtworkState, label: String): State<Float> {
     val loaded = if (backdrop.showsArtwork) backdrop.loaded else poster.showsArtwork && poster.loaded
@@ -51,11 +42,8 @@ internal fun animatePictureAlpha(backdrop: ArtworkState, poster: ArtworkState, l
 }
 
 /**
- * [state]'s image blurred past recognising and cropped to fill its box. The web does this with a
- * CSS blur; here `Modifier.blur` needs API 31 and the Shield and the Fire TV stick are API 30. So
- * the image is decoded a few dozen pixels wide, box-blurred on that handful of pixels, and
- * stretched to the box: the stretch is most of the softness, and the blur takes the blocks out
- * of it. Decorative.
+ * `Modifier.blur` needs API 31 and the Shield and Fire TV stick are API 30, so the image is decoded
+ * a few dozen pixels wide, box-blurred, and stretched to the box.
  */
 @Composable
 private fun BlurredArtwork(state: ArtworkState, modifier: Modifier = Modifier) {
@@ -93,11 +81,7 @@ private object BoxBlurTransformation : Transformation() {
     }
 }
 
-/**
- * Blurs [pixels], an ARGB image [width] by [height], in place: [passes] rounds of a box average
- * [radius] pixels to each side, across then down. Three passes are close to a Gaussian. Edges
- * repeat their outermost pixel, so the picture does not darken toward its border.
- */
+/** Three passes approximate a Gaussian; edges repeat their outermost pixel, so no dark border. */
 internal fun boxBlur(pixels: IntArray, width: Int, height: Int, radius: Int, passes: Int) {
     if (radius <= 0 || width <= 0 || height <= 0) return
     val line = IntArray(maxOf(width, height))
@@ -107,7 +91,6 @@ internal fun boxBlur(pixels: IntArray, width: Int, height: Int, radius: Int, pas
     }
 }
 
-/** One row or column of [boxBlur]: a sliding window over [length] pixels [step] apart. */
 private fun blurLine(pixels: IntArray, line: IntArray, start: Int, step: Int, length: Int, radius: Int) {
     for (i in 0 until length) line[i] = pixels[start + i * step]
     val window = radius * 2 + 1
@@ -134,7 +117,7 @@ private fun blurLine(pixels: IntArray, line: IntArray, start: Int, step: Int, le
     }
 }
 
-/** The stand-in's longer side as decoded: detail is the one thing a wash must not have. */
+/** Detail is the one thing a wash must not have. */
 private const val BLUR_DECODE_PX = 96
 
 private const val BLUR_RADIUS_PX = 3

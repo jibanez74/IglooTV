@@ -49,12 +49,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
-/** One Continue Watching card: a movie or a TV episode, each with its progress ready to draw. */
 sealed interface HomeContinueItem {
-    /**
-     * The rail's `Long` item key. A movie id and an episode id can collide, so the kind rides
-     * in the low bit: a movie is `id * 2`, an episode `id * 2 + 1`.
-     */
+    /** A movie id and an episode id can collide, so the kind rides in the low bit. */
     val railKey: Long
     val progressFraction: Float
     val progressDescription: String
@@ -67,11 +63,9 @@ sealed interface HomeContinueItem {
         override val railKey: Long get() = movie.id * 2
     }
 
-    /** Wears the show's poster so the rail keeps one aspect; the episode is named below it. */
     data class Episode(
         val episodeId: Long,
         val showTitle: String,
-        /** "S1 E3" */
         val episodeCode: String,
         val episodeName: String,
         val posterUrl: String?,
@@ -83,7 +77,7 @@ sealed interface HomeContinueItem {
     }
 }
 
-/** A theater movie ready to render (section 11.3.2) — TMDB content, not library content. */
+/** §11.3.2: TMDB content, not library content. */
 data class HomeTheaterMovie(
     val id: Long,
     val title: String,
@@ -92,26 +86,15 @@ data class HomeTheaterMovie(
     val rating: Double?,
 )
 
-/** The rails Home renders, in the order it renders them (docs/design-system.md section 11.3). */
+/** In render order (§11.3). */
 enum class HomeRail { ContinueWatching, LatestMovies, LatestShows, LatestAlbums, InTheaters }
 
-/**
- * What a hero page features, in the order the pages stand (section 11.3.1): what is in progress
- * first — the web billboard's lead — then the newest movie and the newest show.
- */
+/** In page order (§11.3.1). */
 enum class HomeHeroKind { Continue, Movie, Show }
 
 /**
- * One featured title, render-ready (section 11.3.1). Every field but kind, id and title may be
- * absent. [extent] is what the title runs to — "2h 50m" for a movie, "3 Seasons" for a show —
- * and [metadataDescription] is the metadata row's one spoken sentence, composed here so the chips
- * the row draws never reach TalkBack one by one.
- *
- * The [HomeHeroKind.Continue] page alone carries the last two. [progressFraction] is how far in
- * the title is, drawn as a strip under the metadata, whose [extent] there ends in the time left.
- * [resumeLabel] is set when what is in progress is an episode — [id] is then the episode's — and
- * names the press for TalkBack in its Continue Watching card's words: the press resumes it, as
- * the card's does, where a movie's opens the movie's page.
+ * §11.3.1. [metadataDescription] is composed here so the chips never reach TalkBack one by one;
+ * [resumeLabel] is set only for an episode in progress, and [id] is then the episode's.
  */
 data class HomeHero(
     val kind: HomeHeroKind,
@@ -124,29 +107,18 @@ data class HomeHero(
     val ratingBadge: RatingBadgeSpec?,
     val extent: String?,
     val metadataDescription: String?,
-    /** Stands in for a missing backdrop, blurred (section 3.2). */
     val posterUrl: String? = null,
     val progressFraction: Float? = null,
     val resumeLabel: String? = null,
 )
 
-/**
- * No Error member on purpose: a hero page that cannot load hides instead. The movie and show
- * pages share their Recently Added rails' data and Retry. A details failure affects
- * only its hero page; the rail's cards remain available.
- *
- * [Loaded] holds one page per feature that loaded, in [HomeHeroKind]'s order, less the newest
- * movie's page when that movie is the one in progress and already leads. The hero stays [Loading]
- * until every feature has settled, so a page never appears or disappears under the user's focus
- * mid-load and the announced "1 of 2" is right from the first word.
- */
+/** No Error member: a failed page hides. Stays [Loading] until every feature has settled. */
 sealed interface HomeHeroState {
     data object Loading : HomeHeroState
     data object Hidden : HomeHeroState
     data class Loaded(val pages: List<HomeHero>) : HomeHeroState
 }
 
-/** Everything Home draws. One object, so a new rail does not re-thread every composable. */
 data class HomeUiState(
     val hero: HomeHeroState = HomeHeroState.Loading,
     val continueWatching: IglooRailState<HomeContinueItem> = IglooRailState.Loading,
@@ -154,7 +126,6 @@ data class HomeUiState(
     val latestShows: IglooRailState<PosterItem> = IglooRailState.Loading,
     val latestAlbums: IglooRailState<AlbumCardUi> = IglooRailState.Loading,
     val inTheaters: IglooRailState<HomeTheaterMovie> = IglooRailState.Loading,
-    /** Why the last episode press did not reach the player; cleared by the next press. */
     val playbackNotice: String? = null,
 )
 
@@ -163,7 +134,6 @@ class HomeViewModel(
     private val shows: ShowRepository,
     private val music: MusicRepository,
     private val serverUrl: ServerUrlProvider,
-    /** Shared with the show page and the player, so every surface prepares an episode the same way. */
     episodePreparer: EpisodePlayPreparer,
 ) : ViewModel() {
 
@@ -172,38 +142,28 @@ class HomeViewModel(
 
     private val loads = mutableMapOf<HomeRail, Job>()
 
-    /** Each featured title's own load state; [HomeHeroState] is composed from them in order. */
     private val features: MutableMap<HomeHeroKind, Feature> =
         HomeHeroKind.entries.associateWithTo(mutableMapOf()) { Feature.Loading }
 
-    // The notice it posts is Home's own.
     private val episodeLauncher = EpisodePlayLauncher(
         scope = viewModelScope,
         preparer = episodePreparer,
         onNotice = { notice -> _uiState.update { it.copy(playbackNotice = notice) } },
     )
 
-    /** An episode ready to play, once its preparation succeeded; the host opens the player. */
     val playRequests: Flow<VideoPlayRequest> get() = episodeLauncher.playRequests
 
-    /**
-     * Re-reads every rail. Driven by the host's start effect rather than `init`, so a TV woken
-     * from standby days later does not keep showing the library as it was when the session began.
-     */
+    /** Driven by the host's start effect, not `init`, so a TV woken days later re-reads. */
     fun refresh() {
-        // The refresh owns the notice: a preparation from before the app left the foreground
-        // must not post one, or open a player, behind the cleared state — nor may one already
-        // built but not yet delivered, which a recreated host would otherwise pick up.
+        // A stale preparation must not post a notice or open a player behind the cleared state.
         episodeLauncher.reset()
         HomeRail.entries.forEach { load(it, userInitiated = false) }
     }
 
-    /** Refreshes only the rail a watched mutation can change, retaining loaded cards in place. */
     fun refreshContinueWatching() {
         loadContinueWatching(userInitiated = false)
     }
 
-    /** The Retry the error state offers. Unlike [refresh] there is no content to protect. */
     fun retry(rail: HomeRail) = load(rail, userInitiated = true)
 
     private fun load(rail: HomeRail, userInitiated: Boolean) = when (rail) {
@@ -220,7 +180,7 @@ class HomeViewModel(
             setFeature(HomeHeroKind.Continue, Feature.Loading)
         }
         launchLoad(HomeRail.ContinueWatching) {
-            // Server order is the contract (most recently watched first) — do not re-sort.
+            // Server order is the contract (most recently watched first); do not re-sort.
             val result = movies.continueWatching().withApiBaseUrl(serverUrl)
             val next = result.toRailState { (inProgress, apiBaseUrl) ->
                 inProgress.mapNotNull { item -> toContinueItem(item, apiBaseUrl) }
@@ -233,8 +193,7 @@ class HomeViewModel(
                     ),
                 )
             }
-            // The hero's lead page is the rail's first card (section 11.3.1): one response, so
-            // the two can never name different titles.
+            // §11.3.1: lead page and rail share one response, so they never name different titles.
             when (result) {
                 is ApiResult.Failure -> hideFeatureOrKeep(HomeHeroKind.Continue, userInitiated)
                 is ApiResult.Success -> {
@@ -243,14 +202,12 @@ class HomeViewModel(
                         toContinueItem(item, apiBaseUrl)
                             ?.let { card -> toContinueHero(item, card, apiBaseUrl) }
                     }
-                    // Nothing in progress has no page to protect: hide unconditionally.
                     setFeature(HomeHeroKind.Continue, lead?.let(Feature::Loaded) ?: Feature.Hidden)
                 }
             }
         }
     }
 
-    /** [card] as the hero's lead page; the response's own backdrop and overview fill it. */
     private fun toContinueHero(
         item: ContinueWatchingItem,
         card: HomeContinueItem,
@@ -299,8 +256,7 @@ class HomeViewModel(
             item.isEpisode -> HomeContinueItem.Episode(
                 episodeId = item.id,
                 showTitle = item.title,
-                // The contract requires all three on an episode; a row missing one cannot be
-                // named honestly, so it is dropped rather than drawn with a broken subtitle.
+                // A row missing one cannot be named honestly, so it is dropped.
                 episodeCode = formatEpisodeCode(
                     seasonNumber = item.seasonNumber ?: return null,
                     episodeNumber = item.episodeNumber ?: return null,
@@ -314,11 +270,7 @@ class HomeViewModel(
         }
     }
 
-    /**
-     * A Continue Watching episode card's press: the launcher prepares the episode and, once its
-     * reads land, emits the request the host opens the player with. The card is drawn with its
-     * progress bar under a rail named for resuming, so the player resumes without asking again.
-     */
+    /** The card shows progress under a resume rail, so the player resumes without asking. */
     fun resumeEpisode(episodeId: Long) = episodeLauncher.launch(episodeId, promptForResume = false)
 
     private fun loadLatestMovies(userInitiated: Boolean) {
@@ -350,10 +302,9 @@ class HomeViewModel(
         launchLoad(HomeRail.LatestShows) {
             val result = shows.latestShows()
             val next = result.withApiBaseUrl(serverUrl).toRailState { (latest, apiBaseUrl) ->
-                // Preserve the server's newest-first order and cap of 12.
+                // Server order (newest first, capped at 12) is the contract.
                 latest.map { it.toPosterItem(apiBaseUrl) }
             }
-            // Publish the rail before enriching its first show for the hero.
             _uiState.update {
                 it.copy(latestShows = next.orKeepContent(it.latestShows, keep = !userInitiated))
             }
@@ -369,8 +320,7 @@ class HomeViewModel(
             _uiState.update { it.copy(latestAlbums = IglooRailState.Loading) }
         }
         launchLoad(HomeRail.LatestAlbums) {
-            // Server order is the contract (newest first) — do not re-sort. SimpleAlbum carries
-            // no timestamp, so the route's own order is the only recency the client can show.
+            // Server order is the contract: SimpleAlbum has no timestamp to sort by.
             val next = music.latestAlbums().toRailState { albums -> albums.map { it.toCardUi() } }
             _uiState.update {
                 it.copy(latestAlbums = next.orKeepContent(it.latestAlbums, keep = !userInitiated))
@@ -386,9 +336,7 @@ class HomeViewModel(
             val next = movies.moviesInTheaters().withApiBaseUrl(serverUrl)
                 .toRailState { (theater, apiBaseUrl) ->
                     theater
-                        // The TMDB route's order is not a contract the way the library rails' is;
-                        // newest release first, matching the web client's own client-side sort.
-                        // "YYYY-MM-DD" dates sort correctly as strings.
+                        // TMDB's order is no contract: newest first, like the web.
                         .sortedByDescending { it.releaseDate }
                         .map { movie ->
                             HomeTheaterMovie(
@@ -411,12 +359,7 @@ class HomeViewModel(
         }
     }
 
-    /**
-     * A hero page features the newest addition of its kind (section 11.3.1), so its subject comes
-     * out of the rail's own response — one source, and the rail's Retry re-runs the page for free.
-     * Only the backdrop, overview, and metadata need the second request, [hero], made within the
-     * same cancellable job.
-     */
+    /** §11.3.1: the subject comes from the rail's own response, so its Retry re-runs the page. */
     private suspend fun <T> loadFeature(
         kind: HomeHeroKind,
         latest: ApiResult<List<T>>,
@@ -429,7 +372,6 @@ class HomeViewModel(
                 return
             }
             is ApiResult.Success -> latest.value.firstOrNull() ?: run {
-                // An empty library has no page to protect: hide unconditionally.
                 setFeature(kind, Feature.Hidden)
                 return
             }
@@ -440,7 +382,6 @@ class HomeViewModel(
         }
     }
 
-    /** The hero's [orKeepContent]: a background refresh that fails leaves a loaded page alone. */
     private fun hideFeatureOrKeep(kind: HomeHeroKind, userInitiated: Boolean) {
         if (!userInitiated && features.getValue(kind) is Feature.Loaded) return
         setFeature(kind, Feature.Hidden)
@@ -462,10 +403,7 @@ class HomeViewModel(
         _uiState.update { it.copy(hero = hero) }
     }
 
-    /**
-     * A foreground refresh can arrive while the previous one is still in flight; without this
-     * the older response can land last and overwrite the newer one.
-     */
+    /** Without the cancel, an older in-flight response can land last and overwrite a newer one. */
     private fun launchLoad(rail: HomeRail, block: suspend () -> Unit) {
         loads[rail]?.cancel()
         loads[rail] = viewModelScope.launch { block() }
@@ -537,22 +475,16 @@ class HomeViewModel(
         tmdbImageUrl(apiBaseUrl = apiBaseUrl, size = TmdbImageSize.W500, path = path)
 }
 
-/** What a press on an episode in progress does, for TalkBack: its card's label and the hero's. */
 internal fun continueEpisodeActionLabel(episode: HomeContinueItem.Episode): String =
     "Resume ${episode.showTitle} ${episode.episodeCode}"
 
-/** One featured title's own load state, before the hero composes its pages (section 11.3.1). */
 private sealed interface Feature {
     data object Loading : Feature
     data object Hidden : Feature
     data class Loaded(val hero: HomeHero) : Feature
 }
 
-/**
- * The hero's metadata row as one sentence, in the order the row draws it: rating badge,
- * certification chip, then the year and extent. Every field is guarded against zero upstream —
- * the scraper writes TMDB's "no data" as a valid 0, and an unrated title must not read "0.0".
- */
+/** Zeros are guarded upstream: TMDB's "no data" arrives as 0, and must not read "0.0". */
 internal fun heroMetadataDescription(
     ratingBadge: RatingBadgeSpec?,
     certification: String?,

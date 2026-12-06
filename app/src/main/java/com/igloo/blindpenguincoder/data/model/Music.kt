@@ -11,11 +11,7 @@ data class SimpleAlbum(
     val musician: SqlNullString,
 )
 
-/**
- * One row of the library track list (`GET /music/tracks`, `/music/tracks/liked`,
- * `/music/tracks/shuffle`). [duration] is in **milliseconds**. The album and musician columns
- * are LEFT JOINs, so each arrives wrapped and is absent when the join found nothing.
- */
+/** [duration] is in **milliseconds**. The album and musician columns are LEFT JOINs. */
 @Serializable
 data class TrackListItem(
     val id: Long,
@@ -28,7 +24,6 @@ data class TrackListItem(
     @SerialName("musician_name") val musicianName: SqlNullString,
 )
 
-/** One `GET /music/musicians` list entry; the server sorts by a `sort_name` it does not send. */
 @Serializable
 data class SimpleMusician(
     val id: Long,
@@ -38,7 +33,6 @@ data class SimpleMusician(
     @SerialName("track_count") val trackCount: Long,
 )
 
-/** Payload of `MusicStatsEnvelope.data`. */
 @Serializable
 data class MusicStats(
     @SerialName("total_albums") val totalAlbums: Long,
@@ -46,13 +40,11 @@ data class MusicStats(
     @SerialName("total_musicians") val totalMusicians: Long,
 )
 
-/** Payload of `LatestAlbumsEnvelope.data`. */
 @Serializable
 data class LatestAlbumsData(
     val albums: List<SimpleAlbum>,
 )
 
-/** Payload of `AlbumsEnvelope.data`. */
 @Serializable
 data class AlbumsData(
     val albums: List<SimpleAlbum>,
@@ -60,7 +52,6 @@ data class AlbumsData(
     @SerialName("total_pages") val totalPages: Long,
 )
 
-/** The full album row, as `GET /music/albums/details/{id}` returns it. */
 @Serializable
 data class Album(
     val id: Long,
@@ -71,10 +62,7 @@ data class Album(
     val cover: SqlNullString,
 )
 
-/**
- * A track as the album details payload carries it; only the fields the detail page reads are
- * typed. [duration] is in **milliseconds**.
- */
+/** [duration] is in **milliseconds**. */
 @Serializable
 data class AlbumTrack(
     val id: Long,
@@ -88,21 +76,19 @@ data class AlbumTrack(
     @SerialName("musician_id") val musicianId: SqlNullInt64,
 )
 
-/** An album's artist — a musician row on the wire; only what the detail page reads is typed. */
 @Serializable
 data class AlbumArtist(
     val id: Long,
     val name: String,
 )
 
-/** One track→genre-tag association from the album details payload. */
 @Serializable
 data class TrackGenre(
     @SerialName("track_id") val trackId: Long,
     val tag: String,
 )
 
-/** Payload of `AlbumDetailsEnvelope.data`. [totalDuration] is in milliseconds. */
+/** [totalDuration] is in milliseconds. */
 @Serializable
 data class AlbumDetailsData(
     val album: Album,
@@ -113,7 +99,6 @@ data class AlbumDetailsData(
     @SerialName("total_duration") val totalDuration: Long,
 )
 
-/** Payload of `MusiciansEnvelope.data`. */
 @Serializable
 data class MusiciansData(
     val musicians: List<SimpleMusician>,
@@ -121,10 +106,6 @@ data class MusiciansData(
     @SerialName("total_pages") val totalPages: Long,
 )
 
-/**
- * The musician row under `GET /music/musicians/{id}`'s `musician`; only what the detail page
- * reads is typed (`sort_name`, `spotify_id` and the timestamps are left to `ignoreUnknownKeys`).
- */
 @Serializable
 data class Musician(
     val id: Long,
@@ -133,7 +114,6 @@ data class Musician(
     val thumb: SqlNullString,
 )
 
-/** One album of a musician's discography, newest release first; the card's fields only. */
 @Serializable
 data class MusicianAlbum(
     val id: Long,
@@ -142,10 +122,7 @@ data class MusicianAlbum(
     val year: SqlNullInt64,
 )
 
-/**
- * One track across a musician's albums. Carries its album but no musician columns — the
- * musician is the resource being read. [duration] is in **milliseconds**.
- */
+/** [duration] is in **milliseconds**. */
 @Serializable
 data class MusicianTrack(
     val id: Long,
@@ -155,7 +132,7 @@ data class MusicianTrack(
     @SerialName("album_title") val albumTitle: SqlNullString,
 )
 
-/** Payload of `MusicianDetailsEnvelope.data`. [totalDuration] is in milliseconds. */
+/** [totalDuration] is in milliseconds. */
 @Serializable
 data class MusicianDetailsData(
     val musician: Musician,
@@ -165,7 +142,6 @@ data class MusicianDetailsData(
     @SerialName("total_duration") val totalDuration: Long,
 )
 
-/** Payload of `TracksEnvelope.data`. */
 @Serializable
 data class TracksData(
     val tracks: List<TrackListItem>,
@@ -173,13 +149,11 @@ data class TracksData(
     @SerialName("has_more") val hasMore: Boolean,
 )
 
-/** Payload of `ShuffleTracksEnvelope.data`. */
 @Serializable
 data class ShuffleTracksData(
     val tracks: List<TrackListItem>,
 )
 
-/** Payload of `LikedTrackIDsEnvelope.data`. */
 @Serializable
 data class LikedTrackIdsData(
     @SerialName("liked_track_ids") val likedTrackIds: List<Long>,

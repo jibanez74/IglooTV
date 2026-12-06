@@ -1,4 +1,3 @@
-// DefaultLoadControl and LoadControl are part of Media3's unstable surface.
 @file:androidx.annotation.OptIn(UnstableApi::class)
 
 package com.igloo.blindpenguincoder.playback.media3
@@ -14,17 +13,8 @@ import androidx.media3.exoplayer.trackselection.ExoTrackSelection
 import androidx.media3.exoplayer.upstream.Allocator
 
 /**
- * Media3 buffers media in byte arrays on the Java heap, loading until about 144 MB of video and
- * audio are buffered by default. A high-bitrate remux reaches that within half a minute; on a
- * 192 MB heap that left nothing for the rest of the app, and the next allocation (a subtitle
- * bitmap, the player UI) crashed it. Loading now stops at a third of the heap, and never later
- * than Media3's default.
- *
- * That target only stops new loads: a load in progress (a whole HLS segment) finishes, and a
- * subtitle stream reads on until 1 MiB of it has arrived since it was last continued (see
- * [SubtitleStreamPeriod]). So the allocator is also capped, at half the heap: a load that reaches
- * the cap waits for playback to release what it has played. [BoundedAllocator] names the two cases
- * it lets through, a player stalled waiting on that load and a load being cancelled.
+ * Media3 buffers ~144 MB on the Java heap by default; on a 192 MB heap a high-bitrate remux crashed
+ * the app. Loads stop at a third of the heap, and the allocator caps in-progress loads at half.
  */
 internal class HeapBoundedLoadControl(
     private val delegate: LoadControl,
@@ -33,7 +23,6 @@ internal class HeapBoundedLoadControl(
 
     private val allocators = HashMap<PlayerId, BoundedAllocator>()
 
-    /** Tells every player's allocator whether its player is buffering (see [BoundedAllocator]). */
     @Volatile
     var playerNeedsData: Boolean = false
         set(value) {
@@ -85,9 +74,8 @@ internal class HeapBoundedLoadControl(
 }
 
 /**
- * The caller must set [HeapBoundedLoadControl.playerNeedsData] from its player's
- * `onPlaybackStateChanged`: without it, a stalled player's only way past the cap is a cancelled
- * load (see [BoundedAllocator]).
+ * Callers must set [HeapBoundedLoadControl.playerNeedsData], or a stalled player can't pass the
+ * cap.
  */
 internal fun heapBoundedLoadControl(): HeapBoundedLoadControl {
     val maxHeapBytes = Runtime.getRuntime().maxMemory()
@@ -102,10 +90,6 @@ internal fun heapBoundedLoadControl(): HeapBoundedLoadControl {
 internal fun videoBufferBudgetBytes(maxHeapBytes: Long): Int =
     minOf(maxHeapBytes / 3, MEDIA3_DEFAULT_BUFFER_BYTES.toLong()).toInt()
 
-/**
- * Where loads wait, keeping half the heap for the rest of the app; [BoundedAllocator] has the two
- * exceptions.
- */
 internal fun allocationCapBytes(maxHeapBytes: Long): Long = maxHeapBytes / 2
 
 internal const val MEDIA3_DEFAULT_BUFFER_BYTES =

@@ -12,19 +12,11 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
-/**
- * Like state for every track row in the app — the Tracks tab, album details and musician
- * details all read this one set, so no two surfaces can disagree about a heart.
- *
- * [likedIds] is null until `GET /music/tracks/liked-ids` has landed once; a row's Like control
- * is inert until then, because the POST is a server-side toggle and flipping an unknown value
- * would be a guess. A failed re-seed keeps the last-known set rather than blanking it.
- */
+// [likedIds] is null until seeded; Like is inert until then because the POST is a server-side
+// toggle and flipping an unknown value would be a guess.
 data class TrackLikesUiState(
     val likedIds: Set<Long>? = null,
-    /** Tracks with a write in flight or queued; drives the pending treatment on that control only. */
     val pendingIds: Set<Long> = emptySet(),
-    /** The last failed write, worded for the notice slot; cleared by the next accepted press. */
     val notice: String? = null,
 ) {
     fun isLiked(id: Long): Boolean? = likedIds?.contains(id)
@@ -39,23 +31,17 @@ class TrackLikesViewModel(
 
     private var seedJob: Job? = null
 
-    /** Accepted presses not yet written, per track; each press is one toggle POST. */
+    // Each press is one toggle POST.
     private val queuedPresses = mutableMapOf<Long, Int>()
     private val workers = mutableMapOf<Long, Job>()
 
-    /** Tracks whose queue saw a failure; the set is re-read once the queue drains (the rollback). */
     private val reseedAfterDrain = mutableSetOf<Long>()
 
-    /** The host's START effect: the first call seeds, later ones re-read keeping what is shown. */
     fun refresh() {
         seedJob?.cancel()
         seedJob = viewModelScope.launch { seed() }
     }
 
-    /**
-     * Optimistic flip; the write follows in per-track FIFO order. Ignored while the set is
-     * unseeded — the control is inert then, and a press on it announces nothing.
-     */
     fun toggle(id: Long) {
         val liked = _uiState.value.likedIds ?: return
         _uiState.update {
@@ -76,8 +62,8 @@ class TrackLikesViewModel(
                 queuedPresses[id] = queuedPresses.getValue(id) - 1
                 when (val result = music.toggleTrackLike(id)) {
                     is ApiResult.Success -> {
-                        // The response is truth only once every accepted press has been written;
-                        // mid-queue it describes a state the user has already pressed past.
+                        // The response is truth only once every accepted press is written;
+                        // mid-queue it is stale.
                         if ((queuedPresses[id] ?: 0) == 0) {
                             _uiState.update {
                                 val liked = it.likedIds ?: return@update it
@@ -101,9 +87,8 @@ class TrackLikesViewModel(
             queuedPresses.remove(id)
             workers.remove(id)
             _uiState.update { it.copy(pendingIds = it.pendingIds - id) }
-            // Drained with at least one failure: the displayed value may be a flip the server
-            // never applied, and there is no per-track status read, so the whole set is re-read.
-            // The track left the pending set first, so the seed is allowed to repaint it.
+            // A failure may have left a flip the server never applied, and there is no per-track
+            // read, so re-read the whole set.
             if (reseedAfterDrain.remove(id)) {
                 seedJob?.cancel()
                 seedJob = launch { seed() }
@@ -114,8 +99,8 @@ class TrackLikesViewModel(
     private suspend fun seed() {
         when (val result = music.likedTrackIds()) {
             is ApiResult.Success -> _uiState.update { state ->
-                // A press accepted while the read was in flight owns its own value until its
-                // write settles; the seed must not paint over it.
+                // A press accepted while the read was in flight owns its value until its write
+                // settles.
                 val pending = state.pendingIds
                 val shownPending = state.likedIds.orEmpty().filter { it in pending }
                 state.copy(likedIds = result.value.filterNot { it in pending }.toSet() + shownPending)

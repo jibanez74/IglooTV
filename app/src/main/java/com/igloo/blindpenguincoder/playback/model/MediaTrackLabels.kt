@@ -2,13 +2,9 @@ package com.igloo.blindpenguincoder.playback.model
 
 import java.util.Locale
 
-/**
- * The shared track-label vocabulary: the pre-play Playback Settings dialog and the in-player
- * track menus must describe the same stream in the same words, whether it arrives as an ffprobe
- * wire model or a Media3 Format.
- */
+// The pre-play dialog and the in-player menus must describe a stream in the same words.
 
-/** The web's `describePlaybackChannelLayout`: named layouts first, then channel-count guesses. */
+/** The web's `describePlaybackChannelLayout`. */
 internal fun describeChannelLayout(channelLayout: String?, channels: Long): String {
     val layout = channelLayout?.lowercase(Locale.US).orEmpty()
     return when {
@@ -22,13 +18,11 @@ internal fun describeChannelLayout(channelLayout: String?, channels: Long): Stri
     }
 }
 
-/** "English · 5.1 surround", or "Track 2 · Stereo" with no language; [channels] is left off when unknown. */
 internal fun describeAudioTrack(languageCode: String?, channels: String?, ordinal: Int): String {
     val language = languageDisplayName(languageCode) ?: "Track ${ordinal + 1}"
     return if (channels != null) "$language · $channels" else language
 }
 
-/** "English · SDH · Forced · Default" from whatever parts exist, or "Track N" from none. */
 internal fun describeSubtitleTrack(
     languageCode: String?,
     title: String?,
@@ -47,10 +41,8 @@ internal fun describeSubtitleTrack(
 }
 
 /**
- * A language tag as a display name. Unlike the web's `formatLanguageName`, which slices
- * three-letter codes to two and so misses every 639-2 code whose prefix isn't its 639-1 form
- * ("spa", "deu", "zho"), this goes through the 639-2 table the web ships for its preference
- * matching. Unknown short codes surface uppercased rather than vanishing.
+ * Unlike the web's `formatLanguageName`, maps 639-2 codes whose prefix isn't their 639-1 form
+ * ("spa", "deu").
  */
 internal fun languageDisplayName(code: String?): String? {
     val raw = code?.trim()?.lowercase(Locale.US)?.takeIf { it.isNotEmpty() } ?: return null
@@ -63,10 +55,7 @@ internal fun languageDisplayName(code: String?): String? {
     }
 }
 
-/**
- * A language tag as one comparable code — the 639-1 form where the table knows one, so "fre",
- * "fra" and "fr" agree — or null for no language: blank, `und`, `mul`, `zxx`, `mis`.
- */
+/** 639-1 where known, so "fre", "fra" and "fr" agree; null for no language. */
 internal fun normalizedLanguageCode(code: String?): String? {
     val raw = code?.trim()?.lowercase(Locale.US)?.takeIf { it.isNotEmpty() } ?: return null
     if (raw in NO_LANGUAGE_CODES) return null
@@ -75,7 +64,6 @@ internal fun normalizedLanguageCode(code: String?): String? {
 
 private val NO_LANGUAGE_CODES = setOf("und", "mul", "zxx", "mis")
 
-/** ISO 639-2 three-letter codes → 639-1 two-letter codes (web's `ISO_639_2_TO_1`). */
 private val ISO_639_2_TO_1 = mapOf(
     "ara" to "ar",
     "ces" to "cs",
@@ -113,7 +101,6 @@ private val ISO_639_2_TO_1 = mapOf(
     "chi" to "zh",
 )
 
-/** ISO 639-1 two-letter codes → English display names (web's `LANGUAGE_NAMES`). */
 private val LANGUAGE_NAMES = mapOf(
     "ar" to "Arabic",
     "cs" to "Czech",

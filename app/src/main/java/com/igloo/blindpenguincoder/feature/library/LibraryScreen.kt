@@ -37,39 +37,21 @@ import com.igloo.blindpenguincoder.feature.shared.paneCardlessAnchor
 import com.igloo.blindpenguincoder.feature.shared.paneCountLine
 import com.igloo.blindpenguincoder.feature.shared.showingCountLine
 
-/** What a library pane needs from its view model, bundled rather than threaded as eight lambdas. */
 data class LibraryActions(
     val onRefresh: () -> Unit,
     val onRetryFirstPage: () -> Unit,
     val onRetryAppend: () -> Unit,
     val onLoadMore: () -> Unit,
-    /** A tab taking focus — debounced by the view model, because a slide crosses every tab. */
+    /** Debounced by the view model, because a slide crosses every tab. */
     val onSelectTab: (LibraryTab) -> Unit,
-    /** A press on a tab: deliberate, so it switches at once. */
     val onPressTab: (LibraryTab) -> Unit,
     val onSelectGenre: (LibraryFilter.Genre) -> Unit,
     val onToggleSort: () -> Unit,
 )
 
 /**
- * The library index Movies and TV Shows share (docs/design-system.md section 11.4): a heading
- * with the current view's count, Sort and Refresh actions, a tab strip (All · Genres, plus
- * Liked where the backend keeps likes), the Genres tab's chip picker, and an infinite-scrolling
- * poster grid. [LibraryUiState.kind] decides the wording, the tags and the glyph.
- *
- * The grid pages itself. Unlike the web client's numbered pagination a d-pad user never sees a
- * page control — scrolling within [GRID_PREFETCH_ROWS] rows of the end asks for the next page, and
- * the only paging the screen renders is the tail below the last loaded row.
- *
- * [contentStartRequester] lands on the grid's entry cell — the remembered card if there is one,
- * otherwise the first — so entering the pane puts focus on content rather than on chrome, with
- * the tabs (and, on Genres, the picker) one d-pad press above it and the header a press above
- * them. In the states with no cards the anchor moves to whatever the screen draws instead,
- * because the shell's focus model assumes the pane always has somewhere to land. The tab strip
- * renders in every grid state, and the picker in every grid state while the Genres tab has a
- * list — an empty Liked view or a failed first page must still let the user switch sections.
- *
- * [returnRequester] rides the entry cell so an overlay's Back lands on the card that opened it.
+ * §11.4. The tab strip renders in every grid state: an empty Liked view or a failed first page
+ * must still let the user switch sections.
  */
 @Composable
 fun LibraryScreen(
@@ -94,19 +76,15 @@ fun LibraryScreen(
     val genreRowRequester = remember { FocusRequester() }
     val firstCardRequester = remember { FocusRequester() }
     val cardlessHandoffRequester = remember { FocusRequester() }
-    // Every section's key, whether or not this source offers it: a superset costs nothing and
-    // keeps the set fixed for the pane's whole life.
     val focusOwnership = remember(kind) {
         PaneFocusOwnership(LibraryTab.entries.mapTo(mutableSetOf()) { kind.presentation(it).key })
     }
-    // The picker only exists with a list to pick from; without it the content's way up is the
-    // tab strip, so the wired edge follows whichever row is actually composed.
     val genreRowShown = state.tab == LibraryTab.Genres && state.genres.isNotEmpty()
     val contentUp = if (genreRowShown) genreRowRequester else tabRowRequester
 
     Column(
-        // No horizontal padding here: the grid carries the pane's gutter as contentPadding so
-        // the scroll surface spans the panel (section 8.3). Padding the parent would re-clip it.
+        // No horizontal padding: the grid's contentPadding spans the panel (§8.3); padding here
+        // would re-clip it.
         modifier = Modifier.fillMaxSize(),
         verticalArrangement = Arrangement.spacedBy(IglooTheme.spacing.md),
     ) {
@@ -183,9 +161,6 @@ fun LibraryScreen(
         )
 
         when (content) {
-            // The Genres tab waiting on its list is a skeleton like any other wait: the grid it
-            // will draw is unknown, and claiming the list is unavailable before it has landed
-            // reports a failure that has not happened.
             LibraryContent.Loading, LibraryContent.GenresLoading -> PaneGridSkeleton(
                 columns = columns,
                 contentInset = contentInset,
@@ -202,8 +177,7 @@ fun LibraryScreen(
                 contentInset = contentInset,
             )
 
-            // The placeholder shares the empty box's shape so the focus coordinator can treat
-            // the two alike: one anchored node, nothing else to land on.
+            // Same shape as the empty box so the focus coordinator treats both as one anchor.
             is LibraryContent.Empty, LibraryContent.NoGenres -> PaneEmpty(
                 icon = kind.icon,
                 message = if (content is LibraryContent.Empty) {
@@ -242,8 +216,6 @@ fun LibraryScreen(
                 PosterItemCard(
                     item = item,
                     onClick = { onItemSelected(item.id) },
-                    // Unspecified so the card fills its grid cell rather than taking the rail's
-                    // fixed card width and leaving ragged gutters.
                     width = Dp.Unspecified,
                     fallbackIcon = kind.icon,
                     modifier = modifier,
@@ -287,16 +259,15 @@ private fun LibraryHeader(
             labelVariants = listOf(SORT_ASCENDING_LABEL, SORT_DESCENDING_LABEL),
             onClick = onToggleSort,
             variant = IglooButtonVariant.Ghost,
-            // Never disabled (the default), for the same focus-tree reason as Refresh; the view
-            // model guards a toggle that lands mid-reload by cancelling the in-flight page.
+            // Never disabled: that would drop focus from the tree, as for Refresh.
             semanticLabel = "Sort order",
             stateDescription = if (sort == SortOrder.Ascending) "A to Z" else "Z to A",
             actionLabel = if (sort == SortOrder.Ascending) "Sort Z to A" else "Sort A to Z",
             modifier = Modifier
                 .focusRequester(sortRequester)
                 .onFocusChanged { onFocusChanged("${kind.tagPrefix}_sort", it.isFocused) }
-                // Down is wired to the *selected* tab: tabs select on focus, and a spatial
-                // search would land on whichever tab happens to sit beneath and switch to it.
+                // Down goes to the *selected* tab: tabs select on focus, so a spatial search
+                // would switch to whichever tab sits beneath.
                 .focusProperties {
                     left = navigationRequester
                     down = tabRowRequester
@@ -309,7 +280,6 @@ private fun LibraryHeader(
             modifier = Modifier
                 .focusRequester(refreshRequester)
                 .onFocusChanged { onFocusChanged("${kind.tagPrefix}_refresh", it.isFocused) }
-                // A deterministic left chain: Refresh → Sort → the navigation spine.
                 .focusProperties {
                     left = sortRequester
                     down = tabRowRequester
@@ -318,7 +288,6 @@ private fun LibraryHeader(
     }
 }
 
-/** The glyph a poster-less card and the empty box show for this library. */
 private val LibraryKind.icon: ImageVector
     get() = when (this) {
         LibraryKind.Movies -> IglooIcons.Movies
@@ -326,11 +295,8 @@ private val LibraryKind.icon: ImageVector
     }
 
 /**
- * The visible line stays generic; only the spoken form names the active filter. A null
- * [filter] is one of the Genres tab's two card-less surfaces, where the count belongs to a list
- * the user cannot see — and the two must not sound alike, because only one of them is a failure.
- * A null [total] over a loaded grid is a switch in flight: the count left with the request, so
- * the line names the list being fetched rather than the one still on screen.
+ * Only the spoken form names the active filter. A null [total] over a loaded grid is a switch
+ * in flight, so the line names the list being fetched.
  */
 private fun spokenCount(
     kind: LibraryKind,
@@ -341,8 +307,7 @@ private fun spokenCount(
     appendState: AppendState,
 ): String =
     when {
-        // Not the anchor's own "Loading genres": two nodes speaking the same phrase is the
-        // redundant announcement section 12 rules out, and this line is about scale.
+        // Not the anchor's own "Loading genres": the same phrase on two nodes is redundant (§12).
         filter == null -> if (genresLoading) "Loading the genre list" else "Genres unavailable"
         total == null && loadedCount != null -> "Loading ${filterNoun(kind, filter, PLURAL)}"
         total == null -> "Loading ${kind.libraryPhrase}"
@@ -363,7 +328,6 @@ private fun filterNoun(kind: LibraryKind, filter: LibraryFilter, count: Long): S
         is LibraryFilter.Genre -> "${filter.tag} ${kind.noun(count)}"
     }
 
-/** Any count that pluralises the noun; the switch line has no number to show. */
 private const val PLURAL = 2L
 private const val NO_GENRES_MESSAGE = "Genres aren't available right now. Refresh to try again."
 private const val SORT_ASCENDING_LABEL = "A–Z"

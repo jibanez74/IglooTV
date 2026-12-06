@@ -21,7 +21,6 @@ class MusicRepository(
     suspend fun latestAlbums(): ApiResult<List<SimpleAlbum>> =
         envelopeData<LatestAlbumsData>("latest albums") { api.latestAlbums() }.map { it.albums }
 
-    /** One page of the album library. The envelope's paging counts are part of the result. */
     suspend fun albums(page: Long, perPage: Long): ApiResult<AlbumsData> =
         envelopeData("albums") { api.albums(page, perPage) }
 
@@ -34,7 +33,6 @@ class MusicRepository(
     suspend fun musicianDetails(id: Long): ApiResult<MusicianDetailsData> =
         envelopeData("musician details") { api.musicianDetails(id) }
 
-    /** One `limit`/`offset` window of the track list; `has_more` says whether another follows. */
     override suspend fun tracks(limit: Long, offset: Long): ApiResult<TracksData> =
         envelopeData("tracks") { api.tracks(limit, offset) }
 

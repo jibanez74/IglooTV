@@ -52,11 +52,7 @@ import com.igloo.blindpenguincoder.core.ui.IglooText
 import com.igloo.blindpenguincoder.core.ui.focusRing
 import com.igloo.blindpenguincoder.core.ui.iglooSurface
 
-/**
- * PIN gate for a protected profile. TV remotes have no number keys, so the digits come
- * from an on-screen keypad; hardware digits are accepted too where they exist. The
- * entered digits never appear on screen or in the accessibility tree.
- */
+/** Entered digits never appear on screen or in the accessibility tree. */
 @Composable
 fun PinEntryScreen(
     viewModel: PinEntryViewModel,
@@ -66,13 +62,9 @@ fun PinEntryScreen(
     val keyFocus = remember { List(KEYPAD.size) { FocusRequester() } }
     val backFocus = remember { FocusRequester() }
 
-    // This gate sits *below* the picker rather than at the top of the app, so Back belongs to the
-    // screen: without this it reaches the Activity and closes Igloo, stranding whoever was simply
-    // handed the wrong profile. Left enabled while verifying — a request in flight is exactly when
-    // someone wants out, and the profile stays paired either way.
+    // The gate sits below the picker, so without this Back closes the Activity. Left enabled while
+    // verifying: a request in flight is exactly when someone wants out.
     BackHandler(onBack = viewModel::back)
-    // Coming back up from the footer, and recovering from a rejected PIN, both land on the key
-    // the user actually left rather than the top-left corner of the pad.
     var lastFocusedKey by remember { mutableStateOf<FocusRequester?>(null) }
 
     AuthSurface(
@@ -83,8 +75,6 @@ fun PinEntryScreen(
             IglooInlineError(message = message)
         }
 
-        // Indicator, pad and footer share one bounded measure so the cells sit over the keys and
-        // the footer reads as part of the pad rather than as a stray full-width control.
         PinIndicator(
             enteredCount = uiState.enteredCount,
             isVerifying = uiState.isVerifying,
@@ -113,8 +103,8 @@ fun PinEntryScreen(
         )
     }
 
-    // Verifying disables every key, which drops focus off the pad entirely. See
-    // ServerSetupUiState.completedAttempts for why the key is a counter and not the error text.
+    // Verifying disables every key, which drops focus off the pad entirely. Keyed on a counter so
+    // a repeated identical rejection still re-fires.
     LaunchedEffect(uiState.rejections) {
         (lastFocusedKey ?: keyFocus.first()).requestFocus()
     }
@@ -147,8 +137,6 @@ private fun PinIndicator(
             Box(
                 modifier = Modifier
                     .size(width = 56.dp.scaled(), height = IglooTheme.sizes.fieldHeight)
-                    // Same hairline the text fields get from focusRing, so the two input
-                    // affordances on adjacent auth screens are delineated the same way.
                     .iglooSurface(radius = IglooTheme.radius.lg, fill = colors.muted),
                 contentAlignment = Alignment.Center,
             ) {
@@ -179,16 +167,10 @@ private fun Keypad(
 
     Column(
         modifier = modifier
-            // Bounded, then filled. The keys are `weight(1f)` over a `controlHeight` minimum, so
-            // across the full-bleed canvas's form column they stretch into squat slabs — three
-            // ~154dp keys 52dp tall. At 320dp a key is about as wide as it is tall, the shape a
-            // keypad wants and the one the old 480dp card gave it by accident.
-            //
-            // The order is load-bearing: fillMaxWidth pins the minimum to the parent's width, and
-            // a widthIn after it can only raise its own max back to that minimum — a silent no-op.
+            // Order is load-bearing: a widthIn after fillMaxWidth can only raise its max back to
+            // the minimum fillMaxWidth pinned, a silent no-op.
             .widthIn(max = PIN_FORM_MAX_WIDTH.scaled())
             .fillMaxWidth()
-            // Remotes that do have number keys should just work.
             .onPreviewKeyEvent { event ->
                 if (!enabled || event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
                 val typed = event.utf16CodePoint.toChar()
@@ -281,7 +263,7 @@ private fun KeypadKey(
     }
 }
 
-/** Bounds the PIN form: a key about as wide as it is tall at three columns (section 2.8). */
+/** A key about as wide as it is tall at three columns (§2.8). */
 private val PIN_FORM_MAX_WIDTH = 320.dp
 
 private const val DELETE_KEY = '⌫'

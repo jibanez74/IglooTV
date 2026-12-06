@@ -11,33 +11,22 @@ import com.igloo.blindpenguincoder.playback.model.MusicPlayRequest
 import com.igloo.blindpenguincoder.playback.model.MusicQueueSource
 import com.igloo.blindpenguincoder.playback.queue.toMusicPlayTrack
 
-/**
- * Wire-to-render rules for the Music pane (docs/design-system.md section 11.5), pure so every
- * formatting and grouping decision is JVM-testable.
- */
-
-/** One circular card on the Musicians tab. */
 data class MusicianCardUi(
     val id: Long,
     val name: String,
-    /** Verbatim: the scanner stores an absolute URL or nothing; there is no music image proxy. */
+    // Verbatim: the scanner stores an absolute URL or nothing; there is no music image proxy.
     val thumbUrl: String?,
-    /** `"3 albums · 40 tracks"` */
     val countsLine: String,
-    /** The card's one announcement: `"The Beatles. 3 albums, 40 tracks."` */
     val spoken: String,
 )
 
-/** One square card on the Albums tab. */
 data class AlbumCardUi(
     val id: Long,
     val title: String,
-    /** The artist on the Albums tab; the year on a musician's discography rail. */
     val subtitle: String?,
     val coverUrl: String?,
 )
 
-/** One item of the Tracks tab's flat list: a letter header the eye reads, or a row. */
 sealed interface TracksEntry {
     data class Letter(val letter: String) : TracksEntry
     data class Track(val track: TrackRowUi) : TracksEntry
@@ -60,18 +49,13 @@ internal fun SimpleAlbum.toCardUi(): AlbumCardUi = AlbumCardUi(
     id = id,
     title = title.ifBlank { UNTITLED_ALBUM },
     subtitle = musician.orNullIfBlank(),
-    // As the API returns it: an absolute Spotify or Apple URL, or, with the server's Download
-    // images setting on, its own `/api/static` copy, which the image loader resolves against
-    // the server's origin.
+    // Absolute, or with the server's Download images setting a `/api/static` path the image loader
+    // resolves against the server origin.
     coverUrl = cover.orNullIfBlank(),
 )
 
-/**
- * The whole loaded track list as entries, a letter header before the first title of each
- * bucket and that title's row folding the header into its sentence (section 11.5.1's disc
- * rule at row scale). The server orders by bucket then title, so recomputing over the full
- * list after every append keeps the headers monotonic and the fold on exactly one row.
- */
+// The server orders by bucket then title, so recomputing over the whole list after every append
+// keeps the headers monotonic. §11.5.1
 internal fun tracksEntries(tracks: List<TrackListItem>): List<TracksEntry> {
     val entries = ArrayList<TracksEntry>(tracks.size + 27)
     var currentLetter: String? = null
@@ -98,7 +82,7 @@ internal fun TrackListItem.toRowUi(prefix: String? = null): TrackRowUi = musicTr
     coverUrl = albumCover.orNullIfBlank(),
 )
 
-/** A row's Play: every track loaded so far, starting at the pressed one (web parity). */
+// Web parity.
 internal fun trackListPlayRequest(loaded: List<TrackListItem>, trackId: Long): MusicPlayRequest? {
     val startIndex = loaded.indexOfFirst { it.id == trackId }
     if (startIndex < 0) return null
@@ -109,7 +93,6 @@ internal fun trackListPlayRequest(loaded: List<TrackListItem>, trackId: Long): M
     )
 }
 
-/** Play all: the loaded rows in order, growing through `GET /music/tracks` until [total]. */
 internal fun playAllRequest(loaded: List<TrackListItem>, total: Long): MusicPlayRequest? {
     if (loaded.isEmpty()) return null
     return MusicPlayRequest(
@@ -119,7 +102,6 @@ internal fun playAllRequest(loaded: List<TrackListItem>, total: Long): MusicPlay
     )
 }
 
-/** Shuffle all: the server's first random batch, refilled with exclusions as it plays. */
 internal fun shuffleAllRequest(batch: List<TrackListItem>): MusicPlayRequest? {
     if (batch.isEmpty()) return null
     return MusicPlayRequest(

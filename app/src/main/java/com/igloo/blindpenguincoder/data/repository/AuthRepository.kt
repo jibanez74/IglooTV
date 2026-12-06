@@ -59,10 +59,6 @@ class AuthRepository(
         return result
     }
 
-    /**
-     * Revokes a device token server-side. [bearerOverride] targets a token a re-pairing
-     * already replaced; without it, the active profile's token is revoked.
-     */
     suspend fun logout(bearerOverride: String? = null): ApiResult<Unit> =
         emptyResponse { api.logout(bearerOverride) }
 

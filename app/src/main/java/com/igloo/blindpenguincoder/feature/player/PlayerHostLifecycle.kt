@@ -19,26 +19,14 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.igloo.blindpenguincoder.feature.auth.LocalNetworkRecovery
 
 /**
- * The lifecycle contract every full-screen player shares (design-system.md section 11.8), and
- * the one rule that makes it correct: **a lifecycle silence is not transport intent.**
- *
- * Configuration teardown preserves the user's saved choice for the replacement engine, while a
- * real background or standby trip fully releases the engine and comes back **paused**, waiting
- * for an explicit Play. The distinction matters because both arrive as the same lifecycle
- * events, and both make the engine report `playWhenReady = false` — which the screen must
- * record as the user's intent in one case and ignore in the other.
- *
- * [playWhenReadyIntent] and [reloadKey] are read during composition and so are snapshot state;
- * the two silence flags are only ever touched from the observer and the event collector, both
- * off the composition, and are deliberately plain fields.
+ * §11.8: a lifecycle silence is not transport intent. A configuration teardown keeps the user's
+ * choice; a real background trip releases the engine and comes back paused.
  */
 @Stable
 internal class PlayerHostLifecycleState(intent: MutableState<Boolean>) {
 
-    /** The user's transport choice, saved so it survives activity recreation. */
     var playWhenReadyIntent: Boolean by intent
 
-    /** Bumped to build a replacement engine: an error Retry, or a return from background. */
     var reloadKey: Int by mutableIntStateOf(0)
         private set
 
@@ -46,16 +34,11 @@ internal class PlayerHostLifecycleState(intent: MutableState<Boolean>) {
     private var hostPausePending = false
     private var releasedForBackground = false
 
-    /**
-     * The engine's own report of its transport intent. Dropped while the host is silenced —
-     * that `false` is the standby's, not the user's, and recording it would turn a screensaver
-     * into a paused movie the next visit has to un-pause.
-     */
+    /** Dropped while silenced: that `false` is the standby's, not the user's. */
     fun onEnginePlayWhenReady(playWhenReady: Boolean) {
         if (!lifecycleSilenced) playWhenReadyIntent = playWhenReady
     }
 
-    /** Build a replacement engine with [playWhenReady] as its starting intent. */
     fun rebuildEngine(playWhenReady: Boolean) {
         playWhenReadyIntent = playWhenReady
         reloadKey += 1
@@ -82,19 +65,12 @@ internal class PlayerHostLifecycleState(intent: MutableState<Boolean>) {
     }
 }
 
-/** The intent starts at [initialPlayWhenReady]; every later value is the user's or the host's. */
 @Composable
 internal fun rememberPlayerHostLifecycle(initialPlayWhenReady: Boolean): PlayerHostLifecycleState {
     val intent = rememberSaveable { mutableStateOf(initialPlayWhenReady) }
     return remember { PlayerHostLifecycleState(intent) }
 }
 
-/**
- * Installs [host]'s observer for the current [engine]. [onHostPaused] and [onHostResumed] are
- * the engine's own notifications; [onBackgroundRelease] is the full teardown a non-configuration
- * `ON_STOP` performs (the movie player flushes progress and persists its track selection
- * there first).
- */
 @Composable
 internal fun PlayerHostLifecycleEffect(
     host: PlayerHostLifecycleState,
@@ -113,9 +89,8 @@ internal fun PlayerHostLifecycleEffect(
                     onHostPaused()
                 }
                 Lifecycle.Event.ON_STOP -> {
-                    // A configuration change tears the composition down and rebuilds it; the
-                    // engine goes with it through the screen's own disposal, and the saved
-                    // intent must survive. Only a real trip away releases here.
+                    // A configuration change disposes the engine with the screen and must keep
+                    // the saved intent; only a real trip away releases here.
                     if (context.findHostActivity()?.isChangingConfigurations != true) {
                         // The teardown runs first: the movie player persists its track
                         // selection here, and it reads the engine, not this state.
@@ -138,10 +113,6 @@ internal fun PlayerHostLifecycleEffect(
     }
 }
 
-/**
- * Runs [onRecovered] each time local-network access comes back after this player first saw
- * it, so a player that failed for want of it rebuilds instead of waiting for a Retry.
- */
 @Composable
 internal fun OnNetworkRecovered(onRecovered: () -> Unit) {
     val networkRecovery = LocalNetworkRecovery.current

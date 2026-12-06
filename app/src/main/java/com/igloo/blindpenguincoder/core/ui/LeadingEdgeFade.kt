@@ -13,16 +13,8 @@ import androidx.compose.ui.unit.dp
 import com.igloo.blindpenguincoder.core.design.IglooTheme
 
 /**
- * Dissolves whatever a horizontal scroll surface — a rail, or the season and genre chip rows —
- * carries past its start inset into the canvas (section 8.3). The surface reaches the logical
- * start edge on purpose; under the shell the spine rests there as a translucent scrim, so a card
- * scrolled past the gutter would otherwise show through between its icons, and on a full-screen
- * page it would be cut off at the physical edge. The fade is opaque across the first two thirds
- * of the start inset (the icon strip and a little past it — at half, the card ending under the
- * strip's edge still read as a stripe beside it on a Shield) and reaches zero exactly at the
- * first item's resting edge, so a resting item — and a focused one, whose 1.05x scale overhangs
- * by a few dp — is untouched. It is a paint over the surface, not a clip or a parent padding:
- * both would turn the inset back into a gutter, which section 8.3 forbids.
+ * §8.3: a paint, not a clip or padding, which would turn the inset back into a gutter. Zero at the
+ * first item's resting edge so a focused card's 1.05x overhang is untouched.
  */
 @Composable
 internal fun Modifier.leadingEdgeFade(insetStart: Dp): Modifier {
@@ -48,5 +40,5 @@ internal fun Modifier.leadingEdgeFade(insetStart: Dp): Modifier {
     }
 }
 
-/** How much of the start inset the leading-edge fade covers at full opacity. */
+/** At half, a card ending under the icon strip still read as a stripe on a Shield. */
 private const val FADE_OPAQUE_FRACTION = 0.65f

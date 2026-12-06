@@ -16,10 +16,8 @@ data class ServerSetupUiState(
     val isConnecting: Boolean = false,
     val error: String? = null,
     /**
-     * How many connect attempts have finished. The screen keys focus restoration on this rather
-     * than on [error] or [isConnecting]: two attempts against the same bad address produce the
-     * same message, and a client-side rejection resolves inside one snapshot batch, so neither of
-     * those changes in a way a `LaunchedEffect` can observe.
+     * Focus restoration keys on this, not [error] or [isConnecting]: a repeat failure gives the
+     * same message, and a client-side rejection resolves inside one snapshot batch.
      */
     val completedAttempts: Int = 0,
 )

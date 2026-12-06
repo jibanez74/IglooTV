@@ -1,11 +1,7 @@
 package com.igloo.blindpenguincoder.playback.model
 
-/**
- * The user-facing sentences for playback failures that more than one layer can be first to
- * detect — the HLS manifest preflight, the session controller's retry budgets, and the
- * player's own load errors — plus the narration those budgets show while they wait. Spelled
- * once so the same wait or failure reads the same no matter which layer produced it.
- */
+// Spelled once so a failure reads the same whichever layer (preflight, retry budget, player) saw
+// it.
 
 const val PLAYBACK_UNAUTHORIZED_MESSAGE =
     "Your session has expired. Sign in again to keep watching."
@@ -28,15 +24,11 @@ const val WATCH_ROOM_TRACKS_CHANGED_MESSAGE =
 fun playbackServerRefusedMessage(httpStatus: Int): String =
     "The server refused the stream (HTTP $httpStatus)."
 
-/** Narration while the capacity-retry budget waits out a 503. */
 const val HLS_WAITING_FOR_CAPACITY_MESSAGE = "Waiting for the server to free up…"
 
-/** Narration while the session-lost budget recreates an evicted session. */
 const val HLS_RECONNECTING_MESSAGE = "Reconnecting to the stream…"
 
-/** Narration when the server refuses a requested audio conversion and the start retries legacy. */
 const val HLS_AUDIO_CONVERSION_UNAVAILABLE_MESSAGE =
     "Audio conversion unavailable — using standard audio."
 
-/** Narration while the player drops a subtitle stream that failed and keeps the movie going. */
 const val SUBTITLES_UNAVAILABLE_MESSAGE = "Subtitles unavailable for this track."

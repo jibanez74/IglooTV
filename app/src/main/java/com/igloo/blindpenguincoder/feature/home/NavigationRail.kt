@@ -65,22 +65,7 @@ import com.igloo.blindpenguincoder.data.model.AuthUser
 import com.igloo.blindpenguincoder.images.serverImageUrl
 import kotlin.math.roundToInt
 
-/**
- * The collapsible navigation rail. The caller owns the expansion state (it is a pure
- * function of d-pad focus being inside the rail) and animates the container width; this
- * composable only fades its labels between the two states. Every row is composed and
- * focusable in both states — collapse hides text, never targets — so the d-pad sees the same
- * rail open or shut.
- *
- * TalkBack does not, on purpose. With a physical remote, TalkBack for TV takes the arrow keys
- * itself and moves to whichever node lies geometrically next to its cursor, so the panes'
- * hand-wired `left` never runs; Left from a card low on the screen landed on the row level with
- * it, usually Sign out. The collapsed rail therefore shows TalkBack only the current
- * destination's row — the one target left of the content — and the rest reappear as the rail
- * expands, which it does the moment focus is inside (section 6.3). Collapsing scrolls that row
- * back into view: at Large the destinations overflow their column, and a walk down to Settings
- * would otherwise leave Home scrolled off with nothing on screen for TalkBack to reach.
- */
+/** TalkBack for TV moves by geometry, so collapsed it sees only the current row (§6.3). */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun NavigationRail(
@@ -89,7 +74,6 @@ fun NavigationRail(
     expanded: Boolean,
     currentDestination: IglooDestination,
     contentStartRequester: FocusRequester,
-    /** Hoisted by the caller, which hands focus back here when the sign-out dialog closes. */
     signOutRequester: FocusRequester,
     navigationRequesters: Map<IglooDestination, FocusRequester>,
     onDestinationSelected: (IglooDestination) -> Unit,
@@ -98,36 +82,26 @@ fun NavigationRail(
     modifier: Modifier = Modifier,
 ) {
     val colors = IglooTheme.colors
-    // Labels fade in paint only (graphicsLayer, draw phase) — the rows themselves never
-    // enter or leave composition, per the motion rules in design-system.md section 7.2.
+    // Labels fade in paint only; the rows never leave composition (§7.2).
     val labelAlpha by animateFloatAsState(
         targetValue = if (expanded) 1f else 0f,
         animationSpec = iglooTween(IglooMotion.MICRO_MS),
         label = "railLabelAlpha",
     )
     val labelFade = Modifier.graphicsLayer { alpha = labelAlpha }
-    // The content pane's first card sits geometrically closer below the last destination row
-    // than the footer does, so the column -> footer boundary is hand-wired like the rail ->
-    // content one; geometric search would collapse the rail mid-walk.
+    // Hand-wired: the first card sits closer below the last destination than the footer does.
     val switchProfileFocus = remember { FocusRequester() }
     val lastDestination = IglooDestination.entries.last()
 
     Column(
         modifier = modifier
             .semantics { isTraversalGroup = true }
-            // The pane bleeds under the rail now (section 8.1), so the resting ground is a scrim
-            // rather than a fill: art fades out beneath the icon strip instead of being cut off
-            // by a solid column, which against `background` read as a black bar down the edge of
-            // the screen. Expanding restores the opaque fill — an expanded rail is chrome over a
-            // scrimmed pane, not a gradient over art — and it rides `labelAlpha` so the fill and
-            // the labels can never disagree about which state the rail is in.
+            // §8.1: the pane bleeds under the rail, so the resting ground is a scrim. The opaque
+            // expanded fill rides `labelAlpha` so fill and labels never disagree.
             .drawBehind {
                 drawRect(
                     Brush.horizontalGradient(
-                        // Not fully opaque even at the panel edge: at 1.0 the leftmost column of
-                        // the screen is a flat wall of `sidebar`, which is the bar this whole
-                        // change is removing. The rows carry their own surface fills, so the
-                        // scrim owes legibility nothing — it only has to seat them.
+                        // Below 1.0 even at the edge: opaque, it reads as a bar down the screen.
                         0f to colors.sidebar.copy(alpha = 0.90f),
                         1f to colors.sidebar.copy(alpha = 0f),
                     ),
@@ -142,8 +116,7 @@ fun NavigationRail(
             ),
         verticalArrangement = Arrangement.spacedBy(IglooTheme.spacing.md),
     ) {
-        // Decorative in both states: the lockup repeats the splash brand, and collapsed its
-        // text is invisible (alpha 0) yet would still be announced without the empty subtree.
+        // Collapsed, the lockup's text is alpha 0 yet would still be announced.
         Row(
             modifier = Modifier.clearAndSetSemantics { },
             verticalAlignment = Alignment.CenterVertically,
@@ -156,10 +129,8 @@ fun NavigationRail(
             }
         }
 
-        // The destinations overflow this column at 540dp, and the TV default bring-into-view
-        // parks the focused row 30% down it, which scrolled the resting rail on every
-        // destination below Home and cut the rows above in half. LocalBringIntoViewSpec is still
-        // experimental, and nothing stable reaches a verticalScroll's bring-into-view behaviour.
+        // The TV default bring-into-view parks the focused row 30% down this overflowing column,
+        // scrolling the resting rail; LocalBringIntoViewSpec is the only (experimental) hook.
         val destinationGap = IglooTheme.spacing.sm
         val destinationGapPx = with(LocalDensity.current) { destinationGap.toPx() }
         val destinationScrollState = rememberScrollState()
@@ -175,11 +146,10 @@ fun NavigationRail(
             ) {
                 IglooDestination.entries.forEachIndexed { index, destination ->
                     val selected = destination == currentDestination
-                    // Where the library's shelves begin and where they end (section 11.2).
+                    // Library group boundaries (§11.2).
                     val opensGroup = index > 0 &&
                         destination.inLibrary != IglooDestination.entries[index - 1].inLibrary
                     val bringIntoView = remember { BringIntoViewRequester() }
-                    // Through `destinationScroll`, so the row lands in the slot the d-pad gives it.
                     LaunchedEffect(expanded, selected) {
                         if (!expanded && selected) bringIntoView.bringIntoView()
                     }
@@ -193,9 +163,8 @@ fun NavigationRail(
                         iconTint = { _ -> if (selected) colors.sidebarPrimary else colors.foreground },
                         fill = { focused ->
                             when {
-                                // Composited for the reason `focusFill` records: the selected
-                                // row is a focus target too, and the glow's shadow showed
-                                // through the translucent `primary @ 0.18` as a lighter band.
+                                // Composited: the glow's shadow showed through the translucent
+                                // `primary @ 0.18` as a lighter band.
                                 selected ->
                                     colors.primary.copy(alpha = 0.18f).compositeOver(colors.sidebar)
                                 focused -> colors.focusFill(colors.sidebar)
@@ -217,8 +186,7 @@ fun NavigationRail(
             }
         }
 
-        // One merged node that is true in both states — the avatar stays visible collapsed,
-        // while the bare name text would otherwise be announced at alpha 0.
+        // One merged node: the bare name would otherwise be announced at alpha 0.
         Row(
             modifier = Modifier
                 .padding(horizontal = IglooTheme.spacing.md)
@@ -242,7 +210,6 @@ fun NavigationRail(
                 modifier = labelFade,
             )
         }
-        // Handing the TV to someone else keeps this profile paired; signing out does not.
         RailRow(
             icon = IglooIcons.SwitchProfile,
             label = "Switch profile",
@@ -255,8 +222,7 @@ fun NavigationRail(
                 .focusRequester(switchProfileFocus)
                 .focusProperties { up = navigationRequesters.getValue(lastDestination) },
         )
-        // The label says only "Sign out"; the dialog announces itself through its pane title, so
-        // an ", opens a confirmation" suffix would be the announcement section 11.2 forbids.
+        // No ", opens a confirmation" suffix: the dialog's pane title announces it (§11.2).
         RailRow(
             icon = IglooIcons.SignOut,
             label = "Sign out",
@@ -270,12 +236,7 @@ fun NavigationRail(
     }
 }
 
-/**
- * One row recipe for every rail target, navigation and account actions alike. Right from any
- * row is [contentStartRequester]: the pane's anchor, never whatever lies level with the row. The
- * caller's [modifier] slots between the focus ring and the focus observers so per-row requester
- * wiring keeps the order the focus treatment depends on.
- */
+/** [modifier] goes between the focus ring and the focus observers; the order matters. */
 // The label's fade, not this composable's modifier; lint's naming rule is about the latter.
 @Suppress("ModifierParameter")
 @Composable
@@ -289,18 +250,12 @@ private fun RailRow(
     modifier: Modifier = Modifier,
     actionLabel: String = label,
     labelColor: Color = IglooTheme.colors.foreground,
-    // The account rows' fill: the sidebar's focus fill, nothing at rest.
     fill: (focused: Boolean) -> Color = IglooTheme.colors.let { colors ->
         { focused -> if (focused) colors.focusFill(colors.sidebar) else Color.Transparent }
     },
     selected: Boolean = false,
-    /** Out of TalkBack's reach while the rail is collapsed; still a d-pad target. */
     hiddenFromAccessibility: Boolean = false,
-    /**
-     * The gap above a row that opens a group; a hairline is drawn in its middle. It takes no
-     * room of its own: the destinations' scroll depends on every row starting one pitch after
-     * the last ([NeighbourRevealingScroll]).
-     */
+    /** Takes no room of its own: [NeighbourRevealingScroll] needs rows exactly one pitch apart. */
     gapAboveGroup: Dp? = null,
 ) {
     var focused by remember { mutableStateOf(false) }
@@ -367,12 +322,7 @@ private fun RailRow(
     }
 }
 
-/**
- * Scrolls just far enough to show one whole row past the focused one on each side. TalkBack for
- * TV only follows focus onto a node that was on screen in Compose's previous accessibility
- * snapshot (docs/known-issues.md), so the row the d-pad reaches next must already be showing.
- * Rows are equal in height and [gapPx] apart, so every row starts on a multiple of one pitch.
- */
+/** TalkBack for TV only follows focus onto nodes already on screen (docs/known-issues.md). */
 private class NeighbourRevealingScroll(
     private val scrollState: ScrollState,
     private val gapPx: Float,
@@ -396,7 +346,6 @@ private class NeighbourRevealingScroll(
     }
 }
 
-/** Rail text clips instead of wrapping or ellipsizing while the width animates. */
 @Composable
 private fun RailLabel(
     text: String,

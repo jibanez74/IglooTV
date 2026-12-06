@@ -10,11 +10,6 @@ import io.ktor.http.HttpStatusCode
 import io.ktor.http.isSuccess
 import kotlinx.coroutines.CancellationException
 
-/**
- * Runs a request and maps the Igloo envelope conventions onto [ApiResult]:
- * 401 -> Unauthorized, other non-2xx -> Api with the backend message and any `Retry-After`
- * preserved, transport failures -> Timeout / TlsVerification / Network.
- */
 suspend fun <T> safeApiCall(
     request: suspend () -> HttpResponse,
     decode: suspend (HttpResponse) -> T,
@@ -51,10 +46,7 @@ suspend fun <T> safeApiCall(
     }
 }
 
-/**
- * The envelope's `message` from an error response, on one line and capped so a verbose server
- * cannot flood the screen that shows it; null when the body carries none.
- */
+/** Capped so a verbose server cannot flood the screen that shows it. */
 internal suspend fun HttpResponse.backendMessage(): String? = try {
     IglooJson.decodeFromString<MessageResponse>(bodyAsText()).message
         ?.replace(Regex("\\s+"), " ")

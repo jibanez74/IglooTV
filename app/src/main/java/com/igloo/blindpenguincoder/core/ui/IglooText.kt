@@ -35,7 +35,6 @@ fun IglooText(
     )
 }
 
-/** The one section heading style: every detail-screen section and every Home rail. */
 @Composable
 fun SectionHeading(text: String, modifier: Modifier = Modifier) {
     IglooText(

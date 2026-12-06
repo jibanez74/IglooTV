@@ -15,12 +15,6 @@ import com.igloo.blindpenguincoder.feature.shared.ExtraVideosSection
 import com.igloo.blindpenguincoder.feature.shared.KeyCrewSection
 import com.igloo.blindpenguincoder.feature.shared.OverviewSection
 
-/**
- * Everything below the movie hero, in the movie page's order: overview, key crew, the cast and
- * extra-videos rails, and the fine-print about block — the shared details sections
- * (`feature/shared/DetailsSections.kt`) wired into one vertical chain. Sections with nothing to
- * show are skipped entirely rather than rendering empty shells.
- */
 @Composable
 internal fun MovieDetailsSections(
     movie: MovieDetailsUi,
@@ -31,15 +25,10 @@ internal fun MovieDetailsSections(
     extrasEntryRequester: FocusRequester,
     extrasReturnRequester: FocusRequester,
     aboutRequester: FocusRequester,
-    // Null on an in-theaters page whose hero has no trailer to play: there is no action row
-    // above the first section to go back up to (section 11.4.2).
+    // Null on an in-theaters page with no trailer: no action row to go up to (§11.4.2).
     upFromSections: FocusRequester?,
     onPlayExtra: (ExtraVideoUi) -> Unit,
-    /**
-     * The overscan inset. Held here rather than applied by the caller's container so the rails
-     * can bleed past it while the prose sections stay inside it (section 8.3) — a container that
-     * insets everything cannot let a card scroll off the panel's edge.
-     */
+    /** Applied per section so the rails can bleed past it while the prose stays inside (§8.3). */
     contentInset: PaddingValues,
     modifier: Modifier = Modifier,
 ) {
@@ -47,8 +36,6 @@ internal fun MovieDetailsSections(
     val hasExtras = movie.extraVideos.isNotEmpty()
     val hasAbout = movie.about.isNotEmpty()
 
-    // The vertical chain, one entry per section actually on the page. With the reading stops out
-    // (no screen reader) this reduces to exactly the old wiring: cast → extras → about.
     val chain = listOfNotNull(
         overviewRequester.takeIf { spokenAccessibilityEnabled },
         keyCrewRequester.takeIf { spokenAccessibilityEnabled && movie.keyCrew.isNotEmpty() },
@@ -97,8 +84,7 @@ internal fun MovieDetailsSections(
                 videos = movie.extraVideos,
                 contentInset = contentInset,
                 entryRequester = extrasEntryRequester,
-                // The cast rail's entry requester rides its last-focused card, so up from the
-                // extras lands where the user left the cast, not on its first card.
+                // The cast rail's entry requester rides its last-focused card.
                 upRequester = above(extrasEntryRequester),
                 downRequester = below(extrasEntryRequester),
                 returnRequester = extrasReturnRequester,

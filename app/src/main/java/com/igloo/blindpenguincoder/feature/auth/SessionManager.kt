@@ -25,28 +25,19 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
-/** Outcome of exchanging the active device token for the signed-in user. */
 sealed interface SignInResult {
     data object Authenticated : SignInResult
 
-    /**
-     * The server says this user has a PIN, so [AppAuthState.NeedsPin] has been published instead.
-     * The token is valid and still active; only the gate is left.
-     */
+    /** The server says this user has a PIN; [AppAuthState.NeedsPin] has been published instead. */
     data object PinRequired : SignInResult
 
-    /** The token was rejected and has been forgotten; the user must pair or log in again. */
     data object Revoked : SignInResult
 
-    /** Transient failure; the token is still stored, so the caller may retry. */
+    /** The token is still stored, so the caller may retry. */
     data class Failed(val error: AppError) : SignInResult
 }
 
-/**
- * Decides which of the auth screens the app is showing. One device token belongs to one
- * user, so "multiple profiles" means several stored tokens and a picker; every path
- * still ends at [completeSignIn], which binds whichever token is active to its owner.
- */
+/** One device token belongs to one user; several profiles means several stored tokens. */
 class SessionManager(
     private val authRepository: AuthRepository,
     private val profiles: ProfileRepository,
@@ -73,40 +64,24 @@ class SessionManager(
     }
 
     /**
-     * A launch: the app is starting from scratch, so the gate is re-resolved from nothing.
-     *
-     * [SessionManager] is a process singleton and outlives the Activity, so a relaunch over a
-     * surviving process finds the previous session still published. Dropping back to
-     * [AppAuthState.Loading] synchronously — before `setContent`, from `MainActivity.onCreate` —
-     * is what keeps the signed-in app from composing and firing its user-scoped fetches on the
-     * first frame of the new Activity, ahead of the PIN gate this call is about to publish.
-     *
-     * Not under [transitionMutex], because it cannot suspend and still beat that first
-     * composition. Nothing else can be mid-transition while an Activity is being created, and
-     * [restoreOnLaunch] settles the real state under the lock a moment later regardless.
+     * Drops to Loading synchronously before `setContent`: this singleton outlives the Activity,
+     * and the stale session would otherwise compose and fire user-scoped fetches first.
      */
     fun beginLaunch() {
         _state.value = AppAuthState.Loading
     }
 
     /**
-     * The launch entry point, paired with [beginLaunch]. A no-op unless the app is still at
-     * [AppAuthState.Loading], so an Activity *recreation* — a font scale, ui mode or locale
-     * change, which the manifest deliberately lets through — resumes the session it already had
-     * instead of sending the user back to the keypad mid-session (design-system section 11.1.2).
+     * A no-op unless still Loading, so an Activity recreation (font scale, ui mode, locale) resumes
+     * the session instead of returning to the keypad (§11.1.2).
      */
     suspend fun restoreOnLaunch() = transitionMutex.withLock {
         if (_state.value !is AppAuthState.Loading) return@withLock
         restoreLocked()
     }
 
-    /**
-     * Retry after a launch that could not reach the server: the gate screens offer it, so unlike
-     * [restoreOnLaunch] it runs from whatever state the gate is resting in.
-     */
     suspend fun restore() = transitionMutex.withLock { restoreLocked() }
 
-    /** Restores the stored server and picks up where sign-in left off. */
     private suspend fun restoreLocked() {
         val storedUrl = settings.serverUrl.first()
         if (storedUrl == null) {
@@ -126,8 +101,7 @@ class SessionManager(
 
         val stored = profiles.load()
         when {
-            // A token minted but never bound to a user: finishing it is always right,
-            // pairing again would mint a second device for one person.
+            // Pairing again would mint a second device for one person.
             stored.hasPendingToken -> {
                 if (profiles.activatePending()) {
                     finishOrGateLocked(revokedName = null, expectedProfileId = null)
@@ -138,9 +112,7 @@ class SessionManager(
 
             stored.profiles.isEmpty() -> _state.value = AppAuthState.NeedsLogin(storedAddress)
 
-            // One profile with nothing to ask: launching straight into it beats a
-            // single-item picker. Whether there is a PIN to ask for is the server's answer,
-            // not the stored flag's, so it comes out of the sign-in itself.
+            // Whether there is a PIN is the server's answer, not the stored flag's.
             stored.profiles.size == 1 -> {
                 val only = stored.profiles.single()
                 if (!profiles.activate(only.userId)) {
@@ -161,14 +133,7 @@ class SessionManager(
         }
     }
 
-    /**
-     * Exchanges the active device token for its owner and publishes
-     * [AppAuthState.Authenticated].
-     *
-     * For the paths where the user has just proved who they are — a password login, a fresh
-     * pairing, a PIN that has this moment been verified — so it never gates on the PIN again.
-     * Resuming a stored token goes through [signInAs] or [restore] instead.
-     */
+    /** For paths where the user has just proved who they are, so it never gates on the PIN. */
     suspend fun completeSignIn(): SignInResult = transitionMutex.withLock {
         completeSignInLocked(
             expectedProfileId = profiles.activeProfileId,
@@ -177,10 +142,8 @@ class SessionManager(
     }
 
     /**
-     * [enforcePin] asks the *server* whether this user has a PIN, rather than trusting
-     * [ProfileSummary.hasPin], which is only as fresh as the last completed sign-in. A PIN set
-     * elsewhere after this TV was paired would otherwise be skipped on the next switch, and one
-     * removed elsewhere would strand the user on a keypad the backend answers with "no PIN is set".
+     * [enforcePin] asks the server, not [ProfileSummary.hasPin], which can be stale: a PIN set or
+     * removed elsewhere since pairing would otherwise be skipped or strand the user on the keypad.
      */
     private suspend fun completeSignInLocked(
         expectedProfileId: Long?,
@@ -189,17 +152,13 @@ class SessionManager(
         when (val result = authRepository.fetchCurrentUser()) {
             is ApiResult.Success -> {
                 val user = result.value
-                // Both outcomes carry the address: the PIN gate shows it, and Authenticated needs
-                // it to resolve avatars. gateLocked resolves a missing one to server setup rather
-                // than signing in anyway. Unreachable in practice — the screen that got here
-                // needed an address to render — but neither a gate nor a session is safe to fake.
                 val address = serverUrl.current.value
                 if (address == null) {
                     gateLocked()
                     SignInResult.Failed(AppError.Unexpected("no server address"))
                 } else if (enforcePin && user.hasPin) {
-                    // Nothing is committed yet: the vault's active user must not advance until
-                    // the sign-in completes, so a kill at the keypad returns to the gate.
+                    // The vault's active user must not advance yet, so a kill at the keypad
+                    // returns to the gate.
                     _state.value = AppAuthState.NeedsPin(
                         serverAddress = address,
                         profile = ProfileSummary(
@@ -229,10 +188,6 @@ class SessionManager(
             }
         }
 
-    /**
-     * Profile picker: resume [profile]'s stored token. Ends at the library, or at the PIN gate
-     * when the server says this user has one.
-     */
     suspend fun signInAs(profile: ProfileSummary): SignInResult = transitionMutex.withLock {
         if (!profiles.activate(profile.userId)) {
             gateLocked()
@@ -249,7 +204,6 @@ class SessionManager(
         result
     }
 
-    /** The server rejected the credential of whoever is signed in right now. */
     suspend fun onActiveSessionRevoked() {
         handleSessionRevoked(_state.value.signedInProfileId() ?: return)
     }
@@ -271,12 +225,10 @@ class SessionManager(
             gateLocked(notice = revokedNotice(name))
         }
 
-    /** Re-checks the session after the app comes back to the foreground. */
     suspend fun revalidateActive() = transitionMutex.withLock {
         val current = _state.value as? AppAuthState.Authenticated ?: return@withLock
         if (elapsed() - lastValidatedAt < REVALIDATE_INTERVAL_MILLIS) return@withLock
-        // Not gated on the PIN: a PIN set while this profile is watching must not eject it
-        // mid-session. The gate belongs to picking a profile, not to holding one.
+        // Not gated on the PIN: a PIN set mid-session must not eject this profile.
         val result = completeSignInLocked(
             expectedProfileId = current.user.id,
             enforcePin = false,
@@ -285,7 +237,6 @@ class SessionManager(
         if (result == SignInResult.Revoked) gateLocked(notice = revokedNotice(current.user.name))
     }
 
-    /** Pair or log in an additional user without disturbing the profiles already here. */
     suspend fun addProfile() = transitionMutex.withLock {
         val address = serverUrl.current.value ?: return@withLock
         profiles.clearPending()
@@ -293,7 +244,6 @@ class SessionManager(
         _state.value = AppAuthState.NeedsLogin(address, canCancel = true)
     }
 
-    /** Back out of "add a user" without keeping a half-finished pairing. */
     suspend fun cancelAddProfile() = transitionMutex.withLock {
         profiles.clearPending()
         profiles.deactivate()
@@ -301,13 +251,8 @@ class SessionManager(
     }
 
     /**
-     * Hand the TV to someone else; this profile stays paired.
-     *
-     * On the application scope for the same reason [logout] is: the credential is dropped before
-     * the gate is published, so a caller torn down in between — an Activity recreated by a UI
-     * scale change while this waits on the mutex — would leave the app authenticated with no
-     * token. The next request would 401 and take the profile off this TV, which is the one thing
-     * a switch must never do.
+     * On the application scope: the credential is dropped before the gate is published, so a
+     * caller torn down in between would leave the app authenticated with no token, then 401.
      */
     suspend fun switchProfile() = runDetachedTransition {
         profiles.deactivate()
@@ -315,16 +260,8 @@ class SessionManager(
     }
 
     /**
-     * Sign out for real: revoke this device token server-side and drop the profile from this TV.
-     *
-     * Only the profile signing out is affected — the request carries its captured token and no
-     * other. Everyone else on this TV keeps their token.
-     *
-     * Under [transitionMutex] like every other transition, so a queued revocation cannot interleave
-     * with it. The local half is unconditional: a revoke that could not be delivered must not leave
-     * a live credential on a shared TV, so the profile goes either way and the gate says what the
-     * server did not hear. A 401 is *success* — the token it would have revoked is already gone,
-     * which is exactly what this call wanted.
+     * Local removal is unconditional: an undelivered revoke must not leave a live credential on a
+     * shared TV. A 401 counts as success, since the token is already gone.
      */
     suspend fun logout() {
         val expectedProfileId =
@@ -333,10 +270,8 @@ class SessionManager(
     }
 
     /**
-     * Runs a transition as a child of the application rather than the Activity or ViewModel
-     * waiting on it. UNDISPATCHED makes an uncontended local cleanup begin before another UI
-     * transition can race ahead; the join remains cancellable without propagating that
-     * cancellation to the work.
+     * UNDISPATCHED makes an uncontended cleanup begin before another UI transition can race ahead;
+     * the join stays cancellable without cancelling the work.
      */
     private suspend fun runDetachedTransition(block: suspend () -> Unit) {
         scope.launch(start = CoroutineStart.UNDISPATCHED) {
@@ -350,9 +285,8 @@ class SessionManager(
         val activeProfileId = profiles.activeProfileId
         if (activeProfileId != null && activeProfileId != expectedProfileId) return
 
-        // Persistence is the security boundary. It finishes even if the waiting screen is torn
-        // down, and it happens before a network request that may take the full timeout. The image
-        // cache goes with it: this profile's avatar is the only trace of it Coil keeps on disk.
+        // NonCancellable: persistence is the security boundary and must finish before the network
+        // call. The image cache goes too, as Coil keeps this profile's avatar on disk.
         val credential = withContext(NonCancellable) {
             val removed = profiles.remove(expectedProfileId)
             imageCache.clear()
@@ -371,21 +305,17 @@ class SessionManager(
         gateLocked(notice = if (revoked) null else UNDELIVERED_REVOKE_NOTICE)
     }
 
-    /** Server setup finished successfully; move on to sign-in. */
     fun onServerChanged(address: ServerAddress) {
         _state.value = AppAuthState.NeedsLogin(address)
     }
 
-    /** "Change server" from the sign-in or picker screens. */
     fun requireServerChange() {
         _state.value = AppAuthState.NeedsServer(serverUrl.current.value?.origin.orEmpty())
     }
 
-    /** Launch only, which is a resumed token either way, so the PIN gate applies. */
     private suspend fun finishOrGateLocked(revokedName: String?, expectedProfileId: Long?) {
         val result = completeSignInLocked(expectedProfileId, enforcePin = true)
         when (result) {
-            // PinRequired has already published the gate it wants.
             SignInResult.Authenticated, SignInResult.PinRequired -> Unit
             SignInResult.Revoked -> gateLocked(notice = revokedName?.let(::revokedNotice))
             // The token survives, so the gate offers a retry rather than pairing again.
@@ -402,7 +332,6 @@ class SessionManager(
         }
     }
 
-    /** Publishes the picker, or the sign-in screen when no profile is left to pick. */
     private suspend fun gateLocked(notice: String? = null, restoreError: AppError? = null) {
         val address = serverUrl.current.value
         if (address == null) {
@@ -425,7 +354,6 @@ class SessionManager(
 
     private fun revokedNotice(name: String) = "$name's session has expired. Sign in again."
 
-    /** Whose session is live: the signed-in profile, or the one waiting on its PIN. */
     private fun AppAuthState.signedInProfileId(): Long? = when (this) {
         is AppAuthState.Authenticated -> user.id
         is AppAuthState.NeedsPin -> profile.userId
@@ -435,7 +363,6 @@ class SessionManager(
     internal companion object {
         private const val REVALIDATE_INTERVAL_MILLIS = 5 * 60 * 1000L
 
-        /** A sign-out the server never heard: local state is clean, its record may not be. */
         const val UNDELIVERED_REVOKE_NOTICE =
             "Signed out on this TV. The server couldn't be reached, so it may still list " +
                 "this TV as signed in."

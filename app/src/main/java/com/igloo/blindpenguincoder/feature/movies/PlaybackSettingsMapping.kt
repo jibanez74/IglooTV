@@ -13,48 +13,30 @@ import com.igloo.blindpenguincoder.playback.model.isUnreliableHlsAudio
 import com.igloo.blindpenguincoder.playback.model.normalizedLanguageCode
 import com.igloo.blindpenguincoder.playback.model.playbackModeLabel
 
-/**
- * The Playback Settings dialog's wire-to-UI rules (section 11.4.1), ported from the web client's
- * in-player dialog (`web/src/lib/playback.ts`) so the two clients describe the same choices in
- * the same words. Everything here is pure: the view model calls [playbackSettingsUi] with the
- * technical-details fragment and the stored [PlaybackSelection]; composables read strings.
- */
+/** §11.4.1, ported from the web client's `web/src/lib/playback.ts` so both use the same words. */
 
-/**
- * What the user picked, session-only — reset when the overlay opens or closes, never persisted.
- * A null audio id means "no explicit choice": the file's default track. Subtitles tell "no
- * choice" ([SubtitleChoice.Default], resolved by [defaultSubtitle]) apart from the "None" row.
- */
+/** Session-only, never persisted. A null audio id means the file's default track. */
 internal data class PlaybackSelection(
     val mode: PlaybackMode = PlaybackMode.Direct,
     val audioStreamId: Long? = null,
     val subtitle: SubtitleChoice = SubtitleChoice.Default,
 )
 
-/** A subtitle choice: none made yet, the "None" row, or one track by wire id. */
 internal sealed interface SubtitleChoice {
     data object Default : SubtitleChoice
     data object Off : SubtitleChoice
     data class Track(val streamId: Long) : SubtitleChoice
 }
 
-/** One quality/mode radio row. */
 data class PlaybackModeOptionUi(val mode: PlaybackMode, val label: String)
 
-/**
- * One audio or subtitle radio row; a null [id] is the "Default"/"None" row of its section. The
- * audio "Default" row is the inert stand-in for unknown tracks; "None" is a real choice.
- */
+/** A null [id] is the "Default"/"None" row; audio "Default" is inert, "None" a real choice. */
 data class PlaybackTrackOptionUi(
     val id: Long?,
     val label: String,
 )
 
-/**
- * The dialog, render-ready. The three `selected*` fields are the *effective* choice — defaults
- * resolved — and are what the Play wiring reads: [selectedMode], [selectedAudioId] (null = the
- * file's first/default track) and [selectedSubtitleId] (null = subtitles off).
- */
+/** The `selected*` fields are the effective choice, defaults resolved, and are what Play reads. */
 data class PlaybackSettingsUi(
     val modes: List<PlaybackModeOptionUi>,
     val selectedMode: PlaybackMode,
@@ -66,30 +48,15 @@ data class PlaybackSettingsUi(
 )
 
 /**
- * Composes the dialog from whatever has arrived. [audioStreams] and [subtitles] are null while
- * the technical-details request is in flight or degraded quietly — the sections then hold their
- * inert stand-ins ("Default", "None") so the focus chain and announcements stay meaningful.
- *
- * Resolution rules:
- * - Modes: [PlaybackMode.entries] is the normative seven-mode ladder in order. Direct
- *   stays listed and selectable even when the file's video or the selected audio track can't
- *   play on this device — offers may be filtered, but a user's choice is never overridden; the
- *   explanation (and the Play gate, in the same words) says why Direct would refuse.
- * - Effective audio: the selected id if the file still has it, else the `is_default` stream,
- *   else the first. A selection is matched by id, so a track list that changed under a kept
- *   selection degrades to the default instead of pointing at nothing. Unlike the web client,
- *   any track works under Direct — ExoPlayer demuxes the container and selects the track
- *   itself, so lossless audio survives on every track and no mode upgrade is needed.
- * - Effective subtitle: the selected id if the file still has it; "None" is off; otherwise
- *   [defaultSubtitle] against the effective audio track. Every track is selectable in every
- *   mode — Direct reads it from the file, and an HLS session streams the original track next
- *   to the video, image-based ones included, for ExoPlayer to render.
+ * Direct stays selectable even when it can't play here: offers may be filtered, a user's choice
+ * never overridden. Unlike the web client any audio track works under Direct, as ExoPlayer
+ * demuxes the container itself. Selections match by id, so a changed track list degrades to the
+ * default.
  */
 internal fun playbackSettingsUi(
     audioStreams: List<AudioStream>?,
     subtitles: List<Subtitle>?,
     selection: PlaybackSelection,
-    /** The primary video stream's codec; null while technical details are in flight. */
     videoCodec: String? = null,
     canPlayVideoMime: (mimeType: String) -> Boolean = { true },
     canPlayAudioMime: (mimeType: String, channels: Int?) -> Boolean = { _, _ -> true },
@@ -97,10 +64,8 @@ internal fun playbackSettingsUi(
     val modes = PlaybackMode.entries
         .map { PlaybackModeOptionUi(it, playbackModeLabel(it)) }
 
-    // `stream_index` order, for the same reason the play request uses it: the type ordinal is
-    // what every consumer downstream shares, and the "Track N" fallback labels are numbered from
-    // it — so a wire list that arrives unsorted must not label this dialog and the in-player
-    // menus differently.
+    // `stream_index` order, as the play request uses: the "Track N" labels must match the
+    // in-player menus even if the wire list arrives unsorted.
     val audio = audioStreams.orEmpty().sortedBy { it.streamIndex }
     val effectiveAudioIndex = audio.indexOfFirst { it.id == selection.audioStreamId }
         .takeIf { it >= 0 }
@@ -129,8 +94,7 @@ internal fun playbackSettingsUi(
             ?: defaultSubtitle(subtitleList, effectiveAudio)
     }
 
-    // The same check, in the same words, that will refuse Play — shown here so the user
-    // learns about an unplayable Direct combination while still inside the dialog.
+    // The same check, in the same words, that will refuse Play.
     val directCaution = evaluatePlaybackGate(
         mode = selection.mode,
         videoCodec = videoCodec,
@@ -142,8 +106,7 @@ internal fun playbackSettingsUi(
         canPlayAudioMime = { mime -> canPlayAudioMime(mime, effectiveAudio?.channels?.toInt()) },
     ) as? PlaybackGateResult.Blocked
 
-    // The same predicate the engine uses to substitute the Remux conversion under Direct —
-    // announced here so the automatic switch never surprises anyone mid-movie.
+    // The engine's Remux substitution predicate, announced so the switch never surprises.
     val conversionNote = effectiveAudio
         ?.takeIf {
             selection.mode == PlaybackMode.Direct &&
@@ -173,10 +136,8 @@ internal fun playbackSettingsUi(
 }
 
 /**
- * The subtitle that plays when the user made no choice: the first track the file flags as
- * default, but only when it is forced or in another language than [audio] — a default English
- * track on an English soundtrack is the rip's habit, not a request. An unknown language on
- * either side counts as another language. Null = off.
+ * A default-flagged track plays only when forced or in another language than [audio]: a default
+ * English track on an English soundtrack is the rip's habit. An unknown language counts as other.
  */
 internal fun defaultSubtitle(subtitles: List<Subtitle>, audio: AudioStream?): Subtitle? {
     val flagged = subtitles.firstOrNull { it.isDefault } ?: return null
@@ -187,11 +148,7 @@ internal fun defaultSubtitle(subtitles: List<Subtitle>, audio: AudioStream?): Su
     return flagged.takeUnless { sameLanguage }
 }
 
-/**
- * What the chosen settings will do, in one spoken-friendly line: how the video reaches the TV,
- * what will be heard, whether subtitles show. TV-adapted from the web's
- * `describePlaybackExperience`.
- */
+/** TV-adapted from the web's `describePlaybackExperience`. */
 internal fun playbackExplanation(
     mode: PlaybackMode,
     audioLabel: String?,
@@ -214,14 +171,12 @@ internal fun playbackExplanation(
     append(if (subtitleLabel != null) " Subtitles: $subtitleLabel." else " Subtitles are off.")
 }
 
-/** "English · 5.1 surround", or "Track 2 · Stereo" when ffprobe reported no language. */
 internal fun audioTrackLabel(stream: AudioStream, index: Int): String = describeAudioTrack(
     languageCode = stream.language?.orNull(),
     channels = describeChannelLayout(stream.channelLayout?.orNull(), stream.channels),
     ordinal = index,
 )
 
-/** "English · SDH · Forced · Default" from whatever parts exist, or "Track N" from none. */
 internal fun subtitleTrackLabel(subtitle: Subtitle, index: Int): String = describeSubtitleTrack(
     languageCode = subtitle.language?.orNull(),
     title = subtitle.title?.orNull(),

@@ -39,7 +39,6 @@ import com.igloo.blindpenguincoder.core.ui.IglooSkeletonTextureCell
 import com.igloo.blindpenguincoder.core.ui.requestFocusSafely
 import com.igloo.blindpenguincoder.core.ui.withRequester
 
-/** What every category grid of a tabbed pane (Music, Search) is wired to alike. */
 internal class PaneGridWiring(
     val contentInset: PaddingValues,
     val contentStartRequester: FocusRequester,
@@ -53,13 +52,7 @@ internal class PaneGridWiring(
     val onRetryAppend: () -> Unit,
 )
 
-/**
- * A pane's infinite-scrolling card grid (docs/design-system.md sections 11.4 and 11.5): the
- * library panes' posters and the Music pane's musician and album cards. It pages itself — within
- * [GRID_PREFETCH_ROWS] rows of the end it asks for the next page — and the only paging it renders
- * is the tail below the last loaded row. The cards, their focus and their edges are
- * [PaneCardGrid]'s.
- */
+/** §11.4, §11.5: pages itself once focus is within [GRID_PREFETCH_ROWS] rows of the end. */
 @Composable
 internal fun <T> PaneGrid(
     items: List<T>,
@@ -95,13 +88,8 @@ internal fun <T> PaneGrid(
     var appendRetryHandoffPending by remember { mutableStateOf(false) }
     val append = paged.append
 
-    // layoutInfo changes on every scroll frame — and on a TV every d-pad press is a scroll frame
-    // — so reading it straight from the composable would subscribe the whole grid to a per-frame
-    // value. derivedStateOf interposes a boolean that flips twice per page instead.
-    //
-    // Measured against the real item count, never layoutInfo.totalItemsCount: that count
-    // includes the skeleton and error tail, so the threshold would drift as the tail changed
-    // shape and would fire against the error card.
+    // derivedStateOf: layoutInfo changes every scroll frame. Count real items, not totalItemsCount,
+    // which includes the tail and would fire the threshold against the error card.
     val loadedCount = items.size
     val shouldPrefetch by remember(gridState, columns, loadedCount) {
         derivedStateOf {
@@ -122,8 +110,7 @@ internal fun <T> PaneGrid(
         if (shouldPrefetch && append == AppendState.Idle && !refreshing) onLoadMore()
     }
 
-    // Retry is the only focusable tail state. When it starts another request, move focus back to
-    // the real card the user came from before disposing Retry; stable item keys then keep that
+    // Before Retry disposes, return focus to the card the user came from; stable keys keep that
     // card focused whether the append succeeds or fails again.
     LaunchedEffect(append, appendRetryHandoffPending, appendRetryReturnId) {
         if (
@@ -153,17 +140,13 @@ internal fun <T> PaneGrid(
         focusOwnership = focusOwnership,
         testTag = testTag,
         cardTag = cardTag,
-        // Whether d-pad down from the last row has anywhere legitimate to go: only the tail's
-        // Retry is focusable.
         lastRowPinsDown = append !is AppendState.Error,
         rememberedItemRequester = appendRetryReturnRequester,
         tail = {
             when (append) {
-                // Skeletons render on Idle as well as Loading: the tail's height is then identical
-                // before and during a request, so firing a prefetch never reflows the surface under
-                // a focused cell. They are never a d-pad destination and never a TalkBack stop — a
-                // node that vanishes when its page lands would drop focus on the floor (section 10)
-                // — so d-pad down at the true end is a stable no-op until real cells replace them.
+                // Skeletons on Idle too, so firing a prefetch never reflows under a focused cell;
+                // never
+                // focusable, since a node that vanishes when its page lands drops focus (§10).
                 AppendState.Idle, AppendState.Loading -> items(
                     count = columns * GRID_PREFETCH_ROWS,
                     key = { "tail_skeleton_$it" },
@@ -176,8 +159,7 @@ internal fun <T> PaneGrid(
                     )
                 }
 
-                // Full width so d-pad down from any column reaches the Retry — the tail's one
-                // focusable affordance, and exactly where focus is heading at that moment.
+                // Full width so d-pad down from any column reaches the Retry.
                 is AppendState.Error -> item(
                     key = "tail_error",
                     span = { GridItemSpan(maxLineSpan) },
@@ -196,8 +178,7 @@ internal fun <T> PaneGrid(
                                 left = navigationRequester
                                 right = FocusRequester.Cancel
                             },
-                        // Polite, not Assertive: the grid above still works, so this reports on the
-                        // tail rather than interrupting (section 12).
+                        // Polite, not Assertive: the grid above still works (§12).
                         liveRegionMode = LiveRegionMode.Polite,
                     )
                 }
@@ -210,34 +191,22 @@ internal fun <T> PaneGrid(
 }
 
 /**
- * The items that actually show, not every one the grid lists: an accessibility snapshot only holds
- * nodes on screen, and after a scroll to a line the grid still lists the line above it while it
- * sits wholly outside the viewport.
+ * An accessibility snapshot only holds on-screen nodes, and after a scroll the grid still lists
+ * the line above, wholly outside the viewport.
  */
 private fun LazyGridLayoutInfo.onScreenItems(): List<LazyGridItemInfo> =
     visibleItemsInfo.filter {
         it.offset.y + it.size.height > viewportStartOffset && it.offset.y < viewportEndOffset
     }
 
-/** A card's lazy key; see [PaneCardGrid]'s items for why it is a string. */
 private fun cardKey(id: Long): String = "item_$id"
 
-/** The remembered card's id, while that card is still loaded. */
 private fun <T> List<T>.rememberedId(lastFocusedId: Long?, itemId: (T) -> Long): Long? =
     lastFocusedId?.takeIf { id -> any { itemId(it) == id } }
 
 /**
- * A pane's card grid, whatever feeds it: [PaneGrid]'s pages, or a list that arrives whole (the
- * Watch Rooms pane, section 11.10). [tail] draws whatever follows the last card.
- *
- * Focus: [contentStartRequester] and [returnRequester] ride the entry card — the remembered one
- * if it is on screen, otherwise the first card on screen — so the pane always has an anchor a
- * request can land on and an overlay's Back lands on the card that opened it;
- * [rememberedItemRequester] rides the remembered card only. The left column exits to
- * [navigationRequester], the first row climbs to [upRequester], the right edge is pinned, and so
- * is the bottom while [lastRowPinsDown] holds. While a screen reader runs ([screenReader]), Up and
- * Down into a row that is not on screen yet go through [AnnouncedLazyMove], so TalkBack follows
- * them. [card] draws one item with the modifier that carries all of that.
+ * Under a screen reader, Up and Down into a row not on screen yet go through [AnnouncedLazyMove]
+ * so TalkBack follows them.
  */
 @Composable
 internal fun <T> PaneCardGrid(
@@ -262,14 +231,9 @@ internal fun <T> PaneCardGrid(
     tail: LazyGridScope.() -> Unit = {},
     card: @Composable (item: T, modifier: Modifier) -> Unit,
 ) {
-    // The card focus memory restores to, falling back to the first so the pane always has an
-    // anchor — the same contract the rails' entry key follows.
     val rememberedId = remember(items, lastFocusedId) { items.rememberedId(lastFocusedId, itemId) }
-    // ...but only a card the grid has on screen. A requester can only land on a composed node,
-    // and the lazy grid composes the visible rows alone: a remembered card that is still loaded
-    // yet scrolled away — a card from the Genres tab after the All tab lands at the top — left
-    // the anchor on nothing, and the strip's Down, the rail row and its Right all went nowhere.
-    // Before the first layout nothing is known to be on screen, so the memory stands.
+    // The entry must be on screen: a requester only lands on a composed node. Before the first
+    // layout nothing is known to be on screen, so the memory stands.
     val entryId by remember(gridState, items, rememberedId) {
         derivedStateOf(structuralEqualityPolicy()) {
             val onScreen = gridState.layoutInfo.onScreenItems()
@@ -366,14 +330,11 @@ internal fun <T> PaneCardGrid(
             }
             .testTag(testTag),
     ) {
-        // Nothing below the last row is focusable while it is pinned, so without the pin
-        // Compose's spatial search leaves the pane entirely and lands in the navigation rail's
-        // lower section.
+        // Unpinned, spatial search leaves the pane for the navigation rail's lower section.
         val lastRow = items.lastIndex / columns
 
-        // One disjoint string key space, so an item id can never collide with a placeholder's,
-        // and stable across appends — which is what keeps focus pinned to the focused card when
-        // a page lands underneath it.
+        // Disjoint string keys can't collide with placeholders, and stay stable across appends,
+        // which keeps focus on the focused card when a page lands underneath it.
         itemsIndexed(items, key = { _, item -> cardKey(itemId(item)) }) { index, item ->
             val id = itemId(item)
             card(
@@ -386,17 +347,13 @@ internal fun <T> PaneCardGrid(
                     .withRequester(rememberedItemRequester.takeIf { id == rememberedId })
                     .focusProperties {
                         if (index % columns == 0) left = navigationRequester
-                        // The rows above are siblings of the scroll surface, so the first row's
-                        // way back up to the strip is wired rather than resolved spatially.
+                        // The rows above are the scroll surface's siblings: wired, not spatial.
                         if (index < columns) up = upRequester
                         if (lastRowPinsDown && index / columns == lastRow) {
                             down = FocusRequester.Cancel
                         }
-                        // The grid is the panel's right edge, so the last column has nowhere
-                        // legitimate to go — and neither has the final card of a partial last
-                        // row, whose remaining cells are unfocusable tail skeletons. Unpinned,
-                        // the search leaves the grid and resolves against the pane's siblings,
-                        // landing back on the rows above.
+                        // A partial last row's final card is pinned too (the rest is skeletons):
+                        // unpinned, the search lands back on the rows above.
                         if (index % columns == columns - 1 || index == items.lastIndex) {
                             right = FocusRequester.Cancel
                         }
@@ -413,7 +370,6 @@ internal fun <T> PaneCardGrid(
     }
 }
 
-/** Card-geometry placeholders, so focus taken while loading sits where the first card will land. */
 // The anchor's modifier, not this composable's; lint's naming rule is about the latter.
 @Suppress("ModifierParameter")
 @Composable
@@ -447,10 +403,6 @@ internal fun PaneGridSkeleton(
     )
 }
 
-/**
- * [SKELETON_ROWS] rows of placeholders on [PaneCardGrid]'s geometry. Only the first cell,
- * [anchorCell], is real to focus and TalkBack; the rest are [textureCell]s.
- */
 @Composable
 internal fun PaneSkeletonGrid(
     columns: Int,

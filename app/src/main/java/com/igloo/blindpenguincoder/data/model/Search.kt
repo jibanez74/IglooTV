@@ -3,18 +3,13 @@ package com.igloo.blindpenguincoder.data.model
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
-/**
- * One category of `GET /search`: the top rows the server chose and the category's full match
- * count, which is what a "See all" is worth. [T] is the same row the category's own paged route
- * returns, so one card mapping serves both.
- */
+/** [total] is the category's full match count, which is what a "See all" is worth. */
 @Serializable
 data class SearchSection<T>(
     val results: List<T>,
     val total: Long,
 )
 
-/** Payload of `SearchAllEnvelope.data`: every category at once, each with its own count. */
 @Serializable
 data class SearchAllData(
     val movies: SearchSection<MovieLibraryItem>,
@@ -24,10 +19,6 @@ data class SearchAllData(
     val tracks: SearchSection<TrackListItem>,
 )
 
-/**
- * One page of a category's search (`GET /search/{movies,shows,albums,musicians,tracks}`); the
- * same paging contract as the library lists.
- */
 @Serializable
 data class SearchPageData<T>(
     val results: List<T>,

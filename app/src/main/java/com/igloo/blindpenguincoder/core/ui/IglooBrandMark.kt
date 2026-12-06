@@ -13,10 +13,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.Dp
 import com.igloo.blindpenguincoder.core.design.IglooTheme
 
-/**
- * The Igloo "I" tile. Hidden from accessibility services — the glyph is a mark, not a word, and
- * TalkBack would otherwise announce a bare letter ahead of whatever it sits beside.
- */
+/** Hidden from TalkBack, or it would announce a bare letter ahead of what it sits beside. */
 @Composable
 fun IglooBrandMark(
     modifier: Modifier = Modifier,

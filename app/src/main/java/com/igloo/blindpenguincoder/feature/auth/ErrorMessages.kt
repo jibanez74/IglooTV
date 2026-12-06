@@ -20,17 +20,11 @@ fun AppError.toQuickConnectDisplayMessage(): String = when (this) {
     else -> toDisplayMessage()
 }
 
-/**
- * Library screens are reached with a session already in hand, so [AppError.Unauthorized] there
- * means the device token stopped being accepted — not that anyone mistyped a password. The
- * session teardown usually beats this to the screen, but it is conditional, so the copy has to
- * make sense on its own.
- */
+/** With a session in hand, [AppError.Unauthorized] means the device token was rejected. */
 fun AppError.toLibraryDisplayMessage(): String = when (this) {
     AppError.Unauthorized -> "Your session has expired. Sign in again to see your library."
     else -> toDisplayMessage()
 }
 
-/** How an action that failed on a library screen reads: `"Couldn't <action>: <why>"`. */
 fun AppError.toFailureNotice(action: String): String =
     "Couldn't $action: ${toLibraryDisplayMessage()}"

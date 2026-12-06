@@ -14,15 +14,8 @@ import coil3.compose.AsyncImage
 import com.igloo.blindpenguincoder.core.design.IglooTheme
 
 /**
- * The one avatar rendering rule (design-system.md section 11.1.1): initials on the primary
- * color cover everything a remote image cannot.
- *
- * [avatarUrl] is expected to be already resolved against the server origin by
- * `serverImageUrl`, since URL construction belongs outside UI components. The absolute-URL
- * check is only the backstop that keeps an unresolved relative path from reaching Coil.
- *
- * No content description: identity is announced by whichever labelled node contains the
- * avatar (a profile tile, the rail's footer), never by the image itself.
+ * §11.1.1. The absolute-URL check is a backstop against an unresolved path reaching Coil. No
+ * content description: the containing labelled node announces identity.
  */
 @Composable
 fun IglooAvatar(

@@ -21,7 +21,6 @@ import com.igloo.blindpenguincoder.core.ui.IglooFilterChip
 import com.igloo.blindpenguincoder.core.ui.leadingEdgeFade
 import com.igloo.blindpenguincoder.core.ui.withRequester
 
-/** One item of a [SelectableChipRow]: what it draws, what TalkBack hears, and its identity. */
 internal data class ChipSpec(
     val key: Long,
     val text: String,
@@ -31,21 +30,8 @@ internal data class ChipSpec(
 )
 
 /**
- * A row of mutually exclusive filters that select on press — the Genres tab's genre picker
- * (section 11.4) and the show page's season picker (section 11.4.3). Each is an [IglooFilterChip]
- * unless the caller draws its own through [item], as the genre picker draws its tiles; the row
- * owns the focus wiring either way and hands it over in the item's modifier.
- *
- * A plain [Row] under [horizontalScroll], deliberately not a `LazyRow`: the lists are bounded
- * (tens, not thousands), and keeping every chip composed keeps every focus requester permanently
- * attached — a neighbour's `up = anchorRequester` can never target a disposed node, and no
- * rail-style entry-key machinery is needed. A focused chip brings itself into view.
- *
- * Focus contract: every chip goes up to [upRequester] and down to [downRequester], the first
- * chip exits left to [leftRequester] and the last chip's right edge is pinned. The selected chip
- * carries [anchorRequester] so the content below lands back on it; if the selected key ever
- * vanishes from a refreshed list, the requester falls back to the first chip so a neighbour's
- * edge always resolves.
+ * §11.4, §11.4.3. A plain [Row], not a `LazyRow`: the lists are bounded, and every chip staying
+ * composed means a neighbour's `up = anchorRequester` never targets a disposed node.
  */
 @Composable
 internal fun SelectableChipRow(
@@ -84,13 +70,11 @@ internal fun SelectableChipRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            // Painted on the surface, not the scrolled content, so a chip scrolled past the
-            // gutter dissolves under the spine the way a rail's card does, instead of being cut
-            // off at the physical edge (Friends' ten seasons at 4K, 2026-10-19).
+            // On the surface, not the scrolled content, so a chip scrolled past the gutter
+            // dissolves under the spine instead of being cut off at the physical edge.
             .leadingEdgeFade(insetStart)
-            // The gutter sits inside the scroll surface (section 8.3): the modifier order puts
-            // the padding in the scrolled content, so the last chip can scroll past the panel
-            // edge instead of stopping short of it.
+            // §8.3: padding after horizontalScroll puts the gutter in the scrolled content, so the
+            // last chip can scroll past the panel edge.
             .horizontalScroll(rememberScrollState())
             .padding(
                 start = insetStart,
@@ -108,8 +92,7 @@ internal fun SelectableChipRow(
                     .withRequester(anchorRequester.takeIf { chip.key == anchorKey })
                     .onFocusChanged { onChipFocusChanged(chip.testTag, it.isFocused) }
                     .focusProperties {
-                        // The rows above and below are siblings of this scroll surface, so both
-                        // vertical edges are wired rather than resolved spatially.
+                        // The rows above and below are this surface's siblings: wired, not spatial.
                         up = upRequester
                         down = downRequester
                         if (index == 0) left = leftRequester

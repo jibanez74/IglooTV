@@ -16,11 +16,7 @@ data class LoginUiState(
     val password: String = "",
     val isSubmitting: Boolean = false,
     val error: String? = null,
-    /**
-     * How many submissions have finished. Every control is disabled while one is in flight, so
-     * focus is cleared and has to be handed back; see [ServerSetupUiState.completedAttempts] for
-     * why neither [error] nor [isSubmitting] can key that.
-     */
+    /** Keys the focus hand-back after a submission; [error] alone cannot re-fire on a repeat. */
     val completedAttempts: Int = 0,
 )
 
@@ -52,23 +48,17 @@ class LoginViewModel(
         }
         _uiState.update { it.copy(isSubmitting = true, error = null) }
         viewModelScope.launch {
-            // Logging in again would mint a second device token for the same user, so a retry
-            // after a failed user fetch resumes with the token already stored.
+            // Logging in again would mint a second device token for the same user.
             if (!awaitingUser) {
                 val login = authRepository.deviceLogin(current.email.trim(), current.password)
                 if (login is ApiResult.Failure) {
                     finishAttempt(login.error.toDisplayMessage())
                     return@launch
                 }
-                // The password is no longer needed once the token has been minted. From this
-                // point, retrying resumes that token instead of submitting credentials again.
                 awaitingUser = true
                 _uiState.update { it.copy(password = "") }
             }
             when (val result = sessionManager.completeSignIn()) {
-                // Either way the session has moved off this screen. Logging in with a password
-                // proves who you are, so completeSignIn does not gate on the PIN and
-                // PinRequired cannot actually arrive here.
                 SignInResult.Authenticated, SignInResult.PinRequired -> {
                     awaitingUser = false
                     finishAttempt(error = null, clearPassword = true)
@@ -82,7 +72,6 @@ class LoginViewModel(
         }
     }
 
-    /** Ends an attempt with [error] shown; the screen counts it to re-announce a repeat. */
     private fun finishAttempt(error: String?, clearPassword: Boolean = false) = _uiState.update {
         it.copy(
             isSubmitting = false,
@@ -109,7 +98,6 @@ class LoginViewModel(
         sessionManager.requireServerChange()
     }
 
-    /** Abandons "add a user" and goes back to the profiles already on this TV. */
     fun cancel() {
         viewModelScope.launch { sessionManager.cancelAddProfile() }
     }

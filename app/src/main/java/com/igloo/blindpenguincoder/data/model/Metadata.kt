@@ -12,24 +12,14 @@ data class TheaterMovie(
     @SerialName("vote_average") val voteAverage: Double,
 )
 
-/** Payload of `TmdbTheaterMoviesEnvelope.data`. */
 @Serializable
 data class TheaterMoviesData(
     val movies: List<TheaterMovie>,
 )
 
 /**
- * One TMDB movie as `GET /tmdb/movies/{id}` returns it — the record behind the in-theaters
- * detail screen (docs/design-system.md section 11.4.2). Not library content: nothing here is
- * stored server-side, so these are TMDB's own shapes rather than the `SqlNull*` wrappers the
- * library models carry.
- *
- * Only the fields that screen renders are modelled; `ignoreUnknownKeys` drops the rest of a
- * large payload. The lists are genuinely nullable — the server marshals the record whole, so a
- * slice TMDB sent nothing for arrives as `null`, which is how the spec types them too. The
- * scalars are non-null with defaults: the server's own fields are plain Go values, so missing
- * artwork arrives as `""` rather than `null`, and `tmdbImageUrl` already reads a blank path as
- * no image.
+ * TMDB's own shapes, not stored server-side: a list TMDB sent nothing for arrives as `null`, while
+ * the server's plain Go scalars send missing artwork as `""`.
  */
 @Serializable
 data class TmdbMovie(
@@ -40,7 +30,7 @@ data class TmdbMovie(
     @SerialName("poster_path") val posterPath: String = "",
     @SerialName("backdrop_path") val backdropPath: String = "",
     @SerialName("vote_average") val voteAverage: Double = 0.0,
-    /** Minutes. TMDB sends 0 for an unknown runtime. */
+    /** Minutes; TMDB sends 0 for unknown. */
     val runtime: Long = 0,
     val status: String = "",
     val tagline: String = "",
@@ -76,7 +66,6 @@ data class TmdbCastMember(
     val name: String,
     val character: String = "",
     @SerialName("profile_path") val profilePath: String = "",
-    /** TMDB's billing order; the rail shows the top of it. */
     val order: Int = 0,
 )
 
@@ -92,10 +81,7 @@ data class TmdbVideos(
     val results: List<TmdbVideo>? = null,
 )
 
-/**
- * TMDB has no numeric id for a video, so none is modelled: the extras rail keys off the payload's
- * own order instead (`TheaterMovieDetailsViewModel.videoSources`).
- */
+/** TMDB has no numeric video id; the extras rail keys off the payload's order. */
 @Serializable
 data class TmdbVideo(
     val key: String,
@@ -104,7 +90,6 @@ data class TmdbVideo(
     val type: String,
 )
 
-/** Certifications per country; see the US-first rule in `TheaterMovieDetailsViewModel`. */
 @Serializable
 data class TmdbReleaseDates(
     val results: List<TmdbCountryReleaseDates>? = null,
@@ -121,7 +106,6 @@ data class TmdbCertification(
     val certification: String = "",
 )
 
-/** Payload of `TmdbMovieEnvelope.data`. */
 @Serializable
 data class TmdbMovieData(
     val movie: TmdbMovie,

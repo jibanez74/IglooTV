@@ -78,23 +78,7 @@ import com.igloo.blindpenguincoder.core.ui.pinnedSideways
 import com.igloo.blindpenguincoder.core.ui.progressFraction
 import kotlinx.coroutines.delay
 
-/**
- * The pieces every full-screen player shares (section 11.8): the root, the chrome frame, the
- * over-media transport button, the presentation-only seek strip, the error surface, and the
- * global key map. Each player fills the frame its own way; what they must not do is drift apart
- * on these.
- */
-
-/**
- * An icon-only transport control on the over-media black ground (section 3.2); one cleared
- * TalkBack node whose label is also its action.
- *
- * [primary] is Play/Pause, the one control a player exists for: a larger `primary` circle, as the
- * web's players draw it, so the eye finds it among the seek and skip buttons. It is still a
- * `Primary` among peers, so it recedes while another control of its [PlayerTransportRow] holds
- * focus (section 6.1) — otherwise its solid glacier would outweigh the ring on the control the
- * remote is actually on.
- */
+/** [primary] recedes while a row sibling holds focus (§6.1), or it would outweigh the ring. */
 @Composable
 internal fun TransportButton(
     icon: ImageVector,
@@ -149,17 +133,11 @@ internal fun TransportButton(
     }
 }
 
-/** Play/Pause against the 52dp controls beside it: the web's 56 to 40, kept from shouting. */
 private val PRIMARY_TRANSPORT_SIZE = 64.dp
 
-/** Whether focus is somewhere in the transport row; the primary control recedes on a sibling. */
 private val LocalTransportRowFocused = compositionLocalOf { false }
 
-/**
- * The progress strip and timecodes: presentation plus one cleared, non-focusable summary node.
- * Seeking is done with Left/Right on the transport, so the bar itself carries no action, and it
- * has no live region — a timer narrating every tick is section 12 noise.
- */
+/** No action and no live region: seeking is on the transport, and a ticking timer is §12 noise. */
 @Composable
 internal fun PlayerSeekBar(
     currentTimeSec: Double,
@@ -202,12 +180,7 @@ internal fun PlayerSeekBar(
     }
 }
 
-/**
- * The chrome's top bar: the scrim that keeps white legible over media, the Back button, and the
- * media's title over an optional [subtitle]. Left/right/up are pinned — Back is the row's only
- * control and the top of the vertical route — while [downRequester] is the screen's, because
- * what sits under Back differs (the transport, a reading stop, or a progress-retry action).
- */
+/** [downRequester] is the screen's: what sits under Back differs per player. */
 @Composable
 internal fun PlayerTopBar(
     title: String,
@@ -218,7 +191,6 @@ internal fun PlayerTopBar(
     onFocused: () -> Unit = {},
     closeLabel: String = "Close player",
     subtitle: String? = null,
-    /** At the bar's far end, beside the title: a watch room's presence badge. */
     titleAccessory: (@Composable () -> Unit)? = null,
 ) {
     Row(
@@ -242,7 +214,6 @@ internal fun PlayerTopBar(
                 .pinnedSideways(down = downRequester)
                 .testTag(backTag),
         )
-        // With an accessory the title takes what is left and the accessory keeps its size.
         Column(modifier = if (titleAccessory != null) Modifier.weight(1f) else Modifier) {
             IglooText(
                 text = title,
@@ -263,7 +234,6 @@ internal fun PlayerTopBar(
     }
 }
 
-/** The top bar's scrim: black at the edge, clear where the media shows through. */
 private fun Modifier.playerTopScrim(): Modifier = background(
     Brush.verticalGradient(
         0f to Color.Black.copy(alpha = SCRIM_STRENGTH),
@@ -271,7 +241,6 @@ private fun Modifier.playerTopScrim(): Modifier = background(
     ),
 )
 
-/** The transport block's scrim: the mirror of [playerTopScrim]. */
 private fun Modifier.playerBottomScrim(): Modifier = background(
     Brush.verticalGradient(
         0f to Color.Black.copy(alpha = 0f),
@@ -279,7 +248,6 @@ private fun Modifier.playerBottomScrim(): Modifier = background(
     ),
 )
 
-/** Every player's root: black, full-screen, the global key map, and its pane. */
 internal fun Modifier.playerRoot(
     paneTitle: String,
     tag: String,
@@ -294,12 +262,7 @@ internal fun Modifier.playerRoot(
     }
     .testTag(tag)
 
-/**
- * Every player's chrome: the [topBar], a weighted [middle] over the picture, and the [bottom]
- * block on its scrim inside the safe area. With [visible] the chrome fades rather than leaving
- * composition, so dismissal never detaches the focused control or reshuffles TalkBack traversal;
- * null keeps it always shown.
- */
+/** [visible] fades rather than leaving composition, so dismissal never detaches focus. */
 @Composable
 internal fun PlayerChromeFrame(
     topBar: @Composable () -> Unit,
@@ -312,7 +275,6 @@ internal fun PlayerChromeFrame(
     bottom: @Composable ColumnScope.() -> Unit,
 ) {
     val fade = if (visible != null) {
-        // Under reduced motion iglooTween snaps.
         val alpha by animateFloatAsState(
             targetValue = if (visible) 1f else 0f,
             animationSpec = iglooTween(IglooMotion.STANDARD_MS),
@@ -324,7 +286,7 @@ internal fun PlayerChromeFrame(
     }
     Column(modifier = modifier.fillMaxSize().then(fade)) {
         topBar()
-        // The full width, so a hold message's centring is the picture's, not the left edge's.
+        // The full width, so a hold message centres on the picture, not the left edge.
         Box(
             modifier = Modifier.weight(1f).fillMaxWidth().then(middleModifier),
             contentAlignment = middleAlignment,
@@ -342,7 +304,6 @@ internal fun PlayerChromeFrame(
     }
 }
 
-/** What a video player says in the middle of the picture while it has nothing to show. */
 @Composable
 internal fun BoxScope.PlayerHoldMessage(text: String, tag: String) {
     IglooText(
@@ -355,7 +316,6 @@ internal fun BoxScope.PlayerHoldMessage(text: String, tag: String) {
     )
 }
 
-/** The centred row every player lays its transport controls out in. */
 @Composable
 internal fun PlayerTransportRow(content: @Composable RowScope.() -> Unit) {
     var rowHasFocus by remember { mutableStateOf(false) }
@@ -373,12 +333,6 @@ internal fun PlayerTransportRow(content: @Composable RowScope.() -> Unit) {
     }
 }
 
-/**
- * Rewind, Play/Pause and Forward, the run of transport every player shares, tagged
- * `<tagPrefix>rewind`, `<tagPrefix>play_pause` and `<tagPrefix>forward`. Each wears
- * [transportFocus] toward [upRequester]; [isFirst] and [isLast] say whether the run's outer
- * edges are the row's.
- */
 @Composable
 internal fun SeekTransportButtons(
     tagPrefix: String,
@@ -419,11 +373,7 @@ internal fun SeekTransportButtons(
     )
 }
 
-/**
- * One transport control's focus edges. Every control pins down to Cancel and up to [up]; only
- * the row's outer edges cancel sideways, so a control further along the row stays one press
- * away.
- */
+/** Only the row's outer edges cancel sideways, so a control further along stays one press away. */
 internal fun Modifier.transportFocus(
     up: FocusRequester,
     isFirst: Boolean = false,
@@ -439,13 +389,8 @@ internal fun Modifier.transportFocus(
     }
 
 /**
- * The global key map (section 11.8). While the chrome is hidden every handled key is swallowed
- * — the invisible focused control must not activate — and reveals the chrome; media transport
- * keys act regardless of chrome state. Everything else falls through to the focused control.
- *
- * [upNextFocused] is the one visible control the hidden chrome leaves standing: the Up Next card.
- * With it focused, Center falls through to the card instead of toggling playback, Left and Right
- * are pinned (the card is not a place to seek from), and Up and Down reveal the chrome as usual.
+ * §11.8. Hidden chrome swallows handled keys so the invisible focused control can't activate.
+ * With [upNextFocused], Center falls through to the card and Left/Right are pinned.
  */
 internal fun handlePlayerKey(
     event: KeyEvent,
@@ -468,9 +413,8 @@ internal fun handlePlayerKey(
         Key.MediaFastForward, Key.MediaSkipForward -> { { seekBy(SEEK_STEP_SEC) } }
         else -> null
     }
-    // Swallowed without acting: a transport key that fell through here would reach the active
-    // MediaSession and drive playback underneath the modal or error surface. D-pad and Enter
-    // still fall through to the modal's focused control.
+    // Swallowed without acting: a transport key falling through would reach the MediaSession and
+    // drive playback under the modal or error surface.
     if (controlsDisabled) return mediaAction != null
     val action = mediaAction ?: if (chromeVisible) {
         null
@@ -490,24 +434,18 @@ internal fun handlePlayerKey(
         }
     }
     if (action != null) {
-        // Revealed first so Up and Down focus into chrome that is showing; for the rest the
-        // order is the same frame either way.
+        // Revealed first so Up and Down focus into chrome that is showing.
         showChrome()
         action()
         return true
     }
 
-    // Chrome visible: the key falls through to the focused control, but still counts as
-    // interaction so the auto-hide clock restarts.
+    // Still counts as interaction, so the auto-hide clock restarts.
     showChrome()
     return false
 }
 
-/**
- * A terminal playback failure. The action is Retry, except for a revoked session: that cannot
- * be retried into working — the host is already revalidating — so Close is the only honest
- * action it has. [mediaNoun] names what failed in the fallback sentence and the Retry label.
- */
+/** A revoked session can't be retried into working, so Close is its only action. */
 @Composable
 internal fun PlayerFailureSurface(
     message: String?,
@@ -526,23 +464,17 @@ internal fun PlayerFailureSurface(
     )
 }
 
-/** The Activity behind a composition's context; every player's ON_STOP asks it about config changes. */
 internal tailrec fun Context.findHostActivity(): Activity? = when (this) {
     is Activity -> this
     is ContextWrapper -> baseContext.findHostActivity()
     else -> null
 }
 
-/**
- * The chrome's visibility and its auto-hide clock (section 11.8): the chrome may rest hidden
- * only over a moving picture, so it hides after [CHROME_HIDE_MS] without an interaction while
- * the screen says it can, and surfaces whenever the screen says it must.
- */
+/** §11.8: the chrome may rest hidden only over a moving picture. */
 @Stable
 internal class ChromeAutoHide {
     var visible by mutableStateOf(true)
 
-    /** Bumped by any key press or chrome focus move; each bump restarts the clock. */
     var interactions by mutableIntStateOf(0)
         private set
 

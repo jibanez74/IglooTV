@@ -9,12 +9,6 @@ import com.igloo.blindpenguincoder.core.ui.IglooIcons
 import com.igloo.blindpenguincoder.core.ui.IglooPosterCard
 import com.igloo.blindpenguincoder.core.ui.PosterCardProgress
 
-/**
- * The one way a [PosterItem] becomes a card: title over the year, poster or [fallbackIcon]
- * (the TV glyph for a show). Home's rails and the library grids share it, so a listing cannot
- * drift from the others in what it shows or announces. [width] is [Dp.Unspecified] in a grid
- * cell, which is already sized (see `IglooPosterCard`).
- */
 @Composable
 fun PosterItemCard(
     item: PosterItem,

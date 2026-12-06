@@ -1,4 +1,3 @@
-// Allocator is part of Media3's unstable surface.
 @file:androidx.annotation.OptIn(UnstableApi::class)
 
 package com.igloo.blindpenguincoder.playback.media3
@@ -8,19 +7,10 @@ import androidx.media3.exoplayer.upstream.Allocation
 import androidx.media3.exoplayer.upstream.Allocator
 
 /**
- * Holds the media buffered on the heap under [capBytes]: past it, [allocate] waits on the loading
- * thread until playback releases what it has played. The load control's target stops new loads
- * well before the cap; this bounds what a load already in progress, or a subtitle stream, can add
- * after that (see [heapBoundedLoadControl]).
- *
- * One exception, once [playerNeedsData] has stayed set for [BUFFERING_GRACE_MS]: audio and video
- * arrive interleaved in one load, so a loader held at the cap could be holding back the samples
- * the player needs to leave buffering, and nothing would ever be released. Then the allocation
- * goes through, as it did before there was a cap. The grace is for seeks: a seek buffers too, but
- * the player releases what it skipped within milliseconds, which unblocks the load without
- * passing the cap (on the Shield every seek at the cap used to go past it). An interrupted wait
- * (the loader cancelling its load) goes through too, with the interrupt kept, so the load stops at
- * its next read instead of here.
+ * Past [capBytes], [allocate] waits until playback releases data. Exception: once [playerNeedsData]
+ * outlasts [BUFFERING_GRACE_MS], since audio and video interleave in one load and a held loader
+ * could
+ * hold the samples needed to leave buffering. The grace covers seeks, which release within ms.
  */
 internal class BoundedAllocator(
     private val inner: Allocator,
@@ -30,7 +20,6 @@ internal class BoundedAllocator(
 
     private val lock = Object()
 
-    /** Set while the player is buffering, waiting on the data a held load would bring. */
     @Volatile
     var playerNeedsData: Boolean = false
         set(value) {
@@ -41,20 +30,18 @@ internal class BoundedAllocator(
     @Volatile
     private var needsDataSinceNanos = 0L
 
-    /** Guarded by [lock]: an allocation went past the cap and its arrays may sit in the pool. */
+    /** Guarded by [lock]. */
     private var overflowed = false
 
     /**
-     * Guarded by [lock]: the bytes this wrapper has handed out and not had back. Kept here rather
-     * than read from [inner], whose count in production is per player and throws once the load
-     * control has released that player, while a deferred HLS cleanup can still release blocks.
+     * Guarded by [lock]. Not read from [inner]: its production count throws once the load control
+     * releases the player, while a deferred HLS cleanup can still release blocks.
      */
     private var allocatedBytes = 0L
 
     /**
-     * Allocates under [lock], so two loaders (the HLS one and a subtitle stream's) cannot both
-     * take the last block below the cap. The inner allocator's own monitor is only ever taken
-     * inside [lock], never the other way round.
+     * Under [lock] so two loaders can't both take the last block; [inner]'s monitor is only taken
+     * inside it.
      */
     override fun allocate(): Allocation = synchronized(lock) {
         while (isAtCap() && !starvedPastGrace()) {
@@ -100,9 +87,8 @@ internal class BoundedAllocator(
         allocatedBytes + inner.individualAllocationLength > capBytes
 
     /**
-     * Released blocks stay in the inner allocator's pool for reuse. After an overflow, that pool
-     * would keep the arrays allocated past the cap on the heap, so once the media buffered is back
-     * under the cap, the pool is trimmed to the load control's target.
+     * After an overflow the pool would keep the over-cap arrays on the heap; trim it once back
+     * under.
      */
     private fun afterRelease() {
         if (overflowed && !isAtCap()) {
@@ -116,7 +102,6 @@ internal class BoundedAllocator(
         /** A wait also ends on every release; this bounds a missed wake-up and the grace. */
         const val RECHECK_MS = 100L
 
-        /** Longer than a seek takes to release what it skipped, short next to a stall. */
         const val BUFFERING_GRACE_MS = 500L
     }
 }

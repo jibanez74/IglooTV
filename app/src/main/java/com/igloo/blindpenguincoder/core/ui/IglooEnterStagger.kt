@@ -14,13 +14,8 @@ import com.igloo.blindpenguincoder.core.design.scaled
 private val RISE = 12.dp
 
 /**
- * The section-enter recipe from docs/design-system.md section 7.2: fade and rise, staggered by
- * [index], starting once [entered] flips. Draw phase only — `Modifier.offset` would relayout and
- * drag the focus rect with it, and `AnimatedVisibility` would add a node, both of which that
- * section forbids. `iglooTween` collapses the whole stagger to one frame under reduced motion.
- *
- * Give the element that already holds focus index 0, so its ring never spends the stagger
- * invisible.
+ * §7.2: draw phase only, since `offset` would drag the focus rect. Give the element already holding
+ * focus index 0, so its ring is never invisible during the stagger.
  */
 @Composable
 fun Modifier.iglooEnterStagger(entered: Boolean, index: Int): Modifier {

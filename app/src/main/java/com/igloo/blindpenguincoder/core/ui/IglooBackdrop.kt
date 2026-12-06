@@ -14,10 +14,7 @@ import com.igloo.blindpenguincoder.core.design.ambientOffset
 
 private data class BackdropAlphas(val primaryCore: Float, val auroraCore: Float)
 
-/**
- * Documented in docs/design-system.md section 3.1. The same alpha does opposite things per theme:
- * dark `primary` lifts the canvas toward the text color, light `primary` is a navy that drops it.
- */
+/** §3.1. The same alpha lifts the dark canvas but drops the light one (light `primary` is navy). */
 @Composable
 private fun backdropAlphas(): BackdropAlphas =
     if (IglooTheme.colors.background.luminance() < 0.5f) {
@@ -27,14 +24,8 @@ private fun backdropAlphas(): BackdropAlphas =
     }
 
 /**
- * The full-bleed auth canvas: two drifting radial gradients over an opaque fill. [progress] is
- * read inside the draw lambda and the brushes are cached, so a moving backdrop invalidates the
- * draw phase only and allocates no shader per frame. Outer stops fade the color's own alpha —
- * `Color.Transparent` is transparent *black* and would leave a grey halo, most visible in light
- * theme.
- *
- * Pass `rememberAmbientProgress()` for the section 7.2 ambient loop, or a constant `0f` state for
- * a still backdrop on a screen too short-lived for drift to read.
+ * Outer stops fade the color's own alpha: `Color.Transparent` is transparent *black* and leaves a
+ * grey halo. §7.2: pass `rememberAmbientProgress()`, or a constant `0f` state for a still one.
  */
 @Composable
 fun Modifier.iglooAuroraBackdrop(progress: State<Float>): Modifier {
@@ -62,12 +53,8 @@ fun Modifier.iglooAuroraBackdrop(progress: State<Float>): Modifier {
         val driftX = size.width * 0.028f
         val driftY = size.height * 0.034f
 
-        // Each gradient is drawn one drift-amplitude oversized on every side. `translate` moves
-        // the rect, not the canvas it must still cover, so a rect drawn at exactly `size` walks
-        // its trailing edge inside the viewport and leaves a band of bare `background` there —
-        // measured at 18dp across the top of a Shield, a hard horizontal seam right through the
-        // backdrop. The brushes are positioned by absolute center and radius, so the extra area
-        // is the same gradient continuing, not a stretched copy of it.
+        // Oversized by the drift on every side: `translate` moves the rect, so one drawn at `size`
+        // left an 18dp seam of bare background across the top on a Shield.
         val bleed = Offset(-driftX, -driftY)
         val bleedSize = Size(size.width + driftX * 2f, size.height + driftY * 2f)
 

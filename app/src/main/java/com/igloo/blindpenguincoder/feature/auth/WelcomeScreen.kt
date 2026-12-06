@@ -42,23 +42,14 @@ internal data class WelcomeStep(val number: Int, val title: String, val body: St
         get() = "Step $number of ${WelcomeSteps.size}. $title. $body"
 }
 
-/**
- * Step three deliberately does not promise the profile picker: a single profile with no PIN skips
- * that screen, which is exactly the first-run case. It describes profiles as a capability instead.
- */
+/** Step three does not promise the picker: a single profile with no PIN skips it on first run. */
 internal val WelcomeSteps = listOf(
     WelcomeStep(1, "Connect to your server", "Enter the address of your Igloo backend."),
     WelcomeStep(2, "Scan a code to sign in", "Or use your email and password."),
     WelcomeStep(3, "Everyone gets a profile", "Add more people later, with their own history."),
 )
 
-/**
- * The first screen a new user ever sees. Full-bleed hero form of the auth canvas — no card, no
- * internal scroll, one focusable. See docs/design-system.md section 11.1.0.
- *
- * No entrance animation: the splash covers the launch for `SPLASH_HOLD_MS` and this screen has
- * long since settled by the time it lifts, so a stagger here would only ever play to nobody.
- */
+/** §11.1.0. No entrance animation: the splash covers this screen until it has settled. */
 @Composable
 fun WelcomeScreen(onGetStarted: () -> Unit) {
     val ambient = rememberAmbientProgress()
@@ -83,9 +74,6 @@ fun WelcomeScreen(onGetStarted: () -> Unit) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    // fill = false so the block sits as one centered group rather than leaving a
-                    // gap above the button, while the row still yields space before the button
-                    // does if the copy ever grows.
                     .weight(1f, fill = false),
                 horizontalArrangement = Arrangement.spacedBy(IglooTheme.spacing.xxl),
                 verticalAlignment = Alignment.CenterVertically,

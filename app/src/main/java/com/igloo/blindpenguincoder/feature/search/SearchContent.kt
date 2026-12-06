@@ -4,11 +4,6 @@ import com.igloo.blindpenguincoder.core.ui.IglooRailState
 import com.igloo.blindpenguincoder.feature.shared.PagedState
 import com.igloo.blindpenguincoder.feature.shared.PaneContent
 
-/**
- * The five surfaces the Search pane can draw under its field — [IglooRailState] with the empty
- * case made explicit, plus [Prompt] for a blank query, where the field itself is the pane's one
- * focus target and nothing below it takes focus.
- */
 internal sealed interface SearchContent : PaneContent {
     override val isPopulated: Boolean get() = this is Populated
     override val isSkeleton: Boolean get() = this is Loading
@@ -22,7 +17,6 @@ internal sealed interface SearchContent : PaneContent {
     data object Populated : SearchContent
 }
 
-/** The selected tab's surface; a blank [SearchUiState.searched] is the prompt whatever the tabs hold. */
 internal fun SearchUiState.toSearchContent(): SearchContent {
     if (searched.isBlank()) return SearchContent.Prompt
     return when (val shown = selected.content) {
@@ -34,11 +28,10 @@ internal fun SearchUiState.toSearchContent(): SearchContent {
 }
 
 /**
- * A section is drawn when it brought rows. A count with no rows — an index mid-rebuild can
- * answer that way — has nothing to put a card on, so it is left out rather than drawn empty.
+ * An index mid-rebuild can answer a count with no rows; with nothing to put a card on, it's left
+ * out.
  */
 private fun drawable(item: Any?): Boolean = item !is SearchSectionUi || item.shownCount > 0
 
-/** The All view's drawable sections, in order. */
 internal fun PagedState<SearchSectionUi>.shownSections(): List<SearchSectionUi> =
     (content as? IglooRailState.Loaded)?.items.orEmpty().filter(::drawable)

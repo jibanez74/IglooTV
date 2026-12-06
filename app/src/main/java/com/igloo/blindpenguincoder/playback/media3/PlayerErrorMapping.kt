@@ -1,4 +1,3 @@
-// HttpDataSource is part of Media3's unstable surface; kept below the engine seam.
 @file:androidx.annotation.OptIn(UnstableApi::class)
 
 package com.igloo.blindpenguincoder.playback.media3
@@ -16,7 +15,6 @@ import com.igloo.blindpenguincoder.playback.model.WATCH_ROOM_TRACKS_CHANGED_MESS
 import com.igloo.blindpenguincoder.playback.model.WATCH_ROOM_TRACKS_CHANGED_STATUS
 import com.igloo.blindpenguincoder.playback.model.playbackServerRefusedMessage
 
-/** The first HTTP status failure in [error]'s cause chain; null for non-HTTP failures. */
 internal fun httpErrorCause(error: Throwable): HttpDataSource.InvalidResponseCodeException? =
     error.causeChain()
         .filterIsInstance<HttpDataSource.InvalidResponseCodeException>()
@@ -25,14 +23,8 @@ internal fun httpErrorCause(error: Throwable): HttpDataSource.InvalidResponseCod
 internal val HttpDataSource.HttpDataSourceException.requestPath: String?
     get() = dataSpec.uri.path
 
-/**
- * One mapped failure. Deliberately not a player event: movies and albums have their own event
- * hierarchies, and a mapping that returned either would make one stack depend on the other's
- * types. Each engine wraps this into its own `Error`.
- */
 internal data class PlaybackFailure(val message: String, val unauthorized: Boolean = false)
 
-/** [playerFailure] over a live exception, the HTTP facts taken from its cause chain. */
 internal fun PlaybackException.toPlaybackFailure(
     isHls: Boolean,
     mediaNoun: String,
@@ -48,13 +40,6 @@ internal fun PlaybackException.toPlaybackFailure(
     )
 }
 
-/**
- * A player failure as the error surface's plain sentences, with the codec, container or network
- * detail that tells the user what to change. Pure over the exception's already-extracted facts so
- * the whole mapping table is JVM-testable. The 401 message rides `unauthorized = true` so the screen can
- * treat a revoked session distinctly; the session state machine was already signalled by the
- * data source.
- */
 internal fun playerFailure(
     errorCode: Int,
     errorCodeName: String,

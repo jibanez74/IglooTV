@@ -12,24 +12,16 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 data class PinEntryUiState(
-    /** How many digits have been entered — never the digits themselves. */
     val enteredCount: Int = 0,
     val isVerifying: Boolean = false,
     val error: String? = null,
-    /**
-     * How many verifications have been rejected. Verifying disables all eleven keys, so focus is
-     * cleared and has to be handed back; see [ServerSetupUiState.completedAttempts] for why
-     * neither [error] nor [isVerifying] can key that.
-     */
+    /** Keys the focus hand-back after a rejection; [error] alone cannot re-fire on a repeat. */
     val rejections: Int = 0,
 )
 
 const val PIN_LENGTH = 4
 
-/**
- * Gates a PIN-protected profile. The PIN is checked by the server, so this is a
- * convenience gate over an already-authenticated device token, not a second factor.
- */
+/** The server checks the PIN; it is a convenience gate over a valid device token, not a 2FA. */
 class PinEntryViewModel(
     private val authRepository: AuthRepository,
     private val sessionManager: SessionManager,
@@ -60,10 +52,7 @@ class PinEntryViewModel(
         viewModelScope.launch { sessionManager.switchProfile() }
     }
 
-    /**
-     * This ViewModel is scoped to the Activity and keyed by profile, so leaving the keypad and
-     * coming back to the same profile would otherwise reopen it on the last "Incorrect PIN."
-     */
+    /** Activity-scoped and keyed by profile, so it would otherwise reopen on "Incorrect PIN." */
     fun reset() {
         pin = ""
         _uiState.value = PinEntryUiState()
@@ -75,8 +64,7 @@ class PinEntryViewModel(
         viewModelScope.launch {
             when (val result = authRepository.verifyPin(submitted)) {
                 is ApiResult.Success -> if (result.value) finishSignIn() else reject("Incorrect PIN.")
-                // A wrong PIN is a 200 with valid=false, so a 401 here means the device
-                // token itself is dead.
+                // A wrong PIN is a 200 with valid=false, so a 401 means the device token is dead.
                 is ApiResult.Failure -> if (result.error == AppError.Unauthorized) {
                     sessionManager.onActiveSessionRevoked()
                 } else {
@@ -89,8 +77,6 @@ class PinEntryViewModel(
     private suspend fun finishSignIn() {
         pin = ""
         when (val result = sessionManager.completeSignIn()) {
-            // The PIN has just been verified, so completeSignIn does not gate on it again and
-            // PinRequired cannot arrive here; both mean this screen is done.
             SignInResult.Authenticated, SignInResult.PinRequired -> Unit
             SignInResult.Revoked -> sessionManager.onActiveSessionRevoked()
             is SignInResult.Failed -> reject(result.error.toDisplayMessage())

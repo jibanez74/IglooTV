@@ -39,17 +39,8 @@ import com.igloo.blindpenguincoder.feature.shared.ChipSpec
 import com.igloo.blindpenguincoder.feature.shared.SelectableChipRow
 
 /**
- * The Genres tab's picker: one tile per genre, a backdrop from the genre under its name and
- * count (docs/design-system.md section 11.4). Only composed while the Genres tab is selected and
- * has a list to show. The row itself is the shared [SelectableChipRow]; this maps genres onto
- * it, draws each as a [GenreTile] and wires its edges.
- *
- * Focus contract: every tile goes up to the selected tab and down to the pane's content anchor
- * (whatever the grid state put there — entry card, skeleton anchor, error Retry, or the empty
- * box); the first tile exits left to the navigation spine and the last tile's right edge is
- * pinned. The selected tile carries [genreRowRequester] so the grid's first row lands back on
- * it; if the selected genre ever vanishes from a refreshed list, the requester falls back to the
- * first tile so the grid's `up` edge always resolves.
+ * §11.4. If the selected genre vanishes from a refreshed list, [genreRowRequester] falls back to
+ * the first tile so the grid's `up` edge always resolves.
  */
 @Composable
 internal fun LibraryGenreRow(
@@ -105,24 +96,10 @@ internal fun LibraryGenreRow(
     }
 }
 
-/** `"26 movies"`: what the tile shows under the name and TalkBack hears after it. */
 private fun LibraryGenre.countLine(kind: LibraryKind): String =
     "${formatCount(count)} ${kind.noun(count)}"
 
-/**
- * One genre as a media tile (section 11.4): its backdrop fills the tile and the name and count
- * sit in a band along the bottom, opaque behind the words and fading out above them so they keep
- * their contrast on any picture. A genre with no backdrop, or one that fails to load, shows the
- * section 3.2 missing-media navy under the same band, so the row reads alike in both themes —
- * without that tile's glyph: the band already names the tile, and a glyph would sit behind it.
- *
- * Selected, the band turns `primary` and the picture stays above it; a tint over the whole
- * picture would leave the words on whatever the art happened to be. Selection and focus compose
- * as they do on a chip: the band holds while unfocused, the section 6.1 ring arrives with focus.
- *
- * One cleared node, the filter chip's contract: [semanticLabel] for the words, "Selected" as the
- * state, [actionLabel] for the press.
- */
+/** §11.4. A missing backdrop shows the §3.2 missing-media navy, without its glyph. */
 @Composable
 private fun GenreTile(
     name: String,
@@ -139,13 +116,12 @@ private fun GenreTile(
     var focused by remember { mutableStateOf(false) }
     val art = rememberArtworkState(backdropUrl)
     val band = if (selected) colors.primary else OVER_MEDIA_TILE_BAND
-    // The shadow is for words over a picture; on the solid selected band it would only smear.
     val overPicture = !selected
 
     Box(
         modifier = modifier
             .width(GENRE_TILE_WIDTH.scaled())
-            // A minimum, not a fixed height: the tile holds text (section 2.6).
+            // A minimum, not a fixed height: the tile holds text (§2.6).
             .heightIn(min = GENRE_TILE_MIN_HEIGHT.scaled())
             .focusRing(
                 focused = focused,
@@ -169,8 +145,7 @@ private fun GenreTile(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(spacing.sm)
-                    // The zero stop is the band's own colour: Color.Transparent is black at
-                    // zero and would grey the selected band's fade.
+                    // Not Color.Transparent: that is black at zero alpha and would grey the fade.
                     .background(Brush.verticalGradient(listOf(band.copy(alpha = 0f), band))),
             )
             Column(
@@ -200,9 +175,7 @@ private fun GenreTile(
     }
 }
 
-/** Twice as wide as tall: a backdrop's crop that still shows what the picture is of. */
 private val GENRE_TILE_WIDTH = 176.dp
 private val GENRE_TILE_MIN_HEIGHT = 88.dp
 
-/** The count steps back from the name on the selected band, as it does over the picture. */
 private const val SELECTED_COUNT_ALPHA = 0.85f

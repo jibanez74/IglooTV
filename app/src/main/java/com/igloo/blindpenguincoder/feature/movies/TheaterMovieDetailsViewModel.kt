@@ -21,15 +21,8 @@ import com.igloo.blindpenguincoder.playback.model.languageDisplayName
 import kotlinx.coroutines.flow.StateFlow
 
 /**
- * The in-theaters detail screen (docs/design-system.md section 11.4.2): one TMDB movie the
- * library does not hold, rendered by the same [MovieDetailsScreen] as a library movie.
- *
- * It publishes [MovieDetailsUiState] so the host has one overlay slot to drive rather than two,
- * and it is a separate view model from [MovieDetailsViewModel] rather than a mode of it: this
- * screen is a single read with nothing to write, and TMDB ids share a number space with library
- * ids, so one `openMovieId` could not tell the two apart. `mutationNotice` is never set here —
- * there are no toggles to fail — and every field of [MovieDetailsUi] the library fills from its
- * secondary reads (media badges, resume, watched, liked) stays absent.
+ * §11.4.2. A separate view model because TMDB ids share a number space with library ids, so one
+ * `openMovieId` could not tell the two apart.
  */
 class TheaterMovieDetailsViewModel(
     private val movies: MovieRepository,
@@ -61,10 +54,9 @@ class TheaterMovieDetailsViewModel(
             tagline = movie.tagline.orNullIfBlank(),
             backdropUrl = tmdbImageUrl(apiBaseUrl, TmdbImageSize.W1280, movie.backdropPath),
             posterUrl = tmdbImageUrl(apiBaseUrl, TmdbImageSize.W500, movie.posterPath),
-            // TMDB sends 0 for an unrated movie, exactly as the theaters rail's card guards against.
+            // TMDB sends 0 for an unrated movie.
             ratingBadge = ratingBadgeSpecOrNull(movie.voteAverage),
             certification = certification(movie),
-            // No probed streams to derive badges from: this movie is not in the library.
             mediaBadges = emptyList(),
             runtimeMinutes = movie.runtime.takeIf { it > 0 },
             releaseDateText = movie.releaseDate.takeIf { it.isNotBlank() }?.let(::formatReleaseDate),
@@ -100,10 +92,7 @@ class TheaterMovieDetailsViewModel(
         )
     }
 
-    /**
-     * TMDB has no numeric id for a video, so the rail's keys are positions in the payload —
-     * assigned before the sort, so the same response always keys the same card.
-     */
+    /** TMDB has no video id, so keys are payload positions, assigned before the sort. */
     private fun videoSources(movie: TmdbMovie): List<VideoSource> =
         movie.videos.results.orEmpty().mapIndexed { index, video ->
             VideoSource(
@@ -115,10 +104,7 @@ class TheaterMovieDetailsViewModel(
             )
         }
 
-    /**
-     * The hero plays the first YouTube trailer in TMDB's own order — the same pick the web page
-     * makes — located in the mapped extras so the button and its rail card play one video.
-     */
+    /** The first YouTube trailer in TMDB's own order, as the web page picks. */
     private fun heroTrailer(movie: TmdbMovie, extraVideos: List<ExtraVideoUi>): ExtraVideoUi? {
         val trailerKey = movie.videos.results.orEmpty()
             .firstOrNull {
@@ -131,10 +117,8 @@ class TheaterMovieDetailsViewModel(
     }
 
     /**
-     * The parental rating, by the backend scanner's own rule (`TmdbMovie.Certification` in the
-     * server): the US rating when TMDB has one, otherwise the first non-empty rating from any
-     * country. Matching it is what makes this chip agree with the one the same movie would show
-     * on its library page once it is scanned in.
+     * The backend scanner's rule (`TmdbMovie.Certification`), so the chip matches the library
+     * page once the movie is scanned in: US first, else the first non-empty rating.
      */
     private fun certification(movie: TmdbMovie): String? {
         val certifications = movie.releaseDates.results.orEmpty()

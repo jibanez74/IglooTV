@@ -16,11 +16,7 @@ import com.igloo.blindpenguincoder.playback.model.HLS_VIDEO_CODEC_HEVC
 import com.igloo.blindpenguincoder.playback.model.HevcDecoderInfo
 import com.igloo.blindpenguincoder.playback.model.canDeclareHevcCopy
 
-/**
- * Whether any decoder on this device accepts the video MIME type. Consulted only by the
- * pre-flight gate, and deliberately by type alone: a size or profile check would second-guess
- * Media3's own decoder selection and refuse files it would in fact play.
- */
+/** By MIME type alone: a size or profile check would second-guess Media3's decoder selection. */
 fun deviceCanDecodeVideoMime(mimeType: String): Boolean = runCatching {
     MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos.any { info ->
         !info.isEncoder && info.supportedTypes.any { it.equals(mimeType, ignoreCase = true) }
@@ -28,13 +24,8 @@ fun deviceCanDecodeVideoMime(mimeType: String): Boolean = runCatching {
 }.getOrDefault(false)
 
 /**
- * The `video_codecs` value this device's HLS manifests declare: [HLS_VIDEO_CODEC_HEVC] when
- * [canDeclareHevcCopy] holds for its decoders and display, null otherwise. Read at every engine
- * start, so a display that gains or loses HDR10 (another TV on the HDMI port) is honored by the
- * next playback. The decoders are the ones Media3's renderer chooses from, classified the way
- * it classifies them. A decoder whose capabilities cannot be read is skipped rather than
- * failing the whole probe, and any other failure reads as "no": the server then transcodes, as
- * it would without the declaration.
+ * Read at every engine start, so a display gaining or losing HDR10 is honored. Any failure reads as
+ * "no".
  */
 fun deviceHlsVideoCodecs(context: Context): String? = runCatching {
     val decoders = MediaCodecUtil.getDecoderInfos(MimeTypes.VIDEO_H265, false, false)
@@ -43,9 +34,8 @@ fun deviceHlsVideoCodecs(context: Context): String? = runCatching {
 }.getOrNull()
 
 /**
- * Media3's `hardwareAccelerated` comes from the platform on API 29+; before it, Media3 infers
- * it from the codec name (Google's, FFmpeg's and vendor `sw` decoders count as software), so
- * this check and the renderer agree on what a software decoder is.
+ * Media3's own `hardwareAccelerated` (name-inferred before API 29), so this agrees with the
+ * renderer.
  */
 private fun hevcDecoderInfo(info: MediaCodecInfo): HevcDecoderInfo {
     val capabilities = requireNotNull(info.capabilities)

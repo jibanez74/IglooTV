@@ -35,11 +35,7 @@ import com.igloo.blindpenguincoder.playback.model.MusicQueueSource
 import com.igloo.blindpenguincoder.playback.model.MusicPlayerPhase
 import com.igloo.blindpenguincoder.playback.model.MusicPlayerState
 
-/**
- * The always-visible chrome: top title bar named after the queue's source, centered cover of
- * the current track, bottom track block + transport. [notice] is the queue's one refill
- * message (docs/design-system.md section 10): announced politely, never a focus stop.
- */
+/** [notice] is announced politely, never a focus stop (§10). */
 @Composable
 internal fun MusicPlayerChrome(
     request: MusicPlayRequest,
@@ -95,8 +91,8 @@ internal fun MusicPlayerChrome(
         if (notice != null) {
             IglooNotice(text = notice, modifier = Modifier.testTag("music_queue_notice"))
         }
-        // The visible pair carries one spoken sentence. TV TalkBack can reach it through a
-        // focus-only reading stop; sighted users keep the direct transport-to-Back route.
+        // TV TalkBack reaches the pair through a focus-only reading stop; sighted users keep the
+        // direct transport-to-Back route.
         val positionLine = musicPositionLine(
             source = request.source,
             index = state.currentTrackIndex,
@@ -175,11 +171,7 @@ internal fun MusicPlayerChrome(
     }
 }
 
-/**
- * "Track N of M · artist · album": the count names the whole queue for a finite source, the
- * library's total for Play all, and nothing for a shuffle that has no end to count to. The
- * album name is dropped when the source is the album — the top bar already carries it.
- */
+/** The album is dropped for an album source: the top bar already names it. */
 internal fun musicPositionLine(
     source: MusicQueueSource,
     index: Int,
@@ -198,15 +190,13 @@ internal fun musicPositionLine(
     ).joinToString(" · ")
 }
 
-/** Decorative — the artwork repeats nothing the track block does not say, so TalkBack skips it. */
 @Composable
 private fun MusicPlayerCover(coverUrl: String?) {
     Box(
         modifier = Modifier
             .fillMaxHeight()
             .aspectRatio(IglooTheme.layout.albumAspect)
-            // The muted token pair would vanish over the player's literal black; the over-media
-            // control fill is the section 3.2 ground for chrome on media.
+            // The muted token pair would vanish over the player's literal black (§3.2).
             .iglooSurface(radius = IglooTheme.radius.lg, fill = OVER_MEDIA_CONTROL_FILL),
         contentAlignment = Alignment.Center,
     ) {

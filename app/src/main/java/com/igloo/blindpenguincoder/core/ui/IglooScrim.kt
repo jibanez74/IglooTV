@@ -9,14 +9,8 @@ import androidx.compose.ui.draw.drawBehind
 import com.igloo.blindpenguincoder.core.design.IglooTheme
 
 /**
- * The dim behind an overlay: the rail over the content pane (section 8.1) and the confirmation
- * dialog (section 9.3). **Only one renders at a time** — two of these composite to 0.84, an alpha
- * section 3.1 does not authorize, and dark enough that the control the user just left stops being
- * legible.
- *
- * Paint only: no clickable, focusable, or semantics modifiers, so it can never intercept the
- * d-pad and TalkBack does not know it exists. [alpha] is animatable, and a scrim at 0f draws
- * nothing at all.
+ * Only one renders at a time: two composite to 0.84, which §3.1 does not authorize. Paint only, so
+ * it never intercepts the d-pad or reaches TalkBack.
  */
 @Composable
 fun IglooScrim(
@@ -38,5 +32,5 @@ fun IglooScrim(
     }
 }
 
-/** The 0.60 step from design-system.md section 3.1. */
+/** §3.1. */
 const val SCRIM_ALPHA = 0.60f

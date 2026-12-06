@@ -109,9 +109,8 @@ fun LoginScreen(
         )
     }
 
-    // Submitting disables every control on the screen, so focus is cleared for the duration and a
-    // failure would otherwise leave nothing focused. See ServerSetupUiState.completedAttempts for
-    // why the key is an attempt counter and not the error or the in-flight flag.
+    // Submitting disables every control, so focus is cleared and a failure would leave nothing
+    // focused. Keyed on an attempt counter (see ServerSetupUiState.completedAttempts).
     LaunchedEffect(state.completedAttempts) {
         emailFocus.requestFocus()
     }

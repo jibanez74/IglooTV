@@ -16,37 +16,27 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
 
-/**
- * What the controller needs from the network layer, consumer-owned so JVM tests can fake it.
- * Implemented by the video playback repository.
- */
 interface HlsSessionApi {
-    /** [keepalive]: a refresh-only ping that never creates a session (see [hlsQueryParams]). */
+    /** [keepalive]: a refresh-only ping that never creates a session. */
     suspend fun fetchHlsManifest(spec: HlsSessionSpec, keepalive: Boolean = false): HlsManifestResult
     suspend fun stopHlsSession(media: PlaybackMediaRef, sessionUuid: String)
     fun hlsPlaylistUrl(spec: HlsSessionSpec): String
     fun subtitleStreamUrl(media: PlaybackMediaRef, trackIndex: Int, startSec: Double): String
 }
 
-/** A session could not be established within the retry budget. */
 class HlsStartException(message: String, val unauthorized: Boolean = false) : Exception(message)
 
 /**
- * Owns one title's HLS session lifecycle for the lifetime of one player engine: the
- * `playback_session` UUID (reused across uninterrupted HLS restarts so the backend self-evicts
- * the previous session on commit), the preflight manifest fetch with its capacity/lost retry
- * loops, the keepalive that covers the player's quiet stretches, and the best-effort stop on
- * release.
+ * The `playback_session` UUID is reused across restarts so the backend evicts the previous session
+ * on commit.
  */
 class HlsSessionController(
     private val media: PlaybackMediaRef,
     private val api: HlsSessionApi,
-    /** Engine-lifetime scope; the keepalive loop dies with it. */
     private val scope: CoroutineScope,
     /** App-lifetime scope; the stop POST must survive the engine's release. */
     private val stopScope: CoroutineScope,
     sessionUuid: String = UUID.randomUUID().toString(),
-    /** The device's `video_codecs` declaration, sent on every manifest (see [HlsSessionSpec]). */
     private val videoCodecs: String? = null,
 ) {
     private var sessionUuid: String = sessionUuid
@@ -62,12 +52,6 @@ class HlsSessionController(
         generationReserved = true
     }
 
-    /**
-     * Establishes (or re-establishes) a session and returns where its media actually starts.
-     * Blocks through the capacity and session-lost retry budgets, narrating waits through
-     * [onStatus] (cleared with null once ready). Throws [HlsStartException] when a budget is
-     * exhausted or the server refuses outright.
-     */
     suspend fun start(
         profileId: String,
         audioTypeIndex: Int?,
@@ -78,9 +62,8 @@ class HlsSessionController(
         reserveGeneration()
         val startGeneration = generation
         val startUuid = sessionUuid
-        // The attempt budgets bound retries, not time: a server that accepts connections and
-        // never answers spends the manifest request timeout on each one. This is the ceiling
-        // the viewer actually feels, and it runs on the coroutine clock so it is testable.
+        // Attempt budgets bound retries, not time: a server that never answers spends the
+        // request timeout on each one.
         return try {
             withTimeout(HLS_START_TOTAL_BUDGET_MS) {
                 startLoop(
@@ -146,10 +129,8 @@ class HlsSessionController(
                     delay(delayMs)
                 }
                 is HlsManifestResult.Failed ->
-                    // A 400/422 on the conversion pair means server-side contract drift or
-                    // source metadata the server rejects; one immediate legacy retry keeps the
-                    // movie playing with the pre-conversion behavior. One-shot by construction:
-                    // the profile drops and cannot come back within this start.
+                    // A 400/422 on the conversion pair: retry once with legacy audio. The
+                    // profile drops for good, so it cannot loop.
                     if (result.rejectedRequest && audioProfile != null) {
                         audioProfile = null
                         onStatus(HLS_AUDIO_CONVERSION_UNAVAILABLE_MESSAGE)
@@ -160,22 +141,14 @@ class HlsSessionController(
         }
     }
 
-    /** Marks the current session dead so the next [start] busts caches with a fresh reload. */
+    /** The next [start] busts caches with a fresh reload. */
     fun noteSessionLost() {
         reload++
     }
 
     /**
-     * Refreshes the server's 5-minute idle TTL for the life of the session. The refresh only
-     * matters while the player is paused or fully buffered — its own traffic covers the rest —
-     * but it deliberately runs unconditionally: one small manifest GET every two minutes is
-     * cheaper than racing the player's transport-state changes.
-     *
-     * Each ping is refresh-only. A plain manifest request would recreate an evicted session at
-     * its original start, which after a long sleep can be far behind the playhead; the refresh-only
-     * ping gets a 404 instead, surfaced through [onSessionLost] so the engine rebases where the
-     * viewer is. Transient failures are ignored — the next tick or the player's own traffic will
-     * recover.
+     * Keeps the server's 5-minute idle TTL alive while paused. Refresh-only: a plain request would
+     * recreate an evicted session at its old start; the 404 instead lets the engine rebase.
      */
     fun startKeepalive(onSessionLost: () -> Unit) {
         keepaliveJob?.cancel()
@@ -186,8 +159,7 @@ class HlsSessionController(
                 delay(HLS_KEEPALIVE_INTERVAL_MS)
                 if (!isCurrent(keepaliveGeneration, keepaliveUuid)) return@launch
                 val spec = currentSpec ?: continue
-                // A throwing tick must not end the loop, and must not reach the scope's
-                // uncaught handler: the next tick, or the player's own traffic, recovers.
+                // A throwing tick must not end the loop or reach the scope's uncaught handler.
                 val result = try {
                     api.fetchHlsManifest(spec, keepalive = true)
                 } catch (cancellation: CancellationException) {
@@ -210,9 +182,7 @@ class HlsSessionController(
     }
 
     /**
-     * Invalidates the current generation synchronously, then ends its server session on the
-     * surviving scope. Rotating before the POST launches guarantees a delayed old stop can
-     * never target a later HLS session.
+     * Rotating before the stop POST launches means a delayed old stop never hits a later session.
      */
     fun releaseAndStop() {
         cancelKeepalive()

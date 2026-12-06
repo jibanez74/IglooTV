@@ -40,31 +40,22 @@ import kotlinx.coroutines.launch
 
 enum class VoiceSearchPhase { Idle, Starting, Listening }
 
-/** Everything the Search pane draws. */
 data class SearchUiState(
-    /** The field's text, exactly as typed. */
     val query: String = "",
     /** The trimmed query the results belong to; blank until the first search is sent. */
     val searched: String = "",
     val tab: SearchTab = SearchTab.All,
-    /** The All view: every category as one row each, so the header can sum their totals. */
     val all: PagedState<SearchSectionUi> = PagedState(),
     val movies: PagedState<PosterItem> = PagedState(),
     val shows: PagedState<PosterItem> = PagedState(),
     val albums: PagedState<AlbumCardUi> = PagedState(),
     val musicians: PagedState<MusicianCardUi> = PagedState(),
     val tracks: PagedState<TracksEntry> = PagedState(),
-    /** Startup is cancellable; only Listening invites speech and accepts partial guesses. */
     val voicePhase: VoiceSearchPhase = VoiceSearchPhase.Idle,
-    /**
-     * The last voice attempt that produced no query, worded for the header's notice slot; the
-     * next keystroke, Clear or attempt replaces it.
-     */
     val voiceNotice: String? = null,
 ) {
     val voiceActive: Boolean get() = voicePhase != VoiceSearchPhase.Idle
 
-    /** The selected tab's list. */
     val selected: PagedState<*>
         get() = when (tab) {
             SearchTab.All -> all
@@ -76,17 +67,13 @@ data class SearchUiState(
         }
 }
 
-/** What the Search pane needs from its view model, bundled rather than threaded as lambdas. */
 data class SearchActions(
     val onQueryChange: (String) -> Unit,
-    /** The keyboard's Search action: the query goes out now, not after the debounce. */
     val onSearchNow: () -> Unit,
     val onClear: () -> Unit,
-    /** Starting, readiness, partial guesses, then a phrase sent now, a notice, or silence. */
     val onVoiceSearch: (VoiceSearchEvent) -> Unit,
-    /** A tab taking focus — debounced by the view model, because a slide crosses every tab. */
+    /** Debounced by the view model: a d-pad slide focuses every tab on the way. */
     val onSelectTab: (SearchTab) -> Unit,
-    /** A press on a tab, or a See-all card: deliberate, so it loads at once. */
     val onPressTab: (SearchTab) -> Unit,
     val onRetryFirstPage: () -> Unit,
     val onRetryAppend: () -> Unit,
@@ -96,14 +83,7 @@ data class SearchActions(
 )
 
 /**
- * The Search pane's machine (docs/design-system.md section 11.6): one [PagedLoader] per tab over
- * the query last sent. Typing restarts a [SEARCH_DEBOUNCE_MS] wait; when it lands, every tab is
- * reset to its skeleton and only the selected one fetches — the others load when selected, like
- * the Music pane's. The keyboard's Search action and a recognised voice phrase skip the wait. A
- * blank query sends nothing and empties every tab.
- *
- * A row's Play goes through [playRequests]: the rows shown become the queue, starting at the
- * pressed one, which is what the web client does on its search page.
+ * §11.6. A row's Play queues the rows shown from the pressed one, as the web's search page does.
  */
 class SearchViewModel(
     private val search: SearchRepository,
@@ -135,7 +115,6 @@ class SearchViewModel(
         fetch = fetch,
     )
 
-    /** A category's page as the loader wants it, rows drawn by [present]. */
     private fun <T, R> SearchPageData<T>.toLoadedPage(page: Long, present: (T) -> R): LoadedPage<R> =
         pageNumberedPage(results.map(present), page, total, totalPages)
 
@@ -223,26 +202,17 @@ class SearchViewModel(
     private var debounceJob: Job? = null
 
     /**
-     * The field's text when a voice attempt started, put back if it hears nothing; null exactly
-     * while no attempt is active. A keystroke or Clear drops it with the active phase: the user's
-     * own edit supersedes the session. The pane cancels the recogniser too; this keeps an outcome
-     * that still arrives from touching text the user has since replaced.
+     * Null exactly while no attempt is active. A keystroke or Clear drops it, so an outcome that
+     * still arrives can't touch text the user has since replaced.
      */
     private var queryBeforeVoice: String? = null
 
-    /**
-     * Every keystroke. The field shows it at once; the search goes out [SEARCH_DEBOUNCE_MS] after
-     * the last one, so a word typed on a remote costs one request, not one per letter. Trimming
-     * to the query already searched changes nothing; trimming to blank clears the results now.
-     * A keystroke during a voice session ends it: the typed text is the query.
-     */
     fun onQueryChange(text: String) {
         queryBeforeVoice = null
         _uiState.update { it.copy(query = text, voicePhase = VoiceSearchPhase.Idle, voiceNotice = null) }
         scheduleSearch(text)
     }
 
-    /** The live-search rule: a settled query goes out once, a blank one clears the results. */
     private fun scheduleSearch(text: String) {
         debounceJob?.cancel()
         val trimmed = text.trim()
@@ -257,9 +227,7 @@ class SearchViewModel(
     }
 
     /**
-     * The keyboard's Search action, and a recognised phrase. A query the debounce has not sent
-     * yet goes now; one already answered is left alone, so results on screen never bounce
-     * through a skeleton; a failed one is retried.
+     * A query already answered is left alone, so results on screen never bounce through a skeleton.
      */
     fun searchNow() {
         debounceJob?.cancel()
@@ -273,13 +241,8 @@ class SearchViewModel(
     }
 
     /**
-     * The recogniser's reports. While it listens, its partial guesses show in the field without
-     * searching — they are not the user's words yet. A recognised phrase replaces the field's
-     * text — and any query the debounce has not sent — and goes out on [searchNow]'s rules.
-     * Anything else puts back the text the session started over: a cancel says nothing, and no
-     * match or a failure is one line in the header. With no attempt active — a keystroke or Clear
-     * ended it — readiness, partials and a late outcome are all dropped: the field, its pending
-     * search and the header are the user's.
+     * Partial guesses show in the field without searching. With no attempt active (a keystroke or
+     * Clear ended it), every event is dropped: the field and the header are the user's.
      */
     fun onVoiceSearch(event: VoiceSearchEvent) {
         when (event) {
@@ -309,14 +272,11 @@ class SearchViewModel(
                         query = heard ?: restored,
                     )
                 }
-                // Heard: out at once, as the keyboard's Search key. Nothing heard: the text the
-                // session interrupted is back, and so is the search it was waiting for.
                 if (heard != null) searchNow() else scheduleSearch(restored)
             }
         }
     }
 
-    /** The header's Clear: an empty field and the prompt, on every tab, and the end of any voice session. */
     fun clear() {
         debounceJob?.cancel()
         queryBeforeVoice = null
@@ -324,10 +284,8 @@ class SearchViewModel(
         clearResults()
     }
 
-    /** A tab taking focus: the highlight moves at once, an empty tab loads after the debounce. */
     fun selectTab(tab: SearchTab) = tabs.select(tab)
 
-    /** A press on a tab, or a See-all card: deliberate, so it loads at once. */
     fun pressTab(tab: SearchTab) = tabs.press(tab)
 
     fun retryFirstPage() = tabs.retryFirstPage()
@@ -336,10 +294,6 @@ class SearchViewModel(
 
     fun retryAppend() = tabs.retryAppend()
 
-    /**
-     * A row's Play: the rows on screen become the queue, from the pressed one — the Tracks tab's
-     * loaded pages, or the All view's eight.
-     */
     fun playTrack(id: Long) {
         val shown = when (_uiState.value.tab) {
             SearchTab.Tracks -> tracksLoader.loaded
@@ -360,24 +314,16 @@ class SearchViewModel(
         resetResults { it.copy(searched = "", tab = SearchTab.All) }
     }
 
-    /**
-     * Every tab back to its skeleton under the new [query state][withQuery], in one emission. A
-     * tab focus still waiting out its debounce belonged to the old query, so it goes too.
-     */
+    /** A tab focus still waiting out its debounce belonged to the old query, so it goes too. */
     private fun resetResults(withQuery: (SearchUiState) -> SearchUiState) {
         val reset = tabs.resetAll()
         _uiState.update { reset(withQuery(it)) }
     }
 }
 
-/**
- * How long the field waits after the last keystroke before searching. Long enough that a word
- * typed on the on-screen keyboard is one request; short enough that results appear while the
- * keyboard is still up. Visible to the tests so they wait out exactly this.
- */
+/** A word typed on the on-screen keyboard is one request; results appear with the keyboard up. */
 internal const val SEARCH_DEBOUNCE_MS = 400L
 
-/** The pane's actions bound to this view model; likes belong to the shared likes view model. */
 fun SearchViewModel.actions(onToggleLike: (Long) -> Unit): SearchActions = SearchActions(
     onQueryChange = ::onQueryChange,
     onSearchNow = ::searchNow,

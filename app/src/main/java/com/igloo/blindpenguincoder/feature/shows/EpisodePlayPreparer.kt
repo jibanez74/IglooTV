@@ -26,28 +26,14 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelChildren
 import kotlinx.coroutines.coroutineScope
 
-/**
- * Builds the video player's request for one episode, for every surface that starts one — Home's
- * Continue Watching rail and the show page through [EpisodePlayLauncher], and the player itself
- * when it advances to the next episode. The episode's header, technical details and the caller's
- * saved position are read in parallel; the first failed read answers without waiting out the rest.
- *
- * None of those surfaces has a Playback Settings dialog, so the request carries the defaults; when
- * the capability gate refuses Direct play of the file's video or default audio track, the request
- * falls back to Remux rather than blocking on guidance the user cannot follow from there. For video
- * the server cannot copy, it answers that Remux with a transcode. The gate's rule that it never
- * overrides a choice holds: no choice was made.
- */
+// No surface here has Playback Settings, so a Direct play the capability gate refuses falls back
+// to Remux (the server transcodes what it cannot copy).
 class EpisodePlayPreparer(
     private val shows: ShowRepository,
     private val serverUrl: ServerUrlProvider,
     private val canPlayVideoMime: (mimeType: String) -> Boolean,
     private val canPlayAudioMime: (mimeType: String, channels: Int?) -> Boolean,
 ) {
-    /**
-     * The request for [episodeId]. [promptForResume] false starts at the saved position without
-     * the Resume prompt: the control that asked already said Resume, or this is a hand-off.
-     */
     suspend fun prepare(episodeId: Long, promptForResume: Boolean): ApiResult<VideoPlayRequest> =
         coroutineScope {
             val playback = async { shows.episodePlayback(episodeId) }
@@ -60,7 +46,6 @@ class EpisodePlayPreparer(
                     }
                 }
             }.also { prepared ->
-                // The first failure answers the press; the reads still in flight are not waited out.
                 if (prepared is ApiResult.Failure) coroutineContext.cancelChildren()
             }
         }
@@ -78,7 +63,6 @@ class EpisodePlayPreparer(
             formatEpisodeCode(header.season.seasonNumber, header.episode.episodeNumber),
             header.episode.name,
         ).joinToString(" · ")
-        // The show's poster, as its cards and page show it, re-used as session artwork.
         val posterUrl = tmdbImageUrl(
             apiBaseUrl,
             TmdbImageSize.W500,
@@ -111,7 +95,6 @@ class EpisodePlayPreparer(
     }
 }
 
-/** The season this episode belongs to and the one the player offers after it. */
 private fun ShowEpisodePlaybackData.toEpisodeContext(apiBaseUrl: String): EpisodeContext =
     EpisodeContext(
         seasonNumber = season.seasonNumber,

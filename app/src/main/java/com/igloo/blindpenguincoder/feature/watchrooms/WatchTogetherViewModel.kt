@@ -24,20 +24,16 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 data class WatchTogetherUiState(
-    /** The movie the dialog makes a room for; null while it has nothing to make. */
     val movieId: Long? = null,
-    /** The dialog is on screen; a creation can outlive it (section 9.3). */
+    // A creation can outlive the dialog (§9.3).
     val shown: Boolean = false,
     val title: String = "",
     val presets: WatchRoomPresets? = null,
-    /** Everyone the room can invite; an empty load is nobody else on the server. */
     val people: IglooRailState<RoomMemberUi> = IglooRailState.Loading,
     val selected: Set<Long> = emptySet(),
-    /** The create request is out. Dismissal does not clear it — only its answer does. */
+    // Dismissal does not clear it; only its answer does.
     val creating: Boolean = false,
-    /** What the pending line says: creating, or waiting for the server to make room. */
     val pendingText: String = CREATING_ROOM,
-    /** Create pressed with nobody chosen. */
     val hint: String? = null,
 )
 
@@ -48,21 +44,13 @@ data class WatchTogetherActions(
     val onDismiss: () -> Unit,
 )
 
-/** A room made from a movie's page, for the shell to open over that page. */
 data class CreatedRoom(val movieId: Long, val roomId: Long)
 
-/**
- * Watch Together on a movie's page (docs/design-system.md section 11.10.3): who to invite, then a
- * room with the page's current Playback Settings. The server can take half a minute to start a
- * room's stream, and refuses with 503 and a Retry-After while its transcode pool is full, which
- * is waited out on the HLS manifest's own budget. A creation that fails closes the dialog and
- * hands its reason to [onNotice] for that movie's page: a dialog never carries an inline error
- * (section 9.3). One creation runs at a time.
- */
+// §11.10.3. The server refuses with 503 and Retry-After while its transcode pool is full; that is
+// waited out on the HLS manifest's own budget.
 class WatchTogetherViewModel(
     private val rooms: WatchRoomRepository,
     private val serverUrl: ServerUrlProvider,
-    /** Something to say on movie [movieId]'s page, if that page is still the one open. */
     private val onNotice: (movieId: Long, notice: String) -> Unit,
 ) : ViewModel() {
 
@@ -74,11 +62,7 @@ class WatchTogetherViewModel(
 
     private var peopleJob: Job? = null
 
-    /**
-     * Opens the dialog for [movieId]. A creation still running comes back as it was on its own
-     * movie's page; on another movie's page the dialog stays shut and the page says why, since
-     * the host only draws the dialog over its own movie.
-     */
+    // On another movie's page the dialog stays shut: the host only draws it over its own movie.
     fun open(movieId: Long, title: String, presets: WatchRoomPresets) {
         val state = _uiState.value
         if (state.creating) {
@@ -93,7 +77,6 @@ class WatchTogetherViewModel(
         loadPeople()
     }
 
-    /** Cancel and Back. A creation under way carries on; its answer still lands. */
     fun dismiss() {
         if (_uiState.value.creating) {
             _uiState.update { it.copy(shown = false) }
@@ -175,15 +158,13 @@ fun WatchTogetherViewModel.actions() = WatchTogetherActions(
     onDismiss = ::dismiss,
 )
 
-/** Watch Together pressed before the page knows what the movie's file holds. */
 internal const val WATCH_TOGETHER_UNAVAILABLE_NOTICE =
     "Watch Together needs this movie's track details, which haven't loaded. Try again in a moment."
 
-/** Watch Together on another movie while a room for [title] is still being made. */
 internal fun creationUnderWayNotice(title: String) =
     "A watch room for $title is still being created. Try again once it's ready."
 
-/** The web's words, on the same press: Create with nobody chosen. */
+// The web's words.
 internal const val NOBODY_INVITED_HINT = "Select at least one person to invite."
 
 private const val CREATING_ROOM = "Creating room…"

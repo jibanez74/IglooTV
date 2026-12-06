@@ -10,7 +10,6 @@ import com.igloo.blindpenguincoder.core.error.AppError
 
 enum class SignInMode { QuickConnect, Password }
 
-/** Hosts the two sign-in modes; Quick Connect is the default. */
 @Composable
 fun SignInScreen(
     quickConnectViewModel: QuickConnectViewModel,
@@ -22,9 +21,8 @@ fun SignInScreen(
 ) {
     var mode by rememberSaveable { mutableStateOf(SignInMode.QuickConnect) }
 
-    // Reached by adding a user, this screen sits below the picker, so Back belongs to it — the
-    // same reason the PIN gate handles its own. Left unhandled during first setup and after the
-    // last profile signs out, where there is nothing behind it and exiting the app is right.
+    // When adding a user this sits below the picker, so Back belongs to it. Unhandled at first
+    // setup or after the last sign-out, where exiting the app is right.
     BackHandler(enabled = canCancel, onBack = loginViewModel::cancel)
 
     when (mode) {
@@ -49,10 +47,7 @@ fun SignInScreen(
     }
 }
 
-/**
- * Changing the server wipes every stored profile, so while adding a user the same slot
- * offers a way back to the picker instead.
- */
+/** Changing the server wipes every stored profile, so while adding a user it offers a way back. */
 internal fun leaveActionText(canCancel: Boolean) =
     if (canCancel) "Back to profiles" else "Change server"
 

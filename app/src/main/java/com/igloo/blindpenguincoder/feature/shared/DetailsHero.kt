@@ -69,33 +69,11 @@ import com.igloo.blindpenguincoder.core.ui.pinnedToScreen
 import com.igloo.blindpenguincoder.core.ui.rememberArtworkState
 import com.igloo.blindpenguincoder.core.ui.withRequester
 
-/*
- * The hero every details overlay shares (docs/design-system.md sections 11.4.1, 11.4.3, 11.5.1
- * and 11.5.2): the library and in-theaters movie pages, the show page, the album page and the
- * musician page all put artwork and a prose block over a full-bleed backdrop, with one reading
- * stop for the prose under a screen reader and a geometry-matched skeleton while the page loads.
- */
+// §11.4.1, §11.4.3, §11.5.1, §11.5.2: the hero every details overlay shares.
 
 /**
- * The hero region, full-bleed: the artwork blown up as a backdrop reaches the physical edges
- * and scrolls away with the header, so everything below reads on the plain token canvas. Two
- * scrims with two jobs (sections 3.2 and 11.4): the black side gradient is the over-media
- * literal that licenses the white text column against busy art; the vertical fade is the token
- * gradient that blends the backdrop into the canvas the sections sit on. The whole stack fades
- * in rather than popping (section 7.2).
- *
- * [missingBackdrop] says what a title without a backdrop shows instead, and with it when
- * [header] is over media. A movie's, a show's and a watch room's page pass
- * [MissingBackdrop.Poster]: the missing-media tile lies under the hero from its first frame, so
- * [header] is over media throughout and the side scrim does not wait for a decode. On the
- * default, [MissingBackdrop.Canvas], [header] is told whether the image has actually decoded
- * behind it, because section 3.2's literals are licensed only then: a non-null URL alone would
- * paint white text over the bare canvas for the whole load window.
- *
- * The stops are the detail hero's own, not section 3.2's home-hero ramp. That one is written for
- * a clipped card about 752dp wide; stretched across a full-bleed panel it has decayed to alpha
- * 0.14 by the time the metadata line ends, and the backdrop's highlights come back through the
- * text column.
+ * §3.2, §11.4: on [MissingBackdrop.Canvas] the header is over media only once the image decodes,
+ * else white text sits on bare canvas while loading. Not §3.2's home ramp: full-bleed it decays.
  */
 @Composable
 internal fun DetailsHero(
@@ -133,12 +111,9 @@ internal fun DetailsHero(
             // and would gray the token fade.
             Box(
                 modifier = Modifier
-                    // Tagged only while the header is over media: the tag's presence is what a
-                    // test reads as "the section 3.2 treatment is on".
+                    // Tests read this tag's presence as "the §3.2 over-media treatment is on".
                     .then(if (overMedia) Modifier.testTag("${backdropTag}_scrim") else Modifier)
                     .matchParentSize()
-                    // On the tile the scrim is licensed at once; over the bare canvas it arrives
-                    // with the picture it is there for.
                     .graphicsLayer { alpha = if (onTile) 1f else backdropAlpha }
                     .background(OVER_MEDIA_SIDE_SCRIM),
             )
@@ -157,25 +132,17 @@ internal fun DetailsHero(
     }
 }
 
-/** What a details hero shows when its title has no backdrop, or the backdrop fails (section 3.2). */
+/** §3.2 */
 internal sealed interface MissingBackdrop {
-    /**
-     * Nothing: the header stands on the canvas in token colours. A music page's own art sits
-     * beside its title, and the web's music hero is themed text rather than text over media.
-     */
+    /** Music pages: the web's music hero is themed text, not text over media. */
     data object Canvas : MissingBackdrop
 
-    /**
-     * The title's poster, blurred, over the missing-media tile, as the web's detail heroes do;
-     * the tile alone when [posterUrl] is null or fails to load.
-     */
     data class Poster(val posterUrl: String?) : MissingBackdrop
 }
 
 /**
- * The hero header's placement: bottom-left of the hero, inside the safe area. Deliberately not
- * staggered: the header holds the entry focus, and a rise would move the focused button's bounds
- * while the scroll container is bringing it into view.
+ * Deliberately not staggered: a rise would move the focused button's bounds while the scroll
+ * container is bringing it into view.
  */
 @Composable
 internal fun Modifier.heroHeaderModifier(boxScope: BoxScope): Modifier = with(boxScope) {
@@ -191,7 +158,6 @@ internal fun Modifier.heroHeaderModifier(boxScope: BoxScope): Modifier = with(bo
         )
 }
 
-/** The hero's artwork; decorative — it says nothing the text does not, so TalkBack skips it. */
 @Composable
 internal fun HeroArtwork(
     imageUrl: String?,
@@ -211,7 +177,6 @@ internal fun HeroArtwork(
     }
 }
 
-/** The hero's content block: [HeroArtwork] left, bottom-aligned with the text column [content]. */
 @Composable
 internal fun HeroArtworkRow(
     imageUrl: String?,
@@ -236,10 +201,8 @@ internal fun HeroArtworkRow(
 }
 
 /**
- * The hero's prose as one reading stop. TV TalkBack follows input focus and never traverses
- * plain text, so while a screen reader runs the whole block is a focus target — the page's entry
- * anchor, and reachable again by pressing up from the action row — that speaks [description] in
- * a single announcement. Without one it stays what it always was: text the d-pad passes by.
+ * TV TalkBack follows input focus and never traverses plain text, so under a screen reader the
+ * prose block becomes one focus target that speaks [description] in a single announcement.
  */
 @Composable
 internal fun HeroReadingStop(
@@ -266,7 +229,6 @@ internal fun HeroReadingStop(
     )
 }
 
-/** The hero's title: the screen's one heading, white over media. */
 @Composable
 internal fun HeroTitle(text: String, overMedia: Boolean) {
     IglooText(
@@ -278,7 +240,6 @@ internal fun HeroTitle(text: String, overMedia: Boolean) {
     )
 }
 
-/** The hero's genres line, the tertiary text tier. */
 @Composable
 internal fun HeroGenresLine(text: String, overMedia: Boolean) {
     IglooText(
@@ -289,19 +250,7 @@ internal fun HeroGenresLine(text: String, overMedia: Boolean) {
     )
 }
 
-/**
- * The hero's prose: title, tagline, metadata row, genres. TV TalkBack follows input focus and
- * never traverses plain text, so while a screen reader runs ([readingStop]) this whole block is
- * one reading stop — the page's entry anchor then, and reachable again by pressing up from the
- * action row — that speaks [readingStopDescription] in a single announcement. Without one it
- * stays what it always was: text the d-pad passes by. Tag `details_hero_info` on every page.
- *
- * The metadata row is visually a row of chips but one TalkBack stop: a run of two-character
- * announcements would be noise, so it speaks [metadataDescription], the sentence the page's view
- * model composes with the abbreviations spelled out. [chips] are the outlined pills after the
- * rating badge (certification, a movie's media badges, a show's status); [plainLine] is the
- * unboxed text that ends the row (runtime and release date, or a show's seasons and years).
- */
+/** The metadata row is one TalkBack stop: a run of two-character chip announcements is noise. */
 @Composable
 internal fun DetailsHeroInfo(
     title: String,
@@ -350,7 +299,6 @@ internal fun DetailsHeroInfo(
     }
 }
 
-/** A hero's metadata row, Home's and the details pages': pill rating, chips, then plain text. */
 @Composable
 internal fun HeroMetadataRow(
     ratingBadge: RatingBadgeSpec?,
@@ -384,18 +332,7 @@ internal fun HeroMetadataRow(
     }
 }
 
-/**
- * A hero action row holding one Primary button: the in-theaters page's Play Trailer, the show
- * page's Play/Resume. It is the entry anchor through [requester] and, where pressing opens an
- * overlay, the node that overlay restores focus to through [returnRequester] — two requesters on
- * one button, the same pairing a rail's card carries. A null [onClick] draws the button inert
- * until its action exists (the [IglooButton] contract). [belowButton] stacks under the button at
- * its width — the show page's resume strip — [stateDescription] is spoken with the label, and
- * [actionLabel] is what TalkBack offers after "double-tap to" when the label is a whole sentence.
- *
- * Every direction out is pinned but down: the shell is still composed under the overlay, and
- * the row's only control has no horizontal neighbour of its own.
- */
+/** Pinned in every direction but down: the shell is still composed under the overlay. */
 @Composable
 internal fun HeroSingleActionRow(
     text: String,
@@ -413,8 +350,6 @@ internal fun HeroSingleActionRow(
     belowButton: (@Composable () -> Unit)? = null,
 ) {
     Row(modifier = modifier) {
-        // The column is as wide as its widest child, and the button fills it, so whatever stacks
-        // below reads as the button's own and cannot resize the row when it changes.
         Column(modifier = Modifier.width(IntrinsicSize.Max)) {
             IglooButton(
                 text = text,
@@ -436,11 +371,7 @@ internal fun HeroSingleActionRow(
     }
 }
 
-/**
- * The pill ground is the section 3.2 over-media chip literal — black with a translucent white
- * hairline, deliberately theme-blind because a backdrop is behind it. The fallback is the token
- * pair the badge alphas of section 3.1 prescribe for chrome on a plain canvas.
- */
+/** §3.2 over-media chip literal (theme-blind, a backdrop is behind it); §3.1 tokens otherwise. */
 @Composable
 internal fun DetailChip(
     text: String,
@@ -459,11 +390,8 @@ internal fun DetailChip(
 }
 
 /**
- * Static geometry-matched stand-ins (section 10): the artwork and text stubs where the hero
- * lands, and an action row whose first slot is the screen's one focusable anchor, so entry
- * focus taken during the load sits exactly where the primary action appears. [belowAnchor]
- * reserves whatever the real primary action carries under it; [trailingStubWidths] are the
- * rest of the row's controls, so the loading -> loaded swap does not move the anchor.
+ * §10: the first action slot is the loading screen's one focusable anchor, and stubs reserve
+ * every control's footprint, so the loading -> loaded swap does not move focus.
  */
 @Composable
 internal fun DetailsHeroSkeleton(
@@ -511,9 +439,8 @@ internal fun DetailsHeroSkeleton(
                                     fill = colors.muted,
                                 )
                                 .focusRequester(anchorRequester)
-                                // The screen's only focusable while loading, and the shell is
-                                // still composed underneath: without this, Left or Down pressed
-                                // before the page lands walks focus onto an invisible card.
+                                // The only focusable while loading, with the shell composed below:
+                                // without this, Left or Down walks focus onto an invisible card.
                                 .pinnedToScreen()
                                 .onFocusChanged { focused = it.isFocused }
                                 .focusable()
@@ -539,15 +466,8 @@ internal fun DetailsHeroSkeleton(
 }
 
 /**
- * The thin resume strip and its remaining-time caption. The strip itself stays silent; Play's
- * state carries the exact resume point and spoken remaining time. The longest caption reserves
- * the column's intrinsic width; both Play and the strip fill it, so the strip stays exactly as
- * wide as the button it belongs to. The top gap clears Play's focus ring at its 1.05x scale.
- *
- * The slot is composed even with no [progress] — invisible and silent — because the progress can
- * land after first paint, a toggle can remove it and a season switch retargets it: any of those
- * would reflow the bottom-anchored hero under the user's eye if the strip's height came and went.
- * The skeleton reserves the same slot so the loading→loaded swap does not move Play.
+ * Composed even with no [progress] (invisible, silent): a late, removed or retargeted progress
+ * must not reflow the bottom-anchored hero. The top gap clears Play's 1.05x focus ring.
  */
 @Composable
 internal fun ResumeProgress(
@@ -571,8 +491,7 @@ internal fun ResumeProgress(
             rounded = true,
         )
         Box {
-            // Keep the longest caption in layout from first paint so a late progress response
-            // cannot resize Play's column. Its width remains typography- and locale-derived.
+            // The longest caption reserves the width so a late progress can't resize Play's column.
             IglooText(
                 text = LESS_THAN_A_MINUTE_LEFT,
                 style = IglooTheme.typography.label.overMedia(overMedia),
@@ -599,8 +518,7 @@ internal fun ResumeProgress(
     }
 }
 
-/** About 60% of the reference viewport's height (section 8.1); contains text, so a minimum. */
+/** §8.1: about 60% of the reference viewport's height; a minimum because it holds text. */
 private val HERO_MIN_HEIGHT = 320.dp
 
-/** A hero Play/Resume or Watch button's approximate footprint, so the loading stand-ins match it. */
 internal val HERO_ACTION_STUB_WIDTH = 160.dp

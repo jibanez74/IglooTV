@@ -47,10 +47,7 @@ import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
-/**
- * The fine-print rows at the page's end, each dropped when the movie has no value. [status] is
- * TMDB's release status, which only the in-theaters page has (web parity).
- */
+/** [status] is TMDB's release status, which only the in-theaters page has (web parity). */
 fun movieAboutFacts(
     production: String?,
     language: String?,
@@ -65,11 +62,6 @@ fun movieAboutFacts(
     revenue?.let { FactUi("Revenue", it) },
 )
 
-/**
- * The details screen, render-ready: `SqlNull*` wrappers unwrapped, image URLs built, badges
- * derived — composables read strings, never wire models. Fields fed by the secondary requests
- * (media badges, progress, watched, liked) start absent and fill in as those requests land.
- */
 data class MovieDetailsUi(
     val id: Long,
     val title: String,
@@ -90,43 +82,25 @@ data class MovieDetailsUi(
     val progress: ProgressUi?,
     val watched: Boolean?,
     val liked: Boolean?,
-    /**
-     * The hero's Play Trailer target on the in-theaters page (section 11.4.2) — null there when
-     * TMDB lists no YouTube trailer, and always null for a library movie, whose hero action is
-     * Play. Fields the other source cannot fill behave the same way: [mediaBadges] is empty and
-     * [progress], [watched] and [liked] stay null for a movie the library does not hold.
-     */
+    /** The in-theaters page's Play Trailer target (§11.4.2); always null for a library movie. */
     val heroTrailer: ExtraVideoUi? = null,
-    /**
-     * The Playback Settings dialog, resolved from the technical-details streams and the user's
-     * session-only selection. Null for the in-theaters page, which has no file to configure.
-     */
+    /** Null for the in-theaters page, which has no file to configure. */
     val playbackSettings: PlaybackSettingsUi? = null,
-    /**
-     * What Watch Together would make of [playbackSettings] (section 11.10.3); null until the
-     * technical details say what the file holds, and always for the in-theaters page.
-     */
+    /** §11.10.3. Null until the technical details land, and always for the in-theaters page. */
     val watchRoomPresets: WatchRoomPresets? = null,
 ) {
     val runtimeText: String? get() = runtimeMinutes?.let(::formatRuntime)
 
-    /** The metadata row as one TalkBack stop, derived from the same fields as the chips. */
     val metadataDescription: String
         get() = metadataDescription(ratingBadge, certification, mediaBadges, runtimeMinutes, releaseDateText)
 
-    /** Everything the hero's text column says, as its reading stop announces it. */
     val heroInfoDescription: String
         get() = heroInfoDescription(title, tagline, metadataDescription, genresLine)
 }
 
 /**
- * [openMovieId] is the overlay's existence: null means closed and [details] is meaningless.
- *
- * The page says one thing at a time, the latest, under its actions. [mutationNotice] is why a
- * write failed, and it follows the user out when Back closes the page (section 11.4).
- * [playbackNotice] is why a Play press went nowhere — the capability gate's refusal or a
- * preparation that failed — and it is the page's alone: its advice can only be followed here,
- * so closing the page drops it, as the show page does.
+ * [mutationNotice] follows the user out when Back closes the page (§11.4); [playbackNotice] is
+ * the page's alone, since its advice can only be followed here.
  */
 data class MovieDetailsUiState(
     val openMovieId: Long? = null,
@@ -138,9 +112,8 @@ data class MovieDetailsUiState(
 private enum class PlaybackReadiness { Pending, Ready, Failed }
 
 /**
- * [value] is the last renderable success; [readiness] says whether that value is fresh enough
- * to prepare playback. A failed refresh therefore leaves the page intact without letting Play
- * launch from data the server just failed to revalidate.
+ * [readiness] says whether [value] is fresh enough to prepare playback, so a failed refresh keeps
+ * the page without letting Play launch from data the server just failed to revalidate.
  */
 private data class PlaybackRead<T>(
     val value: T? = null,
@@ -164,7 +137,6 @@ class MovieDetailsViewModel(
     private val serverUrl: ServerUrlProvider,
     private val onWatchedStateCommitted: () -> Unit = {},
     private val onLikeStateCommitted: () -> Unit = {},
-    /** The pre-flight gate's device capability, injected so the launch rules stay JVM-testable. */
     private val canPlayVideoMime: (mimeType: String) -> Boolean,
     private val canPlayAudioMime: (mimeType: String, channels: Int?) -> Boolean,
 ) : ViewModel() {
@@ -177,7 +149,6 @@ class MovieDetailsViewModel(
 
     private enum class Read { Details, Technical, Progress, Like }
 
-    /** Every per-type difference lives here, so a third toggle cannot half-land. */
     private enum class MutationType(val action: String) {
         Watched("update watched status"),
         Like("update like status"),
@@ -189,7 +160,7 @@ class MovieDetailsViewModel(
         val target: Boolean,
     )
 
-    /** One movie's half of one toggle. Held and mutated by identity, so not a data class. */
+    /** Held and mutated by identity, so not a data class. */
     private class MutationState {
         var confirmed: Boolean? = null
         var epoch: Long = 0
@@ -200,12 +171,10 @@ class MovieDetailsViewModel(
         val displayed: Boolean?
             get() = pending.lastOrNull()?.target ?: confirmed
 
-        /** Nothing queued, nothing owed, nothing left to announce. */
         val isSettled: Boolean
             get() = pending.isEmpty() && !reconcileAfterDrain && !successfulWriteSinceDrain
     }
 
-    /** Reads are screen-owned and cancellable. Mutation workers are intentionally separate. */
     private val readJobs = mutableMapOf<Read, Job>()
     private val mutationJobs = mutableMapOf<MutationType, Job>()
     private val mutationQueues = MutationType.entries.associateWith { ArrayDeque<MutationIntent>() }
@@ -214,20 +183,17 @@ class MovieDetailsViewModel(
     }
     private var nextMutationId = 0L
 
-    // The four requests land in any order; the fragments live here and every arrival republishes
-    // the composed Loaded state from whatever has arrived so far. All are keyed to openMovieId:
-    // open() clears them, and a response for a movie no longer open is dropped.
+    // The four requests land in any order; each arrival republishes from what has arrived. A
+    // response for a movie no longer open is dropped.
     private var wireDetails: MovieDetailsData? = null
     private var technicalRead = PlaybackRead<MovieTechnicalDetailsData>()
     private var progressRead = PlaybackRead<WatchProgress>()
     private var playIntentPending = false
 
-    // Session-only (the user's decision): reset with the overlay, never persisted. Deliberately
-    // not cleared with the fragments — a Retry of the same movie keeps the user's choices, and
-    // the mapping's id-matching degrades to defaults if a track list changed underneath them.
+    // Session-only and never persisted. Not cleared with the fragments, so a Retry of the same
+    // movie keeps the user's choices.
     private var playbackSelection = PlaybackSelection()
 
-    /** Opens the overlay on [movieId] and starts the four loads. */
     fun open(movieId: Long) {
         reset(keep = movieId)
         _uiState.value = MovieDetailsUiState(openMovieId = movieId)
@@ -235,10 +201,8 @@ class MovieDetailsViewModel(
     }
 
     /**
-     * Back from the overlay. Cancels the in-flight *reads* so a late response cannot reopen
-     * state — but never the mutations: a Watched press followed straight away by Back is a
-     * change the user made, and cancelling the PUT would silently drop it. Their own guards
-     * already stop a late mutation from writing to a screen that has moved on.
+     * Cancels the in-flight reads but never the mutations: a Watched press followed by Back is a
+     * change the user made, and cancelling the PUT would silently drop it.
      */
     fun close() {
         reset(keep = null)
@@ -247,7 +211,6 @@ class MovieDetailsViewModel(
         }
     }
 
-    /** Forgets the open movie's reads, fragments and choices; [keep]'s mutations survive. */
     private fun reset(keep: Long?) {
         cancelReads()
         clearFragments()
@@ -255,7 +218,6 @@ class MovieDetailsViewModel(
         pruneSettledMutations(keep)
     }
 
-    /** The full-screen error's Retry: user-initiated, so the screen returns to Loading truth. */
     fun retry() {
         val movieId = _uiState.value.openMovieId ?: return
         cancelReads()
@@ -264,48 +226,36 @@ class MovieDetailsViewModel(
         loadAll(movieId, userInitiated = true)
     }
 
-    /**
-     * Background re-read while the overlay is open (the host's start effect, matching Home): a
-     * failure keeps what is on screen — a TV waking from standby must not swap a readable page
-     * for an error card the user never asked for.
-     */
+    /** A failure keeps what is on screen: a TV waking from standby must not show an error card. */
     fun refresh() {
         val movieId = _uiState.value.openMovieId ?: return
         loadAll(movieId, userInitiated = false)
     }
 
-    /**
-     * Something another surface over this page has to say on it: a Watch Together that failed
-     * closes its dialog, and its reason lands here (section 9.3). Dropped unless [movieId]'s page
-     * is the one open: a creation that fails after the user moved on is not this page's news.
-     */
+    /** §9.3. Dropped unless [movieId]'s page is the one open. */
     fun showNotice(movieId: Long, message: String) {
         if (_uiState.value.openMovieId != movieId) return
         setNotice(write = message)
     }
 
-    /** One notice at a time on the page, the latest; both null clears it. */
     private fun setNotice(write: String? = null, playback: String? = null) {
         _uiState.update { it.copy(mutationNotice = write, playbackNotice = playback) }
     }
 
-    /** Optimistic: the button flips now and flips back if the server disagrees. */
     fun toggleWatched() {
         val movieId = _uiState.value.openMovieId ?: return
         val previous = mutationState(MutationType.Watched, movieId).displayed ?: false
         acceptMutation(MutationType.Watched, movieId, target = !previous)
     }
 
-    /** Optimistic, like [toggleWatched]. The endpoint is a server-side toggle with no body. */
     fun toggleLike() {
         val movieId = _uiState.value.openMovieId ?: return
-        // POST is a server-side toggle. Until the status read resolves there is no known base
-        // state to toggle, so a stale UI event must be ignored instead of guessing "not liked".
+        // Until the status read resolves there is no known base state to toggle, so a stale UI
+        // event must be ignored instead of guessing "not liked".
         val previous = mutationState(MutationType.Like, movieId).displayed ?: return
         acceptMutation(MutationType.Like, movieId, target = !previous)
     }
 
-    /** Playback Settings dialog choices. Local state only — nothing to send anywhere yet. */
     fun selectPlaybackMode(mode: PlaybackMode) {
         playbackSelection = playbackSelection.copy(mode = mode)
         publishLoaded()
@@ -316,17 +266,13 @@ class MovieDetailsViewModel(
         publishLoaded()
     }
 
-    /** Null is the "None" row: subtitles off, which the default rule never overrides. */
     fun selectSubtitle(streamId: Long?) {
         val choice = if (streamId == null) SubtitleChoice.Off else SubtitleChoice.Track(streamId)
         playbackSelection = playbackSelection.copy(subtitle = choice)
         publishLoaded()
     }
 
-    /**
-     * Records one Play intent. Required reads may finish in any order; a launch is emitted only
-     * after both have succeeded, and repeated presses while preparing coalesce into that launch.
-     */
+    /** Launches only after both required reads succeed; repeated presses coalesce. */
     fun requestPlayback() {
         if (playIntentPending) return
         val movieId = _uiState.value.openMovieId ?: return
@@ -346,7 +292,6 @@ class MovieDetailsViewModel(
         val request = buildVideoPlayRequest(
             media = PlaybackMediaRef.Movie(details.movie.id),
             title = details.movie.title,
-            // The same poster the details page shows, re-used as the session artwork.
             posterUrl = tmdbImageUrl(
                 serverUrl.require().apiBaseUrl,
                 TmdbImageSize.W500,
@@ -447,7 +392,6 @@ class MovieDetailsViewModel(
 
     private fun loadLikeStatus(movieId: Long) {
         val epochAtStart = mutationState(MutationType.Like, movieId).epoch
-        // Like status degrades instead of failing the screen.
         launchRead(Read.Like) {
             val result = movies.movieLikeStatus(movieId)
             if (_uiState.value.openMovieId != movieId) return@launchRead
@@ -460,10 +404,7 @@ class MovieDetailsViewModel(
 
     /**
      * The server can answer a read issued mid-write from before that write commits, so a status
-     * value only becomes the confirmed one while its movie's mutation epoch has not moved since
-     * the read began — which covers a read issued after the write began, the case a plain "is a
-     * mutation running?" check misses. The rest of the same payload is nobody's to stomp and
-     * lands either way.
+     * only becomes confirmed while the movie's mutation epoch is unchanged since the read began.
      */
     private fun confirmIfFresh(
         type: MutationType,
@@ -496,11 +437,8 @@ class MovieDetailsViewModel(
         mutationStates.getValue(type).getOrPut(movieId) { MutationState() }
 
     /**
-     * Mutation state outlives the overlay on purpose — a write settling after Back still needs
-     * somewhere to land — so it is dropped here instead of in [clearFragments], and only once
-     * that movie has nothing outstanding. [keep] spares the movie being opened: reopening one
-     * should paint the toggles it last confirmed rather than flicker back through "unknown"
-     * while the status reads land again.
+     * Mutation state outlives the overlay so a write settling after Back has somewhere to land.
+     * [keep] spares the movie being opened, so its toggles don't flicker through "unknown".
      */
     private fun pruneSettledMutations(keep: Long?) {
         mutationStates.values.forEach { byMovie ->
@@ -543,7 +481,6 @@ class MovieDetailsViewModel(
         }
     }
 
-    /** Watched PUTs the value it wants; Like POSTs a server-side toggle with no body. */
     private suspend fun write(type: MutationType, intent: MutationIntent): ApiResult<Boolean> =
         when (type) {
             MutationType.Watched ->
@@ -559,7 +496,7 @@ class MovieDetailsViewModel(
             (movies.movieLikeStatus(movieId) as? ApiResult.Success)?.value?.isLiked
     }
 
-    /** Retires [intent], bumps the epoch so a read in flight defers, and repaints if visible. */
+    /** Bumps the epoch so a read in flight defers. */
     private fun settle(
         type: MutationType,
         intent: MutationIntent,
@@ -600,7 +537,6 @@ class MovieDetailsViewModel(
         }
     }
 
-    /** Composes the Loaded state from whatever fragments have arrived. No details yet, no-op. */
     private fun publishLoaded() {
         val details = wireDetails ?: return
         _uiState.update { it.copy(details = DetailsState.Loaded(toUi(details))) }
@@ -624,7 +560,7 @@ class MovieDetailsViewModel(
             tagline = movie.tagLine?.orNullIfBlank(),
             backdropUrl = tmdbImageUrl(apiBaseUrl, TmdbImageSize.W1280, movie.backdropPath?.orNull()),
             posterUrl = tmdbImageUrl(apiBaseUrl, TmdbImageSize.W500, movie.posterPath?.orNull()),
-            // Zero-guarded like the Home hero: the scraper writes TMDB's "no data" as a valid 0.
+            // Zero-guarded: the scraper writes TMDB's "no data" as a valid 0.
             ratingBadge = ratingBadgeSpecOrNull(movie.criticRating?.orNull()),
             certification = movie.certification?.orNullIfBlank(),
             mediaBadges = technical?.let(::mediaBadges).orEmpty(),
@@ -662,10 +598,7 @@ class MovieDetailsViewModel(
         )
     }
 
-    /**
-     * A strip is worth showing from 30 seconds in until the position stops meaning anything —
-     * the server itself flips to watched at 95% — and never once the movie is marked watched.
-     */
+    /** The server itself flips to watched at 95%. */
     private fun progressUi(movieId: Long): ProgressUi? {
         if (mutationState(MutationType.Watched, movieId).displayed == true) return null
         val progress = progressRead.value
@@ -675,8 +608,7 @@ class MovieDetailsViewModel(
     }
 
     private fun mediaBadges(tech: MovieTechnicalDetailsData): List<String> = buildList {
-        // Width thresholds deliberately catch scope/anamorphic sources (web parity): a 3840x1600
-        // scope master is 4K even though its height is under 2160.
+        // Width thresholds catch scope sources (web parity): a 3840x1600 master is 4K.
         val video = primaryVideoStream(tech.videoStreams)
         if (video != null) {
             when {
@@ -691,7 +623,6 @@ class MovieDetailsViewModel(
         val audio = tech.audioStreams.maxByOrNull { it.channels }
         if (audio != null && audio.channels >= SURROUND_MIN_CHANNELS) {
             val layout = audio.channelLayout?.orNull().orEmpty()
-            // Only claim a named layout ffprobe actually reported; otherwise the generic word.
             add(
                 when {
                     layout.startsWith("7.1") -> "7.1"

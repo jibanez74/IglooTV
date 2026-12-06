@@ -53,15 +53,13 @@ import com.igloo.blindpenguincoder.feature.shared.showingCountLine
 import com.igloo.blindpenguincoder.feature.shared.toPaneListContent
 import kotlinx.serialization.Serializable
 
-/** What the Music pane needs from its view model, bundled rather than threaded as ten lambdas. */
 data class MusicActions(
     val onRefresh: () -> Unit,
     val onRetryFirstPage: () -> Unit,
     val onRetryAppend: () -> Unit,
     val onLoadMore: () -> Unit,
-    /** A tab taking focus — debounced by the view model, because a slide crosses every tab. */
+    // Debounced by the view model, because a slide crosses every tab.
     val onSelectTab: (MusicTab) -> Unit,
-    /** A press on a tab: deliberate, so it loads at once. */
     val onPressTab: (MusicTab) -> Unit,
     val onPlayTrack: (Long) -> Unit,
     val onPlayAll: () -> Unit,
@@ -69,11 +67,6 @@ data class MusicActions(
     val onToggleLike: (Long) -> Unit,
 )
 
-/**
- * Which row and which of its three controls the Tracks tab last had focus on, so a return —
- * from the player, or from an album opened through More — lands on the exact control that led
- * away.
- */
 @Serializable
 data class TrackFocusMemory(val id: Long, val column: TrackRowColumn) {
     companion object {
@@ -81,21 +74,7 @@ data class TrackFocusMemory(val id: Long, val column: TrackRowColumn) {
     }
 }
 
-/**
- * The music library index (docs/design-system.md section 11.5): a heading with the selected
- * section's count and a Refresh action, a tab strip (Musicians · Albums · Tracks), and one
- * infinite-scrolling surface per section — circular cards, square cards, or the flat track list
- * with letter headers and Play all / Shuffle all above it. Every section keeps its own pages,
- * scroll position and focus memory, so a switch shows what the section already holds and can
- * never fail.
- *
- * The focus contract is the Movies pane's: [contentStartRequester] lands on the selected
- * section's entry item, the strip is one press above it and the header a press above that, the
- * left column exits to the spine, the right edge is pinned, and the cardless states move the
- * anchor to whatever the section draws instead. [returnRequester] rides the entry item — on the
- * Tracks tab, the remembered control of the entry row — so an overlay's Back lands exactly
- * where the user left.
- */
+// §11.5. Each section keeps its own pages, scroll and focus memory, so a switch can never fail.
 @Composable
 fun MusicScreen(
     state: MusicUiState,
@@ -133,19 +112,17 @@ fun MusicScreen(
     val firstItemRequester = remember { FocusRequester() }
     val cardlessHandoffRequester = remember { FocusRequester() }
     val focusOwnership = remember { PaneFocusOwnership(MUSIC_TAB_FOCUS_KEYS) }
-    // The Tracks tab's action row exists only over a populated list; the strip's way down and
-    // the first row's way up follow whether it is composed.
     val trackActionsShown = tab == MusicTab.Tracks && content is PaneListContent.Populated
     var lastFocusedTrackAction by remember { mutableStateOf(playAllRequester) }
     val contentUp = if (trackActionsShown) lastFocusedTrackAction else tabRowRequester
-    // The row whose More menu is open; the menu is the pane's last child, over everything.
+    // The menu is the pane's last child, over everything.
     val trackMenu = rememberTrackMenu(tab)
     val headerNotice = state.notice ?: likes.notice
 
     Box(modifier = Modifier.fillMaxSize()) {
         Column(
-            // No horizontal padding here: each surface carries the pane's gutter as content
-            // padding so the scroll surface spans the panel (section 8.3).
+            // Each surface carries the gutter as content padding so the scroll spans the panel
+            // (§8.3).
             modifier = Modifier
                 .fillMaxSize()
                 .testTag("music_body")
@@ -175,9 +152,8 @@ fun MusicScreen(
                         .onFocusChanged {
                             focusOwnership.onChromeFocusChanged(REFRESH_FOCUS_KEY, it.isFocused)
                         }
-                        // Down is wired to the *selected* tab: tabs select on focus, and a spatial
-                        // search would land on whichever tab happens to sit beneath and switch
-                        // to it.
+                        // Down goes to the *selected* tab: tabs select on focus, so a spatial
+                        // search would switch tabs.
                         .focusProperties {
                             left = navigationRequester
                             down = tabRowRequester
@@ -358,12 +334,10 @@ fun MusicScreen(
             }
         }
 
-        // Last child, over the body, like every anchored menu.
         TrackMenuLayer(trackMenu, onGoToAlbum = onAlbumSelected, onGoToArtist = onMusicianSelected)
     }
 }
 
-/** The Musicians and Albums tabs' paged card grid; the Search pane's category grids are its twin. */
 @Composable
 private fun <T> MusicCardGrid(
     tab: MusicTab,
@@ -414,15 +388,10 @@ internal val MusicTab.presentation: TabPresentation
         MusicTab.Tracks -> TabPresentation("Tracks", "Tracks", "music_tab_tracks")
     }
 
-/** The chrome keys the tab strip reports under; see [PaneFocusOwnership.tabFocused]. */
 private val MUSIC_TAB_FOCUS_KEYS: Set<String> =
     MusicTab.entries.mapTo(mutableSetOf()) { it.presentation.key }
 
-/**
- * Play all and Shuffle all over a populated track list. Play all steps back while Shuffle all
- * holds focus (the action-row recess rule). Shuffle all shows its wait on itself — a label
- * swap, never a spinner — and stays enabled so the focused node survives the request.
- */
+// Shuffle all stays enabled while waiting so the focused node survives the request.
 @Composable
 private fun TrackActionsRow(
     shufflePending: Boolean,

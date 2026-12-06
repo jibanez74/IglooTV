@@ -17,24 +17,18 @@ import com.igloo.blindpenguincoder.core.design.scaled
 import java.util.Locale
 import kotlin.math.round
 
-/** The critic-score tiers of section 3.2, strongest first. */
+/** §3.2. */
 enum class RatingTier { Strong, Fair, Weak }
 
-/** What the badge paints: its number and the tier that colors it. */
 data class RatingBadgeSpec(val label: String, val tier: RatingTier)
 
-/** The badge's one spoken form, wherever it joins a sentence: "Rated 7.9 out of 10". */
 fun RatingBadgeSpec.spoken(): String = "Rated $label out of 10"
 
-/** The badge for a score the server may not have: null and zero both mean "unrated", so no badge. */
+/** Null and zero both mean unrated. */
 fun ratingBadgeSpecOrNull(rating: Double?): RatingBadgeSpec? =
     rating?.takeIf { it > 0 }?.let(::ratingBadgeSpec)
 
-/**
- * Scores carry more decimals than the badge shows one of, so the tier is read off the rounded
- * value: taking it off the raw score would paint 6.951 in the middle tier under a "7.0" label.
- * Both come from here so they cannot disagree.
- */
+/** The tier is read off the rounded value, or 6.951 would paint the middle tier under "7.0". */
 fun ratingBadgeSpec(rating: Double): RatingBadgeSpec {
     val rounded = round(rating * 10) / 10
     return RatingBadgeSpec(
@@ -47,13 +41,7 @@ fun ratingBadgeSpec(rating: Double): RatingBadgeSpec {
     )
 }
 
-/**
- * Critic score tiers on the warm aurora accent (section 3.2), one badge per surface.
- *
- * [radius] defaults to the corner the poster-card badge has always used; a badge sitting in a
- * row of chips passes `pill` so the row reads as one set rather than two, and [verticalPadding]
- * matched to the chips' own so the set shares one height.
- */
+/** §3.2. */
 @Composable
 fun RatingBadge(
     spec: RatingBadgeSpec,
@@ -65,9 +53,7 @@ fun RatingBadge(
     val (background, foreground) = when (spec.tier) {
         RatingTier.Strong -> colors.aurora to colors.auroraForeground
         RatingTier.Fair -> colors.aurora.copy(alpha = 0.80f) to colors.auroraForeground
-        // The web's muted tier tracks the theme; over media that is not allowed (section 3.2),
-        // so the low tier is the equivalent literal instead. The badge paints its own ground,
-        // so it reads the same on the no-poster fallback fill.
+        // The web's muted tier tracks the theme, which over media is not allowed (§3.2).
         RatingTier.Weak -> Color.Black.copy(alpha = 0.60f) to Color.White
     }
     Row(

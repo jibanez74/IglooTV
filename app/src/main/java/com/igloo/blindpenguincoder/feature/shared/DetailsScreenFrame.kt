@@ -21,13 +21,8 @@ import com.igloo.blindpenguincoder.core.ui.rememberRefocusAfterSwap
 import com.igloo.blindpenguincoder.core.ui.requestFocusSafely
 
 /**
- * A details overlay's frame (section 11.4.1): the entry anchor, re-landed on a state swap only
- * when the screen owned focus, then the skeleton, the pinned error or the [content].
- *
- * While [covered] — a menu or dialog is up — the body leaves the semantics tree with
- * clearAndSetSemantics, not hideFromAccessibility: a hidden node stays in the tree and TalkBack
- * for TV leaves accessibility focus parked on it, so the reader goes silent until Back. The tags
- * and the pane title stay outside the clear. [overlays] are composed over the body.
+ * §11.4.1. [covered] uses clearAndSetSemantics, not hideFromAccessibility: TalkBack for TV keeps
+ * accessibility focus parked on a hidden node, so the reader goes silent until Back.
  */
 @Composable
 internal fun <T> DetailsScreenFrame(

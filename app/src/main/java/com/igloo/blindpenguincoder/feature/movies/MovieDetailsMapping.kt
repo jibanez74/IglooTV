@@ -7,20 +7,6 @@ import com.igloo.blindpenguincoder.feature.shared.CrewEntry
 import java.text.NumberFormat
 import java.util.Locale
 
-/**
- * The wire-to-[MovieDetailsUi] rules both movie detail view models share: the library movie
- * ([MovieDetailsViewModel]) and the TMDB in-theaters movie ([TheaterMovieDetailsViewModel]) draw
- * from different endpoints but render the same screen, so every rule about what that screen shows
- * — how crew is chosen, what the metadata row speaks — lives here once instead of being
- * reimplemented per source. The cast and extras rules every details page shares live in
- * `feature/shared/DetailsMapping.kt`.
- *
- * The two sources are bridged by small intermediates rather than by a common wire model: their
- * payloads have nothing else in common, and a shared model would exist only to be mapped into
- * twice.
- */
-
-/** A crew credit as [keyCrew] reads it, from either source's crew list. */
 internal data class CrewCredit(
     val job: String,
     val department: String,
@@ -40,12 +26,7 @@ internal fun keyCrew(crew: List<CrewCredit>): List<CrewEntry> {
     return (directors + writers).distinct()
 }
 
-/**
- * The metadata row's single TalkBack sentence (section 11.4.1): the row renders as chips, but
- * eight consecutive two-character announcements would be noise, so what it speaks is composed
- * here, once for both sources. [mediaBadges] is empty for a movie the library does not hold —
- * there are no probed streams to derive badges from.
- */
+/** §11.4.1: one sentence, as eight consecutive two-character chip announcements would be noise. */
 internal fun metadataDescription(
     ratingBadge: RatingBadgeSpec?,
     certification: String?,
@@ -60,7 +41,6 @@ internal fun metadataDescription(
     releaseDateText?.let { "released $it" },
 ).joinToString(", ")
 
-/** The visual chip is terse; TalkBack gets the words the abbreviation stands for. */
 private fun spokenBadge(badge: String): String = when (badge) {
     "CC" -> "subtitles available"
     "5.1", "7.1" -> "$badge surround sound"
@@ -73,5 +53,4 @@ internal fun formatUsd(amount: Double): String =
         .apply { maximumFractionDigits = 0 }
         .format(amount)
 
-/** Three writing credits: the same cap the web client's Key Crew band uses. */
 private const val WRITER_LIMIT = 3

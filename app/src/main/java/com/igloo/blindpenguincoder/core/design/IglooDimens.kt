@@ -47,11 +47,7 @@ data class IglooFocus(
     val ringWidth: Dp,
     val restWidth: Dp,
     val scale: Float,
-    /**
-     * There is deliberately no glow *alpha* token: the platform multiplies shadow colours by
-     * the theme's spot/ambient shadow alphas, so the ring goes in at full opacity and the
-     * attenuation is the platform's. See design-system.md section 6.1.
-     */
+    /** No glow alpha token: the platform multiplies shadow colours by the theme's alphas (§6.1). */
     val glowElevation: Dp,
 )
 
@@ -60,29 +56,17 @@ data class IglooLayout(
     /** Overscan inset — a fixed fraction of the panel, so it ignores the user's [UiScale]. */
     val safeAreaHorizontal: Dp,
     val safeAreaVertical: Dp,
-    /**
-     * The navigation rail's two widths. Collapsed is the resting strip (safe area + icon
-     * column); expanded overlays the content pane while d-pad focus is inside the rail.
-     */
     val navRailCollapsedWidth: Dp,
     val navRailExpandedWidth: Dp,
-    /**
-     * The centered dialog and error card. Auth no longer uses it — those screens are full-bleed
-     * two-column canvases (section 11.1) — but a dialog is genuinely a card floating over a
-     * screen, so the width outlived the name it was born with.
-     */
     val dialogWidth: Dp,
     val posterWidth: Dp,
     val wideCardWidth: Dp,
     val posterAspect: Float,
     val wideAspect: Float,
-    /** Album art and musician thumbs are square, on [posterWidth] like every other card. */
     val albumAspect: Float,
     /** Unscaled and inverse: a larger UI shows fewer columns. */
     val gridColumns: Int,
-    /** The poster on a watch-room card; the card is at least as tall as this at [posterAspect]. */
     val roomPosterWidth: Dp,
-    /** Watch-room cards are wide, so they sit two to a row and one at the largest scale. */
     val roomGridColumns: Int,
 )
 
@@ -100,13 +84,8 @@ data class IglooDimens(
 private fun Dp.at(scale: Float): Dp = (value * scale).roundToInt().dp
 
 /**
- * Builds the dimension set. Standard values are authored in docs/design-system.md sections 5,
- * 6 and 8; unit tests assert this function reproduces them exactly.
- *
- * The two multipliers are deliberately separate. [uiScale] is the user's apparent-size
- * preference; [viewportFactor] corrects a device that misreports its density. The safe area
- * tracks only the latter, because overscan is a fixed fraction of the panel — a user asking
- * for smaller text must not shrink the margin that keeps content on screen.
+ * §5, §6, §8; unit tests assert the standard values exactly. The safe area tracks only
+ * [viewportFactor]: overscan is a fixed fraction of the panel, whatever text size the user picks.
  */
 fun iglooDimens(
     uiScale: UiScale,
@@ -154,9 +133,8 @@ private fun iglooDimens(
     layout = IglooLayout(
         safeAreaHorizontal = 48.dp.at(viewportFactor),
         safeAreaVertical = 27.dp.at(viewportFactor),
-        // Safe area (unscaled by UiScale) plus a fully-scaled icon strip: md + icon md + md
-        // padding inside the row, and the rail's lg end padding. Summed separately so the
-        // icon column never clips at Compact, where the safe portion must not shrink.
+        // Unscaled safe area plus a fully-scaled icon strip, summed separately so the icons never
+        // clip at Compact.
         navRailCollapsedWidth = 48.dp.at(viewportFactor) + 80.dp.at(scale),
         navRailExpandedWidth = 236.dp.at(scale),
         dialogWidth = 480.dp.at(scale),

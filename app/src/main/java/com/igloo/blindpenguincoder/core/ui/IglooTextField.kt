@@ -37,18 +37,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import com.igloo.blindpenguincoder.core.design.IglooTheme
 
-/**
- * The one text input (docs/design-system.md section 9.1): a label over a single-line field that
- * summons the system keyboard on focus. [label] is always the field's spoken description; with
- * [labelVisible] off it is spoken only, for a field whose surroundings already name it. An
- * optional [leadingIcon] sits inside the field at its start. [fieldModifier] goes on the input
- * node itself — the node that takes focus and carries the test tag — where [modifier] wraps the
- * label and field together.
- *
- * D-pad up and down move focus to [upFocusRequester] / [downFocusRequester] instead of the
- * cursor. Left and right move the cursor while there is text; with none, left leaves to
- * [leftFocusRequester] when one is given.
- */
+/** §9.1. Up and down move focus instead of the cursor; left leaves only when the field is empty. */
 @Composable
 fun IglooTextField(
     value: String,
@@ -93,11 +82,8 @@ fun IglooTextField(
                     radius = IglooTheme.radius.lg,
                     fill = colors.muted,
                     hasError = errorText != null,
-                    // The one opt-out from the focus scale, for two mechanical reasons:
-                    // localToWindow composes the layer matrix, so a scaled field would report a
-                    // cursor rect that mis-anchors the IME; and glyphs rasterised at 1x then
-                    // resampled to 1.05x are visibly soft on the one control a user reads
-                    // character by character while typing.
+                    // No focus scale: a scaled layer mis-anchors the IME's cursor rect, and
+                    // resampled glyphs are soft on the one control read character by character.
                     scaleOnFocus = false,
                 )
                 .padding(horizontal = IglooTheme.spacing.md),
@@ -121,9 +107,8 @@ fun IglooTextField(
                             leftFocusRequester?.let { left = it }
                         }
                         .onFocusChanged { focused = it.isFocused }
-                        // BasicTextField consumes D-pad up/down for cursor movement, trapping
-                        // remote focus when the IME is closed; move focus instead. Left is the
-                        // cursor's while there is text to move through.
+                        // BasicTextField consumes up/down for the cursor, trapping remote focus
+                        // when the IME is closed.
                         .onPreviewKeyEvent { event ->
                             if (event.type == KeyEventType.KeyDown) {
                                 when (event.key) {

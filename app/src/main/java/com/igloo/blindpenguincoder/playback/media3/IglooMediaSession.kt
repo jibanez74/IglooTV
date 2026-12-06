@@ -1,5 +1,3 @@
-// MediaSession's builder surface is marked unstable; like its siblings, this file keeps the
-// instability below the engine seam.
 @file:androidx.annotation.OptIn(UnstableApi::class)
 
 package com.igloo.blindpenguincoder.playback.media3
@@ -12,19 +10,11 @@ import androidx.media3.common.util.BitmapLoader
 import androidx.media3.session.MediaSession
 import java.util.concurrent.atomic.AtomicLong
 
-/** Distinguishes sessions of the same media; see the id note in [buildIglooMediaSession]. */
 private val sessionInstance = AtomicLong(0)
 
 /**
- * Everything a player's system face has in common (section 11.8): a per-instance id, the
- * leanback launch activity, and Media3's default callback — used deliberately, because it maps
- * dedicated play/pause onto [Player.play]/[Player.pause] with only PLAY_PAUSE toggling, the
- * same three-way split the on-screen key map implements, and it maps the SKIP commands onto
- * [Player.seekToNext]/[Player.seekToPrevious], the split the music transport row implements.
- *
- * [idPrefix] names the media ("movie-7", "music-album-11"); the instance suffix is appended
- * here. [bitmapLoader] replaces Media3's default: the movie's poster proxy and server-hosted
- * music covers need a bearer token system surfaces cannot attach.
+ * Media3's default callback is kept on purpose: it splits play/pause/PLAY_PAUSE and SKIP like the
+ * on-screen key map (§11.8). [bitmapLoader] attaches the bearer system surfaces cannot.
  */
 internal fun buildIglooMediaSession(
     context: Context,
@@ -33,9 +23,8 @@ internal fun buildIglooMediaSession(
     bitmapLoader: BitmapLoader,
 ): MediaSession {
     val builder = MediaSession.Builder(context, player)
-        // On error-Retry the replacement engine (and its session) is constructed before the
-        // old one's disposal releases it; two live sessions with equal ids throw, so every
-        // instance gets its own.
+        // On error-Retry the replacement session is built before the old one is released, and two
+        // live sessions with equal ids throw.
         .setId("$idPrefix-${sessionInstance.incrementAndGet()}")
         .setBitmapLoader(bitmapLoader)
     context.packageManager.getLeanbackLaunchIntentForPackage(context.packageName)?.let { launch ->

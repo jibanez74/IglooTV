@@ -20,43 +20,32 @@ import com.igloo.blindpenguincoder.core.ui.enumKeyedSaver
 import com.igloo.blindpenguincoder.feature.music.TrackFocusMemory
 
 /**
- * What the Search pane keeps across a Home round trip (docs/design-system.md section 6.3):
- * every surface's scroll position and the item focus last rested on, so a return lands where
- * the user left. Held by the host, because the pane's `when` arm has no `SaveableStateHolder`
- * and would forget it all on a destination switch.
+ * §6.3. Held by the host: the pane's `when` arm has no `SaveableStateHolder`, so it would forget
+ * all of this on a destination switch.
  */
 @Stable
 class SearchPaneMemory(
     val allScrollState: ScrollState,
     private val gridStates: Map<SearchTab, LazyGridState>,
     val tracksListState: LazyListState,
-    /** The card last focused on each category tab's grid. */
     val lastFocusedIds: SnapshotStateMap<SearchTab, Long>,
-    /** The card last focused in each of the All view's rails. */
     val lastFocusedRailKeys: SnapshotStateMap<SearchKind, Long>,
     private val lastFocusedSectionState: MutableState<SearchKind?>,
     private val lastFocusedTrackState: MutableState<TrackFocusMemory?>,
     private val lastFocusedAllTrackState: MutableState<TrackFocusMemory?>,
     private val searchedForState: MutableState<String>,
 ) {
-    /** The All view's section focus last rested in: where an overlay's Back returns. */
     var lastFocusedSection: SearchKind? by lastFocusedSectionState
 
-    /** The Tracks tab's row and control. */
     var lastFocusedTrack: TrackFocusMemory? by lastFocusedTrackState
 
-    /** The All view's track row and control. */
     var lastFocusedAllTrack: TrackFocusMemory? by lastFocusedAllTrackState
 
     fun gridState(tab: SearchTab): LazyGridState = gridStates.getValue(tab)
 
     /**
-     * Every remembered card and scroll position belongs to the query it was left under: a new
-     * [searched] forgets them, so the entry from the tab strip is the new results' first card, not
-     * a card an earlier search left mid-grid. The surfaces go back to the top here rather than in
-     * the focus coordinator, which never sees a replacement that landed while the pane was off
-     * screen — and a first card scrolled out of composition is an entry nothing can focus. The
-     * same query coming back from Home keeps them.
+     * A new [searched] forgets everything and scrolls to top here, not in the focus coordinator,
+     * which never sees a replacement that landed while the pane was off screen.
      */
     suspend fun onSearched(searched: String) {
         if (searched == searchedForState.value) return

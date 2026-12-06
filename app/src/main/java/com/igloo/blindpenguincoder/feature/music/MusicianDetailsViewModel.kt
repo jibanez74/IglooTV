@@ -7,12 +7,6 @@ import com.igloo.blindpenguincoder.feature.shared.DetailsState
 import com.igloo.blindpenguincoder.feature.shared.ReadOnlyDetailsLoader
 import kotlinx.coroutines.flow.StateFlow
 
-/**
- * The musician detail screen (docs/design-system.md section 11.5.2): one read, nothing to
- * write — [AlbumDetailsViewModel]'s shape over `GET /music/musicians/{id}`, the fourth
- * occupant of the host's one details slot, kept mutually exclusive with the other three by the
- * host's open callbacks.
- */
 class MusicianDetailsViewModel(
     private val music: MusicRepository,
 ) : ViewModel() {

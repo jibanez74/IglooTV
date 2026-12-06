@@ -8,12 +8,7 @@ import com.igloo.blindpenguincoder.playback.model.PlaybackMediaRef
 import com.igloo.blindpenguincoder.playback.model.clampSecondsToDuration
 import java.util.UUID
 
-/**
- * The cadence rule (web parity): a periodic save needs at least [MIN_PLAYED_SEC] of
- * actual playback, a position past [MIN_POSITION_SEC] (the server's own continue-watching
- * floor), and [SAVE_INTERVAL_SEC] since the previous save. In practice the first save lands
- * around 30 seconds of real playback. Pure, for exhaustive table tests.
- */
+/** Web parity; [MIN_POSITION_SEC] is the server's own continue-watching floor. */
 internal fun shouldSaveProgress(
     playedSec: Double,
     positionSec: Double,
@@ -25,11 +20,8 @@ internal fun shouldSaveProgress(
     (secondsSinceLastSave == null || secondsSinceLastSave >= SAVE_INTERVAL_SEC)
 
 /**
- * Whether a snapshot is worth writing outside the cadence — on pause, on a trip to the
- * background, and on exit or end. The web's rule: a known duration and a position past
- * [MIN_POSITION_SEC], or one at [COMPLETION_RATIO] so a short film that finishes is still marked
- * watched. There is no actual-playback floor: resuming near the end and leaving seconds later
- * must still tell the server the title was finished.
+ * No actual-playback floor: resuming near the end and leaving seconds later must still mark it
+ * finished.
  */
 internal fun shouldPersistProgress(
     positionSec: Double,
@@ -41,11 +33,8 @@ internal fun shouldPersistProgress(
     (positionSec >= MIN_POSITION_SEC || positionSec / durationSec >= COMPLETION_RATIO)
 
 /**
- * One playback session's writes to the media's `PUT …/watch-progress` route. The server's upsert rule:
- * a different session always wins; within the same session only a strictly higher sequence
- * wins, and a stale save is silently dropped. So the session id is minted once here, and every
- * attempt — including a retry of the same position — takes a fresh `++sequence`, or a retried
- * write could lose to the attempt it is retrying.
+ * Server upsert: within one session only a strictly higher sequence wins, so every attempt (a retry
+ * of the same position included) takes a fresh `++sequence` or it could lose to the one it retries.
  */
 internal class ProgressReporter(
     val media: PlaybackMediaRef,
@@ -55,7 +44,6 @@ internal class ProgressReporter(
 ) {
     private var sequence = 0L
 
-    /** Persists one snapshot without discarding the server's mapped failure reason. */
     suspend fun saveNow(
         positionSec: Double,
         durationSec: Double,
@@ -80,8 +68,6 @@ internal const val MIN_POSITION_SEC = 30.0
 /** Past this ratio the server marks the title watched instead of storing progress. */
 internal const val COMPLETION_RATIO = 0.95
 
-/** A tick-to-tick position jump larger than this is a seek, not playback. */
 internal const val MAX_TICK_DELTA_SEC = 2.0
 
-/** A pause or background write this close to the last dispatched position says nothing new. */
 internal const val FLUSH_DEDUPE_SEC = 1.0

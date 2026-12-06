@@ -40,14 +40,8 @@ import com.igloo.blindpenguincoder.core.design.IglooTheme
 import com.igloo.blindpenguincoder.core.design.scaled
 
 /**
- * One option row of a radio list on a card ground — the [IglooMenu] row recipe plus a leading
- * radio glyph. One merged RadioButton node per row: the glyph is drawn, not announced; TalkBack
- * speaks the label and the selected state.
- *
- * A null [onSelect] is an inert row: still focusable — an unfocusable row mid-list would punch a
- * hole in a hand-wired up/down chain, the same reasoning as [IglooConfirmDialog]'s pending row —
- * but announced disabled with no action, and its label should carry the reason it cannot be
- * chosen (e.g. an image-based subtitle track).
+ * A null [onSelect] is still focusable (a gap would break a hand-wired up/down chain) but announced
+ * disabled; its label should carry the reason.
  */
 @Composable
 fun IglooRadioRow(
@@ -55,9 +49,8 @@ fun IglooRadioRow(
     selected: Boolean,
     onSelect: (() -> Unit)?,
     modifier: Modifier = Modifier,
-    /** Trailing muted text (a timecode, a count) — drawn only, never announced on its own. */
+    /** Drawn only, never announced on its own. */
     detail: String? = null,
-    /** Spoken sentence when the drawn [label] is not it; same contract as [IglooButton]. */
     semanticLabel: String? = null,
 ) {
     ChoiceRow(
@@ -75,12 +68,6 @@ fun IglooRadioRow(
     }
 }
 
-/**
- * One row of a checklist on a card ground — the watch-room dialogs' invitees: [IglooRadioRow]'s
- * row with a check glyph, and a [leading] slot (an avatar) between the glyph and the label. One
- * cleared Checkbox node speaking the label and whether it is checked, its press offered as
- * [actionLabel].
- */
 @Composable
 fun IglooCheckRow(
     label: String,
@@ -105,11 +92,6 @@ fun IglooCheckRow(
     }
 }
 
-/**
- * The row both lists share: the menu row's height, fill and focus, a drawn [glyph], an optional
- * [leading] slot, the label and an optional trailing [detail]; one cleared node whose own
- * [semantics] say what kind of choice it is. A null [onPress] is the inert row.
- */
 @Composable
 private fun ChoiceRow(
     label: String,
@@ -132,8 +114,7 @@ private fun ChoiceRow(
             .focusRing(
                 focused = focused,
                 radius = IglooTheme.radius.lg,
-                // Muted, like the menu row: the transparent resting fill would leave a focused
-                // row invisible against the card it sits on.
+                // Muted: the transparent resting fill would leave a focused row invisible on card.
                 fill = if (focused) colors.muted else Color.Transparent,
             )
             .then(modifier)
@@ -182,7 +163,6 @@ private fun ChoiceRow(
     }
 }
 
-/** Drawn-only: outer ring on the border token, inner dot on primary when selected. */
 @Composable
 private fun RadioGlyph(selected: Boolean, dimmed: Boolean) {
     val ring = if (dimmed) {
@@ -202,7 +182,6 @@ private fun RadioGlyph(selected: Boolean, dimmed: Boolean) {
     }
 }
 
-/** Drawn-only: a rounded square on the border token, filled primary and ticked when checked. */
 @Composable
 private fun CheckGlyph(checked: Boolean) {
     val border = IglooTheme.colors.border
@@ -234,7 +213,7 @@ private fun CheckGlyph(checked: Boolean) {
 
 private val RADIO_GLYPH_SIZE = 20.dp
 
-/** Unscaled, like the focus tokens: a hairline ring stays a hairline at every UI scale. */
+/** Unscaled, like the focus tokens. */
 private val RADIO_RING_WIDTH = 2.dp
 private const val RADIO_DOT_FRACTION = 0.25f
 private const val CHECK_CORNER_FRACTION = 0.2f

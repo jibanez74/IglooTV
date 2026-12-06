@@ -14,7 +14,6 @@ data class AuthUser(
     @SerialName("has_pin") val hasPin: Boolean,
 )
 
-/** Payload of `AuthUserEnvelope.data`. */
 @Serializable
 data class AuthUserData(
     val user: AuthUser,

@@ -19,21 +19,14 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 
 /**
- * The production [TrailerPlayerEngine]: a WebView hosting the official YouTube IFrame API.
- *
- * [embedOrigin] is the Igloo server's origin (`scheme://host[:port]`). The bootstrap page is
- * loaded with it as the base URL, so the embed sees the same real, attributable origin the web
- * client's trailer page has — device-verified: a borrowed `https://www.youtube.com` origin is
- * rejected with embed error 152, while the server origin plays.
+ * [embedOrigin] is the Igloo server's origin, used as the page's base URL: a borrowed youtube.com
+ * origin is rejected with embed error 152 (device-verified).
  */
 fun youTubeIFrameEngine(context: Context, videoKey: String, embedOrigin: String): TrailerPlayerEngine =
     YouTubeIFrameEngine(context, videoKey, embedOrigin)
 
 /**
- * All playback happens inside the embed; this class only builds the WebView, shuttles commands
- * down via `evaluateJavascript`, and marshals bridge callbacks — which arrive on a WebView
- * thread — onto the main thread before emitting them. Everything the page loads is https, so
- * the app's cleartext Igloo traffic never mixes with this stack.
+ * Bridge callbacks arrive on a WebView thread; they are posted to the main thread before emitting.
  */
 private class YouTubeIFrameEngine(
     context: Context,
@@ -54,13 +47,12 @@ private class YouTubeIFrameEngine(
         settings.allowFileAccess = false
         settings.allowContentAccess = false
         setBackgroundColor(Color.BLACK)
-        // All D-pad input belongs to the Compose chrome; the surface must never take focus.
         isFocusable = false
         isFocusableInTouchMode = false
         importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
         webViewClient = object : WebViewClient() {
-            // A click-through to youtube.com/watch would hijack the app; iframe and subresource
-            // loads (the embed itself, ytimg, googlevideo) never hit this callback's true arm.
+            // A click-through to youtube.com/watch would hijack the app; subresource loads never
+            // take the true arm.
             override fun shouldOverrideUrlLoading(
                 view: WebView,
                 request: WebResourceRequest,
@@ -72,10 +64,9 @@ private class YouTubeIFrameEngine(
         addJavascriptInterface(Bridge(), JS_INTERFACE)
     }
 
-    // Chromium refuses to composite HTML5 video when the WebView is the direct child of
-    // Compose's AndroidView holder — device-verified on the Shield: audio plays over a black
-    // surface, while the same WebView renders fine as an activity's content view. An ordinary
-    // FrameLayout between the two restores the video layer.
+    // Chromium won't composite HTML5 video when the WebView is AndroidView's direct child (audio
+    // over
+    // black on the Shield); a FrameLayout in between restores the video layer.
     private val container = FrameLayout(context).apply {
         addView(
             webView,
@@ -87,8 +78,7 @@ private class YouTubeIFrameEngine(
     }
 
     init {
-        // The backend constrains keys to this charset; a value that slipped past it must not be
-        // interpolated into the page's script.
+        // A key outside the backend's charset must not be interpolated into the page's script.
         if (SAFE_KEY.matches(videoKey)) {
             webView.loadDataWithBaseURL(embedOrigin, playerHtml(videoKey, embedOrigin), "text/html", "utf-8", null)
         } else {
@@ -117,8 +107,8 @@ private class YouTubeIFrameEngine(
         webView.removeJavascriptInterface(JS_INTERFACE)
         webView.stopLoading()
         webView.loadUrl("about:blank")
-        // destroy() requires the view to be out of the hierarchy first; the AndroidView holding
-        // it may not have detached it yet, and destroying an attached WebView crashes its renderer.
+        // destroy() requires the view out of the hierarchy; destroying an attached WebView crashes
+        // its renderer.
         (webView.parent as? ViewGroup)?.removeView(webView)
         webView.destroy()
     }
@@ -149,9 +139,8 @@ private class YouTubeIFrameEngine(
     companion object {
         private const val JS_INTERFACE = "IglooNative"
 
-        // Must stay under the screen's ready watchdog: an Error is sticky, so a guard that fires
-        // second can never be seen, and this one knows the narrower cause — the API script itself
-        // never arrived — so it gets to report first.
+        // Must stay under the screen's ready watchdog: an Error is sticky, and this one knows the
+        // narrower cause (the API script never arrived).
         private const val API_LOAD_TIMEOUT_MS = 8_000
         private const val INVALID_VIDEO_ID = 2
         private val SAFE_KEY = Regex("^[A-Za-z0-9_-]{1,64}$")

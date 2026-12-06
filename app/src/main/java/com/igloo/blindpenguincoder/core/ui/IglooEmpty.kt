@@ -20,10 +20,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.unit.Dp
 import com.igloo.blindpenguincoder.core.design.IglooTheme
 
-/**
- * Empty state, minimal variant (docs/design-system.md section 10): a faded icon and one
- * message line. Visual only — [IglooFocusableEmpty] owns the semantics.
- */
+/** §10. Visual only: [IglooFocusableEmpty] owns the semantics. */
 @Composable
 internal fun IglooEmpty(
     icon: ImageVector,
@@ -50,12 +47,8 @@ internal fun IglooEmpty(
 }
 
 /**
- * [IglooEmpty] as a pane's focus anchor. Focusable deliberately: when the empty state is the
- * pane's only content, an unfocusable node would leave the pane with no anchor and break the
- * shell's focus model. One TalkBack node, and no live region: a loading anchor that turns into
- * this one is focused, and TalkBack speaks the description change of the node under its cursor
- * by itself, while a live region on a focus target re-reads it on every focus change (section
- * 6.3).
+ * Focusable so the pane keeps an anchor. No live region: on a focus target it re-reads on every
+ * focus change, and TalkBack already speaks a description change under its cursor (§6.3).
  */
 // The anchor's modifier, not this composable's; lint's naming rule is about the latter.
 @Suppress("ModifierParameter")
@@ -72,10 +65,7 @@ internal fun IglooFocusableEmpty(
     val spokenDescription = mediaSectionDescription(message)
     Box(
         modifier = modifier
-            // An opaque fill, so the focus glow cannot show through the surface: with a
-            // transparent one the ring-coloured shadow read as a second, lighter frame inside
-            // the ring (seen on the Shield, 2026-10-14). The canvas colour keeps the resting
-            // look as it was — the hairline border on bare canvas.
+            // Opaque, or the ring-coloured glow shows through as a second frame inside the ring.
             .focusRing(focused = focused, radius = IglooTheme.radius.lg, fill = IglooTheme.colors.background)
             .then(anchorModifier)
             .onFocusChanged { focused = it.isFocused }

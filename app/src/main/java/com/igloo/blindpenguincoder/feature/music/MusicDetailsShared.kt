@@ -51,20 +51,8 @@ import com.igloo.blindpenguincoder.feature.shared.TrackRowUi
 import com.igloo.blindpenguincoder.feature.shared.detailsSections
 import com.igloo.blindpenguincoder.feature.shared.rememberPlainColumnTrackRowFocus
 
-/**
- * The pieces the album and musician detail overlays share (docs/design-system.md sections
- * 11.5.1 and 11.5.2): both are full-screen in-tree overlays above the shell, opaque on the
- * `background` token, with a full-bleed backdrop, a hero whose prose is one reading stop under
- * a screen reader, a Play/Shuffle action row, three-action track rows, a facts panel, and a
- * row-anchored More menu. Back and focus restore belong to the host; each screen only anchors
- * entry focus and wires its own vertical chain.
- */
-
-/**
- * The overlay's frame: [DetailsScreenFrame] plus the one More menu hosted as the last child.
- * [trackRows] are every row the page draws, in the order [content] composes them, so a menu
- * opened by index finds its track and returns focus to its More control on dismissal.
- */
+// [trackRows] must match the order [content] composes them, so a menu opened by index finds its
+// track and returns focus to its More.
 @Composable
 internal fun <T> MusicDetailsScaffold(
     state: DetailsState<T>,
@@ -85,7 +73,6 @@ internal fun <T> MusicDetailsScaffold(
         onOpenMore: (Int, Rect) -> Unit,
     ) -> Unit,
 ) {
-    // The row whose More menu is open, and the requesters its dismissal returns focus through.
     var trackMenu by remember(state::class) { mutableStateOf<Pair<Int, Rect>?>(null) }
     val trackRequesters = remember(trackRows.size) { List(trackRows.size) { TrackRowRequesters() } }
 
@@ -100,8 +87,7 @@ internal fun <T> MusicDetailsScaffold(
         spokenAccessibilityEnabled = spokenAccessibilityEnabled,
         modifier = modifier,
         skeleton = skeleton,
-        // Dismissal restores focus to the More that opened it, in the callback rather than an
-        // effect (section 9.3); an item that opened the other overlay leaves nothing to restore.
+        // Restore focus in the callback, not an effect (§9.3).
         overlays = {
             trackMenu?.let { (index, bounds) ->
                 trackRows.getOrNull(index)?.let { track ->
@@ -123,11 +109,7 @@ internal fun <T> MusicDetailsScaffold(
     }
 }
 
-/**
- * The loaded page's frame: a scrolling column of the hero, an optional notice, and the
- * sections, which rise once on entry (section 7.2). The header is deliberately not staggered:
- * it holds the entry focus, and a rise would move the focused button's bounds.
- */
+// The header is not staggered (§7.2): it holds entry focus and a rise would move its bounds.
 @Composable
 internal fun MusicDetailsBody(
     notice: String?,
@@ -155,10 +137,7 @@ internal fun MusicDetailsBody(
     }
 }
 
-/**
- * Metadata chips — visually a row, but one TalkBack stop: consecutive chip announcements would
- * be noise, and the hero reading stop already carries the full sentence.
- */
+// One TalkBack stop: the hero reading stop already carries the full sentence.
 @Composable
 internal fun MusicMetadataChips(parts: List<String>, overMedia: Boolean) {
     Row(
@@ -170,13 +149,7 @@ internal fun MusicMetadataChips(parts: List<String>, overMedia: Boolean) {
     }
 }
 
-/**
- * The album and musician heroes' focus. Under a screen reader the summary stop owns the entry
- * anchor, as on every details page (section 11.4.1); otherwise the primary action does. Up from
- * below returns to whichever action the user left, not unconditionally to the primary — the
- * same focus memory the movie action row keeps — and [launchSite] is the control that launched
- * the player, so its close lands back there.
- */
+// §11.4.1: under a screen reader the summary stop owns the entry anchor.
 @Stable
 internal class MusicHeroFocus(
     val summaryFirst: Boolean,
@@ -190,7 +163,6 @@ internal class MusicHeroFocus(
     var lastFocusedAction by mutableStateOf(primary.takeIf { hasActions })
     var launchSite by launchSite
 
-    /** Up from the first section below the hero: the action left, else the summary stop. */
     val upFromBelow: FocusRequester?
         get() = when {
             hasActions -> lastFocusedAction
@@ -211,12 +183,7 @@ internal fun rememberMusicHeroFocus(
     }
 }
 
-/**
- * The album and musician heroes' content block (docs/design-system.md section 11.5.1): artwork
- * left; the page's [info] — its reading stop, handed the requester and the stop's down edge —
- * and, when the page has tracks, the Play/Shuffle row right. The player's [playReturnRequester]
- * rides whichever of the two launched it.
- */
+// §11.5.1
 @Composable
 internal fun MusicDetailsHeader(
     focus: MusicHeroFocus,
@@ -243,7 +210,6 @@ internal fun MusicDetailsHeader(
         fallbackIcon = fallbackIcon,
         modifier = modifier,
     ) {
-        // With no action row, down from the summary is the first section below.
         info(focus.heroInfo, if (focus.hasActions) focus.primary else downRequester)
         if (focus.hasActions) {
             MusicHeroActionRow(
@@ -259,8 +225,6 @@ internal fun MusicDetailsHeader(
                 shuffleRequester = focus.shuffle,
                 shuffleReturnRequester =
                     playReturnRequester.takeIf { focus.launchSite == PlayLaunchSite.Shuffle },
-                // Up reaches the hero's reading stop only while a screen reader runs;
-                // otherwise the row keeps its pinned top edge.
                 upRequester = if (focus.summaryFirst) focus.heroInfo else Cancel,
                 downRequester = downRequester,
                 onActionFocused = { focus.lastFocusedAction = it },
@@ -278,13 +242,8 @@ internal fun MusicDetailsHeader(
     }
 }
 
-/**
- * The hero's primary action and Shuffle. Every direction out of the row is pinned: the shell
- * is still composed under the overlay, so an unpinned edge lets a spatial search land on a
- * card the user cannot see. The primary steps back while Shuffle holds focus, so the focused
- * control is the strongest thing in the row (the movie action row's recess rule). Each button
- * also carries the player's return requester while it is the control that launched it.
- */
+// Every edge is pinned: the shell is still composed underneath, so a spatial search could land on
+// an unseen card.
 @Composable
 internal fun MusicHeroActionRow(
     primaryText: String,
@@ -353,11 +312,7 @@ internal fun MusicHeroActionRow(
     }
 }
 
-/**
- * Which control launched the music player, so its close lands back on that control: the
- * hero's primary action, Shuffle, or one row's Play. Saved, because the player itself survives
- * recreation and its close afterwards still has to find the launching node.
- */
+// Saved because the player survives recreation and its close must still find the launching node.
 internal sealed interface PlayLaunchSite {
     data object Primary : PlayLaunchSite
     data object Shuffle : PlayLaunchSite
@@ -387,19 +342,11 @@ internal sealed interface PlayLaunchSite {
 internal fun rememberPlayLaunchSite(): MutableState<PlayLaunchSite> =
     rememberSaveable(stateSaver = PlayLaunchSite.Saver) { mutableStateOf(PlayLaunchSite.Primary) }
 
-/** The row a [PlayLaunchSite.Row] names, when the page still has that row. */
 internal fun PlayLaunchSite.rowIn(rows: List<*>): Int? =
     (this as? PlayLaunchSite.Row)?.index?.takeIf { it in rows.indices }
 
-/** The hero's Shuffle button's approximate footprint, for the loading skeleton. */
 internal val SHUFFLE_STUB_WIDTH = 128.dp
 
-/**
- * The album and musician pages' track list: a heading, a plain line when there is nothing to
- * list (the facts panel below is the section's focus stop), then [rows]. [rows] draws each
- * track through the `row` it is handed, by its flat index into [trackRequesters] — the album
- * interleaves disc headers between them.
- */
 @Composable
 internal fun MusicDetailsTrackList(
     heading: String,

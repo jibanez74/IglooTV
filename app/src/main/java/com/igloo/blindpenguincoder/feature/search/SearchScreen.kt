@@ -79,25 +79,7 @@ import com.igloo.blindpenguincoder.feature.shared.railEntries
 import com.igloo.blindpenguincoder.feature.shared.rememberTrackMenu
 import com.igloo.blindpenguincoder.feature.shared.showingCountLine
 
-/**
- * The Search pane (docs/design-system.md section 11.6): a heading with the result count, a
- * Voice search action and a Clear action, the query field that summons the on-screen keyboard,
- * a tab strip (All · Movies · TV Shows · Albums · Musicians · Tracks) and the selected tab's
- * results — every category as a rail of its own cards on All, with a See-all card into the
- * category; one infinite-scrolling grid or track list on a category tab. Results update as the
- * user types; the keyboard's Search action, or a phrase the platform's recogniser heard through
- * [voiceSearch] (the button listens in place, showing its partial guesses in the field), sends
- * the query at once and lands focus on the results.
- *
- * The focus contract is the other panes' (section 6.3), with the field above the strip. With a
- * blank query the field is the pane's only focus target and [contentStartRequester] rides it;
- * otherwise the anchor rides the selected tab's entry item — the remembered one, or the first —
- * with the strip a press above, the field above that, and the header's actions (Voice search
- * where a recogniser answers, Clear while there is text) above the field. The left column exits to the spine,
- * the right edge is pinned, and the card-less states move the anchor to what they draw instead.
- * [returnRequester] rides the entry item too, so an overlay's Back lands on the card that led
- * away. Results landing while the field or a tab holds focus never pull it.
- */
+/** §11.6; the focus contract is the other panes' (§6.3), with the field above the tab strip. */
 @Composable
 fun SearchScreen(
     state: SearchUiState,
@@ -109,7 +91,6 @@ fun SearchScreen(
     contentStartRequester: FocusRequester,
     navigationRequester: FocusRequester,
     returnRequester: FocusRequester,
-    /** A details page, a player, the sign-out dialog or the expanded navigation rail sits over the pane. */
     covered: Boolean,
     onMovieSelected: (Long) -> Unit,
     onShowSelected: (Long) -> Unit,
@@ -128,13 +109,11 @@ fun SearchScreen(
     val tabRowRequester = remember { FocusRequester() }
     val firstItemRequester = remember { FocusRequester() }
     val cardlessHandoffRequester = remember { FocusRequester() }
-    // The field and Clear join the tabs' "do not steal" set: results landing while the user
-    // types must leave the keyboard where it is, exactly as a page landing under a focused tab.
+    // Results landing while the user types must leave the keyboard where it is.
     val focusOwnership = remember { PaneFocusOwnership(SEARCH_CHROME_FOCUS_KEYS) }
     val keyboard = LocalSoftwareKeyboardController.current
-    // A See-all card, the keyboard's Search action or a voice result asks for focus on the
-    // results: the node is composed in the next frame (the new tab's skeleton or its remembered
-    // card), so the request waits one frame, and under a screen reader until it can be heard.
+    // The results node composes in the next frame, so the request waits one frame, and under a
+    // screen reader until it can be heard.
     var pendingContentHandoff by remember { mutableStateOf(false) }
     LaunchedEffect(pendingContentHandoff) {
         if (!pendingContentHandoff) return@LaunchedEffect
@@ -143,7 +122,6 @@ fun SearchScreen(
         pendingContentHandoff = false
     }
     val landOnResults = { pendingContentHandoff = true }
-    // Which of the two header notices arrived last; each clears on its own terms.
     var likeNoticeIsNewer by remember { mutableStateOf(false) }
     val voiceSession = voiceSearch.rememberSession { event ->
         actions.onVoiceSearch(event)
@@ -153,33 +131,27 @@ fun SearchScreen(
             if (event.outcome is VoiceSearchOutcome.Recognized) landOnResults()
         }
     }
-    // Back during startup or listening cancels the attempt, as the button's second press does.
     // Not under a cover: Back there is the cover's, and the cover cancels the attempt anyway.
     BackHandler(enabled = state.voiceActive && !covered) { voiceSession.cancel() }
-    // Clear, a keystroke or moving into the field during an attempt makes the field the user's
-    // own: the microphone closes first, so nothing it hears afterwards can write over their text
-    // or move the keyboard's cursor.
+    // Typing, Clear or entering the field closes the microphone first, so nothing it hears
+    // afterwards can write over the text or move the keyboard's cursor.
     val cancelVoiceSearch = { if (state.voiceActive) voiceSession.cancel() }
-    // The row whose More menu is open; the menu is the pane's last child, over everything.
     val trackMenu = rememberTrackMenu(tab)
-    // So does anything opening over the pane, the expanded rail and a track's More menu
-    // included: a phrase heard under it would hand focus to results nobody can see, or pull it
-    // out of the rail or the menu.
+    // A phrase heard under a cover or the menu would hand focus to results nobody can see.
     val menuOpen = trackMenu.isOpen
     LaunchedEffect(covered, menuOpen) { if (covered || menuOpen) cancelVoiceSearch() }
     LaunchedEffect(likes.notice) { if (likes.notice != null) likeNoticeIsNewer = true }
     LaunchedEffect(state.searched) { memory.onSearched(state.searched) }
-    // The count line is a polite live region that re-announces on every change, so a search is
-    // spoken once, when it settles: the wait keeps the line it replaced (the skeleton anchor
-    // already says "Loading results"), while the visible line says "Searching…".
+    // The count line is a polite live region: keep the last line while loading so a search is
+    // spoken once, when it settles.
     val spokenCount = remember { SpokenCountMemory() }
     val countDescription = if (content is SearchContent.Loading) spokenCount.last else spokenCountLine(state, content)
     spokenCount.last = countDescription
 
     Box(modifier = Modifier.fillMaxSize()) {
         Column(
-            // No horizontal padding here: each surface carries the pane's gutter as content
-            // padding so the scroll surface spans the panel (section 8.3).
+            // §8.3: each surface carries the gutter as content padding so scrolling spans the
+            // panel.
             modifier = Modifier
                 .fillMaxSize()
                 .clearedSemanticsIf(trackMenu.isOpen),
@@ -190,10 +162,7 @@ fun SearchScreen(
                 countText = countLine(state, content),
                 countDescription = countDescription,
                 countTag = "search_count",
-                // The line under the heading reports startup, then readiness, in one polite
-                // live region. Once the attempt ends it shows the newer of
-                // the attempt's notice (if it produced nothing) and a like failure; the older one
-                // resurfaces when the newer clears.
+                // One polite live region: startup, readiness, then the newer of the two notices.
                 notice = when {
                     state.voicePhase == VoiceSearchPhase.Starting -> VOICE_STARTING_LINE
                     state.voicePhase == VoiceSearchPhase.Listening -> VOICE_LISTENING_LINE
@@ -203,8 +172,8 @@ fun SearchScreen(
                 contentInset = contentInset,
                 noticeTag = "search_notice",
             ) {
-                // Composed only where a recogniser answers (section 11.6): on a Fire TV there
-                // is none, and a button that cannot do what it says is the section 12 failure.
+                // §11.6: no recogniser on a Fire TV, and a button that can't do what it says fails
+                // §12.
                 if (voiceShown) {
                     val label = voiceButtonLabel(state.voicePhase)
                     IglooButton(
@@ -225,16 +194,12 @@ fun SearchScreen(
                             },
                     )
                 }
-                // Composed only with something to clear: a Clear with nothing to do would
-                // announce an action it cannot perform.
                 if (clearShown) {
                     IglooButton(
                         text = "Clear",
                         onClick = {
-                            // In the callback, not an effect: this button leaves with the text,
-                            // and the field it hands focus to is still composed (section 9.3).
-                            // First, so the field taking focus closes the microphone before the
-                            // text goes.
+                            // In the callback, not an effect: this button leaves with the text
+                            // (§9.3). Focus first, so the field closes the microphone first.
                             fieldRequester.requestFocusSafely()
                             actions.onClear()
                         },
@@ -260,8 +225,7 @@ fun SearchScreen(
                     if (text != state.query) cancelVoiceSearch()
                     actions.onQueryChange(text)
                 },
-                // Spoken only: the heading names the pane, and the prompt below is decorative,
-                // so this label is the one sentence a screen reader hears for the field.
+                // Spoken only: the one sentence a screen reader hears for the field.
                 label = FIELD_LABEL,
                 labelVisible = false,
                 placeholder = "Search your library",
@@ -276,13 +240,11 @@ fun SearchScreen(
                 ),
                 focusRequester = fieldRequester,
                 upFocusRequester = if (voiceShown) voiceRequester else clearRequester.takeIf { clearShown },
-                // With no results the field is the pane's floor; the strip is not composed.
                 downFocusRequester = if (prompt) FocusRequester.Cancel else tabRowRequester,
                 leftFocusRequester = navigationRequester,
                 fieldModifier = Modifier
                     .withRequester(contentStartRequester.takeIf { prompt })
                     .onFocusChanged {
-                        // Focus summons the keyboard: the field is the user's from here.
                         if (it.isFocused) cancelVoiceSearch()
                         focusOwnership.onChromeFocusChanged(FIELD_FOCUS_KEY, it.isFocused)
                     }
@@ -291,8 +253,8 @@ fun SearchScreen(
             )
 
             if (prompt) {
-                // Decorative: a TV screen reader follows focus and never reaches plain text, so
-                // the field's label carries the same prompt (section 12).
+                // Decorative: TV TalkBack never reaches plain text; the field's label carries it
+                // (§12).
                 IglooEmpty(
                     icon = IglooIcons.Search,
                     message = FIELD_LABEL,
@@ -335,8 +297,7 @@ fun SearchScreen(
                 content = content,
                 contentGeneration = state.selected.contentGeneration,
                 scrollToTop = { memory.scrollToTop(tab) },
-                // The All view has no first-card requester of its own: its entry rides the
-                // first section's remembered card, which is where a replaced view re-anchors.
+                // All's entry rides the first section's remembered card.
                 firstItemRequester = if (tab == SearchTab.All) contentStartRequester else firstItemRequester,
                 cardlessHandoffRequester = cardlessHandoffRequester,
                 focusOwnership = focusOwnership,
@@ -355,8 +316,7 @@ fun SearchScreen(
                     else -> PaneGridSkeleton(
                         columns = IglooTheme.layout.gridColumns,
                         contentInset = contentInset,
-                        // Not the count line's "Searching for …": two nodes speaking one phrase is
-                        // the redundant announcement section 12 rules out.
+                        // Not the count line's phrase: §12 rules out two nodes speaking one phrase.
                         loadingLabel = "Loading results",
                         anchorModifier = cardlessAnchor,
                         cardAspect = tab.kind?.cardAspect() ?: IglooTheme.layout.posterAspect,
@@ -411,12 +371,9 @@ fun SearchScreen(
                             onAlbumSelected = onAlbumSelected,
                             onMusicianSelected = onMusicianSelected,
                             onSeeAll = { kind ->
-                                // The pressed card leaves with the All view in the next frame, and
-                                // a focused node disposing hands focus to the platform's fallback
-                                // (the navigation rail) until the results request below lands —
-                                // a frame unaided, the announced wait under a screen reader. The
-                                // strip survives the swap, and its selected tab is the one
-                                // already selected, so parking focus there selects nothing.
+                                // The pressed card disposes next frame and focus would fall to the
+                                // nav rail; park it on the strip (selecting nothing) until results
+                                // land.
                                 tabRowRequester.requestFocusSafely()
                                 landOnResults()
                                 actions.onPressTab(kind.tab)
@@ -500,12 +457,10 @@ fun SearchScreen(
             }
         }
 
-        // Last child, over the body, like every anchored menu.
         TrackMenuLayer(trackMenu, onGoToAlbum = onAlbumSelected, onGoToArtist = onMusicianSelected)
     }
 }
 
-/** The Movies and TV Shows tabs: the library panes' poster grid over the search rows. */
 @Composable
 private fun SearchPosterGrid(
     tab: SearchTab,
@@ -526,7 +481,6 @@ private fun SearchPosterGrid(
     }
 }
 
-/** One category tab's paged grid: the Music pane's, with this tab's memory and card. */
 @Composable
 private fun <T> SearchGrid(
     tab: SearchTab,
@@ -565,12 +519,6 @@ private fun <T> SearchGrid(
     )
 }
 
-/**
- * The All view: one rail per category with matches, in category order, each ending in a
- * See-all card when it holds more than it shows; the tracks section is a plain column of rows
- * with a See-all button under them. Vertical moves between sections are announced for a screen
- * reader the way Home's are.
- */
 @Composable
 private fun SearchAllResults(
     sections: List<SearchSectionUi>,
@@ -596,8 +544,7 @@ private fun SearchAllResults(
 ) {
     val order = sections.map { it.kind }
     val firstKind = order.first()
-    // The return requester attaches to exactly one node: the section focus last rested in, or
-    // the first when that section has no matches for this query.
+    // The return requester must attach to exactly one node.
     val returnKind = memory.lastFocusedSection?.takeIf { it in order } ?: firstKind
     val sectionColumn = rememberAnnouncedSectionColumn(
         scrollState = memory.allScrollState,
@@ -613,7 +560,6 @@ private fun SearchAllResults(
             .fillMaxSize()
             .then(sectionColumn.modifier)
             .verticalScroll(memory.allScrollState)
-            // The scroll surface's own room, as the grids carry: the last section clears overscan.
             .padding(top = IglooTheme.spacing.sm, bottom = IglooTheme.layout.safeAreaVertical),
         verticalArrangement = Arrangement.spacedBy(IglooTheme.spacing.lg),
     ) {
@@ -624,8 +570,8 @@ private fun SearchAllResults(
             val isLast = index == sections.lastIndex
             val entryRequester = if (isFirst) contentStartRequester else tools.entry
             val returnHere = returnRequester.takeIf { kind == returnKind }
-            // Each section reports under its own key, so a new search replacing the view under
-            // a focused card is a hand-off the coordinator makes, not a focus dropped on the floor.
+            // A key per section, so a new search replacing the view under a focused card is a
+            // hand-off the coordinator makes, not focus dropped on the floor.
             val sectionKey = "search_section_${kind.key}"
             val sectionModifier = Modifier
                 .announcedSection(tools)
@@ -706,7 +652,6 @@ private fun SearchAllResults(
     }
 }
 
-/** What every rail of the All view is wired to alike; the cards come from the section. */
 private class SearchRailWiring(
     val section: SearchSectionUi,
     val contentInset: PaddingValues,
@@ -721,10 +666,7 @@ private class SearchRailWiring(
     val modifier: Modifier,
 )
 
-/**
- * One category's rail on the All view: the section title with its count, spoken once on entry
- * (section 11.3.2), the category's own cards, and the See-all card last when more matches exist.
- */
+/** §11.3.2: the section title is spoken once on entry. */
 @Composable
 private fun <T> SearchRail(
     wiring: SearchRailWiring,
@@ -760,7 +702,6 @@ private fun <T> SearchRail(
     ) { entry, itemModifier, cardAspect ->
         when (entry) {
             is RailEntry.Item -> card(entry.item, itemModifier, cardAspect)
-            // Closes a rail with more matches than it shows: into the category's tab.
             RailEntry.SeeAll -> SeeAllCard(
                 subtitle = "${formatCount(section.total)} ${kind.noun(section.total)}",
                 label = seeAllLabel(kind, section.total),
@@ -775,11 +716,7 @@ private fun <T> SearchRail(
     }
 }
 
-/**
- * The All view's tracks: the heading (folded into the first row's sentence at mapping time),
- * the rows, and a See-all button under them. A plain column, so every edge is wired: rows keep
- * their column up and down, the first row's up and the button's down are the neighbours'.
- */
+/** The heading is folded into the first row's sentence at mapping time. */
 @Composable
 private fun SearchTracksSection(
     section: SearchSectionUi.Tracks,
@@ -901,12 +838,10 @@ private fun emptyMessage(tab: SearchTab, query: String): String {
     return "No ${kind.noun(2)} match “$query”. Try different words."
 }
 
-/** The spoken count line last announced, carried across a search's wait; see its use. */
 private class SpokenCountMemory {
     var last: String = PROMPT_COUNT_LINE
 }
 
-/** The header's visible line under the title. */
 private fun countLine(state: SearchUiState, content: SearchContent): String {
     val kind = state.tab.kind
     return when (content) {
@@ -922,17 +857,13 @@ private fun countLine(state: SearchUiState, content: SearchContent): String {
     }
 }
 
-/**
- * The header's spoken line: a polite live region, so each search's result is heard once as it
- * lands — the All view with its category breakdown, a category tab with its paging count.
- */
 private fun spokenCountLine(state: SearchUiState, content: SearchContent): String {
     val kind = state.tab.kind
     return when (content) {
         SearchContent.Prompt, SearchContent.Loading -> PROMPT_COUNT_LINE
         is SearchContent.Error -> "Search for ${state.searched} failed"
-        // Not the empty box's own sentence: it is the anchor focus lands on, and two nodes
-        // speaking one phrase is the redundant announcement section 12 rules out.
+        // Not the empty box's sentence: it is the focus anchor, and §12 rules out two nodes
+        // speaking one phrase.
         SearchContent.Empty -> if (kind == null) "0 results for ${state.searched}" else "0 ${kind.noun(0)}"
         SearchContent.Populated -> when {
             kind == null -> spokenResultsSummary(state.all.shownSections(), state.searched)
@@ -953,7 +884,6 @@ internal const val VOICE_STARTING_LINE = "Starting voice search…"
 internal const val VOICE_LISTENING_LINE = "Listening… say a title, album, musician or track."
 private const val CLEAR_FOCUS_KEY = "search_clear"
 
-/** The voice button's label in one phase: what it shows, and the action a screen reader speaks. */
 private class VoiceButtonLabel(val text: String, val spoken: String)
 
 private fun voiceButtonLabel(phase: VoiceSearchPhase): VoiceButtonLabel = when (phase) {
@@ -962,9 +892,7 @@ private fun voiceButtonLabel(phase: VoiceSearchPhase): VoiceButtonLabel = when (
     VoiceSearchPhase.Listening -> VoiceButtonLabel("Listening…", "Stop listening")
 }
 
-/** Every text the button can show, so it keeps the widest one's size through the phases. */
 private val VOICE_BUTTON_TEXTS: List<String> = VoiceSearchPhase.entries.map { voiceButtonLabel(it).text }
 
-/** The chrome keys a content swap must not steal focus from: the tabs, the field, Voice search and Clear. */
 private val SEARCH_CHROME_FOCUS_KEYS: Set<String> =
     SearchTab.entries.mapTo(mutableSetOf()) { it.presentation.key } + FIELD_FOCUS_KEY + VOICE_FOCUS_KEY + CLEAR_FOCUS_KEY

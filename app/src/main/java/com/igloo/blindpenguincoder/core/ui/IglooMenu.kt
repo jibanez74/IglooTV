@@ -42,11 +42,6 @@ import com.igloo.blindpenguincoder.core.design.rememberOverlayReveal
 import com.igloo.blindpenguincoder.core.design.scaled
 import kotlin.math.roundToInt
 
-/**
- * One row of an [IglooMenu]. [destructive] rows carry the destructive token pair, and
- * [separatorBefore] draws a silent hairline above the row — the visual grouping the web client
- * gives its own destructive tail.
- */
 data class IglooMenuItem(
     val label: String,
     val onSelect: () -> Unit,
@@ -55,16 +50,8 @@ data class IglooMenuItem(
 )
 
 /**
- * An anchored menu — a card of focusable rows placed against [anchorBounds], the trigger's
- * bounds in root coordinates. In-tree for the same four reasons as [IglooConfirmDialog]
- * (docs/design-system.md section 9.3), and unscrimmed unlike it: an anchored menu is local
- * chrome, not a page-blocking decision, so the screen stays legible behind it (section 9.1
- * gives the scrim to the rail and the modal only).
- *
- * Host it as the last child of the screen that owns the trigger, fill-size so root coordinates
- * are its own. Focus is trapped: up/down walk the rows, everything else cancels, and the first
- * row takes focus on reveal. The caller restores focus in [onDismiss] — see section 9.3 for why
- * an effect cannot — and must gate its own Back handlers while this is composed.
+ * In-tree like [IglooConfirmDialog] (§9.3) and unscrimmed: a menu is local chrome (§9.1). The
+ * caller restores focus in [onDismiss] and must gate its own Back handlers while this is composed.
  */
 @Composable
 fun IglooMenu(
@@ -95,8 +82,7 @@ fun IglooMenu(
                     .width(MENU_WIDTH.scaled())
                     .graphicsLayer { alpha = reveal }
                     .iglooSurface(radius = IglooTheme.radius.lg, fill = colors.card)
-                    // Padding on every side so a row's focus ring glows inside the card
-                    // instead of being clipped by its surface.
+                    // Padding on every side so a row's focus glow isn't clipped by the surface.
                     .padding(IglooTheme.spacing.xs)
                     .semantics {
                         paneTitle = title
@@ -127,8 +113,6 @@ fun IglooMenu(
         val gapPx = gap.roundToPx()
         val safeHorizontalPx = safeHorizontal.roundToPx()
         val safeVerticalPx = safeVertical.roundToPx()
-        // Right-aligned to the trigger and clamped to the safe area; below the trigger, or above
-        // it when the card would breach the bottom inset.
         val maxX = (constraints.maxWidth - safeHorizontalPx - card.width)
             .coerceAtLeast(safeHorizontalPx)
         val x = (anchorBounds.right.roundToInt() - card.width)
@@ -143,7 +127,6 @@ fun IglooMenu(
     }
 }
 
-/** The NavigationRail row recipe on a card ground: one merged Button node per row. */
 @Composable
 private fun MenuRow(
     item: IglooMenuItem,
@@ -153,8 +136,7 @@ private fun MenuRow(
     var focused by remember { mutableStateOf(false) }
     val fill = when {
         focused && item.destructive -> colors.destructive
-        // The rail's transparent-on-card fill would be invisible here; muted is the token
-        // ground that separates a focused row from the card it sits on.
+                // The rail's transparent fill would be invisible on card.
         focused -> colors.muted
         else -> Color.Transparent
     }
@@ -200,7 +182,6 @@ private fun MenuRow(
     }
 }
 
-/** Drawn-only: the grouping is visual, and a hairline has nothing to announce. */
 @Composable
 private fun MenuSeparator() {
     Box(
@@ -212,5 +193,5 @@ private fun MenuSeparator() {
     )
 }
 
-/** Wide enough for the longest item at the clamped font scale; the card never wraps a label. */
+/** Wide enough for the longest item at the clamped font scale. */
 private val MENU_WIDTH = 280.dp

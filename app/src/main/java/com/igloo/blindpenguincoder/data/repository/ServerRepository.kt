@@ -33,8 +33,7 @@ class ServerRepository(
             is ApiResult.Failure -> return result
         }
 
-        // Tokens and user ids belong to one server, so a different origin invalidates
-        // every stored profile.
+        // Tokens and user ids belong to one server, so a new origin invalidates every profile.
         val previous = serverUrl.current.value
         if (previous == null || !previous.hasSameOrigin(finalAddress)) {
             profiles.clearAll()

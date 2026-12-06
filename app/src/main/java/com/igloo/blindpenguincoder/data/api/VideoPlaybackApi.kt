@@ -10,26 +10,14 @@ import io.ktor.client.request.post
 import io.ktor.client.request.put
 import io.ktor.client.statement.HttpResponse
 
-/**
- * The routes the video player drives, which movies and TV episodes share verbatim under their
- * own prefixes (`/movies/{id}` and `/shows/episodes/{id}`): the direct stream, the HLS session,
- * sideloaded subtitles, and the progress write. [mediaBase] is the one place the prefix is chosen.
- */
 class VideoPlaybackApi(
     private val client: HttpClient,
     private val serverUrl: ServerUrlProvider,
 ) {
-    /**
-     * Absolute URL of the direct stream. Media3 fetches it on its own HTTP stack (Range/206),
-     * not through Ktor, so this is a string rather than a request.
-     */
+    /** Media3 fetches it on its own HTTP stack (Range/206), not through Ktor. */
     fun streamUrl(media: PlaybackMediaRef): String = "${mediaBase(media)}/stream"
 
-    /**
-     * The HLS manifest, which implicitly creates or refreshes the playback session. The query
-     * pairs come pre-built (see `hlsQueryParams`) so their names are spelled in one place. A cold
-     * manifest can take over a minute, so the request waits for it ([awaitMediaPreparation]).
-     */
+    /** Creates or refreshes the playback session; a cold manifest can take over a minute. */
     suspend fun hlsPlaylist(
         media: PlaybackMediaRef,
         profileId: String,
@@ -37,7 +25,6 @@ class VideoPlaybackApi(
     ): HttpResponse =
         client.get(hlsPlaylistUrl(media, profileId, query)) { awaitMediaPreparation() }
 
-    /** Same manifest address as a string for Media3, which fetches on its own stack. */
     fun hlsPlaylistUrl(
         media: PlaybackMediaRef,
         profileId: String,
@@ -47,15 +34,14 @@ class VideoPlaybackApi(
         return "${mediaBase(media)}/hls/$profileId/playlist.m3u8?$suffix"
     }
 
-    /** Ends one personal HLS session; scoped to the client's own session UUID. */
     suspend fun stopHlsSession(media: PlaybackMediaRef, sessionUuid: String): HttpResponse =
         client.post("${mediaBase(media)}/hls/session/stop") {
             parameter("playback_session", sessionUuid)
         }
 
     /**
-     * One subtitle track, as the original track in a Matroska stream. [startSec] must be the
-     * session's actual start so its packets land on the rebased timeline; zero omits it.
+     * [startSec] must be the session's actual start so its packets land on the rebased timeline;
+     * zero omits it.
      */
     fun subtitleStreamUrl(media: PlaybackMediaRef, trackIndex: Int, startSec: Double): String {
         val base = "${mediaBase(media)}/subtitles/$trackIndex/stream.mkv"

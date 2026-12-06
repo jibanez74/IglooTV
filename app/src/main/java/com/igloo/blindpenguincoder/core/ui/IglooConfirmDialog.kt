@@ -24,17 +24,8 @@ import androidx.compose.ui.semantics.liveRegion
 import com.igloo.blindpenguincoder.core.design.IglooTheme
 
 /**
- * The confirmation modal — see docs/design-system.md section 9.3, which is authoritative for
- * everything below and explains the choices this file only implements.
- *
- * It is an **in-tree overlay, not `androidx.compose.ui.window.Dialog`**, deliberately. A dialog
- * window re-provides `LocalDensity` from its own view, which would silently drop the font-scale
- * clamp of section 12.1; it dims with the platform's own theme-blind black instead of our scrim;
- * its Back goes to a window callback no instrumented key-press can reach; and it adds a second
- * Compose root. Host it as the last child of the screen it covers, so it draws above everything
- * and nothing clips the confirm button's focus glow.
- *
- * The caller restores focus in [onDismiss] — see section 9.3 for why an effect cannot.
+ * §9.3. In-tree, not a `Dialog` window: that would drop the §12.1 font-scale clamp and put Back
+ * out of reach of tests. Host it last in the screen; the caller restores focus in [onDismiss].
  */
 @Composable
 fun IglooConfirmDialog(
@@ -51,16 +42,12 @@ fun IglooConfirmDialog(
     val dismissFocus = remember { FocusRequester() }
     val confirmFocus = remember { FocusRequester() }
 
-    // Back cancels. The host must gate its own handlers while this is composed (section 9.3):
-    // winning by registration order is not deliberate Back behavior. Live even while pending —
-    // the request cannot be recalled, and the work belongs to a ViewModel, so leaving does not
-    // abandon it. A remote dead for the length of a network timeout is the worse trade.
+    // The host must gate its own Back handlers while this is composed (§9.3). Live even while
+    // pending: the work belongs to a ViewModel, and a dead remote is the worse trade.
     BackHandler(onBack = onDismiss)
 
-    // The focus requests below do not wait on the reveal.
     IglooDialogCard(title = title) {
-        // cardForeground, not mutedForeground: at 5.08:1 on card the muted token is under
-        // the section 12 body target, and this is prose the user must read to decide.
+    // Not mutedForeground: at 5.08:1 on card it misses the §12 body target.
         IglooText(
             text = body,
             style = IglooTheme.typography.bodyMedium,
@@ -74,10 +61,8 @@ fun IglooConfirmDialog(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(IglooTheme.spacing.md),
             ) {
-                // Dismiss left and focused first: the destructive action is never the
-                // default. Every direction that would leave the card is pinned to
-                // FocusRequester.Cancel, so focus search terminates here instead of
-                // falling through to whatever sits behind the scrim.
+                // Dismiss first: the destructive action is never the default. Every exit is
+                // pinned to Cancel so focus can't fall through to what sits behind the scrim.
                 IglooButton(
                     text = dismissText,
                     onClick = onDismiss,
@@ -113,12 +98,8 @@ fun IglooConfirmDialog(
 }
 
 /**
- * While a modal's action is in flight its buttons are replaced by one **focusable** status line:
- * this dialog's, and the watch-room dialogs'.
- *
- * Not disabled buttons: `clickable(enabled = false)` removes the focus target, and in an in-tree
- * modal that punches a hole in the trap — the next d-pad press would land on a card behind the
- * scrim. Keeping a pinned focusable here keeps focus inside the overlay and keeps the pins alive.
+ * Not disabled buttons: `clickable(enabled = false)` removes the focus target and punches a hole in
+ * the in-tree modal's focus trap.
  */
 @Composable
 internal fun IglooPendingRow(text: String) {

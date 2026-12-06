@@ -33,7 +33,6 @@ import androidx.compose.ui.unit.dp
 import com.igloo.blindpenguincoder.core.design.IglooTheme
 import kotlinx.coroutines.delay
 
-/** What a media rail renders. An empty [Loaded] list is the empty state, not an error. */
 sealed interface IglooRailState<out T> {
     data object Loading : IglooRailState<Nothing>
     data class Loaded<T>(val items: List<T>) : IglooRailState<T>
@@ -41,11 +40,8 @@ sealed interface IglooRailState<out T> {
 }
 
 /**
- * A failed re-read leaves what is on screen alone: an [IglooRailState.Error] arriving over a
- * [IglooRailState.Loaded] keeps the loaded content while [keep] holds — a moment of bad wifi as
- * the TV wakes must not replace working content with an error card. A caller whose user-asked
- * Retry must show the truth passes `keep = !userInitiated`; one that reports the failure
- * elsewhere (a notice beside a Refresh button) keeps content unconditionally.
+ * Keeps loaded content over a failed re-read while [keep] holds: a moment of bad wifi as the TV
+ * wakes must not replace working content with an error card.
  */
 fun <T> IglooRailState<T>.orKeepContent(
     current: IglooRailState<T>,
@@ -54,29 +50,8 @@ fun <T> IglooRailState<T>.orKeepContent(
     if (keep && this is IglooRailState.Error && current is IglooRailState.Loaded) current else this
 
 /**
- * A horizontal media rail (docs/design-system.md sections 8.3, 11.3): section header over a
- * LazyRow of cards, with grid-matched loading skeletons, an empty state, and an inline error.
- *
- * Every state keeps exactly one focus anchor alive, because the content pane's whole focus
- * model — the shell's initial focus, Back stepping outward, d-pad right from the spine —
- * assumes the pane always has somewhere to land. [entryRequester] (the shell's content-start
- * requester when this rail is the pane's first section) and [leftFocusRequester] (the spine
- * row to exit to) are pinned to that anchor in whichever state holds it.
- *
- * Focus is restored per rail: [lastFocusedKey] names the card focus re-enters on, both from
- * the spine and across a destination round-trip, where the list is recreated scrolled so the
- * remembered card is composed and can take focus. It is snapshot state on purpose — the
- * recomposition it triggers is what moves [entryRequester] onto the remembered card, so spine
- * re-entry lands there without the rail being rebuilt.
- *
- * [returnRequester] rides the same anchor in every state: an overlay opened from this rail
- * requests it on close, so Back lands on the card that led away (section 6.3) — or on the
- * rail's surviving anchor when the list changed underneath.
- *
- * [upFocusRequester] and [downFocusRequester] pin the vertical edges for a rail whose neighbours
- * are hand-wired (a details page's sections). They apply to every card and to whichever anchor
- * the state holds — skeleton cell, Retry or empty box — so no state leaves an edge to a spatial
- * search. Null leaves the edge spatial, which is what the Home column wants.
+ * §8.3, §11.3. Every state keeps exactly one focus anchor alive: the pane's focus model (initial
+ * focus, Back, d-pad right from the spine) assumes it always has somewhere to land.
  */
 @Composable
 fun <T> IglooMediaRail(
@@ -90,32 +65,18 @@ fun <T> IglooMediaRail(
     modifier: Modifier = Modifier,
     upFocusRequester: FocusRequester? = null,
     downFocusRequester: FocusRequester? = null,
-    /**
-     * The pane's gutter (section 8.3). The heading and the non-scrolling states take it as
-     * padding; the `LazyRow` takes it as `contentPadding`, so the scroll surface spans the whole
-     * panel and cards run off the physical edge instead of stopping short of it. A rail that is
-     * already inside a padded parent — the detail screen's sections — leaves it at zero.
-     */
+    /** §8.3: the `LazyRow` takes the gutter as `contentPadding`, so cards run off the edge. */
     contentInset: PaddingValues = PaddingValues(0.dp),
-    // Only rails whose state can actually be Loading or Empty need to speak here; a rail that
-    // is always Loaded (the cast rail) leaves the defaults, which never render.
     loadingLabel: String = "Loading",
     emptyIcon: ImageVector = IglooIcons.Movies,
     emptyText: String = "Nothing to show",
     onRetry: () -> Unit = {},
     returnRequester: FocusRequester? = null,
-    /**
-     * Speak [title] once, on the node focus enters this rail on (section 11.3.2): the empty state
-     * always, a card only when it is the first the user lands on from outside. Off for a rail
-     * whose surroundings already name it, such as a details page's sections.
-     */
+    /** §11.3.2: speak [title] once, on the node focus enters this rail on. */
     announceSectionTitle: Boolean = false,
-    /** Under a screen reader, a state swap's focus handoff waits until it can be heard. */
     screenReader: Boolean = rememberSpokenAccessibilityEnabled(),
     cardAspect: Float = IglooTheme.layout.posterAspect,
-    // The skeleton takes both geometry values, so it is shaped by the same tokens as the card
-    // it replaces — the grid-matching rule (section 8.2) holds structurally instead of by
-    // convention. [cardWidth] is `wideCardWidth` for 16:9 video rails.
+    // §8.2: the skeleton takes the same geometry as the card it replaces.
     cardWidth: Dp = IglooTheme.layout.posterWidth,
     itemContent: @Composable (item: T, itemModifier: Modifier, cardAspect: Float) -> Unit,
 ) {
@@ -135,19 +96,12 @@ fun <T> IglooMediaRail(
         (entryKey?.let(itemRequesters::getValue) ?: localAnchor).requestFocus()
     }
 
-    // The section is spoken once, on entry (section 11.3.2). TalkBack for TV reads a card's
-    // description as focus lands on it and afterwards speaks only a change to the node its cursor
-    // is on, so the title rides the description of every card while no card here is focused —
-    // whichever one the user lands on from outside is already prefixed — and stays on that entry
-    // card alone once focus is inside. A sideways move reaches a card that never carried it, and
-    // the entry card sheds it unfocused, silently; leaving the rail restores it everywhere.
+    // §11.3.2: TalkBack for TV only speaks changes to the focused node, so the title rides every
+    // card while none is focused, then stays on the entry card alone.
     var focusedKey by remember { mutableStateOf<Long?>(null) }
     var enteredOnKey by remember { mutableStateOf<Long?>(null) }
-    // "Unfocused, silently" needs one more beat: TalkBack moves its cursor off a card some tens
-    // of milliseconds after input focus leaves it, and a description change that lands before
-    // then is read out as if the card were new — and can swallow the next card's announcement.
-    // So the card focus most recently left keeps the description it was read with until a batch
-    // has certainly passed, whatever the rule says it should carry now.
+    // TalkBack moves its cursor off a card tens of ms after focus leaves; a description change
+    // before then is read as a new card and can swallow the next announcement.
     var leftCard by remember { mutableStateOf<Pair<Long, Boolean>?>(null) }
     val prefixedAsComposed = remember { mutableMapOf<Long, Boolean>() }
     LaunchedEffect(leftCard) {
@@ -171,8 +125,6 @@ fun <T> IglooMediaRail(
     val direction = LocalLayoutDirection.current
     val insetStart = contentInset.calculateStartPadding(direction)
     val insetEnd = contentInset.calculateEndPadding(direction)
-    // Everything that is not the scroll surface owes the gutter: the heading and every
-    // non-scrolling state are text, and text stays inside the overscan inset.
     val insetModifier = Modifier.insetHorizontally(contentInset)
 
     Column(
@@ -188,8 +140,6 @@ fun <T> IglooMediaRail(
         SectionHeading(title, insetModifier)
 
         when (state) {
-            // The skeleton takes the start inset only: its fixed cells are meant to run off the
-            // end the same way real cards do, which is the affordance they stand in for.
             is IglooRailState.Loading -> RailSkeleton(
                 anchorModifier = anchorModifier,
                 loadingLabel = loadingLabel,
@@ -198,9 +148,7 @@ fun <T> IglooMediaRail(
                 modifier = Modifier.padding(start = insetStart),
             )
 
-            // Rail-shaped, not form-shaped: the card is bounded to the cards it replaces so a
-            // failure reads as this rail's, and Polite because rails fail independently and two
-            // Assertive regions would cut each other off (section 12).
+            // Polite: rails fail independently; two Assertive regions cut each other off (§12).
             is IglooRailState.Error -> IglooInlineError(
                 message = state.message,
                 actionText = "Retry",
@@ -214,7 +162,6 @@ fun <T> IglooMediaRail(
             )
 
             is IglooRailState.Loaded -> if (state.items.isEmpty()) {
-                // The rail's only node, so every visit is an entry: always prefixed.
                 CompositionLocalProvider(
                     LocalMediaSectionTitle provides title.takeIf { announceSectionTitle },
                 ) {
@@ -227,9 +174,7 @@ fun <T> IglooMediaRail(
                     )
                 }
             } else {
-                // Created scrolled to the entry card so a rail rebuilt on returning to this
-                // destination has the remembered card composed — a focus requester can only
-                // land on a node that exists.
+                // Created scrolled to the entry card: a requester only lands on a composed node.
                 val listState = rememberLazyListState(
                     initialFirstVisibleItemIndex = state.items
                         .indexOfFirst { itemKey(it) == entryKey }
@@ -238,22 +183,14 @@ fun <T> IglooMediaRail(
                 LazyRow(
                     state = listState,
                     horizontalArrangement = Arrangement.spacedBy(IglooTheme.spacing.md),
-                    // Vertical room inside the scroll surface, so the focus scale and glow are
-                    // not cross-axis-clipped. The horizontal values are the pane's gutter carried
-                    // *inside* the scroll rather than applied to it (section 8.3): the surface
-                    // spans the whole panel, so the first card still rests at the gutter while the
-                    // last one scrolls off the physical edge — and the trailing glow that the
-                    // row's extreme used to trim now has the end inset to live in.
+                    // Vertical padding keeps the focus scale and glow unclipped; the gutter rides
+                    // inside the scroll so cards run off the physical edge (§8.3).
                     contentPadding = PaddingValues(
                         start = insetStart,
                         end = insetEnd,
                         top = IglooTheme.spacing.md,
                         bottom = IglooTheme.spacing.md,
                     ),
-                    // A lazy list sizes to its content up to the incoming constraint, so a rail
-                    // holding fewer cards than the panel is wide would end where its last card
-                    // does — and the scroll surface, not the card, is what has to span the panel
-                    // for the end inset above to be the thing cards scroll through.
                     modifier = Modifier
                         .fillMaxWidth()
                         .leadingEdgeFade(insetStart)
@@ -297,13 +234,8 @@ fun <T> IglooMediaRail(
     }
 }
 
-/**
- * Card-geometry placeholders, so focus taken while loading sits exactly where the first card
- * will land — which is why [cardAspect] must match the rail's real card (section 10). Only the
- * first cell is real to focus and TalkBack; the rest are texture. Static on purpose — nothing
- * in the product loops (design-system.md section 7.2).
- */
-// The anchor's modifier, not this composable's; lint's naming rule is about the latter.
+/** Only the first cell is focusable; [cardAspect] must match the real card (§10). Static (§7.2). */
+// The anchor's modifier, not this composable's, which is what lint's naming rule is about.
 @Suppress("ModifierParameter")
 @Composable
 private fun RailSkeleton(
@@ -329,7 +261,6 @@ private fun RailSkeleton(
     }
 }
 
-/** Three cards and their gaps: wide enough for a sentence, still visibly one rail's worth. */
 @Composable
 private fun railErrorWidth(): Dp =
     IglooTheme.layout.posterWidth * 3 + IglooTheme.spacing.md * 2

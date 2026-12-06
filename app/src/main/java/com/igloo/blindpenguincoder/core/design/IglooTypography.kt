@@ -13,25 +13,17 @@ import androidx.compose.ui.unit.sp
 @Immutable
 data class IglooTypography(
     val displayCode: TextStyle,
-    /**
-     * Hero headline on a full-bleed canvas. Wraps like any other style — budget it at the height
-     * it takes in the column it actually gets, not at one line. See docs/design-system.md
-     * section 4.
-     */
+    /** §4: wraps like any other style; budget it at its height in the column it gets. */
     val display: TextStyle,
     val titleLarge: TextStyle,
     val titleMedium: TextStyle,
     val bodyLarge: TextStyle,
     val bodyMedium: TextStyle,
-    /** Short non-prose strings only — nav labels, chips, metadata. Never a sentence. */
+    /** Short non-prose strings only. Never a sentence. */
     val label: TextStyle,
 )
 
-/**
- * Section 3.2's "text over media carries a shadow"; token text on a plain card does not. Pass the
- * same flag that decides whether the text is painted in a literal or in a theme token, so a
- * surface whose image is missing or failed loses the shadow with it.
- */
+/** §3.2. Pass the same flag that picks literal vs token colour, so a missing image drops it too. */
 fun TextStyle.overMedia(overMedia: Boolean): TextStyle =
     if (overMedia) {
         copy(
@@ -51,11 +43,7 @@ private fun TextStyle.at(scale: Float) = copy(
     letterSpacing = if (letterSpacing.isSpecified) letterSpacing * scale else letterSpacing,
 )
 
-/**
- * Builds the type set. Standard values are authored in docs/design-system.md section 4; unit
- * tests assert this function reproduces them exactly. 16sp (bodyMedium) is the floor for body
- * copy — adding a smaller style requires editing that document first.
- */
+/** §4; unit tests assert the standard values. 16sp (bodyMedium) is the floor for body copy. */
 fun iglooTypography(scale: Float): IglooTypography = IglooTypography(
     displayCode = TextStyle(
         fontFamily = FontFamily.Monospace,

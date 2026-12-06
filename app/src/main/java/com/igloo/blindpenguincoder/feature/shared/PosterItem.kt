@@ -5,7 +5,6 @@ import com.igloo.blindpenguincoder.data.model.SqlNullString
 import com.igloo.blindpenguincoder.images.TmdbImageSize
 import com.igloo.blindpenguincoder.images.tmdbImageUrl
 
-/** A library title ready to render: nullable wire fields resolved, poster path built into a URL. */
 data class PosterItem(
     val id: Long,
     val title: String,
@@ -13,10 +12,6 @@ data class PosterItem(
     val posterUrl: String?,
 )
 
-/**
- * The one mapping every library listing shares: Home's rails and the Movies and TV Shows grids
- * render the same poster card from the same wire fields.
- */
 fun posterItem(
     id: Long,
     title: String,
@@ -27,8 +22,7 @@ fun posterItem(
     id = id,
     title = title,
     year = year.orNull(),
-    // w500 for a poster-sized card: crisp at TV densities, and the same cache entry the detail
-    // screen wants when the card is opened.
+    // w500: crisp at TV densities, and the same cache entry the detail screen wants.
     posterUrl = tmdbImageUrl(
         apiBaseUrl = apiBaseUrl,
         size = TmdbImageSize.W500,

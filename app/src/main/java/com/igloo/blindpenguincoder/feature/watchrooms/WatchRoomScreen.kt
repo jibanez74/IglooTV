@@ -57,35 +57,20 @@ import com.igloo.blindpenguincoder.feature.shared.readingStopTarget
 import com.igloo.blindpenguincoder.playback.model.RoomPlayhead
 import kotlinx.coroutines.delay
 
-/**
- * One watch room (docs/design-system.md section 11.10.1): the movie over its backdrop, who hosts
- * the room and what it fixed, where it is now, the Watch action — for the owner Edit invitees and
- * Close room, for an invitee Leave room — over the people in it, each Watching or Away.
- *
- * Being on this screen is being in the room: its view model connects as it opens, and the start
- * effect here takes the link down with the app and back up with it. The host owns the room's
- * existence, Back and the player Watch opens; [watchReturnRequester] rides Watch so closing the
- * player lands back on it. Close room's and Leave room's confirmations and the Edit invitees
- * dialog are drawn here, and the host gates its own Back while [WatchRoomUiState.dialogOpen]
- * (section 9.3).
- */
+// §11.10.1. The host gates its own Back while [WatchRoomUiState.dialogOpen] (§9.3).
 @Composable
 fun WatchRoomScreen(
     state: WatchRoomUiState,
     actions: WatchRoomActions,
     watchReturnRequester: FocusRequester,
     modifier: Modifier = Modifier,
-    // Parameterized so tests can force both states, as the details pages do.
     spokenAccessibilityEnabled: Boolean = rememberSpokenAccessibilityEnabled(),
 ) {
     val closeRequester = remember { FocusRequester() }
     val leaveRequester = remember { FocusRequester() }
     val editRequester = remember { FocusRequester() }
     val page = (state.details as? DetailsState.Loaded)?.value
-    // A dialog gone with the room still here — Cancel, Back, a save, or a request that failed —
-    // hands focus back to the control that opened it (section 9.3). An effect, not the dismiss
-    // callback, because the view model ends some of them; the opener stays composed either way,
-    // so the request cannot land on a detached node.
+    // An effect, not the dismiss callback, because the view model ends some dialogs itself (§9.3).
     OnClosed(state.confirmingClose) { closeRequester.requestFocusSafely() }
     OnClosed(state.confirmingLeave) { leaveRequester.requestFocusSafely() }
     OnClosed(state.editing != null) { editRequester.requestFocusSafely() }
@@ -98,7 +83,7 @@ fun WatchRoomScreen(
         state = state.details,
         paneTitle = page?.title?.let { "$it watch room" } ?: "Watch room",
         tag = "watch_room",
-        // The confirmation is a modal: what it covers leaves the semantics tree (section 9.3).
+        // §9.3
         covered = state.dialogOpen,
         retrySemanticLabel = "Retry loading watch room",
         onRetry = actions.onRetry,
@@ -115,7 +100,7 @@ fun WatchRoomScreen(
             )
         },
         overlays = {
-            // What another member did, for TalkBack wherever its focus is (section 12).
+            // §12
             PoliteAnnouncement(state.sync.notice?.text)
 
             if (state.confirmingClose && page != null) {
@@ -183,8 +168,7 @@ private fun RoomContent(
     val infoStop = remember { FocusRequester() }
     val watchAction = remember { FocusRequester() }
     val peopleRequester = remember { FocusRequester() }
-    // Under a screen reader the summary stop is the entry anchor, as on every details page
-    // (section 11.4.1): it says what the room is before what it can do, Watch one press down.
+    // §11.4.1: under a screen reader the summary stop is the entry anchor.
     val infoRequester = if (stops) entryRequester else infoStop
     val watchRequester = if (stops) watchAction else entryRequester
     var lastAction by remember { mutableStateOf(watchRequester) }
@@ -213,8 +197,8 @@ private fun RoomContent(
                         overMedia = overMedia,
                         requester = infoRequester,
                         downRequester = watchRequester,
-                        // The status as it stands, not ticking: a description that changed
-                        // every second would be read again and again.
+                        // Not ticking: a description that changed every second would be read again
+                        // and again.
                         description = listOf(page.title, page.hostLine, page.settingsLine, status.spoken)
                             .joinToString(". "),
                     ) {
@@ -257,11 +241,7 @@ private fun RoomContent(
     }
 }
 
-/**
- * Watch, then the owner's Edit invitees and Close room, or an invitee's Leave room. Watch is inert
- * until the room's state is known — the player has to know where to open. Every edge out of the
- * row is pinned but down, to the people.
- */
+// Watch is inert until the room's state is known: the player has to know where to open.
 @Composable
 private fun RoomActionRow(
     page: WatchRoomPageUi,
@@ -335,7 +315,6 @@ private fun RoomActionRow(
             IglooButton(
                 text = "Leave room",
                 onClick = actions.onRequestLeave,
-                // A removal outside its confirmation; the dialog's Leave room is the filled one.
                 variant = IglooButtonVariant.OutlineDestructive,
                 overMedia = overMedia,
                 modifier = Modifier
@@ -346,11 +325,7 @@ private fun RoomActionRow(
     }
 }
 
-/**
- * Everyone in the room, the host first, each Watching — connected, on this screen or in the
- * player — or Away. One focus stop and one TalkBack node, like the details pages' facts panel:
- * reachable so a d-pad can bring it into view, with nothing to press.
- */
+// One focus stop so a d-pad can bring it into view, with nothing to press.
 @Composable
 private fun PeopleSection(
     page: WatchRoomPageUi,
@@ -433,7 +408,6 @@ private data class RoomPersonUi(
             .joinToString(", ")
 }
 
-/** Where the room is, drawn and spoken. */
 private data class RoomStatus(val text: String, val spoken: String, val playing: Boolean)
 
 private fun roomStatus(connection: RoomConnection, playhead: RoomPlayhead?, positionSec: Double?): RoomStatus =
@@ -448,7 +422,6 @@ private fun roomStatus(connection: RoomConnection, playhead: RoomPlayhead?, posi
         else -> RoomStatus("Playing · ${formatTimecode(positionSec)}", "Playing", true)
     }
 
-/** The room's position now, moving on each second while it plays. */
 @Composable
 private fun rememberRoomPosition(playhead: RoomPlayhead?, clock: () -> Long): Double? {
     var now by remember { mutableLongStateOf(clock()) }
@@ -474,7 +447,6 @@ private fun RoomStatusLine(status: RoomStatus, overMedia: Boolean) {
     }
 }
 
-/** A line of the hero's prose under the title, the secondary tier over media. */
 @Composable
 private fun HeroLine(text: String, overMedia: Boolean, maxLines: Int = 1) {
     IglooText(

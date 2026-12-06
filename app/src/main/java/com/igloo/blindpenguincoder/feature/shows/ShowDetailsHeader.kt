@@ -28,21 +28,8 @@ import com.igloo.blindpenguincoder.feature.shared.HeroArtworkRow
 import com.igloo.blindpenguincoder.feature.shared.HeroSingleActionRow
 import com.igloo.blindpenguincoder.feature.shared.ResumeProgress
 
-/**
- * The show hero's content block (docs/design-system.md section 11.4.3): poster left; title,
- * tagline, the metadata row (rating, certification and status chips, then seasons, episodes and
- * years), genres and the Play/Resume action right — the movie hero's shape, through the shared
- * pieces, with the section 3.2 over-media treatment gated on [overMedia].
- *
- * The action slot is composed whenever the show has seasons and keeps one footprint — a button
- * over the movie hero's resume strip — in every state, so the bottom-anchored hero never reflows
- * when a season switch retargets it: the selected season's [playTarget] as the Play/Resume button
- * that plays the episode it names through [onPlay], with the strip showing while it resumes, a
- * muted stub while that season loads, and an empty, silent slot when it failed or has no episodes.
- * A show with no seasons has no slot at all. Under the slot sit the movie hero's pair when they
- * have something to say: [playbackNotice], why a press went nowhere, and the Retry card for a
- * failed progress save ([progressSyncError], section 11.8), a focus stop of the page's own chain.
- */
+// §11.4.3. The action slot keeps one footprint in every state, so the bottom-anchored hero never
+// reflows when a season switch retargets it.
 @Composable
 internal fun ShowDetailsHeader(
     show: ShowDetailsUi,
@@ -116,9 +103,6 @@ internal fun ShowDetailsHeader(
                         },
                     )
                 } else {
-                    // The same footprint, button and strip, so the season's target landing
-                    // later does not move anything: a muted stub while the season loads, an
-                    // empty slot when it failed or has nothing to play.
                     Column(modifier = Modifier.width(IntrinsicSize.Max)) {
                         Box(
                             modifier = Modifier
