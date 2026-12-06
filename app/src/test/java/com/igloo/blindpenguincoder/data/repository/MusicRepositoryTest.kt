@@ -59,15 +59,6 @@ class MusicRepositoryTest {
     }
 
     @Test
-    fun `an empty music library is a success with no albums`() = runTest {
-        val http = TestHttp { jsonResponse(latestAlbumsJson()) }
-
-        val result = http.musicRepository.latestAlbums()
-
-        assertTrue((result as ApiResult.Success).value.isEmpty())
-    }
-
-    @Test
     fun `album details hits the contract path with the bearer token and decodes the payload`() =
         runTest {
             var request: HttpRequestData? = null

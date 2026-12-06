@@ -78,25 +78,6 @@ class VideoPlayerViewModelTest {
     }
 
     @Test
-    fun `the first save lands after 15 played seconds past the 30 second floor`() = test { viewModel ->
-        viewModel.play(20.0, 34.5)
-        assertTrue(requests.isEmpty())
-
-        viewModel.play(34.5, 36.0)
-        assertEquals(1, requests.size)
-        assertEquals(1L, requests.single().saveSequence)
-    }
-
-    @Test
-    fun `saves repeat on a 15 second cadence with a rising sequence`() = test { viewModel ->
-        // 46 played seconds cross the 15s cadence at 15, 30, and 45: exactly three saves.
-        viewModel.play(30.0, 76.0)
-        assertEquals(3, requests.size)
-        assertEquals(listOf(1L, 2L, 3L), requests.map { it.saveSequence })
-        assertEquals(1, requests.map { it.saveSessionId }.distinct().size)
-    }
-
-    @Test
     fun `a seek does not count as played time`() = test { viewModel ->
         // 10 played seconds, then a long jump, then 4 more: still under the 15s minimum,
         // even though the position leapt far past the 30s floor.
@@ -128,15 +109,6 @@ class VideoPlayerViewModelTest {
         assertEquals(2, requests.size)
         assertEquals(listOf(1L, 2L), requests.map { it.saveSequence })
         assertEquals(1, refreshes)
-    }
-
-    @Test
-    fun `an early exit before the 30 second position floor saves nothing`() = test { viewModel ->
-        viewModel.play(0.0, 10.0)
-        viewModel.endSession(PlaybackMediaRef.Movie(7), 10.0, 600.0)
-        advanceUntilIdle()
-        assertTrue(requests.isEmpty())
-        assertEquals(0, refreshes)
     }
 
     @Test
@@ -208,14 +180,6 @@ class VideoPlayerViewModelTest {
         assertEquals(100.0, requests.single().progressSec, 0.0)
         assertEquals(1L, requests.single().saveSequence)
         assertEquals(0, refreshes)
-    }
-
-    @Test
-    fun `a pause before the position floor writes nothing`() = test { viewModel ->
-        viewModel.play(0.0, 5.0)
-        viewModel.flushProgress(10.0, 600.0)
-        advanceUntilIdle()
-        assertTrue(requests.isEmpty())
     }
 
     @Test

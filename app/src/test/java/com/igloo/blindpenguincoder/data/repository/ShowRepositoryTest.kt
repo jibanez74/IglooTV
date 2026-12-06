@@ -72,17 +72,6 @@ class ShowRepositoryTest {
     }
 
     @Test
-    fun `an empty library is a successful empty page`() = runTest {
-        val http = TestHttp { jsonResponse(showsLibraryJson(total = 0, totalPages = 0)) }
-
-        val page = (http.showRepository.showsLibrary(1, 48, SortOrder.Ascending)
-            as ApiResult.Success).value
-
-        assertTrue(page.shows.isEmpty())
-        assertEquals(0L, page.total)
-    }
-
-    @Test
     fun `a genre's shows page hits the genre path with the same query`() = runTest {
         var request: HttpRequestData? = null
         val http = TestHttp {

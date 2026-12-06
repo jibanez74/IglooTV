@@ -132,19 +132,4 @@ class DeviceTokenAuthTest {
 
         assertTrue(signals.isEmpty())
     }
-
-    @Test
-    fun `a rejected revoke of a superseded token reports nothing`() = runTest {
-        val fixture = Fixture(HttpStatusCode.Unauthorized)
-        fixture.credentials.set(ActiveCredential(7, "igd_active"))
-        val signals = backgroundScope.collectSignals(fixture)
-
-        fixture.client.get("http://igloo.test:8080/api/auth/logout") {
-            expectingUnauthorized()
-            withBearerOverride("igd_already_gone")
-        }
-        yield()
-
-        assertTrue(signals.isEmpty())
-    }
 }

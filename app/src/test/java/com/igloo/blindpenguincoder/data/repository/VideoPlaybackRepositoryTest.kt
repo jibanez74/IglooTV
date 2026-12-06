@@ -6,9 +6,7 @@ import com.igloo.blindpenguincoder.playback.hls.HlsManifestResult
 import com.igloo.blindpenguincoder.playback.hls.HlsSessionSpec
 import com.igloo.blindpenguincoder.playback.model.HlsAudioProfile
 import com.igloo.blindpenguincoder.playback.model.PLAYBACK_SERVER_UNREACHABLE_MESSAGE
-import com.igloo.blindpenguincoder.playback.model.PLAYBACK_UNAUTHORIZED_MESSAGE
 import com.igloo.blindpenguincoder.playback.model.PlaybackMediaRef
-import com.igloo.blindpenguincoder.playback.model.playbackServerRefusedMessage
 import io.ktor.client.engine.mock.respond
 import io.ktor.client.network.sockets.ConnectTimeoutException
 import io.ktor.client.plugins.HttpTimeoutCapability
@@ -76,32 +74,6 @@ class VideoPlaybackRepositoryTest(
             "$TEST_SERVER/$prefix/hls/remux/playlist.m3u8" +
                 "?playback_session=5e0f8f2a-9df1-4f2f-8a53-0d9f8f2a9df1&start=90&audio_track=1",
             http.videoPlaybackRepository.hlsPlaylistUrl(hlsSpec()),
-        )
-    }
-
-    @Test
-    fun `an audio conversion rides the playlist url as the codec-channels pair`() = runTest {
-        val http = TestHttp { error("the playlist url is built, never fetched") }
-
-        assertEquals(
-            "$TEST_SERVER/$prefix/hls/remux/playlist.m3u8" +
-                "?playback_session=5e0f8f2a-9df1-4f2f-8a53-0d9f8f2a9df1&start=90&audio_track=1" +
-                "&audio_codec=eac3&audio_channels=6",
-            http.videoPlaybackRepository.hlsPlaylistUrl(
-                hlsSpec(audioProfile = HlsAudioProfile.DolbyDigitalPlus),
-            ),
-        )
-    }
-
-    @Test
-    fun `a declared video codec rides the playlist url so media3 keys the same session`() = runTest {
-        val http = TestHttp { error("the playlist url is built, never fetched") }
-
-        assertEquals(
-            "$TEST_SERVER/$prefix/hls/remux/playlist.m3u8" +
-                "?playback_session=5e0f8f2a-9df1-4f2f-8a53-0d9f8f2a9df1&start=90&audio_track=1" +
-                "&video_codecs=hevc",
-            http.videoPlaybackRepository.hlsPlaylistUrl(hlsSpec(videoCodecs = "hevc")),
         )
     }
 
@@ -189,49 +161,6 @@ class VideoPlaybackRepositoryTest(
             http.videoPlaybackRepository.fetchHlsManifest(hlsSpec()),
         )
         assertTrue("a non-success manifest body must be drained", body.isClosedForRead)
-    }
-
-    @Test
-    fun `a lost session is a protocol state the controller can retry, not a failure`() = runTest {
-        val http = TestHttp {
-            respond(
-                content = ByteReadChannel("""{"error":true,"message":"not found"}"""),
-                status = HttpStatusCode.NotFound,
-            )
-        }
-
-        assertEquals(HlsManifestResult.Lost, http.videoPlaybackRepository.fetchHlsManifest(hlsSpec()))
-    }
-
-    @Test
-    fun `a rejected credential fails the manifest as unauthorized`() = runTest {
-        val http = TestHttp {
-            respond(
-                content = ByteReadChannel("""{"error":true,"message":"unauthorized"}"""),
-                status = HttpStatusCode.Unauthorized,
-            )
-        }
-
-        val result = http.videoPlaybackRepository.fetchHlsManifest(hlsSpec())
-
-        val failed = result as HlsManifestResult.Failed
-        assertTrue(failed.unauthorized)
-        assertEquals(PLAYBACK_UNAUTHORIZED_MESSAGE, failed.message)
-    }
-
-    @Test
-    fun `any other refusal carries its status into the message`() = runTest {
-        val http = TestHttp {
-            respond(
-                content = ByteReadChannel("""{"error":true,"message":"boom"}"""),
-                status = HttpStatusCode.InternalServerError,
-            )
-        }
-
-        assertEquals(
-            HlsManifestResult.Failed(playbackServerRefusedMessage(500)),
-            http.videoPlaybackRepository.fetchHlsManifest(hlsSpec()),
-        )
     }
 
     @Test

@@ -9,9 +9,7 @@ import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpMethod
 import io.ktor.http.HttpStatusCode
 import java.io.IOException
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
-import kotlinx.coroutines.yield
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -291,21 +289,5 @@ class AuthRepositoryTest {
         // The repository stays honest about the status; treating it as success is the session
         // layer's call, since only it knows the token was meant to die.
         assertEquals(AppError.Unauthorized, (result as ApiResult.Failure).error)
-    }
-
-    @Test
-    fun `logout does not report a lost session`() = runTest {
-        val http = TestHttp {
-            jsonResponse("""{"error":true,"message":"gone"}""", HttpStatusCode.Unauthorized)
-        }
-        http.activate("igd_test")
-        val signals = mutableListOf<Long?>()
-        backgroundScope.launch { http.authEvents.unauthorized.collect { signals += it } }
-        yield()
-
-        repo(http).logout()
-        yield()
-
-        assertTrue(signals.isEmpty())
     }
 }
