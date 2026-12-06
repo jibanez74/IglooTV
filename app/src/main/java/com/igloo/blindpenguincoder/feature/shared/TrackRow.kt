@@ -151,7 +151,6 @@ fun TrackRow(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .testTag("track_row_${track.id}")
             .onFocusChanged { rowHasFocus = it.hasFocus }
             .background(ground, RoundedCornerShape(IglooTheme.radius.lg))
             .padding(horizontal = IglooTheme.spacing.sm, vertical = IglooTheme.spacing.xs),
