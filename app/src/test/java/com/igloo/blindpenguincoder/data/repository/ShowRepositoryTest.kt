@@ -30,7 +30,6 @@ class ShowRepositoryTest {
             assertEquals("/api/shows/library", captured.url.encodedPath)
             assertEquals("2", captured.url.parameters["page"])
             assertEquals("48", captured.url.parameters["per_page"])
-            // The wire spelling, not the Kotlin constant name.
             assertEquals("desc", captured.url.parameters["sort"])
             assertEquals("Bearer igd_test", captured.headers[HttpHeaders.Authorization])
         }
@@ -45,7 +44,6 @@ class ShowRepositoryTest {
                     totalPages = 2,
                     shows = arrayOf(
                         showLibraryItemJson(id = 40, name = "Severance"),
-                        // A show the scanner never matched: no poster, no year, no rating.
                         showLibraryItemJson(
                             id = 41,
                             name = "Unmatched",
@@ -250,7 +248,6 @@ class ShowRepositoryTest {
         assertEquals(3300.0, requireNotNull(episodes[0].durationSec.orNull()), 0.0)
         assertEquals(57L, episodes[0].tmdbRuntime.orNull())
         assertFalse(episodes[0].watched)
-        // Null until a save or a mark.
         assertNull(episodes[1].progressSec.orNull())
         assertNull(episodes[1].stillPath.orNull())
         assertTrue(episodes[1].watched)

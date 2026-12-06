@@ -6,12 +6,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * The structure of the welcome copy — what a screen reader says and in what order.
- *
- * Whether it *fits* is not asserted here. `WelcomeScreenLayoutTest` measures the rendered layout
- * against the 960×540 viewport at every UiScale and font scale, which is the real constraint; a
- * character count is a poor proxy for width in a proportional font and only produced false
- * failures on copy edits.
+ * Fit is `WelcomeScreenLayoutTest`'s job: a character count is a poor proxy for proportional-font
+ * width.
  */
 class WelcomeContentTest {
 

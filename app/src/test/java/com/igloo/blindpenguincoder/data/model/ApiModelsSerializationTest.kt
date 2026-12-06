@@ -11,7 +11,6 @@ class ApiModelsSerializationTest {
     // The production decoder, so a payload that passes here is one the app can really decode.
     private val json = IglooJson
 
-    /** `GET /auth/user`: exactly AuthUser's required keys. `avatar` is a string or null. */
     @Test
     fun decodesAuthUserEnvelope() {
         val body = authUserBody("null")
@@ -27,9 +26,7 @@ class ApiModelsSerializationTest {
     }
 
     /**
-     * The case that broke sign-in: `avatar` was modelled as a Go `sql.NullString` object, but
-     * userResponseMap unwraps it, so a user with an uploaded avatar sends a bare string and
-     * the whole authenticated session failed to decode.
+     * `avatar` was modelled as `sql.NullString`, but userResponseMap unwraps it to a bare string.
      */
     @Test
     fun decodesAuthUserWithUploadedAvatarPath() {
@@ -40,7 +37,6 @@ class ApiModelsSerializationTest {
         assertEquals("/api/static/avatars/7-1735689600.jpg", user.avatar)
     }
 
-    /** `PUT /users/avatar` takes an arbitrary string, so an absolute URL is equally valid. */
     @Test
     fun decodesAuthUserWithAbsoluteAvatarUrl() {
         val body = authUserBody("\"https://cdn.example.com/a.png\"")
@@ -139,7 +135,6 @@ class ApiModelsSerializationTest {
 
         val envelope = json.decodeFromString<ApiEnvelope<DeviceTokenData>>(body)
 
-        // The client only needs the token; the device object the backend also sends is ignored.
         val data = envelope.data!!
         assertEquals("igd_test", data.token)
     }
@@ -220,9 +215,7 @@ class ApiModelsSerializationTest {
     }
 
     /**
-     * `GET /tmdb/movies/{id}`: the in-theaters detail payload, trimmed from a live response —
-     * including the `genre_ids: null` the server really sends and the unmodelled fields
-     * `ignoreUnknownKeys` has to absorb.
+     * Trimmed from a live response, keeping the real `genre_ids: null` and the unmodelled fields.
      */
     @Test
     fun decodesTmdbMovieEnvelope() {
@@ -320,10 +313,7 @@ class ApiModelsSerializationTest {
         assertEquals("PG-13", SqlNullString(value = "PG-13", valid = true).orNullIfBlank())
     }
 
-    /**
-     * `GET /movies/details/{id}`: the file's probed `duration`, the player's fallback length.
-     * `movieDetailsJson` does not send it, so MovieRepositoryTest cannot assert it.
-     */
+    /** `movieDetailsJson` does not send `duration`, so MovieRepositoryTest cannot assert it. */
     @Test
     fun decodesMovieDetailsFileDuration() {
         val body = """

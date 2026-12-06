@@ -11,11 +11,8 @@ import kotlin.coroutines.CoroutineContext
 import org.junit.rules.TestWatcher
 import org.junit.runner.Description
 
-/**
- * Runs each test with `Dispatchers.Main` on an unconfined test dispatcher, after the class's own
- * `@After` cancels every scope [newScope] handed out: SessionManager collects auth events for as
- * long as its scope lives, and leaking one leaves a collector running into the next test class.
- */
+/** Cancels [newScope]'s scopes after the class's `@After`: a leaked SessionManager scope keeps
+ * collecting auth events into the next test class. */
 @OptIn(ExperimentalCoroutinesApi::class)
 class MainDispatcherRule : TestWatcher() {
     private val scopes = mutableListOf<CoroutineScope>()
@@ -24,11 +21,8 @@ class MainDispatcherRule : TestWatcher() {
     fun newScope(context: CoroutineContext = UnconfinedTestDispatcher()): CoroutineScope =
         CoroutineScope(context).also { scopes += it }
 
-    /**
-     * Runs [close] when the test ends. A view model outlives the test body — its scope is not
-     * runTest's child — so an unfinished load would still be on `Dispatchers.Main` when the next
-     * class calls setMain. Closing cancels it, which is also what Back does in production.
-     */
+    /** A view model's scope is not runTest's child, so an unfinished load would still be on
+     * `Dispatchers.Main` when the next class calls setMain. */
     fun closeAfter(close: () -> Unit) {
         closers += close
     }

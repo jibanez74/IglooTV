@@ -29,12 +29,6 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/**
- * The endless queue's refill rules, driven through a scripted fetcher: when a refill
- * fires, what it excludes, how a batch is deduplicated, and the two latches — the library
- * running out and the queue's own ceiling — plus the guarantee that a cancelled loop never
- * appends a batch that lands late.
- */
 @OptIn(ExperimentalCoroutinesApi::class)
 class MusicQueueControllerTest {
 
@@ -145,7 +139,6 @@ class MusicQueueControllerTest {
         assertEquals(20, controller.state.value.request.tracks.size)
         assertFalse(controller.state.value.exhausted)
 
-        // The next track change retries.
         index.value = 16
         assertEquals(2, fetcher.excludes.size)
         job.cancel()

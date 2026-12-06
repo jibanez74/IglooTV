@@ -17,14 +17,9 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
 
-/**
- * The two overlay savers. Restore runs inside saved-state restoration, over a bundle a possibly
- * older build wrote, so a round trip is not the only contract that matters: a bundle it cannot
- * parse must come back as "no overlay", never as a throw that crashes the relaunch.
- */
+/** Restore reads a bundle an older build may have written: one it cannot parse must come back as
+ * no overlay, never a throw that crashes the relaunch. */
 class PlayerRequestSaversTest {
-
-    // Every value is saveable; the savers never consult the scope.
     private val scope = SaverScope { true }
 
     private val album = MusicPlayRequest(
@@ -70,7 +65,6 @@ class PlayerRequestSaversTest {
         assertEquals(bare, roundTrip(MusicPlayRequestSaver, bare))
     }
 
-    /** Every source survives, including the in-order cursor an endless queue resumes from. */
     @Test
     fun `every queue source survives a round trip`() {
         val sources = listOf(
@@ -141,7 +135,6 @@ class PlayerRequestSaversTest {
         assertEquals(episode, roundTrip(VideoPlayRequestSaver, episode))
     }
 
-    /** The show's last episode: a season but nothing to follow; the prompt still asks. */
     @Test
     fun `an episode with nothing to follow keeps its season and its prompt`() {
         val last = movie.copy(media = PlaybackMediaRef.Episode(910), episode = EpisodeContext(seasonNumber = 2))
@@ -150,7 +143,6 @@ class PlayerRequestSaversTest {
         assertEquals(true, restored?.promptForResume)
     }
 
-    /** Builds before the JSON form saved a list of slots; one of those must not crash either. */
     @Test
     fun `a slot list from an older build restores as no overlay instead of throwing`() {
         assertNull(VideoPlayRequestSaver.restore(listOf("7", "Arrival")))

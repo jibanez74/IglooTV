@@ -15,8 +15,6 @@ import org.junit.Test
 
 /** The server's direct-room rule, mirrored (`watch_room_handler.go`), and the room's ordinals. */
 class WatchRoomPresetsMappingTest {
-
-    // AAC stereo in an MP4: the browser-safe file the direct-room rule lets through.
     private fun audio(id: Long, streamIndex: Long, codec: String = "aac", isDefault: Boolean = false, language: String = "eng") =
         audioStream(id, streamIndex, codec, channels = 2, channelLayout = "stereo", language = language, isDefault = isDefault)
 
@@ -27,7 +25,6 @@ class WatchRoomPresetsMappingTest {
         subtitles: List<Subtitle> = emptyList(),
     ) = technical(mimeType = mimeType, video = videos, audio = audios, subtitles = subtitles)
 
-    /** The page's settings over [technical], as the Playback Settings dialog resolves them. */
     private fun presets(
         technical: MovieTechnicalDetailsData = technical(),
         mode: PlaybackMode = PlaybackMode.Direct,

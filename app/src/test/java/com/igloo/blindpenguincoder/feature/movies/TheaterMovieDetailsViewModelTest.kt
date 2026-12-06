@@ -142,8 +142,6 @@ class TheaterMovieDetailsViewModelTest {
         testScheduler.advanceUntilIdle()
         val movie = viewModel.loaded()
 
-        // Every field the library page fills from its secondary reads stays absent: there are no
-        // probed streams, no watch progress, and nothing to like on a TMDB record.
         assertEquals(emptyList<String>(), movie.mediaBadges)
         assertNull(movie.progress)
         assertNull(movie.watched)
@@ -176,8 +174,8 @@ class TheaterMovieDetailsViewModelTest {
             testScheduler.advanceUntilIdle()
             val movie = viewModel.loaded()
 
-            // Vimeo is dropped (no thumbnail proxy), trailers lead in title order, and TMDB's own
-            // free-form types are shown as it spells them.
+            // Vimeo is dropped (no thumbnail proxy); TMDB's free-form types are shown as it spells
+            // them.
             assertEquals(
                 listOf("New Trailer", "Official Trailer", "Making Heat"),
                 movie.extraVideos.map { it.title },
@@ -190,8 +188,6 @@ class TheaterMovieDetailsViewModelTest {
                 "http://igloo.test:8080/api/youtube/thumbnails/trailer2",
                 movie.extraVideos.first().thumbnailUrl,
             )
-            // The hero plays TMDB's first trailer, not the rail's — and it is the same card, so
-            // the button and the rail never disagree about what "the trailer" is.
             assertEquals("trailer2", movie.heroTrailer?.key)
             assertTrue(movie.extraVideos.contains(movie.heroTrailer))
             // Keys are payload positions, assigned before the sort, so they stay put.
@@ -238,8 +234,8 @@ class TheaterMovieDetailsViewModelTest {
         withoutUs.open(21)
         testScheduler.advanceUntilIdle()
 
-        // Blank certifications are skipped, and the backend scanner's own fallback applies: the
-        // first non-empty rating from any country when the US has none.
+        // The backend scanner's fallback: the first non-empty rating from any country when the US
+        // has none.
         assertEquals("M", withoutUs.loaded().certification)
 
         val withUs = viewModel(
@@ -270,8 +266,7 @@ class TheaterMovieDetailsViewModelTest {
                 jsonResponse(
                     tmdbMovieJson(
                         overview = "",
-                        // The server's artwork fields are plain strings, so "nothing" is "",
-                        // never null — the blank is what has to render as no image.
+                        // Artwork fields are plain strings, so "nothing" arrives as "", never null.
                         posterPath = "",
                         backdropPath = "",
                         // TMDB's "no data" for a rating, a runtime, and money is a valid 0.
@@ -392,7 +387,6 @@ class TheaterMovieDetailsViewModelTest {
         viewModel.refresh()
         testScheduler.advanceUntilIdle()
 
-        // A TV waking from standby must not swap a readable page for an error nobody asked for.
         assertEquals("Heat 2", viewModel.loaded().title)
     }
 

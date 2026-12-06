@@ -10,10 +10,6 @@ class IglooImageLoaderTest {
 
     private val origin = "http://igloo.test:8080"
 
-    /**
-     * An album cover the server downloaded reaches the UI as its `/api/static` path; resolved,
-     * it is same-origin, so the bearer interceptor that runs next attaches the token.
-     */
     @Test
     fun `a server path is loaded from the server's origin`() {
         val url = resolveServerPath("/api/static/albums/4aawyAB9/daylight_cover.jpg?v=1a2b3c4d", origin)

@@ -21,26 +21,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * The wire models checked against `docs/openapi.json`, so a spec sync that the models were not
- * brought along with fails here instead of on a screen.
- *
- * Roots are the routes production calls, not class names: each entry pairs a route with the
- * serializer its response is decoded with, and its request body with the serializer it is encoded
- * with. That catches a model reusing the wrong schema as well as a field that drifted, and it makes
- * the Kotlin names that lag the spec's (`MovieCastMember` for `MovieCastCredit`) irrelevant.
- *
- * The walk follows `$ref`, merges `allOf`, reads OpenAPI 3.1 `type` arrays for nullability, and
- * accepts a flat-decoded `oneOf` (`ContinueWatchingItem`) when some variant declares each field.
- * A response model may omit fields — it carries only what a screen reads, the rest left to
- * `ignoreUnknownKeys` — but every field it does carry must exist, match in kind, be non-null only
- * where the schema never sends null (`explicitNulls = false` and no `coerceInputValues`, so a null
- * breaks even a defaulted field), and be required whenever the model has no default for it.
- *
- * What this cannot catch: a spec that is itself wrong about the server. That has happened
- * (`Chapter.movie_id` was once declared `SqlNullInt64` while the server sent a number) and only a
- * device run found it. When the server is confirmed right against the main repository, record
- * the field in [knownSpecDeviations] rather than bending the model to the document.
- */
+ * Checks each called route's serializers against `docs/openapi.json`. A spec wrong about the server
+ * (confirmed in the main repository) goes in [knownSpecDeviations], not into the model. */
 class OpenApiContractTest {
 
     @Test
@@ -69,7 +51,7 @@ class OpenApiContractTest {
         )
     }
 
-    /** The rule since 2026-09-21: a model exists only once production calls its route. */
+    /** A model exists only once production calls its route. */
     @Test
     fun everyWireModelIsReachedFromACalledRoute() {
         val unreached = serializableModelNames() - walkEveryRoot().visited
@@ -97,7 +79,6 @@ class OpenApiContractTest {
         return walker
     }
 
-    /** One mismatch; [field] is `Class.wire_field`, the key [knownSpecDeviations] uses. */
     private class Problem(val root: String, val field: String, val message: String) {
         override fun toString() = "[$root] $field: $message"
     }
@@ -113,7 +94,6 @@ class OpenApiContractTest {
 
     private enum class Direction { Decode, Encode }
 
-    /** A flattened schema: `$ref` followed, `allOf` merged, nullability lifted out of the type. */
     private class Shape(
         val types: Set<String>,
         val nullable: Boolean,
@@ -123,7 +103,6 @@ class OpenApiContractTest {
         val enumValues: Set<String>?,
         val variants: List<Shape>,
     ) {
-        /** An object that declares no properties (`JsonSuccess.data`, a free-form map). */
         val isOpenObject get() = "object" in types && properties.isEmpty() && variants.isEmpty()
     }
 
@@ -329,9 +308,8 @@ class OpenApiContractTest {
     }
 
     /**
-     * Every `@Serializable` class with properties in this package, found by its generated serializer
-     * and named by its serial name, which is what the walk records: `Outer.Inner` for a nested
-     * class, or its class-level `@SerialName`.
+     * Named by serial name, as the walk records them: `Outer.Inner`, or a class-level
+     * `@SerialName`.
      */
     private fun serializableModelNames(): Set<String> {
         val packagePath = requireNotNull(ApiEnvelope::class.java.`package`).name.replace('.', '/')
@@ -367,8 +345,8 @@ class OpenApiContractTest {
         fun <T> envelope(data: KSerializer<T>) = ApiEnvelope.serializer(data)
 
         /**
-         * Every route in `data/api`. The ones with no model are here so that the route itself is
-         * checked: the body is ignored (logout, HLS stop) or is media rather than JSON.
+         * Every route in `data/api`; the model-less ones (ignored or media bodies) still check the
+         * route.
          */
         val routes = listOf(
             Route(
@@ -511,8 +489,8 @@ class OpenApiContractTest {
         )
 
         /**
-         * Models read or written outside a route's JSON body: `safeApiCall` reads the error body,
-         * and a watch room's WebSocket carries the two event schemas the spec names on its route.
+         * Models outside a route's JSON body: `safeApiCall`'s error body and the room WebSocket's
+         * events.
          */
         val schemaRoots = listOf(
             Triple("ErrorResponse", MessageResponse.serializer(), Direction.Decode),
@@ -521,8 +499,8 @@ class OpenApiContractTest {
         )
 
         /**
-         * `Class.wire_field` to why the model is right and the spec is not, confirmed against
-         * the server in the main repository. The test fails once the spec stops disagreeing.
+         * `Class.wire_field` to why the model is right and the spec is not; fails once the spec
+         * agrees.
          */
         val knownSpecDeviations = emptyMap<String, String>()
     }

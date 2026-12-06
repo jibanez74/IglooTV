@@ -5,10 +5,7 @@ import androidx.compose.ui.graphics.compositeOver
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/**
- * Pins the colour pairs section 3 states as ratios, so a token edit cannot move one unnoticed.
- * The figures are the web client's own (`contrast.test.ts`), which is where the palette comes from.
- */
+/** Pins §3's stated ratios; the figures are the web client's own (`contrast.test.ts`). */
 class IglooColorsContrastTest {
 
     private val themes = listOf("dark" to IglooDarkColors, "light" to IglooLightColors)
@@ -37,10 +34,9 @@ class IglooColorsContrastTest {
 
     @Test
     fun `the over-media destructive label reads on its ground wherever a hero puts it`() {
-        // A hero paints its art, a side scrim, then a fade into the theme's canvas, and its action
-        // row sits deep in that fade. So the canvas itself is the lightest thing that can lie
-        // under the control in light and the art under the scrim's far stop the lightest in dark;
-        // black art is the floor.
+        // The action row sits deep in a hero's fade: the canvas is the lightest ground in light,
+        // the
+        // art under the scrim's far stop in dark; black art is the floor.
         val underControl = themes.map { (_, colors) -> colors.background } +
             Color.Black.copy(alpha = 0.55f).compositeOver(Color.White) +
             Color.Black
@@ -53,7 +49,6 @@ class IglooColorsContrastTest {
 
     @Test
     fun `a picture tile's words read on its band over a white picture`() {
-        // White art is the worst a backdrop can do to the band; the count is the dimmer line.
         val band = OVER_MEDIA_TILE_BAND.compositeOver(Color.White)
         assertTrue(contrastRatio(Color.White, band) >= 7f)
         assertTrue(contrastRatio(OVER_MEDIA_SECONDARY.compositeOver(band), band) >= 4.5f)

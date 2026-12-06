@@ -6,10 +6,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/**
- * Guards the Standard tables in docs/design-system.md sections 5, 6 and 8. If a number changes
- * in that document and this test still passes, the code was not updated.
- */
+/** Guards the Standard tables in docs/design-system.md §5, §6 and §8. */
 class IglooDimensTest {
 
     private val compact = iglooDimens(UiScale.Compact)
@@ -115,11 +112,8 @@ class IglooDimensTest {
     }
 
     /**
-     * Section 8.2's arithmetic, which had only ever lived in prose. The pane fills the panel now,
-     * so the number that matters is the *inset content* measure — what is left of the reference
-     * viewport once the collapsed rail, its gutter and the end overscan inset are taken. Four
-     * posters plus a partial fifth is the scroll affordance; losing it means the rails stopped
-     * cueing that they continue.
+     * §8.2: four posters and a peek across the inset content measure is the rails' scroll
+     * affordance.
      */
     @Test
     fun `the inset content measure still leaves four posters and a peek`() {
@@ -134,7 +128,6 @@ class IglooDimensTest {
                 )
             }
         }
-        // The documented Standard figure: four posters and a peek wide enough to read as a card.
         with(standard.layout) {
             val content =
                 TV_REFERENCE_WIDTH_DP.dp - navRailCollapsedWidth - standard.spacing.xl - safeAreaHorizontal
@@ -169,16 +162,13 @@ class IglooDimensTest {
         assertEquals(2f, corrected.scale, 0.0001f)
         assertEquals(472.dp, corrected.layout.navRailExpandedWidth)
         assertEquals(256.dp, corrected.layout.navRailCollapsedWidth)
-        // ...but hairlines and the discrete column count still do not move.
         assertEquals(3.dp, corrected.focus.ringWidth)
         assertEquals(5, corrected.layout.gridColumns)
     }
 
     @Test
     fun `the collapsed rail still fits the reference viewport at every scale`() {
-        // The expanded rail overlays the pane, so only the collapsed width costs layout:
-        // 960dp wide, minus the right safe area and the collapsed rail, must leave a usable
-        // content pane.
+        // The expanded rail overlays the pane, so only the collapsed width costs layout.
         listOf(compact, standard, large).forEach {
             val pane = 960.dp - it.layout.safeAreaHorizontal - it.layout.navRailCollapsedWidth
             assertTrue("content pane collapsed to $pane", pane > 700.dp)

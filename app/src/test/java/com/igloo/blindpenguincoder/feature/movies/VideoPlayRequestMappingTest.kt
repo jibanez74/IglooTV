@@ -72,8 +72,8 @@ class VideoPlayRequestMappingTest {
     }
 
     /**
-     * The wire list is not trusted to arrive sorted: the type index counts streams in
-     * `stream_index` order, the ordering ExoPlayer sees after demuxing.
+     * The wire list may arrive unsorted; type indexes follow `stream_index`, the order ExoPlayer
+     * demuxes in.
      */
     @Test
     fun `type indexes count in stream_index order, not wire order`() {
@@ -97,9 +97,7 @@ class VideoPlayRequestMappingTest {
             selection = PlaybackSelection(audioStreamId = 20, subtitle = SubtitleChoice.Track(60)),
         )
 
-        // id 20 is second in stream_index order (1, 2, 3) though last-but-one on the wire.
         assertEquals(1, request.audioTypeIndex)
-        // id 60 is second in stream_index order (5, 6) though first on the wire.
         assertEquals(1, request.subtitleTypeIndex)
     }
 
@@ -242,10 +240,9 @@ class VideoPlayRequestMappingTest {
     }
 
     /**
-     * The player's HLS menus and session parameters index into these lists, so their order
-     * must be `stream_index` order regardless of how the wire delivered them, and image-based
-     * subtitle rows must stay in place — their position is the backend's `trackIndex` ordinal.
-     */
+     * HLS menus index these lists, so they follow `stream_index`; image subtitle rows keep their
+     * place,
+     * which is the backend's `trackIndex` ordinal. */
     @Test
     fun `track summaries ride in stream_index order with labels and flags`() {
         val tech = technical(
@@ -379,7 +376,6 @@ class VideoPlayRequestMappingTest {
         assertNull(withoutProgress.resumeAtSec)
     }
 
-    /** The movie details page's call shape, so each case names only the fragment it varies. */
     private fun build(
         movie: Movie,
         posterUrl: String?,

@@ -152,7 +152,6 @@ class MusicPlayRequestMappingTest {
         }
         // Any one seed may land on the identity; five in a row cannot.
         assertTrue(shuffles.any { it.tracks != inOrder.tracks })
-        // The page's own order is untouched: the shuffle worked on a copy.
         assertEquals(listOf(11L, 12L, 13L, 14L), album.discs.single().tracks.map { it.id })
     }
 }

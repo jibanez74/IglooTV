@@ -41,10 +41,7 @@ class SignOutViewModelTest {
         var logoutRequests = 0
     }
 
-    /**
-     * Signed in as Jose with Ana also stored, so each test also asks whether the *other* profile
-     * survived — the invariant in docs/design-system.md section 11.2.
-     */
+    /** Ana stays stored, so each test also asks whether the other profile survived (§11.2). */
     private suspend fun fixture(
         logout: MockRequestHandler,
     ): Fixture {
@@ -176,7 +173,6 @@ class SignOutViewModelTest {
         fixture.viewModel.confirm()
         yield()
 
-        // Reset regardless, so signing back in does not find the dialog still up.
         assertEquals(SignOutUiState(), fixture.viewModel.uiState.value)
     }
 
@@ -213,8 +209,6 @@ class SignOutViewModelTest {
         fixture.viewModel.confirm()
         yield()
 
-        // Back closes the modal, but the local half is already committed: asking again would
-        // offer a Cancel that cannot undo anything.
         fixture.viewModel.dismiss()
         fixture.viewModel.request()
 
@@ -225,7 +219,6 @@ class SignOutViewModelTest {
         yield()
 
         assertEquals(1, fixture.logoutRequests)
-        // Cleared once the revoke is done, so signing back in on this instance can ask again.
         assertEquals(SignOutUiState(), fixture.viewModel.uiState.value)
     }
 
@@ -255,7 +248,6 @@ class SignOutViewModelTest {
         viewModel.confirm()
         revokeStarted.await()
 
-        // Local persistence has already crossed the security boundary before the delayed request.
         assertEquals(listOf("Ana"), fixture.http.profileStore.vault.profiles.map { it.name })
         assertNull(fixture.http.credentials.current())
 

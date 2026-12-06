@@ -79,7 +79,6 @@ class MovieDetailsViewModelTest : MovieDetailsTestHarness() {
         val viewModel = viewModel(http)
         viewModel.open(5)
         testScheduler.advanceUntilIdle()
-        // The four responses land in any order; the final publication composes every fragment.
         val movie = (viewModel.uiState.value.details as DetailsState.Loaded).value
 
         assertEquals(
@@ -207,7 +206,6 @@ class MovieDetailsViewModelTest : MovieDetailsTestHarness() {
                 .let { (it.details as DetailsState.Loaded).value.mediaBadges }
         }
 
-        // Scope 4K by width; height alone under the bar.
         assertEquals(
             listOf("4K", "HDR10", "5.1", "CC"),
             badges(
@@ -216,7 +214,6 @@ class MovieDetailsViewModelTest : MovieDetailsTestHarness() {
                 listOf(subtitleJson()),
             ),
         )
-        // 1080p HLG, 7.1 layout, no subs.
         assertEquals(
             listOf("HD", "HLG", "7.1"),
             badges(
@@ -225,7 +222,6 @@ class MovieDetailsViewModelTest : MovieDetailsTestHarness() {
                 emptyList(),
             ),
         )
-        // SD SDR: only the surround word for six channels without a named layout.
         assertEquals(
             listOf("Surround"),
             badges(
@@ -234,7 +230,6 @@ class MovieDetailsViewModelTest : MovieDetailsTestHarness() {
                 emptyList(),
             ),
         )
-        // Stereo stays badge-free.
         assertEquals(
             listOf("HD"),
             badges(
@@ -246,9 +241,8 @@ class MovieDetailsViewModelTest : MovieDetailsTestHarness() {
     }
 
     /**
-     * The tier checks use `>=`, and either dimension alone clears a tier — a scope master is
-     * wide without being tall, an academy-ratio one tall without being wide. Pinned at the
-     * exact cutoffs because an off-by-one there misfiles every borderline library.
+     * Either dimension alone clears a tier (scope is wide, academy ratio tall), so pin both exact
+     * cutoffs.
      */
     @Test
     fun `resolution badge tiers are inclusive at the web cutoffs on either dimension`() = runTest {
@@ -261,8 +255,8 @@ class MovieDetailsViewModelTest : MovieDetailsTestHarness() {
                                 videoStreamJson(width = width, height = height, colorTransfer = null),
                             ),
                             audioStreams = emptyList(),
-                            // A subtitle keeps the list non-empty so "no resolution badge" is
-                            // distinguishable from "technical details not landed yet".
+                            // A subtitle keeps the list non-empty, unlike "technical details not
+                            // landed yet".
                             subtitles = listOf(subtitleJson()),
                         ),
                     )
@@ -305,7 +299,6 @@ class MovieDetailsViewModelTest : MovieDetailsTestHarness() {
 
         assertNull(progressFor(29.0, 7200.0))
         assertEquals("2h left", progressFor(30.0, 7200.0)?.remainingTimeLabel)
-        // The very first resumable position has nothing but seconds to say.
         assertEquals(
             "Resume from 30 seconds; 2 hours remaining",
             progressFor(30.0, 7200.0)?.resumeStateDescription,
@@ -352,8 +345,8 @@ class MovieDetailsViewModelTest : MovieDetailsTestHarness() {
             details = {
                 jsonResponse(
                     movieDetailsJson(
-                        // The server's `ORDER BY type, title` — alphabetical, trailers last —
-                        // plus a vimeo entry the proxy has no thumbnails for.
+                        // The server's `ORDER BY type, title` (trailers last), plus a vimeo entry
+                        // with no thumbnails.
                         extraVideos = listOf(
                             extraVideoJson(id = 1, title = "Bloopers", type = "other"),
                             extraVideoJson(id = 2, title = "Making Of", type = "special_feature"),
@@ -373,7 +366,6 @@ class MovieDetailsViewModelTest : MovieDetailsTestHarness() {
         assertEquals(listOf(4L, 5L, 2L, 1L), movie.extraVideos.map { it.id })
     }
 
-    /** The scraper's casing is not trusted: `normalizedVideoValue` trims and lowercases first. */
     @Test
     fun `the youtube site filter survives casing and whitespace but still drops other sites`() = runTest {
         val http = routedHttp(
@@ -505,15 +497,11 @@ class MovieDetailsViewModelTest : MovieDetailsTestHarness() {
         assertNull(movie.releaseDateText)
     }
 
-    /**
-     * Every branch of the spoken form: TalkBack reading "1 hours 0 minutes" is exactly the kind
-     * of regression the visual chip ("2h 50m", covered elsewhere) would never show.
-     */
     @Test
     fun `the spoken runtime uses singular and plural hours and drops empty parts`() = runTest {
         suspend fun spoken(runtimeMinutes: Long): String {
-            // Everything else in the metadata row is stripped so the description is exactly
-            // the runtime phrase.
+            // Everything else in the metadata row is stripped so the description is just the
+            // runtime.
             val http = routedHttp(
                 details = {
                     jsonResponse(
@@ -560,12 +548,10 @@ class MovieDetailsViewModelTest : MovieDetailsTestHarness() {
             return viewModel.awaitLoaded().about
         }
 
-        // isEmpty drives whether the About section exists at all, so both answers matter.
         assertTrue(aboutFor(language = null).isEmpty())
         assertFalse(aboutFor(language = "en").isEmpty())
     }
 
-    /** Waits past the details publish for the one carrying resolved playback audio. */
     private suspend fun MovieDetailsViewModel.awaitPlaybackSettings(): PlaybackSettingsUi =
         uiState.first {
             (it.details as? DetailsState.Loaded)?.value?.playbackSettings?.selectedAudioId != null
@@ -616,8 +602,8 @@ class MovieDetailsViewModelTest : MovieDetailsTestHarness() {
         viewModel.open(1)
         viewModel.awaitPlaybackSettings()
 
-        // A non-first track under Direct stays Direct: ExoPlayer selects any embedded track
-        // itself, so no remux upgrade happens on the TV.
+        // ExoPlayer selects any embedded track itself, so a non-first track under Direct stays
+        // Direct.
         viewModel.selectAudioTrack(11)
         var settings = viewModel.awaitPlaybackSettings()
         assertEquals(PlaybackMode.Direct, settings.selectedMode)
@@ -648,7 +634,6 @@ class MovieDetailsViewModelTest : MovieDetailsTestHarness() {
         viewModel.selectPlaybackMode(PlaybackMode.P720Mbps3)
         val pending = requireNotNull(viewModel.awaitLoaded().playbackSettings)
         assertEquals(PlaybackMode.P720Mbps3, pending.selectedMode)
-        // Tracks unknown: the audio section holds its inert stand-in.
         assertNull(pending.selectedAudioId)
         assertNull(pending.audioTracks.single().id)
 
@@ -709,7 +694,6 @@ class MovieDetailsViewModelTest : MovieDetailsTestHarness() {
         }.let { (it.details as DetailsState.Loaded).value }
 
         assertEquals(true, movie.watched)
-        // Marking watched hides the strip even though a position is still stored.
         assertNull(movie.progress)
     }
 
@@ -729,7 +713,6 @@ class MovieDetailsViewModelTest : MovieDetailsTestHarness() {
 
         viewModel.toggleWatched()
 
-        // Optimistically true first; the failure response flips it back.
         viewModel.uiState.first {
             (it.details as? DetailsState.Loaded)?.value?.watched == false
         }
@@ -848,7 +831,6 @@ class MovieDetailsViewModelTest : MovieDetailsTestHarness() {
             firstReached.await()
             viewModel.toggleWatched()
 
-            // The second press is already visible, but its request waits behind the first.
             assertEquals(false, viewModel.awaitLoaded().watched)
             assertEquals(listOf(true), targets)
 
@@ -880,14 +862,12 @@ class MovieDetailsViewModelTest : MovieDetailsTestHarness() {
         viewModel.open(1)
         progressReached.await()
 
-        // The press bumps the epoch while the read is in flight, so the `watched` flag it answers
-        // with is stale — but the position in the same payload is nobody's to stomp.
+        // The press makes the read's `watched` stale, but its position is still nobody's to stomp.
         viewModel.toggleWatched()
         releaseProgress.complete(Unit)
         testScheduler.advanceUntilIdle()
         assertEquals(true, viewModel.awaitLoaded().watched)
 
-        // Watched hides the strip, so unwatching is what proves the position survived at all.
         viewModel.toggleWatched()
         testScheduler.advanceUntilIdle()
 
@@ -911,8 +891,8 @@ class MovieDetailsViewModelTest : MovieDetailsTestHarness() {
                 val id = request.url.encodedPath.substringAfterLast('/').toLong()
                 jsonResponse(populatedDetailsJson(id))
             },
-            // Only the two reopens are held, so "liked is still null" means the entry was
-            // dropped rather than that the read simply had not landed yet.
+            // Only the reopens are held, so a null `liked` means the entry was dropped, not still
+            // in flight.
             likeStatus = {
                 likeReads += 1
                 when (likeReads) {
@@ -927,14 +907,12 @@ class MovieDetailsViewModelTest : MovieDetailsTestHarness() {
         viewModel.open(1)
         viewModel.uiState.first { (it.details as? DetailsState.Loaded)?.value?.liked == true }
 
-        // Opening another movie retires the entry of the one left behind...
         viewModel.open(2)
         viewModel.open(1)
         assertNull(viewModel.awaitLoaded().liked)
         holdReopenAfterOpen.complete(Unit)
         viewModel.uiState.first { (it.details as? DetailsState.Loaded)?.value?.liked == true }
 
-        // ...and so does closing the overlay.
         viewModel.close()
         viewModel.open(1)
         assertNull(viewModel.awaitLoaded().liked)
@@ -945,11 +923,9 @@ class MovieDetailsViewModelTest : MovieDetailsTestHarness() {
     }
 
     /**
-     * The other half of the pruning rule: `open(keep = movieId)` spares the movie being opened.
-     * A write still pending at Back settles after close and stays in the map (nothing prunes it
-     * until the next open), so reopening that movie paints the toggle it committed instead of
-     * flickering through unknown while the status read is out.
-     */
+     * `open(keep = movieId)` spares the movie being opened, so a write settling after Back paints
+     * its
+     * toggle on reopen instead of flickering through unknown. */
     @Test
     fun `a write settling after Back is kept for reopening the same movie`() = runTest {
         val writeReached = CompletableDeferred<Unit>()
@@ -959,8 +935,7 @@ class MovieDetailsViewModelTest : MovieDetailsTestHarness() {
         val http = routedHttp(
             progress = {
                 progressReads += 1
-                // The reopen's read is held so "watched is already true" can only come from the
-                // kept mutation state, not from the read landing first.
+                // Held, so an already-true `watched` can only come from the kept mutation state.
                 if (progressReads == 2) holdReopenProgress.await()
                 jsonResponse(watchProgressJson(watched = progressReads == 2))
             },
@@ -1289,8 +1264,7 @@ class MovieDetailsViewModelTest : MovieDetailsTestHarness() {
         val before = viewModel.awaitLoaded()
 
         viewModel.refresh()
-        // Await every second response. Merely awaiting Loaded would return the existing page
-        // before any refresh request had settled and would not exercise the failed transitions.
+        // Merely awaiting Loaded would return the existing page before any refresh request settled.
         testScheduler.advanceUntilIdle()
         assertEquals(listOf(2, 2, 2, 2), listOf(detailReads, technicalReads, progressReads, likeReads))
         val after = viewModel.awaitLoaded()
@@ -1306,12 +1280,8 @@ class MovieDetailsViewModelTest : MovieDetailsTestHarness() {
         assertEquals(20L, settings.selectedSubtitleId)
     }
 
-    /**
-     * Leaving the screen must not take the user's change with it: the toggle is a write they
-     * asked for, and Back arriving a frame later is normal remote behaviour. The request is
-     * held open across the close so cancellation has a window to happen in — without that, the
-     * unconfined dispatcher delivers it before Back is even pressed and the test proves nothing.
-     */
+    /** The request is held open across the close so cancellation has a window: the unconfined
+     * dispatcher would otherwise deliver it before Back. */
     @Test
     fun `closing right after a toggle still delivers the write`() = runTest {
         val reachedServer = CompletableDeferred<Unit>()
@@ -1343,10 +1313,9 @@ class MovieDetailsViewModelTest : MovieDetailsTestHarness() {
     }
 
     /**
-     * The dangerous read is not the one a toggle cancels — it is the one issued *after* the
-     * write starts (a resume calls `refresh`) and answered by the server from before that write
-     * commits. Finishing later does not make it newer, so it must not set the flag.
-     */
+     * A read issued after the write starts (a resume's `refresh`) can be answered from before the
+     * write
+     * commits; finishing later does not make it newer. */
     @Test
     fun `a status read issued mid-write does not undo the write`() = runTest {
         val writeReached = CompletableDeferred<Unit>()
@@ -1363,7 +1332,6 @@ class MovieDetailsViewModelTest : MovieDetailsTestHarness() {
                     releaseStaleRead.await()
                     staleReadAnswered.complete(Unit)
                 }
-                // Both reads carry the server's pre-flip truth.
                 jsonResponse(watchProgressJson(watched = false))
             },
             setWatched = {
@@ -1381,7 +1349,6 @@ class MovieDetailsViewModelTest : MovieDetailsTestHarness() {
 
         viewModel.toggleWatched()
         writeReached.await()
-        // The TV resumes mid-write and re-reads everything.
         viewModel.refresh()
         staleReadRequested.await()
         releaseWrite.complete(Unit)

@@ -19,8 +19,6 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class SubtitleStreamExtractorTest {
-
-    /** Records the last format each track was given. */
     private class RecordingTrackOutput : TrackOutput {
         var format: Format? = null
 
@@ -51,7 +49,6 @@ class SubtitleStreamExtractorTest {
         override fun seekMap(seekMap: SeekMap) = Unit
     }
 
-    /** Declares the tracks it is given as the Matroska extractor would, with the source's flags. */
     private class DeclaringExtractor(private val tracks: List<Pair<Int, Format>>) : Extractor {
         override fun sniff(input: ExtractorInput): Boolean = true
 

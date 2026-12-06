@@ -49,23 +49,18 @@ class WatchRoomViewModelTest {
     private val me = UserSummary(id = 1, name = "Jose", avatar = null)
 
     /**
-     * The room's REST half answered from fields, and its socket as a channel per connection:
-     * closing the channel is the server hanging up, which the real client sees as an EOF.
+     * Closing a connection's channel is the server hanging up, which the real client sees as EOF.
      */
     private class FakeRoomLink(var room: WatchRoomDetail) : WatchRoomLink {
         var join: ApiResult<Unit> = ApiResult.Success(Unit)
-        /** Answers the joins in order; [join] once it runs out. */
         val joinAnswers = ArrayDeque<ApiResult<Unit>>()
         var delete: ApiResult<Unit> = ApiResult.Success(Unit)
         var leave: ApiResult<Unit> = ApiResult.Success(Unit)
-        /** Hold the close's and the save's answers until completed. */
         var deleteGate: CompletableDeferred<Unit>? = null
         var updateGate: CompletableDeferred<Unit>? = null
-        /** Holds the leave's answer until completed, as a server that tells the sockets first. */
         var leaveGate: CompletableDeferred<Unit>? = null
         var update: ApiResult<Unit> = ApiResult.Success(Unit)
         var invite: ApiResult<List<UserSummary>> = ApiResult.Success(emptyList())
-        /** Holds the invite list's answer until completed. */
         var inviteGate: CompletableDeferred<Unit>? = null
         var failSends = false
         var joins = 0
@@ -144,7 +139,6 @@ class WatchRoomViewModelTest {
         subtitleTrack = null,
     )
 
-    /** The view model on runTest's scheduler, its clock that scheduler's, and its room open. */
     private fun test(
         link: FakeRoomLink = FakeRoomLink(detail()),
         block: suspend TestScope.(WatchRoomViewModel, FakeRoomLink) -> Unit,
@@ -535,7 +529,6 @@ class WatchRoomViewModelTest {
         assertEquals(listOf(2L, 3L), (editing.people as IglooRailState.Loaded).items.map { it.id })
         assertFalse(editing.changed)
 
-        // Unchanged, Save sends nothing.
         viewModel.saveInvitees()
         runCurrent()
         assertTrue(link.updates.isEmpty())
@@ -715,7 +708,6 @@ class WatchRoomViewModelTest {
 
         viewModel.onBackground()
         runCurrent()
-        // Maria left while the socket was down; no event reached this TV.
         link.room = detail().copy(members = listOf(me, ana))
         viewModel.onForeground()
         runCurrent()
@@ -724,7 +716,6 @@ class WatchRoomViewModelTest {
 
         val editing = viewModel.uiState.value.editing!!
         assertEquals(setOf(3L), editing.initial)
-        // The owner's own uncheck of Ana stands; Maria is no longer there to invite back.
         assertEquals(emptySet<Long>(), editing.selected)
     }
 
@@ -773,7 +764,6 @@ class WatchRoomViewModelTest {
         assertTrue(viewModel.uiState.value.editing != null)
     }
 
-    // Room A's close fails after a socket event already took this viewer to room B.
     @Test
     fun `a close failure for a room already left does not touch the next one`() = test(
         FakeRoomLink(detail()).apply {
@@ -798,7 +788,6 @@ class WatchRoomViewModelTest {
         assertFalse(state.closing)
     }
 
-    // The TV went to the background before its first frame; someone else started the room meanwhile.
     @Test
     fun `a reconnect that finds the room playing ends a lone start`() = test { viewModel, link ->
         link.emit(snapshot(paused = true, position = 0.0, connected = listOf(1)))

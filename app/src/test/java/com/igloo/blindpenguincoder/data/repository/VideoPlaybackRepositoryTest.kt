@@ -26,10 +26,6 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.junit.runners.Parameterized
 
-/**
- * The player's routes, once per media kind: a movie under `/movies/{id}` and a TV episode under
- * `/shows/episodes/{id}` share every path suffix, query and header verbatim.
- */
 @RunWith(Parameterized::class)
 class VideoPlaybackRepositoryTest(
     private val media: PlaybackMediaRef,
@@ -115,12 +111,10 @@ class VideoPlaybackRepositoryTest(
         assertEquals("5e0f8f2a-9df1-4f2f-8a53-0d9f8f2a9df1", captured.url.parameters["playback_session"])
         assertEquals("90", captured.url.parameters["start"])
         assertEquals("1", captured.url.parameters["audio_track"])
-        // A legacy spec must not leak half a conversion pair onto the wire.
         assertEquals(null, captured.url.parameters["audio_codec"])
         assertEquals(null, captured.url.parameters["audio_channels"])
         // An undeclared device must not send an empty video_codecs, which the server 400s.
         assertEquals(null, captured.url.parameters["video_codecs"])
-        // Only a keepalive ping is refresh-only; this fetch must be free to create the session.
         assertEquals(null, captured.url.parameters["keepalive"])
         assertEquals("Bearer igd_test", captured.headers[HttpHeaders.Authorization])
         val timeouts = requireNotNull(captured.getCapabilityOrNull(HttpTimeoutCapability))

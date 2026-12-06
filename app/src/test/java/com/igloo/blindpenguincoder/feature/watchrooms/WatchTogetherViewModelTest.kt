@@ -50,7 +50,6 @@ class WatchTogetherViewModelTest {
     private val failureMovies = mutableListOf<Long>()
     private val createBodies = mutableListOf<String>()
 
-    /** The server's answers to a create, in order; the last repeats. */
     private var createAnswers = listOf<Pair<HttpStatusCode, String>>(
         HttpStatusCode.Created to createWatchRoomJson(),
     )
@@ -129,7 +128,6 @@ class WatchTogetherViewModelTest {
         assertEquals("remux", body.getValue("mode").jsonPrimitive.content)
         assertEquals(1L, body.getValue("audio_track").jsonPrimitive.long)
         assertFalse("off is left out", "subtitle_track" in body)
-        // In the list's order, as the screen shows them.
         assertEquals(listOf(2L, 3L), body.getValue("invited_user_ids").jsonArray.map { it.jsonPrimitive.long })
         assertFalse(viewModel.uiState.value.shown)
     }
@@ -210,7 +208,6 @@ class WatchTogetherViewModelTest {
         assertEquals(listOf(7L), failureMovies)
         assertEquals(listOf(creationUnderWayNotice("Heat")), failures)
 
-        // On its own movie the running creation comes back as it was.
         viewModel.open(movieId = 42, title = "Heat", presets = presets)
         assertTrue(viewModel.uiState.value.shown)
         assertTrue(viewModel.uiState.value.creating)

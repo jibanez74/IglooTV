@@ -5,7 +5,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.math.abs
 
-/** Guards the motion table in docs/design-system.md section 7. */
+/** Guards the motion table in docs/design-system.md §7. */
 class IglooMotionTest {
 
     @Test
@@ -20,7 +20,6 @@ class IglooMotionTest {
 
     @Test
     fun `the splash hold outlasts the fade that ends it`() {
-        // Otherwise the hand-off starts before the wordmark has finished arriving.
         assertTrue(IglooMotion.SPLASH_HOLD_MS > IglooMotion.PAGE_MS + IglooMotion.STAGGER_MS)
     }
 

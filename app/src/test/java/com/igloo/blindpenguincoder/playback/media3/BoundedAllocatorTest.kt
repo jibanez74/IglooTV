@@ -28,12 +28,10 @@ class BoundedAllocatorTest {
 
     private val clockNanos = AtomicLong(0L)
 
-    /** The fake clock moves past a buffering player's grace. */
     private fun passTheGrace() {
         clockNanos.addAndGet(BoundedAllocator.BUFFERING_GRACE_MS * 1_000_000)
     }
 
-    /** Room for exactly two allocations. */
     private val allocator =
         BoundedAllocator(inner, capBytes = 2L * length, nanoTime = clockNanos::get)
 
@@ -146,7 +144,6 @@ class BoundedAllocatorTest {
         assertEquals(4 * length, allocator.totalBytesAllocated)
 
         held.forEach(allocator::release)
-        // Trimmed as the buffer fell back under the cap; only the last block released is pooled.
         assertEquals(length, inner.unusedBytesAllocated)
     }
 
@@ -218,10 +215,7 @@ class BoundedAllocatorTest {
             return allocation.get()
         }
 
-        /**
-         * Asserts the worker is parked in the allocator's wait, not merely late to start: waits
-         * (bounded) until it has either returned or reached the wait, then requires the latter.
-         */
+        /** Requires the worker parked in the allocator's wait, not merely late to start. */
         fun assertHeld(message: String = "allocated past the cap") {
             val deadline = System.nanoTime() + DONE_MS * 1_000_000
             while (done.count > 0 &&

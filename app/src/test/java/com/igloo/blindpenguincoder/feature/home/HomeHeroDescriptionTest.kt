@@ -4,7 +4,7 @@ import com.igloo.blindpenguincoder.core.ui.ratingBadgeSpec
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
-/** What each hero page says to TalkBack (design-system.md section 11.3.1). */
+/** What each hero page says to TalkBack (§11.3.1). */
 class HomeHeroDescriptionTest {
 
     private val movie = HomeHero(
@@ -70,7 +70,6 @@ class HomeHeroDescriptionTest {
     fun `an episode in progress resumes on a press, every other page opens its title`() {
         assertEquals("Resume Severance S1 E3", heroPressLabel(episodeInProgress))
         assertEquals("Open Heat", heroPressLabel(movie))
-        // A movie in progress opens its page too: only the episode's card resumes.
         assertEquals(
             "Open Heat",
             heroPressLabel(movie.copy(kind = HomeHeroKind.Continue, progressFraction = 0.4f)),

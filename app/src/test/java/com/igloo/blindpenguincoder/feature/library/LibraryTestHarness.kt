@@ -15,27 +15,19 @@ import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
 
-/** Records what a library pane actually asked the backend for, so the paging can be asserted. */
 internal class RoutedHttp {
     val paths = mutableListOf<String>()
     val libraryPages = mutableListOf<String>()
     val likedPages = mutableListOf<String>()
 
-    /** `"genreId:page"` per request, so the path and the cursor assert together. */
     val genrePages = mutableListOf<String>()
     val perPages = mutableListOf<String>()
     val sorts = mutableListOf<String>()
     lateinit var test: TestHttp
 }
 
-/**
- * Routes one library's endpoints under `/api/[resource]` — stats, genres, the library, one
- * genre's list and, where [liked] is given, the liked list; any other request fails the test.
- *
- * The mock engine is put on the caller's test scheduler so a response and the view model share
- * one clock; on its production default a real thread hop escapes `runTest` and every assertion
- * would read state that has not been written yet.
- */
+/** The mock engine runs on the test scheduler: on its default, a thread hop escapes `runTest` and
+ * assertions read state not yet written. */
 @OptIn(ExperimentalCoroutinesApi::class)
 internal fun TestScope.routedLibraryHttp(
     resource: String,
@@ -79,10 +71,6 @@ internal fun TestScope.routedLibraryHttp(
     return routed
 }
 
-/**
- * A tab taking focus and being stayed on: [select], plus the debounce it waits out. Tests
- * about the debounce itself select and drive the clock themselves.
- */
 @OptIn(ExperimentalCoroutinesApi::class)
 internal fun TestScope.afterTabDebounce(select: () -> Unit) {
     select()
@@ -98,10 +86,9 @@ internal fun LibraryUiState.gridIds(): List<Long> =
 
 internal fun HttpRequestData.page(): String = url.parameters["page"].orEmpty()
 
-/** The rows a loaded list holds; a test that reads them has already driven the list to Loaded. */
 internal fun <T> PagedState<T>.items(): List<T> = (content as IglooRailState.Loaded).items
 
-/** Collects a pane's play requests for the rest of the test; cancel the job when done. */
+/** Cancel the returned job when done. */
 internal fun TestScope.collectPlayRequests(
     playRequests: Flow<MusicPlayRequest>,
 ): Pair<MutableList<MusicPlayRequest>, Job> {

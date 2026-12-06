@@ -30,10 +30,9 @@ class PinEntryViewModelTest {
     )
 
     /**
-     * Opens the keypad the way the picker does, and routes only `/user/pin/verify` to [handler] —
-     * the gate itself needs `/auth/user` to keep answering, since the server's `has_pin` is what
-     * puts this screen up and the sign-in behind a verified PIN asks again.
-     */
+     * `/auth/user` must keep answering: its `has_pin` puts the keypad up, and the sign-in behind
+     * the
+     * verified PIN asks again. */
     private suspend fun fixture(handler: MockRequestHandler): Fixture {
         val http = TestHttp { request ->
             if (request.url.encodedPath.endsWith("/user/pin/verify")) {
@@ -63,8 +62,6 @@ class PinEntryViewModelTest {
 
         fixture.viewModel.enter("1234")
 
-        // Signing in behind the verified PIN must not bounce back to the keypad, even though
-        // the user still has a PIN.
         fixture.sessionManager.state.first { it is AppAuthState.Authenticated }
     }
 

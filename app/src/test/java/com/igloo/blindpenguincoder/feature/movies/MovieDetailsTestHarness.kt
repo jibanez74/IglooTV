@@ -19,7 +19,6 @@ import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import org.junit.Rule
 
-/** The movie details page's view model over a routed backend, shared by its test classes. */
 @OptIn(ExperimentalCoroutinesApi::class)
 abstract class MovieDetailsTestHarness {
     @get:Rule
@@ -41,11 +40,8 @@ abstract class MovieDetailsTestHarness {
     ).also { main.closeAfter(it::close) }
 
     /**
-     * `open` fires four requests in parallel; handlers route by path. The mock engine runs on
-     * the caller's scheduler so the responses and the view model share one clock — a real
-     * thread hop can resume after the test has finished and fail whichever test is running by
-     * then (see TestHttp's note on the health probe).
-     */
+     * `open` fires four requests in parallel. The engine shares the caller's scheduler, or a thread
+     * hop can resume after the test ends and fail whichever test is running by then. */
     protected fun TestScope.routedHttp(
         details: MockRequestHandler = { jsonResponse(populatedDetailsJson()) },
         technical: MockRequestHandler = { jsonResponse(technicalDetailsJson()) },

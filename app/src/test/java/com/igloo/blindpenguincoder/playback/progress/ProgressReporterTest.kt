@@ -13,8 +13,6 @@ import org.junit.Test
 
 class ProgressReporterTest {
 
-    // --- shouldSaveProgress ---
-
     @Test
     fun `no save before 15 seconds of actual playback`() {
         assertFalse(shouldSaveProgress(14.9, 100.0, 600.0, null))
@@ -37,8 +35,6 @@ class ProgressReporterTest {
         assertFalse(shouldSaveProgress(40.0, 100.0, 600.0, 14.9))
         assertTrue(shouldSaveProgress(40.0, 100.0, 600.0, 15.0))
     }
-
-    // --- ProgressReporter ---
 
     private class RecordingSave(
         var result: (PlaybackMediaRef) -> ApiResult<WatchedData> = {
@@ -120,8 +116,6 @@ class ProgressReporterTest {
         reporter.saveNow(700.0, 600.0)
         assertEquals(listOf(0.0, 600.0), recorder.requests.map { it.progressSec })
     }
-
-    // --- shouldPersistProgress ---
 
     @Test
     fun `pause, background and exit writes need the position floor or completion`() {

@@ -47,8 +47,8 @@ class ImageUrlResolverTest {
     }
 
     /**
-     * With the server's Download images setting on, a TMDB field holds the server's own copy,
-     * stored at one size; it loads from the origin, where the bearer is attached.
+     * With the server's Download images setting on, a TMDB field holds the server's own one-size
+     * copy.
      */
     @Test
     fun `a downloaded copy is loaded from the server as it is`() {
@@ -82,8 +82,8 @@ class ImageUrlResolverTest {
     }
 
     /**
-     * The half that makes the other half work: `/api/static` is authenticated, so a resolved
-     * avatar is only fetchable if the loader recognizes it as ours and attaches the bearer.
+     * `/api/static` is authenticated, so a resolved avatar loads only if the loader attaches the
+     * bearer.
      */
     @Test
     fun `a resolved avatar is same-origin, so the bearer is attached`() {
@@ -128,7 +128,6 @@ class ImageUrlResolverTest {
         assertNull(serverImageUrl(origin, "   "))
     }
 
-    /** No defined resolution, so it must not be guessed at by pasting onto the origin. */
     @Test
     fun `avatar values that are neither absolute nor rooted are dropped`() {
         assertNull(serverImageUrl(origin, "avatars/7.jpg"))

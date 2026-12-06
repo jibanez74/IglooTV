@@ -51,7 +51,6 @@ class VideoPlayerViewModelTest {
         }
     }
 
-    /** Half-second ticks from [fromSec] to [toSec], all playing — the engine's cadence. */
     private fun VideoPlayerViewModel.play(fromSec: Double, toSec: Double) {
         var position = fromSec
         while (position < toSec) {
@@ -196,7 +195,6 @@ class VideoPlayerViewModelTest {
     fun `a flush within a second of the last dispatched position is skipped`() = test { viewModel ->
         viewModel.play(30.0, 45.0)
         assertEquals(1, requests.size)
-        // ON_PAUSE and ON_STOP both flush the frozen position; only the first says anything.
         viewModel.flushProgress(45.5, 600.0)
         viewModel.flushProgress(45.5, 600.0)
         advanceUntilIdle()
@@ -211,8 +209,6 @@ class VideoPlayerViewModelTest {
     @Test
     fun `an exit at the saved pause position writes nothing more but still refreshes`() =
         test { viewModel ->
-            // A paused player left while the viewer went on watching elsewhere: re-sending the
-            // pause position would roll the newer progress back.
             viewModel.play(0.0, 5.0)
             viewModel.flushProgress(100.0, 600.0)
             advanceUntilIdle()
@@ -284,9 +280,6 @@ class VideoPlayerViewModelTest {
     @Test
     fun `a session that never played writes nothing but still refreshes on exit`() =
         test { viewModel ->
-            // A player restored after the process died sits at its saved position in a new
-            // session; the viewer may have gone on watching elsewhere since, and the page
-            // underneath should show that.
             viewModel.onTick(300.0, 600.0, isPlaying = false)
             viewModel.flushProgress(300.0, 600.0)
             viewModel.endSession(PlaybackMediaRef.Movie(7), 300.0, 600.0)

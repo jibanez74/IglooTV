@@ -35,8 +35,8 @@ class LoginViewModelTest {
     )
 
     /**
-     * The engine answers on the test's scheduler, never on a thread of its own that could resume
-     * the view model on `Dispatchers.Main` while `tearDown` resets it.
+     * The engine answers on the test's scheduler, or it could resume the view model on Main after
+     * `tearDown`.
      */
     private fun TestScope.fixture(handler: MockRequestHandler): Fixture {
         val http = TestHttp(UnconfinedTestDispatcher(testScheduler), handler)
@@ -161,7 +161,6 @@ class LoginViewModelTest {
                 deviceLogins++
                 jsonResponse(deviceTokenJson())
             } else {
-                // The token is issued, then the user fetch fails once before recovering.
                 if (++userFetches == 1) throw IOException("unreachable") else jsonResponse(authUserJson())
             }
         }

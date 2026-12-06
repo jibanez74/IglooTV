@@ -6,10 +6,6 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
 
-/**
- * The shell's own savers come back from a bundle an older or newer build wrote: a rail or launch
- * site that no longer exists restores as no origin and no overlay, never as a crash.
- */
 class ShellSaversTest {
 
     private val scope = SaverScope { true }

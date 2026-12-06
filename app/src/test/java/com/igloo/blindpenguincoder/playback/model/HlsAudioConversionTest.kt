@@ -16,8 +16,6 @@ class HlsAudioConversionTest {
             channels = channels,
         )
 
-    // --- the unreliable predicate ---
-
     @Test
     fun `every dts variant is unreliable at any channel count`() {
         assertTrue(isUnreliableHlsAudio("dts", 6))
@@ -46,8 +44,6 @@ class HlsAudioConversionTest {
         assertFalse(isUnreliableHlsAudio("exotic_new_codec", 6))
         assertFalse(isUnreliableHlsAudio(null, 6))
     }
-
-    // --- the fixed conversion mapping ---
 
     @Test
     fun `dts family converts to e-ac3, multichannel aac to ac3`() {

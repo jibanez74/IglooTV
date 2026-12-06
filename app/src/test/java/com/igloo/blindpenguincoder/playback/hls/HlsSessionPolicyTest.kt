@@ -11,8 +11,6 @@ private const val PLAYLIST = "/api/movies/7/hls/remux/playlist.m3u8"
 
 class HlsSessionPolicyTest {
 
-    // --- resume rewind ---
-
     @Test
     fun `resume rewinds ten seconds and floors to whole seconds`() {
         assertEquals(1790, hlsResumeStartSec(1800.7))
@@ -21,8 +19,6 @@ class HlsSessionPolicyTest {
         assertEquals(0, hlsResumeStartSec(10.0))
         assertEquals(1, hlsResumeStartSec(11.5))
     }
-
-    // --- seek rebase rule ---
 
     @Test
     fun `seeking before the actual start rebases`() {
@@ -59,8 +55,6 @@ class HlsSessionPolicyTest {
         assertTrue(shouldRebasePendingHlsSeek(targetSec = 999.0, pendingStartSec = 1_000))
     }
 
-    // --- capacity retries ---
-
     @Test
     fun `capacity retries honor Retry-After and default to five seconds`() {
         assertEquals(7_000L, capacityRetryDelayMs(attempt = 1, retryAfterSec = 7))
@@ -74,8 +68,6 @@ class HlsSessionPolicyTest {
         assertNull(capacityRetryDelayMs(attempt = 7, retryAfterSec = null))
     }
 
-    // --- session-lost retries ---
-
     @Test
     fun `lost sessions retry three times with a two second spacing`() {
         assertEquals(2_000L, sessionLostRetryDelayMs(attempt = 1))
@@ -83,12 +75,10 @@ class HlsSessionPolicyTest {
         assertNull(sessionLostRetryDelayMs(attempt = 4))
     }
 
-    // --- start budget ---
-
     @Test
     fun `the start budget is shorter than the attempt budgets it bounds`() {
-        // Six capacity attempts alone permit six manifest request timeouts back to back; the
-        // wall-clock ceiling is what keeps that off a loading screen the viewer is watching.
+        // Six capacity attempts alone permit six back-to-back manifest timeouts; the wall-clock
+        // ceiling bounds that.
         val attemptsOnly = HLS_CAPACITY_RETRY_MAX_ATTEMPTS * 5_000L
         assertTrue(HLS_START_TOTAL_BUDGET_MS > attemptsOnly)
         // Each attempt can spend the 90s manifest timeout plus the 5s fallback retry delay.
@@ -103,8 +93,6 @@ class HlsSessionPolicyTest {
         val retryAfterBusyMs = 5_000L + 45_000L
         assertTrue(HLS_START_TOTAL_BUDGET_MS > worstColdStartMs + retryAfterBusyMs)
     }
-
-    // --- Media3 load-error delays ---
 
     @Test
     fun `503 honors Retry-After and outlasts the Media3 default delay`() {
@@ -124,8 +112,8 @@ class HlsSessionPolicyTest {
 
     @Test
     fun `a playlist 503 gets the capacity budget and a segment 503 three fresh attempts`() {
-        // Each segment attempt is a full 120s long-poll on the server, so the capacity budget
-        // held a viewer about 14 minutes on one segment the encoder never reached.
+        // Each segment attempt is a 120s server long-poll; the capacity budget held a viewer ~14
+        // minutes.
         assertEquals(
             9_000L,
             hlsLoadRetryDelayMs(503, PLAYLIST, 9, 6, defaultRetryCount = 3, defaultRetryDelayMs = 5_000L),
@@ -162,7 +150,6 @@ class HlsSessionPolicyTest {
         assertNull(
             hlsLoadRetryDelayMs(500, SEGMENT, null, errorCount = 1, defaultRetryCount = 3, defaultRetryDelayMs = 1_000L),
         )
-        // Anything else keeps Media3's own retries.
         assertEquals(
             1_000L,
             hlsLoadRetryDelayMs(500, PLAYLIST, null, errorCount = 1, defaultRetryCount = 3, defaultRetryDelayMs = 1_000L),
@@ -210,20 +197,13 @@ class HlsSessionPolicyTest {
         )
     }
 
-    // --- recovery spacing ---
-
     @Test
     fun `mid-play recoveries stay two seconds apart`() {
-        // The first of an incident runs at once.
         assertEquals(0L, sessionLostRecoveryDelayMs(lastRecoveryAtMs = 0L, nowMs = 1_000_000L))
-        // A failure right after the last recovery waits out the rest of the spacing.
         assertEquals(1_800L, sessionLostRecoveryDelayMs(lastRecoveryAtMs = 10_000L, nowMs = 10_200L))
         assertEquals(0L, sessionLostRecoveryDelayMs(lastRecoveryAtMs = 10_000L, nowMs = 12_000L))
-        // The last one is still waiting to run: the next waits the full spacing after it, no more.
         assertEquals(2_000L, sessionLostRecoveryDelayMs(lastRecoveryAtMs = 11_800L, nowMs = 10_300L))
     }
-
-    // --- mid-play lost-session recovery ---
 
     @Test
     fun `only video HLS asset 404s recover in place`() {
@@ -278,8 +258,6 @@ class HlsSessionPolicyTest {
         assertEquals(0, sessionLostRecoveriesAt(0, 0L, last))
     }
 
-    // --- end-of-media 404 ---
-
     @Test
     fun `a segment 404 marked past-end is the end of the media`() {
         val pastEnd = mapOf<String?, List<String>>(
@@ -326,8 +304,6 @@ class HlsSessionPolicyTest {
         )
     }
 
-    // --- Retry-After header scan ---
-
     @Test
     fun `Retry-After is found case-insensitively past the null-key status line`() {
         val headers = mapOf<String?, List<String>>(
@@ -348,8 +324,6 @@ class HlsSessionPolicyTest {
             ),
         )
     }
-
-    // --- constants the backend contract pins ---
 
     @Test
     fun `the segment read timeout outlasts the server's two minute long-poll`() {

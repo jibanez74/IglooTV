@@ -47,7 +47,6 @@ class QuickConnectViewModelTest {
         val phase: QuickConnectPhase get() = viewModel.uiState.value.phase
     }
 
-    /** A pairing the server approves on the first poll; [user] answers the user fetch that follows. */
     private fun approvedPairing(user: MockRequestHandler = { jsonResponse(authUserJson()) }) =
         fixture { request ->
             when {
@@ -516,7 +515,6 @@ class QuickConnectViewModelTest {
         f.viewModel.start()
         advanceTimeBy(2_001)
 
-        // The code is consumed at this point, so it must not stay on screen.
         assertEquals(QuickConnectPhase.SigningIn, f.phase)
 
         advanceTimeBy(2_001)
@@ -606,7 +604,6 @@ class QuickConnectViewModelTest {
                 error("unexpected request to ${request.url.encodedPath}")
             }
         }
-        // Mirrors a launch where restore() could not reach the server but the token survived.
         f.http.seedVault(pendingToken = "igd_restored")
 
         f.viewModel.start()

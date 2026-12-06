@@ -52,8 +52,7 @@ class ProfileRepositoryTest {
     }
 
     /**
-     * The vault keeps what the server sent. Resolution happens at render against the origin in
-     * use then, so a profile survives the TV being pointed at a different address.
+     * Resolved at render against the origin then in use, so a profile survives an address change.
      */
     @Test
     fun `an uploaded avatar path is stored unresolved`() = runTest {

@@ -15,8 +15,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * The public-auth exemption is carried by a request attribute rather than a path match,
- * so a route that merely looks like a credential endpoint cannot slip past it.
+ * The public-auth exemption is a request attribute, not a path match, so a look-alike route cannot
+ * slip past.
  */
 class DeviceTokenAuthTest {
 
@@ -124,9 +124,8 @@ class DeviceTokenAuthTest {
         fixture.credentials.set(ActiveCredential(7, "igd_active"))
         val signals = backgroundScope.collectSignals(fixture)
 
-        // A revoke of the credential it is carrying: "already gone" is the outcome it asked for,
-        // so it must not be reported as a lost session — nor emitted at all, since the bus keeps
-        // one slot and would drop a genuine 401 from a concurrent request to make room.
+        // Revoking the credential it carries: not a lost session, and not emitted at all, since the
+        // bus keeps one slot and would drop a genuine 401 to make room.
         fixture.client.get("http://igloo.test:8080/api/auth/logout") { expectingUnauthorized() }
         yield()
 

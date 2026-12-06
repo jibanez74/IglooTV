@@ -1,8 +1,8 @@
 package com.igloo.blindpenguincoder.core.storage
 
 /**
- * Reversible stand-in; AndroidKeyStore is unavailable on the JVM. Reversal rather
- * than identity, so a test can tell a stored blob from the plaintext it came from.
+ * AndroidKeyStore is unavailable on the JVM; reversal, not identity, so a blob differs from its
+ * plaintext.
  */
 class FakeSecretCipher(
     var failEncrypt: Boolean = false,

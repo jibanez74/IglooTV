@@ -15,8 +15,6 @@ class VideoPlayerStateMachineTest {
         .onEvent(VideoPlayerEvent.IsPlayingChanged(true))
         .onEvent(VideoPlayerEvent.Time(position, duration))
 
-    // --- resume ---
-
     @Test
     fun `resume choice moves awaiting-resume to loading at the chosen start and nothing else`() {
         val awaiting = VideoPlayerState(phase = VideoPlayerPhase.AwaitingResume, durationSec = 7200.0)
@@ -34,8 +32,6 @@ class VideoPlayerStateMachineTest {
             awaiting.onEvent(VideoPlayerEvent.Buffering).phase,
         )
     }
-
-    // --- ready / play / pause / buffering ---
 
     @Test
     fun `ready lands on paused until playback actually starts`() {
@@ -90,8 +86,6 @@ class VideoPlayerStateMachineTest {
         )
     }
 
-    // --- duration and time ---
-
     @Test
     fun `a known duration never shrinks back to zero`() {
         val state = playing(duration = 600.0)
@@ -108,8 +102,6 @@ class VideoPlayerStateMachineTest {
             0.0,
         )
     }
-
-    // --- seeking ---
 
     @Test
     fun `seek target clamps into the playable range`() {
@@ -133,8 +125,6 @@ class VideoPlayerStateMachineTest {
             0.0,
         )
     }
-
-    // --- ended ---
 
     @Test
     fun `ended pins the position to the duration`() {
@@ -166,8 +156,6 @@ class VideoPlayerStateMachineTest {
         assertEquals(ended, ended.onSeekApplied(10.0))
     }
 
-    // --- errors ---
-
     @Test
     fun `the first error is sticky`() {
         val failed = playing().onEvent(VideoPlayerEvent.Error("The stream stopped."))
@@ -190,8 +178,6 @@ class VideoPlayerStateMachineTest {
         assertEquals(VideoPlayerPhase.Error, state.phase)
     }
 
-    // --- tracks ---
-
     @Test
     fun `tracks changed replaces both menus and survives every phase`() {
         val audio = listOf(TrackOption("0:0", "English · 5.1 surround", selected = true))
@@ -200,13 +186,10 @@ class VideoPlayerStateMachineTest {
         assertEquals(audio, state.audioOptions)
         assertEquals(subtitles, state.subtitleOptions)
 
-        // Even under an error the menus keep their last real content.
         val failed = state.onEvent(VideoPlayerEvent.Error("boom"))
             .onEvent(VideoPlayerEvent.TracksChanged(emptyList(), emptyList()))
         assertTrue(failed.audioOptions.isEmpty())
     }
-
-    // --- quality options ---
 
     @Test
     fun `quality options replace the menu and the selected mark follows re-emits`() {
@@ -223,8 +206,6 @@ class VideoPlayerStateMachineTest {
             state.onEvent(VideoPlayerEvent.QualityOptionsChanged(switched, PlaybackMode.Remux)).qualityOptions,
         )
     }
-
-    // --- status narration ---
 
     @Test
     fun `a status message shows while waiting and ready clears it`() {

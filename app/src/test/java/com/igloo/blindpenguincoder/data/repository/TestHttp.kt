@@ -79,10 +79,8 @@ class TestHttp(
     val videoPlaybackRepository = VideoPlaybackRepository(VideoPlaybackApi(client, serverUrl))
     val watchRoomRepository = WatchRoomRepository(WatchRoomApi(client, serverUrl))
 
-    /** A minted token is held pending until its owner is known. */
     fun pendingToken() = profileStore.vault.pendingToken
 
-    /** A session manager over this stack, its clock frozen unless a test passes [elapsed]. */
     fun sessionManager(
         scope: CoroutineScope,
         settings: ServerSettingsStore = ServerSettingsStore(InMemoryPreferencesDataStore()),
@@ -93,7 +91,6 @@ class TestHttp(
         authRepository, profiles, settings, serverUrl, authEvents, scope, imageCache, elapsed, networkAccess,
     )
 
-    /** A session manager restored over [profiles] with [TEST_SERVER] saved: two or more is the picker. */
     suspend fun restoredSession(scope: CoroutineScope, vararg profiles: StoredProfile): SessionManager {
         val manager = sessionManager(scope, savedServerSettings())
         seedVault(*profiles)
@@ -101,7 +98,6 @@ class TestHttp(
         return manager
     }
 
-    /** Puts profiles in the vault without going through a sign-in. */
     fun seedVault(
         vararg profiles: StoredProfile,
         activeUserId: Long? = null,
@@ -130,13 +126,11 @@ fun testStoredProfile(
     lastUsedAtEpochMillis = lastUsedAtEpochMillis,
 )
 
-/** A settings store with [TEST_SERVER] saved, as the server screen's connect leaves it. */
 suspend fun savedServerSettings() = ServerSettingsStore(InMemoryPreferencesDataStore()).apply { save(TEST_SERVER) }
 
 val SessionManager.picker: AppAuthState.ChooseProfile
     get() = state.value as AppAuthState.ChooseProfile
 
-/** Picks the stored profile [userId] off the picker, as a press on its tile would. */
 suspend fun SessionManager.signInAsStored(userId: Long): SignInResult =
     signInAs(picker.profiles.first { it.userId == userId })
 
@@ -144,12 +138,8 @@ fun testServerAddress(origin: String = "http://igloo.test:8080"): ServerAddress 
     (parseServerAddress(origin) as ServerAddressParseResult.Valid).address
 
 /**
- * [dispatcher] must be backed by the caller's test scheduler, and the mock engine is put on it
- * too so the probe's `withTimeout` and the response it is waiting for share one clock. The
- * probe's production default is `Dispatchers.IO`, and a real thread hop escapes `runTest`: the
- * probe can resume after the test has finished and, for a caller on `Dispatchers.Main`, after
- * `resetMain()` has run — which then fails whichever unrelated test is running by then.
- */
+ * [dispatcher] must be the test's scheduler: the probe's default `Dispatchers.IO` escapes `runTest`
+ * and can resume after `resetMain()`, failing whichever later test is running. */
 fun testServerHealthProbe(
     handler: MockRequestHandler,
     timeoutMillis: Long = 10_000,
@@ -167,10 +157,8 @@ fun testServerHealthProbe(
     dispatcher = dispatcher,
 )
 
-/** The server's error envelope; its message, "nope", is what a failure's notice reads. */
 internal const val ERROR_BODY = """{"error":true,"message":"nope"}"""
 
-/** A 500 with [ERROR_BODY]. */
 fun MockRequestHandleScope.serverError(): HttpResponseData =
     jsonResponse(ERROR_BODY, HttpStatusCode.InternalServerError)
 
@@ -193,7 +181,6 @@ fun sqlNullInt64Json(value: Long?): String =
 fun sqlNullFloat64Json(value: Double?): String =
     if (value != null) """{"Float64":$value,"Valid":true}""" else """{"Float64":0,"Valid":false}"""
 
-/** One `GET /movies/latest` list entry in the Go `sql.Null*` wire shapes. */
 fun latestMovieJson(
     id: Long = 1,
     title: String = "Heat",
@@ -205,7 +192,6 @@ fun latestMovieJson(
 fun latestMoviesJson(vararg movies: String): String =
     """{"error":false,"message":"latest movies","data":{"movies":[${movies.joinToString(",")}]}}"""
 
-/** One `GET /movies/library` list entry: the latest-movie shape plus a certification. */
 fun movieLibraryItemJson(
     id: Long = 1,
     title: String = "Heat",
@@ -216,7 +202,6 @@ fun movieLibraryItemJson(
     """"year":${sqlNullInt64Json(year)},""" +
     """"certification":${sqlNullStringJson(certification)}}"""
 
-/** A `GET /movies/library` page. The paging counts are what the grid's tail is driven by. */
 fun moviesLibraryJson(
     page: Long = 1,
     perPage: Long = 48,
@@ -231,7 +216,6 @@ fun moviesLibraryJson(
 fun moviesStatsJson(totalMovies: Long = 1): String =
     """{"error":false,"message":"movie stats","data":{"total_movies":$totalMovies}}"""
 
-/** One `GET /movies/genres` list entry. */
 fun movieGenreWithCountJson(
     id: Long = 7,
     tag: String = "Action",
@@ -243,7 +227,6 @@ fun movieGenreWithCountJson(
 fun moviesGenresJson(vararg genres: String): String =
     """{"error":false,"message":"movie genres","data":{"genres":[${genres.joinToString(",")}]}}"""
 
-/** One `GET /shows/library` list entry: the show's name and premiere year plus a certification. */
 fun showLibraryItemJson(
     id: Long = 40,
     name: String = "Severance",
@@ -254,7 +237,6 @@ fun showLibraryItemJson(
     """"premiere_year":${sqlNullInt64Json(premiereYear)},""" +
     """"certification":${sqlNullStringJson(certification)}}"""
 
-/** A `GET /shows/library` page: the movie page's shape under a `shows` key. */
 fun showsLibraryJson(
     page: Long = 1,
     perPage: Long = 48,
@@ -270,7 +252,6 @@ fun showsStatsJson(totalShows: Long = 1, totalSeasons: Long = 1, totalEpisodes: 
     """{"error":false,"message":"show stats","data":{"total_shows":$totalShows,""" +
     """"total_seasons":$totalSeasons,"total_episodes":$totalEpisodes}}"""
 
-/** One `GET /shows/genres` list entry. */
 fun showGenreWithCountJson(
     id: Long = 7,
     tag: String = "Comedy",
@@ -282,7 +263,6 @@ fun showGenreWithCountJson(
 fun showsGenresJson(vararg genres: String): String =
     """{"error":false,"message":"show genres","data":{"genres":[${genres.joinToString(",")}]}}"""
 
-/** One `GET /shows/latest` entry, in the contract's full shape. */
 fun latestShowJson(
     id: Long = 40,
     name: String = "Severance",
@@ -294,7 +274,6 @@ fun latestShowJson(
 fun latestShowsJson(vararg shows: String): String =
     """{"error":false,"message":"latest shows","data":{"shows":[${shows.joinToString(",")}]}}"""
 
-/** One `ShowSeasonSummary`, in the contract's full shape. */
 fun showSeasonSummaryJson(
     seasonNumber: Long,
     id: Long = seasonNumber + 100,
@@ -305,11 +284,7 @@ fun showSeasonSummaryJson(
         """"poster_path":${sqlNullStringJson(null)},"tmdb_episode_count":${sqlNullInt64Json(9)},""" +
         """"available_episode_count":$availableEpisodes}"""
 
-/**
- * A `GET /shows/details/{id}` body. The show carries every field the contract requires, so the
- * fixture exercises `ignoreUnknownKeys` the way the live route does; the related lists default to
- * empty, and `crew` always is (the client does not read it).
- */
+/** Carries every contract-required field so `ignoreUnknownKeys` runs as on the live route. */
 fun showDetailsJson(
     id: Long = 40,
     name: String = "Severance",
@@ -368,7 +343,6 @@ fun showDetailsJson(
     }}
 """.trimIndent()
 
-/** One `ShowCastCredit`, in the contract's full shape. */
 fun showCastCreditJson(
     artistId: Long = 3,
     artistName: String = "Adam Scott",
@@ -381,16 +355,13 @@ fun showCastCreditJson(
     """"tmdb_id":${artistId + 1000},"artist_name":"$artistName",""" +
     """"artist_profile":${sqlNullStringJson(profilePath)}}"""
 
-/** One `ShowPerson` (a creator), in the contract's full shape. */
 fun showPersonJson(id: Long = 2, name: String = "Dan Erickson"): String =
     """{"id":$id,"tmdb_id":${id + 1000},"name":"$name","profile":${sqlNullStringJson(null)}}"""
 
-/** One `ShowNetwork`, in the contract's full shape. */
 fun showNetworkJson(id: Long = 1, name: String = "Apple TV+"): String =
     """{"id":$id,"name":"$name","logo":${sqlNullStringJson("/apple.png")},""" +
         """"country":${sqlNullStringJson(null)}}"""
 
-/** One `ShowEpisode` of a season list, in the contract's full shape. */
 fun showEpisodeJson(
     id: Long = 900,
     episodeNumber: Long = 1,
@@ -409,13 +380,11 @@ fun showEpisodeJson(
     """"progress_sec":${sqlNullFloat64Json(progressSec)},""" +
     """"duration_sec":${sqlNullFloat64Json(durationSec)},"watched":$watched}"""
 
-/** A `GET /shows/{id}/seasons/{n}/episodes` body; the season summary is the one the client ignores. */
 fun showSeasonEpisodesJson(seasonNumber: Long = 1, vararg episodes: String): String =
     """{"error":false,"message":"season episodes","data":{""" +
         """"season":${showSeasonSummaryJson(seasonNumber, availableEpisodes = episodes.size.toLong())},""" +
         """"episodes":[${episodes.joinToString(",")}]}}"""
 
-/** One `GET /continue-watching` movie entry: the latest-movie shape plus a kind and progress. */
 fun continueWatchingMovieJson(
     id: Long = 1,
     title: String = "Heat",
@@ -433,7 +402,7 @@ fun continueWatchingMovieJson(
         """"progress_sec":$progressSec,"duration_sec":$durationSec}"""
 }
 
-/** One `GET /continue-watching` episode entry; title, poster and year describe the show. */
+/** Title, poster and year describe the show, not the episode. */
 fun continueWatchingEpisodeJson(
     id: Long = 900,
     showTitle: String = "Severance",
@@ -454,7 +423,7 @@ fun continueWatchingEpisodeJson(
 fun continueWatchingJson(vararg items: String): String =
     """{"error":false,"message":"continue watching","data":{"items":[${items.joinToString(",")}]}}"""
 
-/** One `GET /music/albums/latest` list entry; covers arrive as absolute Spotify URLs. */
+/** Covers arrive as absolute Spotify URLs. */
 fun simpleAlbumJson(
     id: Long = 1,
     title: String = "Help!",
@@ -467,7 +436,6 @@ fun simpleAlbumJson(
 fun latestAlbumsJson(vararg albums: String): String =
     """{"error":false,"message":"latest albums","data":{"albums":[${albums.joinToString(",")}]}}"""
 
-/** The full album row `GET /music/albums/details/{id}` returns under `album`. */
 fun albumJson(
     id: Long = 1,
     title: String = "Help!",
@@ -485,7 +453,7 @@ fun albumJson(
     """"cover":${sqlNullStringJson(cover)},""" +
     """"created_at":"2026-01-01T00:00:00Z","updated_at":"2026-01-01T00:00:00Z"}"""
 
-/** One album-details track row (the contract's `AlbumTrack`); `duration` is milliseconds. */
+/** `duration` is milliseconds. */
 fun albumTrackJson(
     id: Long = 1,
     title: String = "Yesterday",
@@ -502,7 +470,6 @@ fun albumTrackJson(
     """"channel_layout":"$channelLayout","bit_rate":$bitRate,""" +
     """"album_id":${sqlNullInt64Json(albumId)},"musician_id":${sqlNullInt64Json(musicianId)}}"""
 
-/** One album-details artist: a full musician row on the wire; the model reads a subset. */
 fun albumArtistJson(
     id: Long = 4,
     name: String = "The Beatles",
@@ -513,7 +480,7 @@ fun albumArtistJson(
 fun trackGenreJson(trackId: Long = 1, genreId: Long = 12, tag: String = "Rock"): String =
     """{"track_id":$trackId,"genre_id":$genreId,"tag":"$tag"}"""
 
-/** A `GET /music/albums/details/{id}` payload; `total_duration` is milliseconds. */
+/** `total_duration` is milliseconds. */
 fun albumDetailsJson(
     album: String = albumJson(),
     tracks: List<String> = listOf(albumTrackJson()),
@@ -528,7 +495,6 @@ fun albumDetailsJson(
     """"album_genres":[${albumGenres.joinToString(",") { "\"$it\"" }}],""" +
     """"total_duration":$totalDurationMs}}"""
 
-/** One `GET /music/albums` page; the same `SimpleAlbum` rows as the latest-albums rail. */
 fun albumsJson(
     albums: List<String>,
     total: Long = albums.size.toLong(),
@@ -538,7 +504,7 @@ fun albumsJson(
 ): String = """{"error":false,"message":"albums","data":{"albums":[${albums.joinToString(",")}],""" +
     """"total":$total,"page":$page,"per_page":$perPage,"total_pages":$totalPages}}"""
 
-/** One `GET /music/musicians` list entry; no `sort_name` — the server sorts by it but keeps it. */
+/** No `sort_name`: the server sorts by it but does not send it. */
 fun simpleMusicianJson(
     id: Long = 4,
     name: String = "The Beatles",
@@ -558,7 +524,6 @@ fun musiciansJson(
     """"musicians":[${musicians.joinToString(",")}],""" +
     """"total":$total,"page":$page,"per_page":$perPage,"total_pages":$totalPages}}"""
 
-/** The full musician row `GET /music/musicians/{id}` returns under `musician`. */
 fun musicianJson(
     id: Long = 4,
     name: String = "The Beatles",
@@ -569,7 +534,6 @@ fun musicianJson(
     """"thumb":${sqlNullStringJson(thumb)},""" +
     """"created_at":"2026-01-01T00:00:00Z","updated_at":"2026-01-01T00:00:00Z"}"""
 
-/** One discography entry of a musician-details payload. */
 fun musicianAlbumJson(
     id: Long = 1,
     title: String = "Help!",
@@ -581,7 +545,7 @@ fun musicianAlbumJson(
     """"year":${sqlNullInt64Json(year)},"release_date":${sqlNullStringJson(releaseDate)},""" +
     """"track_count":$trackCount}"""
 
-/** One track of a musician-details payload: its album, no musician columns; `duration` is ms. */
+/** `duration` is milliseconds. */
 fun musicianTrackJson(
     id: Long = 900,
     title: String = "Yesterday",
@@ -593,7 +557,7 @@ fun musicianTrackJson(
     """"bit_rate":900000,"album_id":${sqlNullInt64Json(albumId)},""" +
     """"album_title":${sqlNullStringJson(albumTitle)},"album_cover":${sqlNullStringJson(albumCover)}}"""
 
-/** A `GET /music/musicians/{id}` payload; `total_duration` is milliseconds. */
+/** `total_duration` is milliseconds. */
 fun musicianDetailsJson(
     musician: String = musicianJson(),
     albums: List<String> = listOf(musicianAlbumJson()),
@@ -607,8 +571,7 @@ fun musicianDetailsJson(
     """"total_duration":$totalDurationMs}}"""
 
 /**
- * One library track row (`GET /music/tracks`, `/music/tracks/shuffle`). `duration` is
- * milliseconds; the album and musician columns are LEFT JOINs, hence the wrappers.
+ * `duration` is milliseconds; the album and musician columns are LEFT JOINs, hence the wrappers.
  */
 fun trackListItemJson(
     id: Long = 900,
@@ -625,7 +588,6 @@ fun trackListItemJson(
     """"musician_id":${sqlNullInt64Json(musicianId)},""" +
     """"musician_name":${sqlNullStringJson(musicianName)}}"""
 
-/** A `GET /music/tracks` window; `has_more` is the cursor, `total` the library count. */
 fun tracksJson(
     tracks: List<String>,
     total: Long = tracks.size.toLong(),
@@ -648,10 +610,7 @@ fun musicStatsJson(albums: Long = 12, tracks: Long = 150, musicians: Long = 9): 
     """{"error":false,"message":"stats","data":{"total_albums":$albums,"total_tracks":$tracks,""" +
     """"total_musicians":$musicians}}"""
 
-/**
- * One `GET /tmdb/movies/in-theaters` list entry. TMDB fields are plain values, not `sql.Null*`
- * wrappers; every field the contract requires is emitted even though the model maps a subset.
- */
+/** TMDB fields are plain values, not `sql.Null*` wrappers. */
 fun theaterMovieJson(
     id: Int = 1,
     title: String = "Heat 2",
@@ -668,9 +627,7 @@ fun theaterMoviesJson(vararg movies: String): String =
     """{"error":false,"message":"movies in theaters","data":{"movies":[${movies.joinToString(",")}]}}"""
 
 /**
- * `GET /tmdb/movies/{id}` payload — the in-theaters detail screen's one read. The server marshals
- * plain Go values rather than `sql.Null*` wrappers, so only the lists can arrive as `null` (which
- * the nullable parameters here reproduce); a string it has nothing for arrives as `""`.
+ * Plain Go values, not `sql.Null*`: only the lists can be `null`; a missing string arrives as `""`.
  */
 fun tmdbMovieJson(
     id: Int = 21,
@@ -753,10 +710,6 @@ fun tmdbCountryReleaseDatesJson(
 private fun jsonArrayOrNull(values: List<String>?): String =
     values?.joinToString(",", prefix = "[", postfix = "]") ?: "null"
 
-/**
- * `GET /movies/details/{id}` payload: the movie plus its related lists. The lists default empty;
- * details-screen tests pass populated entries from the builders below.
- */
 fun movieDetailsJson(
     id: Long = 1,
     title: String = "Heat",
@@ -887,7 +840,6 @@ fun chapterJson(
     ownerKey: String = "movie_id",
 ): String = """{"id":$id,"title":"$title","start_time":$startTimeSec,"$ownerKey":1}"""
 
-/** `GET /movies/{id}/technical-details` payload; `movie` is the file's playback subset. */
 fun technicalDetailsJson(
     mimeType: String = "video/x-matroska",
     videoStreams: List<String> = listOf(videoStreamJson()),
@@ -905,7 +857,7 @@ fun technicalDetailsJson(
     }}
 """.trimIndent()
 
-/** `GET /shows/episodes/{id}/technical-details` payload; stream rows carry `file_id`, not `movie_id`. */
+/** Stream rows carry `file_id`, not `movie_id`. */
 fun episodeTechnicalDetailsJson(
     mimeType: String = "video/x-matroska",
     durationSec: Double? = 3300.0,
@@ -924,7 +876,6 @@ fun episodeTechnicalDetailsJson(
     }}
 """.trimIndent()
 
-/** `GET /shows/episodes/{id}` payload: the episode player's header. */
 fun episodePlaybackJson(
     episodeId: Long = 900,
     showId: Long = 40,
@@ -948,7 +899,6 @@ fun episodePlaybackJson(
     }}
 """.trimIndent()
 
-/** A populated `next_episode`: the episode the player offers and advances to. */
 fun upNextEpisodeJson(
     id: Long = 901,
     seasonNumber: Long = 1,
@@ -963,7 +913,7 @@ fun upNextEpisodeJson(
     """"progress_sec":${sqlNullFloat64Json(progressSec)},"duration_sec":${sqlNullFloat64Json(durationSec)},""" +
     """"watched":$watched}"""
 
-/** `GET …/watch-progress` payload — plain JSON nulls, not `sql.Null*` wrappers. */
+/** Plain JSON nulls, not `sql.Null*` wrappers. */
 fun watchProgressJson(
     progressSec: Double? = null,
     durationSec: Double? = null,
@@ -985,8 +935,7 @@ fun watchedUpdateJson(movieId: Long = 1, watched: Boolean = true): String =
 fun episodeWatchedJson(episodeId: Long = 900, watched: Boolean = true): String =
     """{"error":false,"message":"watched updated","data":{"episode_id":$episodeId,"watched":$watched}}"""
 
-/** `GET /auth/user` payload; `has_pin` is required by the contract. */
-/** A minted device token, as login sends it; [status] is the field quick-connect's redeem adds. */
+/** [status] is only sent by quick-connect's redeem. */
 fun deviceTokenJson(token: String = "igd_test", status: String? = null): String = """
     {"error":false,"data":{${status?.let { "\"status\":\"$it\"," }.orEmpty()}"token":"$token","device":{
         "id":9,"name":"Shield","platform":"android_tv","app_version":"0.1.0",
@@ -1007,11 +956,9 @@ fun authUserJson(
     }}}
 """.trimIndent()
 
-/** One category of `GET /search`: its top rows and its full match count. */
 fun searchSectionJson(results: List<String>, total: Long = results.size.toLong()): String =
     """{"results":[${results.joinToString(",")}],"total":$total}"""
 
-/** `GET /search`; every category present, empty ones as `{"results":[],"total":0}`. */
 fun searchAllJson(
     query: String = "help",
     movies: String = searchSectionJson(emptyList()),
@@ -1022,7 +969,6 @@ fun searchAllJson(
 ): String = """{"error":false,"message":"search","data":{"query":"$query","movies":$movies,""" +
     """"shows":$shows,"albums":$albums,"musicians":$musicians,"tracks":$tracks}}"""
 
-/** One `GET /search/{category}` page; the rows are whatever that category's list route sends. */
 fun searchPageJson(
     results: List<String>,
     query: String = "help",
@@ -1034,11 +980,9 @@ fun searchPageJson(
     """"results":[${results.joinToString(",")}],"total":$total,"page":$page,""" +
     """"per_page":$perPage,"total_pages":$totalPages}}"""
 
-/** A `UserSummary`: a room's owner or one of its members. */
 fun userSummaryJson(id: Long = 1, name: String = "Maria", avatar: String? = null): String =
     """{"id":$id,"name":"$name","avatar":${avatar?.let { "\"$it\"" }}}"""
 
-/** One `GET /watch-rooms` entry, with the fields the client leaves undecoded. */
 fun watchRoomJson(
     id: Long = 1,
     movieTitle: String = "Heat",
@@ -1051,7 +995,6 @@ fun watchRoomJson(
     """"members":[${members.joinToString(",")}],"playback_mode":"direct","is_owner":$isOwner,""" +
     """"created_at":"2026-11-12 18:30:00"}"""
 
-/** `GET /watch-rooms/{id}`: the list item's fields plus the room's fixed tracks. */
 fun watchRoomDetailJson(
     id: Long = 1,
     movieId: Long = 101,
@@ -1071,9 +1014,7 @@ fun watchRoomDetailJson(
 fun watchRoomsJson(vararg rooms: String): String =
     """{"error":false,"message":"watch rooms","data":{"rooms":[${rooms.joinToString(",")}]}}"""
 
-/** `POST /watch-rooms`'s answer: the new room's id. */
 fun createWatchRoomJson(roomId: Long = 12): String = """{"error":false,"data":{"room_id":$roomId}}"""
 
-/** `GET /users`: everyone a room can invite, as [userSummaryJson]-shaped entries with an email. */
 fun inviteUsersJson(vararg users: String): String =
     """{"error":false,"data":{"users":[${users.joinToString(",")}]}}"""

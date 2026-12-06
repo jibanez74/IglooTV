@@ -68,8 +68,6 @@ class ReadOnlyDetailsLoaderTest {
         }
     }
 
-    // Two re-reads of the same page (a watch room's member change, then a reconnect): the older
-    // answer arriving last must not replace the newer one.
     @Test
     fun `an older read of the same page cannot land over a newer refresh`() = runTest {
         val pending = mutableListOf<Continuation<ApiResult<String>>>()

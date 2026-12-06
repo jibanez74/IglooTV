@@ -4,12 +4,6 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
 
-/**
- * The recogniser's answers as the pane reads them: a hypothesis is the query trimmed, nothing
- * usable is no match, each error code is its own failure, and every outcome that produced no
- * query has the one line the header says — the error codes spelled out, as `SpeechRecognizer`
- * defines them.
- */
 class VoiceSearchOutcomeTest {
 
     @Test

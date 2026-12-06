@@ -51,7 +51,6 @@ class MovieRepositoryTest {
             assertEquals("/api/movies/library", captured.url.encodedPath)
             assertEquals("2", captured.url.parameters["page"])
             assertEquals("48", captured.url.parameters["per_page"])
-            // The wire spelling, not the Kotlin constant name.
             assertEquals("asc", captured.url.parameters["sort"])
             assertEquals("Bearer igd_test", captured.headers[HttpHeaders.Authorization])
         }
@@ -66,7 +65,6 @@ class MovieRepositoryTest {
                     totalPages = 2,
                     movies = arrayOf(
                         movieLibraryItemJson(id = 5, title = "Heat"),
-                        // A movie the scanner never matched: no poster, no year, no rating.
                         movieLibraryItemJson(
                             id = 6,
                             title = "Unmatched",

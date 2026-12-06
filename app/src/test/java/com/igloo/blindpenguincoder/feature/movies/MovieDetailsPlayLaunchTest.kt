@@ -25,11 +25,6 @@ import org.junit.Test
 import io.ktor.client.engine.mock.MockRequestHandler
 import io.ktor.http.HttpStatusCode
 
-/**
- * The Play press: [MovieDetailsViewModel.requestPlayback] assembling the request and running the
- * pre-flight gate. The mapping itself is covered in [VideoPlayRequestMappingTest]; here the
- * subject is the launch decision and where a refusal lands.
- */
 @OptIn(ExperimentalCoroutinesApi::class)
 class MovieDetailsPlayLaunchTest : MovieDetailsTestHarness() {
     /** A fixture whose default track the automatic audio conversion does not cover. */
@@ -87,14 +82,12 @@ class MovieDetailsPlayLaunchTest : MovieDetailsTestHarness() {
 
         viewModel.requestPlayback()
 
-        // Refused with guidance, never silently switched to Remux.
         val notice = requireNotNull(viewModel.uiState.value.playbackNotice)
         assertTrue(notice.contains("Dolby TrueHD"))
         assertTrue(notice.contains("English · 5.1 surround"))
         assertTrue(notice.contains("Playback Settings"))
     }
 
-    /** A picture nothing can decode is refused like an undecodable track, naming the codec. */
     @Test
     fun `an undecodable video blocks a direct launch onto the details notice`() = runTest {
         val technical = technicalDetailsJson(
@@ -112,7 +105,9 @@ class MovieDetailsPlayLaunchTest : MovieDetailsTestHarness() {
         assertTrue(notice.contains("Playback Settings"))
     }
 
-    /** DTS-family tracks are the engine's Remux conversion's to handle — the gate lets them by. */
+    /**
+     * DTS-family tracks are the engine's Remux conversion's to handle, so the gate lets them by.
+     */
     @Test
     fun `a dts track launches under direct even with no decoder or passthrough`() = runTest {
         // The fixture's default track is DTS-HD MA 5.1.
@@ -140,10 +135,6 @@ class MovieDetailsPlayLaunchTest : MovieDetailsTestHarness() {
         assertNull(viewModel.uiState.value.playbackNotice)
     }
 
-    /**
-     * A refusal's advice can only be followed on this page, so it is the page's alone: it never
-     * takes the write-failure channel that follows the user out, and closing drops it.
-     */
     @Test
     fun `a refusal stays on the page and closing the page drops it`() = runTest {
         val viewModel = viewModel(routedHttp(technical = truehdTechnical)) { _, _ -> false }

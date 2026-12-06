@@ -32,7 +32,6 @@ class MusicRepositoryTest {
         assertEquals("The Beatles", album.musician.orNull())
     }
 
-    /** The route takes none, so a stray one would be a contract invention. */
     @Test
     fun `latest albums sends no query parameters`() = runTest {
         var request: HttpRequestData? = null
@@ -95,7 +94,6 @@ class MusicRepositoryTest {
             assertEquals("stereo", data.tracks[0].channelLayout)
             assertEquals(900_000L, data.tracks[0].bitRate)
             assertEquals(459_000L, data.totalDuration)
-            // A full musician row on the wire; the fields the page does not read are ignored.
             assertEquals("The Beatles", data.artists.single().name)
             assertEquals("Ambient", data.trackGenres.single().tag)
             assertEquals(900L, data.trackGenres.single().trackId)
@@ -119,8 +117,6 @@ class MusicRepositoryTest {
 
         assertEquals(listOf(4L, null), data.tracks.map { it.musicianId.orNull() })
     }
-
-    // --- paged lists ---
 
     @Test
     fun `albums hits the contract path with page and per_page and decodes the counts`() = runTest {
@@ -222,8 +218,6 @@ class MusicRepositoryTest {
         assertEquals(250_000L, data.totalDuration)
     }
 
-    // --- track list ---
-
     /** Not `page`/`per_page`: this route is the one music list that pages by window. */
     @Test
     fun `tracks sends limit and offset and decodes the cursor`() = runTest {
@@ -262,7 +256,6 @@ class MusicRepositoryTest {
         assertEquals("Bearer igd_test", captured.headers[HttpHeaders.Authorization])
         val data = (result as ApiResult.Success).value
         assertEquals(listOf(900L, 901L), data.tracks.map { it.id })
-        // Milliseconds on the wire, delivered untouched.
         assertEquals(125_000L, data.tracks[0].duration)
         assertEquals("The Beatles", data.tracks[0].musicianName.orNull())
         assertEquals(4L, data.tracks[0].musicianId.orNull())
@@ -289,13 +282,11 @@ class MusicRepositoryTest {
         assertEquals("/api/music/tracks/shuffle", captured.url.encodedPath)
         assertEquals("50", captured.url.parameters["limit"])
         assertEquals("1,2,3", captured.url.parameters["exclude"])
-        // The track list's rows, with no paging counts around them.
         val tracks = (result as ApiResult.Success).value.tracks
         assertEquals(listOf(12L, 34L), tracks.map { it.id })
         assertEquals("The Beatles", tracks[0].musicianName.orNull())
     }
 
-    /** The first batch has nothing to exclude; an empty `exclude=` would be a contract invention. */
     @Test
     fun `shuffle omits exclude when there is nothing to exclude`() = runTest {
         var request: HttpRequestData? = null
@@ -309,8 +300,6 @@ class MusicRepositoryTest {
         assertNull(requireNotNull(request).url.parameters["exclude"])
         assertTrue((result as ApiResult.Success).value.tracks.isEmpty())
     }
-
-    // --- likes and stats ---
 
     @Test
     fun `liked track ids decode to a set`() = runTest {

@@ -19,8 +19,6 @@ class AuthRepositoryTest {
 
     private fun repo(http: TestHttp) = http.authRepository
 
-    /** A minted token is held pending until its owner is known. */
-
     private suspend fun TestHttp.activate(token: String) = profiles.setPending(token)
 
     @Test
@@ -224,7 +222,6 @@ class AuthRepositoryTest {
             assertEquals("Bearer igd_old", request.headers[HttpHeaders.Authorization])
             jsonResponse("""{"error":false,"message":"logged out"}""")
         }
-        // The active credential belongs to the new pairing, not the token being revoked.
         http.activate("igd_new")
 
         val result = repo(http).logout(bearerOverride = "igd_old")
@@ -265,8 +262,6 @@ class AuthRepositoryTest {
             assertEquals(HttpMethod.Delete, request.method)
             assertEquals("$TEST_SERVER/auth/logout", request.url.toString())
             assertEquals("Bearer igd_test", request.headers[HttpHeaders.Authorization])
-            // The request declares that its own 401 is the outcome it wants, so the auth plugin
-            // does not read it as a lost session.
             assertTrue(request.attributes.contains(ExpectedUnauthorizedAttribute))
             jsonResponse("""{"error":false,"message":"logged out"}""")
         }
@@ -286,8 +281,8 @@ class AuthRepositoryTest {
 
         val result = repo(http).logout()
 
-        // The repository stays honest about the status; treating it as success is the session
-        // layer's call, since only it knows the token was meant to die.
+        // Treating this as success is the session layer's call: only it knows the token was meant
+        // to die.
         assertEquals(AppError.Unauthorized, (result as ApiResult.Failure).error)
     }
 }

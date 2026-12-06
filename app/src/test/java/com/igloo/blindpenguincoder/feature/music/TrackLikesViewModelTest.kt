@@ -26,7 +26,6 @@ class TrackLikesViewModelTest {
     @get:Rule
     val main = MainDispatcherRule()
 
-    /** Records the writes in order so FIFO per track can be asserted. */
     private class Routed {
         val toggled = mutableListOf<Long>()
         var seeds = 0
@@ -105,7 +104,6 @@ class TrackLikesViewModelTest {
         assertEquals(listOf(3L), routed.toggled)
     }
 
-    /** Two presses are two toggles, written in order; the last response is the truth. */
     @Test
     fun `presses on one track are written FIFO and the last response wins`() = runTest {
         val gate = CompletableDeferred<Unit>()
@@ -143,7 +141,6 @@ class TrackLikesViewModelTest {
         model.toggle(3)
 
         assertTrue(model.uiState.value.notice != null)
-        // The optimistic flip was rolled back by the re-read, and the track is settled.
         assertEquals(true, model.uiState.value.isLiked(3))
         assertTrue(model.uiState.value.pendingIds.isEmpty())
         assertEquals(2, seedCalls)
@@ -187,7 +184,6 @@ class TrackLikesViewModelTest {
         assertEquals(setOf(3L, 5L), model.uiState.value.likedIds)
     }
 
-    /** A seed landing under a press must not paint over the value the press owns. */
     @Test
     fun `a seed in flight does not overwrite a pending press`() = runTest {
         val seedGate = CompletableDeferred<Unit>()
@@ -211,7 +207,6 @@ class TrackLikesViewModelTest {
         assertEquals(false, model.uiState.value.isLiked(3))
 
         seedGate.complete(Unit)
-        // The server still says 3 is liked; the pending press wins until it settles.
         assertEquals(false, model.uiState.value.isLiked(3))
         assertEquals(true, model.uiState.value.isLiked(5))
 

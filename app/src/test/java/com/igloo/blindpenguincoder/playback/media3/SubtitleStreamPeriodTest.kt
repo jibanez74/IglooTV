@@ -17,8 +17,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class SubtitleStreamPeriodTest {
-
-    /** A subtitle stream's period: its loader state and position, as the test sets them. */
     private class FakeStream : MediaPeriod {
         var loading = false
         var nextLoadUs = 0L
@@ -81,7 +79,6 @@ class SubtitleStreamPeriodTest {
 
     @Test
     fun aStreamLoadingOnItsOwnHoldsNoOtherLoaderBack() {
-        // Its last cue at 10 s, the server reading on toward the next one.
         val stream = FakeStream().apply {
             loading = true
             nextLoadUs = 10_000_000
@@ -92,8 +89,6 @@ class SubtitleStreamPeriodTest {
 
     @Test
     fun aStreamThatStoppedReportsItsPositionSoItIsContinued() {
-        // Prepared, restarted after a seek, or paused for a continue: the merged source has to
-        // see where it is to call it again.
         val stream = FakeStream().apply {
             loading = false
             nextLoadUs = 10_000_000

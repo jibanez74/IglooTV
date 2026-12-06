@@ -27,8 +27,6 @@ class PlaybackGateTest {
         canPlayAudioMime = { canPlay },
     )
 
-    // --- over a built request ---
-
     private val request = VideoPlayRequest(
         media = PlaybackMediaRef.Episode(900),
         title = "Severance · S1 E3 · In Perpetuity",
@@ -76,8 +74,6 @@ class PlaybackGateTest {
         )
     }
 
-    // --- mode gating ---
-
     @Test
     fun `direct with a playable codec proceeds`() {
         assertEquals(PlaybackGateResult.Proceed, gate())
@@ -90,8 +86,6 @@ class PlaybackGateTest {
             assertEquals(PlaybackGateResult.Proceed, gate(mode = mode, canPlay = false))
         }
     }
-
-    // --- capability gating ---
 
     @Test
     fun `an unplayable codec is blocked naming the codec, the track, and the remux way out`() {
@@ -114,7 +108,6 @@ class PlaybackGateTest {
         assertEquals(PlaybackGateResult.Proceed, gate(codec = "exotic_new_codec", canPlay = false))
     }
 
-    /** Tracks the engine converts via Remux are never refused, capability notwithstanding. */
     @Test
     fun `codecs covered by the automatic audio conversion proceed even when unplayable`() {
         assertEquals(PlaybackGateResult.Proceed, gate(codec = "dts", canPlay = false))
@@ -128,7 +121,6 @@ class PlaybackGateTest {
         )
     }
 
-    /** Stereo AAC is outside the conversion's scope; its gate outcome is capability's as ever. */
     @Test
     fun `stereo aac still answers to capability alone`() {
         assertEquals(PlaybackGateResult.Proceed, gate(codec = "aac", channels = 2))
@@ -136,8 +128,6 @@ class PlaybackGateTest {
             gate(codec = "aac", channels = 2, canPlay = false) is PlaybackGateResult.Blocked,
         )
     }
-
-    // --- video capability gating ---
 
     /** Media3 plays a DivX 3 AVI's sound over a black screen; the gate must stop it first. */
     @Test
@@ -181,7 +171,6 @@ class PlaybackGateTest {
         }
     }
 
-    /** The audio conversion cannot bring back a picture, so it never excuses the video. */
     @Test
     fun `undecodable video is blocked even over a track the audio conversion covers`() {
         assertTrue(
@@ -189,8 +178,6 @@ class PlaybackGateTest {
                 is PlaybackGateResult.Blocked,
         )
     }
-
-    // --- codec → MIME table ---
 
     @Test
     fun `codec names map to media3 mime types`() {

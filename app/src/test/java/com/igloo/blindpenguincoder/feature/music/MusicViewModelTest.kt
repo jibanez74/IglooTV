@@ -32,18 +32,12 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 
-/**
- * The Music pane's paging machine: each tab loads on first selection and keeps its pages, a
- * tab merely crossed by the d-pad requests nothing, the two grids page by `page`/`per_page`
- * while the track list pages by `limit`/`offset`, and the three playback launches map the
- * loaded rows the way the web client does.
- */
+/** The grids page by `page`/`per_page`, the track list by `limit`/`offset`. */
 @OptIn(ExperimentalCoroutinesApi::class)
 class MusicViewModelTest {
     @get:Rule
     val main = MainDispatcherRule()
 
-    /** Records what each tab asked the backend for, so the paging can be asserted. */
     private class RoutedHttp {
         val musicianPages = mutableListOf<String>()
         val albumPages = mutableListOf<String>()
@@ -104,17 +98,12 @@ class MusicViewModelTest {
     private fun tracksPage(offset: Long, ids: LongRange, total: Long, hasMore: Boolean) =
         tracksJson(ids.map { trackListItemJson(id = it, title = "Track $it") }, total, offset, 50, hasMore)
 
-    /** The host's start effect is what fires the first load; there is no fetch in `init`. */
+    /** The host's start effect fires the first load; `init` fetches nothing. */
     private fun loaded(http: RoutedHttp) = MusicViewModel(http.test.musicRepository).also { it.refresh() }
 
     private fun TestScope.landOn(model: MusicViewModel, tab: MusicTab) = afterTabDebounce { model.selectTab(tab) }
 
-    // --- wiring ---
-
-    /**
-     * The host wires the pane through `actions()`; a lambda bound to the wrong method would
-     * pass every other suite.
-     */
+    /** A lambda bound to the wrong method would pass every other suite. */
     @Test
     fun `the pane's actions are bound to the view model's methods`() = runTest {
         val http = routedHttp(
@@ -159,8 +148,6 @@ class MusicViewModelTest {
         job.cancel()
     }
 
-    // --- first load ---
-
     @Test
     fun `start loads the stats and the selected tab only`() = runTest {
         val http = routedHttp()
@@ -188,8 +175,6 @@ class MusicViewModelTest {
         assertEquals(2, http.statsCalls)
         assertEquals(listOf("1"), http.musicianPages)
     }
-
-    // --- tabs ---
 
     @Test
     fun `a tab taking focus highlights at once but waits out the debounce before requesting`() = runTest {
@@ -247,7 +232,6 @@ class MusicViewModelTest {
 
         landOn(model, MusicTab.Albums)
         assertTrue(model.uiState.value.albums.content is IglooRailState.Error)
-        // The other tab is untouched: a switch cannot fail, only a tab's own page can.
         assertEquals(listOf(1L, 2L, 3L), model.uiState.value.musicians.items().map { it.id })
         assertNull(model.uiState.value.notice)
 
@@ -258,8 +242,6 @@ class MusicViewModelTest {
         assertEquals(listOf(5L, 6L), model.uiState.value.albums.items().map { it.id })
         assertEquals(1, model.uiState.value.albums.contentGeneration)
     }
-
-    // --- appending ---
 
     @Test
     fun `load more pages the selected grid by page and dedupes and ends at the last page`() = runTest {
@@ -323,8 +305,6 @@ class MusicViewModelTest {
         assertEquals(listOf("1", "2", "2"), http.musicianPages)
     }
 
-    // --- refresh ---
-
     @Test
     fun `refresh keeps the content on screen and reports a failure as a notice`() = runTest {
         var calls = 0
@@ -342,8 +322,6 @@ class MusicViewModelTest {
         assertFalse(model.uiState.value.refreshing)
         assertEquals(2, http.statsCalls)
     }
-
-    // --- playback launches ---
 
     @Test
     fun `a row's play queues the loaded list from that row`() = runTest {
