@@ -16,14 +16,14 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.session.MediaSession
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
-import com.igloo.blindpenguincoder.playback.model.MusicPlayRequest
-import com.igloo.blindpenguincoder.playback.model.MusicPlayTrack
-import com.igloo.blindpenguincoder.playback.model.MusicQueueSource
-import org.junit.After
+import com.igloo.blindpenguincoder.ReleaseOnMainRule
+import com.igloo.blindpenguincoder.readOnMain
+import com.igloo.blindpenguincoder.testAlbumPlayRequest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.ByteArrayOutputStream
@@ -38,33 +38,15 @@ import java.io.ByteArrayOutputStream
 @RunWith(AndroidJUnit4::class)
 class MusicMediaSessionTest {
 
-    private val instrumentation = InstrumentationRegistry.getInstrumentation()
-    private val context = instrumentation.targetContext
+    private val context = InstrumentationRegistry.getInstrumentation().targetContext
 
-    private val toRelease = mutableListOf<Pair<MediaSession, ExoPlayer>>()
-
-    @After
-    fun releaseAll() {
-        instrumentation.runOnMainSync {
-            toRelease.forEach { (session, player) ->
-                session.release()
-                player.release()
-            }
-            toRelease.clear()
-        }
-    }
+    @get:Rule
+    val releases = ReleaseOnMainRule()
 
     private fun album(
         artistName: String? = "The Beatles",
         coverUrl: String? = "https://i.scdn.co/image/help.jpg",
-    ) = MusicPlayRequest(
-        source = MusicQueueSource.Album(albumId = 11, title = "Help!"),
-        startIndex = 0,
-        tracks = listOf(
-            MusicPlayTrack(901, "Yesterday", 125.0, artistName, "Help!", coverUrl),
-            MusicPlayTrack(902, "Ticket to Ride", 190.0, artistName, "Help!", coverUrl),
-        ),
-    )
+    ) = testAlbumPlayRequest(trackCount = 2, artistName = artistName, coverUrl = coverUrl)
 
     /**
      * A real player and session over a TEST-NET address that never answers, so the queue's
@@ -73,8 +55,12 @@ class MusicMediaSessionTest {
      */
     private fun buildSession(): Pair<MediaSession, ExoPlayer> {
         val request = album()
-        lateinit var built: Pair<MediaSession, ExoPlayer>
-        instrumentation.runOnMainSync {
+        return releases.track(
+            release = { (session, player) ->
+                session.release()
+                player.release()
+            },
+        ) {
             val player = ExoPlayer.Builder(context).build()
             player.setMediaItems(
                 request.tracks.map { track ->
@@ -85,15 +71,13 @@ class MusicMediaSessionTest {
                         .build()
                 },
             )
-            built = buildMusicMediaSession(
+            buildMusicMediaSession(
                 context = context,
                 player = player,
                 sessionKey = request.source.sessionKey,
                 artworkDataSourceFactory = DefaultDataSource.Factory(context),
             ) to player
         }
-        toRelease += built
-        return built
     }
 
     @Test
@@ -116,9 +100,8 @@ class MusicMediaSessionTest {
     @Test
     fun everyQueueItemCarriesItsOwnMetadataSoTheSystemFollowsAutoAdvance() {
         val (_, player) = buildSession()
-        var titles = emptyList<String>()
-        instrumentation.runOnMainSync {
-            titles = (0 until player.mediaItemCount).map {
+        val titles = readOnMain {
+            (0 until player.mediaItemCount).map {
                 player.getMediaItemAt(it).mediaMetadata.title.toString()
             }
         }
@@ -140,8 +123,7 @@ class MusicMediaSessionTest {
     @Test
     fun theSessionAdvertisesTheQueueCommandsTheTransportRowImplements() {
         val (_, player) = buildSession()
-        var commands = Player.Commands.EMPTY
-        instrumentation.runOnMainSync { commands = player.availableCommands }
+        val commands = readOnMain { player.availableCommands }
         assertTrue(commands.contains(Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM))
         assertTrue(commands.contains(Player.COMMAND_SEEK_TO_PREVIOUS))
     }
@@ -169,14 +151,10 @@ class MusicMediaSessionTest {
     fun twoLiveSessionsCoexistAcrossAnErrorRetry() {
         // Construction order mirrors the Retry path: the replacement exists before the
         // original is released. Duplicate session ids would throw right here.
-        val (first, firstPlayer) = buildSession()
+        val first = buildSession()
         val (second, _) = buildSession()
-        assertNotEquals(first.id, second.id)
+        assertNotEquals(first.first.id, second.id)
 
-        instrumentation.runOnMainSync {
-            first.release()
-            firstPlayer.release()
-        }
-        toRelease.removeAt(0)
+        releases.releaseNow(first)
     }
 }

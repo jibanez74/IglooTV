@@ -4,10 +4,11 @@ import android.webkit.WebView
 import android.widget.FrameLayout
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
-import org.junit.After
+import com.igloo.blindpenguincoder.ReleaseOnMainRule
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
@@ -23,24 +24,12 @@ class YouTubeIFrameEngineTest {
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val context = instrumentation.targetContext
 
-    private val engines = mutableListOf<TrailerPlayerEngine>()
+    @get:Rule
+    val releases = ReleaseOnMainRule()
 
-    @After
-    fun releaseAll() {
-        instrumentation.runOnMainSync {
-            engines.forEach { it.release() }
-            engines.clear()
-        }
-    }
-
-    private fun surface(): FrameLayout {
-        lateinit var built: TrailerPlayerEngine
-        instrumentation.runOnMainSync {
-            built = youTubeIFrameEngine(context, "abc123", "https://example.invalid")
-            engines += built
-        }
-        return built.surface() as FrameLayout
-    }
+    private fun surface(): FrameLayout = releases.track({ it.release() }) {
+        youTubeIFrameEngine(context, "abc123", "https://example.invalid")
+    }.surface() as FrameLayout
 
     private fun surfaceWebView(): WebView = surface().getChildAt(0) as WebView
 

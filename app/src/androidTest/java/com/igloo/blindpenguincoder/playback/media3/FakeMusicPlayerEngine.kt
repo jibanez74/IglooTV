@@ -1,9 +1,8 @@
 package com.igloo.blindpenguincoder.playback.media3
 
+import com.igloo.blindpenguincoder.playback.RecordingFakeEngine
 import com.igloo.blindpenguincoder.playback.model.MusicPlayTrack
 import com.igloo.blindpenguincoder.playback.model.MusicPlayerEvent
-import kotlinx.coroutines.flow.MutableSharedFlow
-import kotlinx.coroutines.flow.SharedFlow
 
 /**
  * The test-side [MusicPlayerEngine]: records the commands the chrome sends and lets a test emit
@@ -18,26 +17,7 @@ class FakeMusicPlayerEngine(
      * which the reducer treats as "keep what you have".
      */
     private val trackDurationsSec: List<Double> = emptyList(),
-) : MusicPlayerEngine {
-
-    private val _events = MutableSharedFlow<MusicPlayerEvent>(replay = 64)
-    override val events: SharedFlow<MusicPlayerEvent> = _events
-
-    val commands = mutableListOf<String>()
-
-    /**
-     * The transport traffic alone. Lifecycle notifications are excluded because registering a
-     * lifecycle observer replays the current state — every screen mount logs a "hostResumed"
-     * that transport assertions have no business being coupled to.
-     */
-    val playbackCommands: List<String>
-        get() = commands.filterNot { it == "hostPaused" || it == "hostResumed" }
-
-    var released = false
-        private set
-    var releaseCount = 0
-        private set
-    private var hostActive = true
+) : RecordingFakeEngine<MusicPlayerEvent>(), MusicPlayerEngine {
 
     override fun startPlayback(
         startTrackIndex: Int,
@@ -101,15 +81,5 @@ class FakeMusicPlayerEngine(
         if (released) return
         hostActive = true
         commands += "hostResumed"
-    }
-
-    override fun release() {
-        if (released) return
-        releaseCount++
-        released = true
-    }
-
-    fun emit(event: MusicPlayerEvent) {
-        check(_events.tryEmit(event)) { "event buffer full" }
     }
 }

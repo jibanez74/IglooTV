@@ -4,9 +4,8 @@ import android.view.View
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.viewinterop.AndroidView
+import com.igloo.blindpenguincoder.playback.RecordingFakeEngine
 import com.igloo.blindpenguincoder.playback.model.VideoPlayerEvent
-import kotlinx.coroutines.flow.MutableSharedFlow
-import kotlinx.coroutines.flow.SharedFlow
 
 /**
  * The test-side [VideoPlayerEngine]: records the commands the chrome sends and lets a test emit
@@ -14,10 +13,8 @@ import kotlinx.coroutines.flow.SharedFlow
  * network. The [FakeTrailerPlayerEngine] recipe, extended with the movie seam's start and
  * track-selection members.
  */
-class FakeVideoPlayerEngine : VideoPlayerEngine {
+class FakeVideoPlayerEngine : RecordingFakeEngine<VideoPlayerEvent>(), VideoPlayerEngine {
 
-    private val _events = MutableSharedFlow<VideoPlayerEvent>(replay = 64)
-    override val events: SharedFlow<VideoPlayerEvent> = _events
     override var currentAudioTypeIndex: Int? = null
         private set
     override var currentSubtitleTypeIndex: Int? = null
@@ -27,22 +24,6 @@ class FakeVideoPlayerEngine : VideoPlayerEngine {
     val subtitleTypeIndices = mutableMapOf<String, Int>()
     var surfaceCreateCount = 0
         private set
-
-    val commands = mutableListOf<String>()
-
-    /**
-     * The transport traffic alone. Lifecycle notifications are excluded because registering a
-     * lifecycle observer replays the current state — every screen mount logs a "hostResumed"
-     * that transport assertions have no business being coupled to.
-     */
-    val playbackCommands: List<String>
-        get() = commands.filterNot { it == "hostPaused" || it == "hostResumed" }
-
-    var released = false
-        private set
-    var releaseCount = 0
-        private set
-    private var hostActive = true
 
     @Composable
     override fun VideoSurface(modifier: Modifier) {
@@ -128,15 +109,5 @@ class FakeVideoPlayerEngine : VideoPlayerEngine {
         if (released) return
         hostActive = true
         commands += "hostResumed"
-    }
-
-    override fun release() {
-        if (released) return
-        releaseCount++
-        released = true
-    }
-
-    fun emit(event: VideoPlayerEvent) {
-        check(_events.tryEmit(event)) { "event buffer full" }
     }
 }

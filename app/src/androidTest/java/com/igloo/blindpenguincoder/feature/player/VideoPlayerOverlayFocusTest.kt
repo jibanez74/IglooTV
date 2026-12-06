@@ -27,7 +27,6 @@ import com.igloo.blindpenguincoder.core.error.ApiResult
 import com.igloo.blindpenguincoder.core.error.AppError
 import com.igloo.blindpenguincoder.core.ui.IglooRailState
 import com.igloo.blindpenguincoder.data.model.WatchedData
-import com.igloo.blindpenguincoder.data.model.PlaybackMode
 import com.igloo.blindpenguincoder.feature.home.HomeHeroState
 import com.igloo.blindpenguincoder.feature.home.HomeUiState
 import com.igloo.blindpenguincoder.feature.movies.MovieDetailsUiState
@@ -49,6 +48,7 @@ import com.igloo.blindpenguincoder.testContinueHero
 import com.igloo.blindpenguincoder.testContinueItems
 import com.igloo.blindpenguincoder.testMovieDetails
 import com.igloo.blindpenguincoder.testShowDetailsState
+import com.igloo.blindpenguincoder.testVideoPlayRequest
 import kotlinx.coroutines.flow.MutableSharedFlow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -72,19 +72,12 @@ class VideoPlayerOverlayFocusTest {
     @get:Rule(order = 1)
     val composeRule = createComposeRule()
 
-    private val playRequest = VideoPlayRequest(
+    private val playRequest = testVideoPlayRequest(
         media = PlaybackMediaRef.Movie(1),
-        title = "Heat",
-        posterUrl = null,
-        mimeType = "video/x-matroska",
-        mode = PlaybackMode.Direct,
         audioTypeIndex = 0,
-        subtitleTypeIndex = null,
         audioTracks = listOf(
             PlayableAudioTrack(label = "English · 5.1 surround", codec = "dts", channels = 6),
         ),
-        resumeAtSec = null,
-        durationSec = 7200.0,
     )
 
     private val episodeRequest = playRequest.copy(

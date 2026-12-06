@@ -6,6 +6,7 @@ import android.os.SystemClock
 import android.view.KeyEvent
 import androidx.media3.session.MediaSession
 import androidx.test.platform.app.InstrumentationRegistry
+import com.igloo.blindpenguincoder.readOnMain
 import org.junit.Assert.fail
 
 /**
@@ -26,15 +27,6 @@ internal fun waitFor(
         SystemClock.sleep(20)
     }
     throw AssertionError("timed out waiting for $what${detail()}")
-}
-
-internal fun onMain(block: () -> Unit) = InstrumentationRegistry.getInstrumentation().runOnMainSync(block)
-
-/** [read]'s value, read on the main thread the player lives on. */
-internal fun <T> readOnMain(read: () -> T): T {
-    var value: Result<T>? = null
-    onMain { value = runCatching(read) }
-    return checkNotNull(value).getOrThrow()
 }
 
 /** Reads [read] on the main thread until it gives [expected], or fails with [failure]. */

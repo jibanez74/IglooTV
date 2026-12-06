@@ -14,7 +14,9 @@ import androidx.media3.datasource.HttpDataSource
 import androidx.media3.datasource.TransferListener
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import com.igloo.blindpenguincoder.ReleaseOnMainRule
 import com.igloo.blindpenguincoder.data.model.PlaybackMode
+import com.igloo.blindpenguincoder.onMain
 import com.igloo.blindpenguincoder.playback.hls.HLS_SEEK_SETTLE_MS
 import com.igloo.blindpenguincoder.playback.hls.HLS_SESSION_LOST_MAX_ATTEMPTS
 import com.igloo.blindpenguincoder.playback.hls.HlsManifestResult
@@ -29,16 +31,18 @@ import com.igloo.blindpenguincoder.playback.model.TrackOption
 import com.igloo.blindpenguincoder.playback.model.TransportCommand
 import com.igloo.blindpenguincoder.playback.model.VideoPlayRequest
 import com.igloo.blindpenguincoder.playback.model.VideoPlayerEvent
+import com.igloo.blindpenguincoder.readOnMain
+import com.igloo.blindpenguincoder.testVideoPlayRequest
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
-import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
@@ -57,16 +61,12 @@ class ExoVideoPlayerEngineTest {
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val context = instrumentation.targetContext
 
-    private val stopScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
-    private val engines = mutableListOf<VideoPlayerEngine>()
+    @get:Rule
+    val releases = ReleaseOnMainRule()
 
-    @After
-    fun releaseAll() {
-        instrumentation.runOnMainSync {
-            engines.forEach { it.release() }
-            engines.clear()
-        }
-        stopScope.cancel()
+    // Tracked first, so it is cancelled only after every engine has been released.
+    private val stopScope = releases.track({ it.cancel() }) {
+        CoroutineScope(SupervisorJob() + Dispatchers.Main)
     }
 
     /** [pathPrefix] lets a test put the session assets under the server's real `/api` routes. */
@@ -112,19 +112,12 @@ class ExoVideoPlayerEngineTest {
         ),
         subtitleTypeIndex: Int? = null,
         subtitleTracks: List<PlayableSubtitleTrack> = listOf(PlayableSubtitleTrack(label = "English")),
-    ) = VideoPlayRequest(
-        media = PlaybackMediaRef.Movie(7),
-        title = "Heat",
-        posterUrl = null,
-        mimeType = "video/x-matroska",
+    ) = testVideoPlayRequest(
         mode = mode,
         videoCodec = videoCodec,
-        audioTypeIndex = null,
         subtitleTypeIndex = subtitleTypeIndex,
         audioTracks = audioTracks,
         subtitleTracks = subtitleTracks,
-        resumeAtSec = null,
-        durationSec = 7200.0,
     )
 
     private fun engine(
@@ -133,25 +126,20 @@ class ExoVideoPlayerEngineTest {
         canPlayAudioMime: (String, Int?) -> Boolean = { _, _ -> true },
         canPlayVideoMime: (String) -> Boolean = { true },
         hlsDataSourceFactory: DataSource.Factory = DefaultHttpDataSource.Factory(),
-    ): VideoPlayerEngine {
-        lateinit var built: VideoPlayerEngine
-        instrumentation.runOnMainSync {
-            built = ExoVideoPlayerEngine(
-                context = context,
-                request = request,
-                services = VideoPlaybackServices(
-                    progressiveDataSourceFactory = DefaultHttpDataSource.Factory(),
-                    hlsDataSourceFactory = hlsDataSourceFactory,
-                    directStreamUrl = { "https://203.0.113.1/movies/${it.id}/stream" },
-                    hlsSessionApi = api,
-                    canPlayVideoMime = canPlayVideoMime,
-                    canPlayAudioMime = canPlayAudioMime,
-                    stopScope = stopScope,
-                ),
-            )
-            engines += built
-        }
-        return built
+    ): VideoPlayerEngine = releases.track({ it.release() }) {
+        ExoVideoPlayerEngine(
+            context = context,
+            request = request,
+            services = VideoPlaybackServices(
+                progressiveDataSourceFactory = DefaultHttpDataSource.Factory(),
+                hlsDataSourceFactory = hlsDataSourceFactory,
+                directStreamUrl = { "https://203.0.113.1/movies/${it.id}/stream" },
+                hlsSessionApi = api,
+                canPlayVideoMime = canPlayVideoMime,
+                canPlayAudioMime = canPlayAudioMime,
+                stopScope = stopScope,
+            ),
+        )
     }
 
     private fun VideoPlayerEngine.errors(): List<VideoPlayerEvent.Error> =
@@ -717,11 +705,8 @@ class ExoVideoPlayerEngineTest {
             ?.id
 
     /** Reads the live selection parameters on the main thread via the instrumentation seam. */
-    private fun selectionParameters(engine: VideoPlayerEngine): TrackSelectionParameters {
-        lateinit var params: TrackSelectionParameters
-        onMain { params = (engine as ExoVideoPlayerEngine).currentTrackSelectionParameters }
-        return params
-    }
+    private fun selectionParameters(engine: VideoPlayerEngine): TrackSelectionParameters =
+        readOnMain { (engine as ExoVideoPlayerEngine).currentTrackSelectionParameters }
 
     @Test
     fun switchingToHlsWithABitmapSubtitleKeepsItOn() {

@@ -70,6 +70,7 @@ import com.igloo.blindpenguincoder.playback.model.VideoPlayRequest
 import com.igloo.blindpenguincoder.playback.model.VideoPlayerEvent
 import com.igloo.blindpenguincoder.playback.model.playbackModeLabel
 import com.igloo.blindpenguincoder.pressBack
+import com.igloo.blindpenguincoder.testVideoPlayRequest
 import kotlinx.coroutines.CompletableDeferred
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -123,26 +124,6 @@ class VideoPlayerScreenTest {
 
     private lateinit var lifecycleOwner: TestLifecycleOwner
 
-    private fun playRequest(
-        resumeAtSec: Double? = null,
-        chapters: List<PlaybackChapter> = emptyList(),
-        mode: PlaybackMode = PlaybackMode.Direct,
-        subtitleTypeIndex: Int? = null,
-        subtitleTracks: List<PlayableSubtitleTrack> = emptyList(),
-    ) = VideoPlayRequest(
-        media = PlaybackMediaRef.Movie(7),
-        title = "Heat",
-        posterUrl = null,
-        mimeType = "video/x-matroska",
-        mode = mode,
-        audioTypeIndex = null,
-        subtitleTypeIndex = subtitleTypeIndex,
-        subtitleTracks = subtitleTracks,
-        resumeAtSec = resumeAtSec,
-        durationSec = 7200.0,
-        chapters = chapters,
-    )
-
     private val upNextEpisode = UpNextEpisode(
         id = 901,
         seasonNumber = 1,
@@ -153,7 +134,7 @@ class VideoPlayerScreenTest {
     )
 
     /** An episode with one to follow, two hours long like the movie so the tick helpers serve both. */
-    private fun episodeRequest(resumable: Boolean = false, durationSec: Double? = 7200.0) = playRequest().copy(
+    private fun episodeRequest(resumable: Boolean = false, durationSec: Double? = 7200.0) = testVideoPlayRequest().copy(
         media = PlaybackMediaRef.Episode(900),
         title = "Severance · S1 E3 · In Perpetuity",
         durationSec = durationSec,
@@ -161,7 +142,7 @@ class VideoPlayerScreenTest {
     )
 
     /** What the host prepares for the hand-off: the next episode at its saved position, no prompt. */
-    private val nextRequest = playRequest(resumeAtSec = 600.0).copy(
+    private val nextRequest = testVideoPlayRequest(resumeAtSec = 600.0).copy(
         media = PlaybackMediaRef.Episode(901),
         title = "Severance · S1 E4 · The You You Are",
         episode = EpisodeContext(seasonNumber = 1),
@@ -182,7 +163,7 @@ class VideoPlayerScreenTest {
         PlaybackChapter(title = "The Heist", startTimeSec = 1800.0),
     )
 
-    private fun setContent(request: VideoPlayRequest = playRequest()) {
+    private fun setContent(request: VideoPlayRequest = testVideoPlayRequest()) {
         engine = FakeVideoPlayerEngine()
         currentRequest = request
         engineRequests.clear()
@@ -230,7 +211,7 @@ class VideoPlayerScreenTest {
         composeRule.waitForIdle()
     }
 
-    private fun setRestorableContent(request: VideoPlayRequest = playRequest()) {
+    private fun setRestorableContent(request: VideoPlayRequest = testVideoPlayRequest()) {
         savedRequests.clear()
         closes = 0
         failProgressSaves = false
@@ -332,7 +313,7 @@ class VideoPlayerScreenTest {
         roomReports.clear()
         roomStarts.clear()
         room = roomAt(playhead, generation = 1, startPlaying = startPlaying)
-        setContent(playRequest(resumeAtSec = playhead?.positionSec).copy(watchRoomId = 7, promptForResume = false))
+        setContent(testVideoPlayRequest(resumeAtSec = playhead?.positionSec).copy(watchRoomId = 7, promptForResume = false))
     }
 
     private fun startPlaying() {
@@ -475,7 +456,7 @@ class VideoPlayerScreenTest {
 
     @Test
     fun resumePromptGatesStartAndResumeStartsAtThePosition() {
-        setContent(playRequest(resumeAtSec = 900.0))
+        setContent(testVideoPlayRequest(resumeAtSec = 900.0))
 
         // No decision, no playback — and the prompt owns focus.
         assertEquals(emptyList<String>(), engine.playbackCommands)
@@ -495,7 +476,7 @@ class VideoPlayerScreenTest {
 
     @Test
     fun startOverStartsFromTheBeginning() {
-        setContent(playRequest(resumeAtSec = 900.0))
+        setContent(testVideoPlayRequest(resumeAtSec = 900.0))
 
         composeRule.onNodeWithTag("movie_resume")
             .performKeyInput { pressKey(Key.DirectionDown) }
@@ -542,7 +523,7 @@ class VideoPlayerScreenTest {
 
     @Test
     fun playingIntentResumeChoiceAndPositionRestoreWithAutoplay() {
-        setRestorableContent(playRequest(resumeAtSec = 900.0))
+        setRestorableContent(testVideoPlayRequest(resumeAtSec = 900.0))
         composeRule.onNodeWithTag("movie_resume")
             .performKeyInput { pressKey(Key.DirectionCenter) }
         startPlaying()
@@ -565,7 +546,7 @@ class VideoPlayerScreenTest {
 
     @Test
     fun backDuringTheResumePromptLeavesThePlayer() {
-        setContent(playRequest(resumeAtSec = 900.0))
+        setContent(testVideoPlayRequest(resumeAtSec = 900.0))
 
         composeRule.pressBack()
 
@@ -772,7 +753,7 @@ class VideoPlayerScreenTest {
     // the next one, before the first tick, starts from the saved position.
     @Test
     fun aSystemSeekDroppedAtTheResumeQuestionLeavesNothingBehind() {
-        setContent(playRequest(resumeAtSec = 900.0))
+        setContent(testVideoPlayRequest(resumeAtSec = 900.0))
         engine.emit(VideoPlayerEvent.SessionSeekBy(15.0))
         composeRule.waitForIdle()
         assertEquals(emptyList<String>(), engine.playbackCommands)
@@ -937,7 +918,7 @@ class VideoPlayerScreenTest {
     @Test
     fun anImageBasedSubtitleRowUnderHlsIsSelectedAndActivatable() {
         setContent(
-            playRequest(
+            testVideoPlayRequest(
                 mode = PlaybackMode.Remux,
                 subtitleTypeIndex = 1,
                 subtitleTracks = mixedSubtitleTracks(),
@@ -963,7 +944,7 @@ class VideoPlayerScreenTest {
     @Test
     fun selectingAnotherTrackUnderHlsReplacesTheBitmapChoice() {
         setContent(
-            playRequest(
+            testVideoPlayRequest(
                 mode = PlaybackMode.Remux,
                 subtitleTypeIndex = 1,
                 subtitleTracks = mixedSubtitleTracks(),
@@ -1094,7 +1075,7 @@ class VideoPlayerScreenTest {
 
     @Test
     fun aSingleChapterShowsNoChaptersButton() {
-        setContent(playRequest(chapters = chapterFixture().take(1)))
+        setContent(testVideoPlayRequest(chapters = chapterFixture().take(1)))
         startPlaying()
 
         composeRule.onNodeWithTag("movie_chapters").assertDoesNotExist()
@@ -1102,7 +1083,7 @@ class VideoPlayerScreenTest {
 
     @Test
     fun chaptersButtonIsRequestDrivenAndPresentBeforeTheEngineReportsTracks() {
-        setContent(playRequest(chapters = chapterFixture()))
+        setContent(testVideoPlayRequest(chapters = chapterFixture()))
         startPlaying()
 
         // Unlike the track buttons, which wait for TracksChanged.
@@ -1113,7 +1094,7 @@ class VideoPlayerScreenTest {
 
     @Test
     fun chapterMenuOpensOnTheCurrentChapterWithSpokenLabelsAndFallbackNames() {
-        setContent(playRequest(chapters = chapterFixture()))
+        setContent(testVideoPlayRequest(chapters = chapterFixture()))
         startPlaying()
         // Inside the second chapter, whose title is blank.
         engine.emit(VideoPlayerEvent.Time(currentSec = 700.0, durationSec = 7200.0))
@@ -1132,7 +1113,7 @@ class VideoPlayerScreenTest {
 
     @Test
     fun chapterSelectionSeeksDismissesAndRestoresFocusToTheChaptersButton() {
-        setContent(playRequest(chapters = chapterFixture()))
+        setContent(testVideoPlayRequest(chapters = chapterFixture()))
         startPlaying()
 
         openPlayerMenu("movie_chapters")
@@ -1167,7 +1148,7 @@ class VideoPlayerScreenTest {
      */
     @Test
     fun theChapterMenuKeepsFocusAndTakesClicksWhileThePlayheadMoves() {
-        setContent(playRequest(chapters = longChapterFixture()))
+        setContent(testVideoPlayRequest(chapters = longChapterFixture()))
         startPlaying()
         tick(3_100.0)
 
@@ -1211,7 +1192,7 @@ class VideoPlayerScreenTest {
      */
     @Test
     fun theRemoteStaysInsideAMenuThatATouchOpened() {
-        setContent(playRequest(chapters = chapterFixture()))
+        setContent(testVideoPlayRequest(chapters = chapterFixture()))
         startPlaying()
 
         tapThroughTheWindow("movie_chapters")
@@ -1253,7 +1234,7 @@ class VideoPlayerScreenTest {
 
     @Test
     fun backDismissesTheChapterMenuWithoutSeeking() {
-        setContent(playRequest(chapters = chapterFixture()))
+        setContent(testVideoPlayRequest(chapters = chapterFixture()))
         startPlaying()
 
         openPlayerMenu("movie_chapters")
@@ -1266,7 +1247,7 @@ class VideoPlayerScreenTest {
 
     @Test
     fun aPlaybackErrorDismissesAnOpenMenuSoRetryIsNotHiddenUnderneathIt() {
-        setContent(playRequest(chapters = chapterFixture()))
+        setContent(testVideoPlayRequest(chapters = chapterFixture()))
         startPlaying()
         openPlayerMenu("movie_chapters")
 
@@ -1279,7 +1260,7 @@ class VideoPlayerScreenTest {
 
     @Test
     fun mediaTransportKeysAreInertWhileTheChapterMenuIsOpen() {
-        setContent(playRequest(chapters = chapterFixture()))
+        setContent(testVideoPlayRequest(chapters = chapterFixture()))
         startPlaying()
         openPlayerMenu("movie_chapters")
         val commandsBefore = engine.playbackCommands.toList()
@@ -1597,7 +1578,7 @@ class VideoPlayerScreenTest {
         // The persist path must keep the streamed bitmap ordinal, not launder it into null or
         // into a text track.
         setRestorableContent(
-            playRequest(
+            testVideoPlayRequest(
                 mode = PlaybackMode.Remux,
                 subtitleTypeIndex = 1,
                 subtitleTracks = mixedSubtitleTracks(),
@@ -1645,7 +1626,7 @@ class VideoPlayerScreenTest {
 
     @Test
     fun aRefusedQualityLeavesPlaybackAndTheSavedRequestAlone() {
-        setContent(playRequest(mode = PlaybackMode.Remux))
+        setContent(testVideoPlayRequest(mode = PlaybackMode.Remux))
         startPlaying()
         emitQualityOptions(selectedId = "Remux")
         openPlayerMenu("movie_quality")
@@ -1707,7 +1688,7 @@ class VideoPlayerScreenTest {
 
     @Test
     fun repeatedBackgroundTripsDoNotRewindTheMovie() {
-        setContent(playRequest(resumeAtSec = 600.0))
+        setContent(testVideoPlayRequest(resumeAtSec = 600.0))
         composeRule.onNodeWithTag("movie_resume").performKeyInput { pressKey(Key.DirectionCenter) }
         composeRule.waitForIdle()
 
@@ -1781,7 +1762,7 @@ class VideoPlayerScreenTest {
 
     @Test
     fun mediaTransportKeysAreInertDuringTheResumePrompt() {
-        setContent(playRequest(resumeAtSec = 900.0))
+        setContent(testVideoPlayRequest(resumeAtSec = 900.0))
 
         composeRule.onNodeWithTag("movie_resume").performKeyInput {
             pressKey(Key.MediaPlay)
@@ -2135,7 +2116,7 @@ class VideoPlayerScreenTest {
 
     @Test
     fun aRequestThatSkipsThePromptStartsAtTheSavedPosition() {
-        setContent(playRequest(resumeAtSec = 600.0).copy(promptForResume = false))
+        setContent(testVideoPlayRequest(resumeAtSec = 600.0).copy(promptForResume = false))
 
         composeRule.onAllNodesWithTag("movie_resume_prompt").assertCountEquals(0)
         assertEquals(listOf("start:600.0:true"), engine.playbackCommands)

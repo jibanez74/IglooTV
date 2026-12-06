@@ -41,11 +41,11 @@ import com.igloo.blindpenguincoder.data.repository.MusicQueueFetcher
 import com.igloo.blindpenguincoder.isPoliteLiveRegion
 import com.igloo.blindpenguincoder.playback.media3.FakeMusicPlayerEngine
 import com.igloo.blindpenguincoder.playback.model.MusicPlayRequest
-import com.igloo.blindpenguincoder.playback.model.MusicPlayTrack
 import com.igloo.blindpenguincoder.playback.model.MusicPlayerEvent
 import com.igloo.blindpenguincoder.playback.model.MusicQueueSource
 import com.igloo.blindpenguincoder.playback.queue.InertMusicQueueFetcher
 import com.igloo.blindpenguincoder.pressBack
+import com.igloo.blindpenguincoder.testAlbumPlayRequest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -84,30 +84,8 @@ class MusicPlayerScreenTest {
 
     private lateinit var lifecycleOwner: TestLifecycleOwner
 
-    private fun track(id: Long, title: String, durationSec: Double) = MusicPlayTrack(
-        id = id,
-        title = title,
-        durationSec = durationSec,
-        artistName = "The Beatles",
-        albumTitle = "Help!",
-        coverUrl = null,
-    )
-
-    private fun playRequest(
-        source: MusicQueueSource = MusicQueueSource.Album(albumId = 11, title = "Help!"),
-        startIndex: Int = 0,
-    ) = MusicPlayRequest(
-        source = source,
-        startIndex = startIndex,
-        tracks = listOf(
-            track(id = 901, title = "Yesterday", durationSec = 125.0),
-            track(id = 902, title = "Ticket to Ride", durationSec = 190.0),
-            track(id = 903, title = "Act Naturally", durationSec = 110.0),
-        ),
-    )
-
     private fun setContent(
-        request: MusicPlayRequest = playRequest(),
+        request: MusicPlayRequest = testAlbumPlayRequest(),
         spokenAccessibilityEnabled: Boolean = false,
         queueFetcher: MusicQueueFetcher = InertMusicQueueFetcher,
     ) {
@@ -140,7 +118,7 @@ class MusicPlayerScreenTest {
     }
 
     private fun setRestorableContent() {
-        val request = playRequest()
+        val request = testAlbumPlayRequest()
         createdEngines.clear()
         closes = 0
         open = true
@@ -216,7 +194,7 @@ class MusicPlayerScreenTest {
         val failedEngine = engine
         engine.emit(MusicPlayerEvent.Error("Local network access was revoked."))
         composeRule.waitForIdle()
-        engine = FakeMusicPlayerEngine(playRequest().tracks.map { it.durationSec })
+        engine = FakeMusicPlayerEngine(testAlbumPlayRequest().tracks.map { it.durationSec })
         composeRule.runOnIdle { networkRecovery = 1 }
         composeRule.waitForIdle()
         assertTrue(failedEngine.released)
@@ -243,7 +221,7 @@ class MusicPlayerScreenTest {
     /** A row's Play names an entry other than the first; the queue starts there, not at the top. */
     @Test
     fun startsAtTheEntryThePressNamed() {
-        setContent(request = playRequest(startIndex = 1))
+        setContent(request = testAlbumPlayRequest(startIndex = 1))
 
         assertEquals(listOf("start:1:0.0:true"), engine.playbackCommands)
         composeRule.onNodeWithTag("music_track_title", useUnmergedTree = true)
@@ -456,7 +434,7 @@ class MusicPlayerScreenTest {
         retry.assertIsFocused()
 
         // The retry press lands on a fresh engine; swap the fake the factory hands out first.
-        engine = FakeMusicPlayerEngine(playRequest().tracks.map { it.durationSec })
+        engine = FakeMusicPlayerEngine(testAlbumPlayRequest().tracks.map { it.durationSec })
         retry.performKeyInput { pressKey(Key.DirectionCenter) }
         composeRule.waitForIdle()
 
@@ -553,7 +531,7 @@ class MusicPlayerScreenTest {
         oldEngine.play()
         assertEquals(transportBeforeStandby, oldEngine.playbackCommands)
 
-        engine = FakeMusicPlayerEngine(playRequest().tracks.map { it.durationSec })
+        engine = FakeMusicPlayerEngine(testAlbumPlayRequest().tracks.map { it.durationSec })
         composeRule.runOnUiThread {
             lifecycleOwner.registry.currentState = Lifecycle.State.RESUMED
         }
@@ -582,12 +560,12 @@ class MusicPlayerScreenTest {
         startPlaying()
         advanceToSecondTrack()
 
-        engine = FakeMusicPlayerEngine(playRequest().tracks.map { it.durationSec })
+        engine = FakeMusicPlayerEngine(testAlbumPlayRequest().tracks.map { it.durationSec })
         backgroundAndReturn()
         assertEquals(listOf("start:1:42.0:false"), engine.playbackCommands)
 
         // A second trip with no position tick in between: the playhead is still this visit's.
-        engine = FakeMusicPlayerEngine(playRequest().tracks.map { it.durationSec })
+        engine = FakeMusicPlayerEngine(testAlbumPlayRequest().tracks.map { it.durationSec })
         backgroundAndReturn()
         assertEquals(listOf("start:1:42.0:false"), engine.playbackCommands)
     }
@@ -605,7 +583,7 @@ class MusicPlayerScreenTest {
             ),
         )
         setContent(
-            request = playRequest(source = MusicQueueSource.LibraryInOrder(nextOffset = 3, total = 53)),
+            request = testAlbumPlayRequest(source = MusicQueueSource.LibraryInOrder(nextOffset = 3, total = 53)),
             queueFetcher = fetcher,
         )
         startPlaying()
@@ -627,7 +605,7 @@ class MusicPlayerScreenTest {
     @Test
     fun aFailedRefillKeepsTheQueueAndShowsThePoliteNotice() {
         setContent(
-            request = playRequest(source = MusicQueueSource.LibraryShuffle),
+            request = testAlbumPlayRequest(source = MusicQueueSource.LibraryShuffle),
             queueFetcher = InertMusicQueueFetcher,
         )
         startPlaying()
@@ -649,7 +627,7 @@ class MusicPlayerScreenTest {
             pages = mutableListOf((904L..953L).map { id -> libraryTrack(id, "Track $id") }),
         )
         setContent(
-            request = playRequest(source = MusicQueueSource.LibraryInOrder(nextOffset = 3, total = 53)),
+            request = testAlbumPlayRequest(source = MusicQueueSource.LibraryInOrder(nextOffset = 3, total = 53)),
             queueFetcher = fetcher,
         )
         startPlaying()

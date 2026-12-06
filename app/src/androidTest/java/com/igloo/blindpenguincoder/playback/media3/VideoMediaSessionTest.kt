@@ -11,13 +11,15 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.session.MediaSession
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
-import com.igloo.blindpenguincoder.data.model.PlaybackMode
+import com.igloo.blindpenguincoder.ReleaseOnMainRule
+import com.igloo.blindpenguincoder.onMain
 import com.igloo.blindpenguincoder.playback.model.PlaybackMediaRef
-import com.igloo.blindpenguincoder.playback.model.VideoPlayRequest
-import org.junit.After
+import com.igloo.blindpenguincoder.readOnMain
+import com.igloo.blindpenguincoder.testVideoPlayRequest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
@@ -30,33 +32,10 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class VideoMediaSessionTest {
 
-    private val instrumentation = InstrumentationRegistry.getInstrumentation()
-    private val context = instrumentation.targetContext
+    private val context = InstrumentationRegistry.getInstrumentation().targetContext
 
-    private val toRelease = mutableListOf<Pair<MediaSession, ExoPlayer>>()
-
-    @After
-    fun releaseAll() {
-        instrumentation.runOnMainSync {
-            toRelease.forEach { (session, player) ->
-                session.release()
-                player.release()
-            }
-            toRelease.clear()
-        }
-    }
-
-    private fun playRequest(posterUrl: String? = null) = VideoPlayRequest(
-        media = PlaybackMediaRef.Movie(7),
-        title = "Heat",
-        posterUrl = posterUrl,
-        mimeType = "video/x-matroska",
-        mode = PlaybackMode.Direct,
-        audioTypeIndex = null,
-        subtitleTypeIndex = null,
-        resumeAtSec = null,
-        durationSec = 7200.0,
-    )
+    @get:Rule
+    val releases = ReleaseOnMainRule()
 
     /**
      * A real player and session over a TEST-NET address that never answers, so [prepare]d
@@ -64,26 +43,26 @@ class VideoMediaSessionTest {
      * exists. The button pipeline ignores pause-direction keys outside active playback (IDLE,
      * ERROR), which the app never exposes: controls are disabled and keys swallowed there.
      */
-    private fun buildSession(): Pair<MediaSession, ExoPlayer> {
-        lateinit var built: Pair<MediaSession, ExoPlayer>
-        instrumentation.runOnMainSync {
-            val player = ExoPlayer.Builder(context).build()
-            player.setMediaItem(
-                MediaItem.Builder()
-                    .setUri("https://203.0.113.1/movie")
-                    .setMediaMetadata(videoMediaMetadata(playRequest()))
-                    .build(),
-            )
-            val session = buildVideoMediaSession(
-                context = context,
-                player = player,
-                request = playRequest(),
-                dataSourceFactory = DefaultHttpDataSource.Factory(),
-            )
-            built = session to player
-        }
-        toRelease += built
-        return built
+    private fun buildSession(): Pair<MediaSession, ExoPlayer> = releases.track(
+        release = { (session, player) ->
+            session.release()
+            player.release()
+        },
+    ) {
+        val player = ExoPlayer.Builder(context).build()
+        player.setMediaItem(
+            MediaItem.Builder()
+                .setUri("https://203.0.113.1/movie")
+                .setMediaMetadata(videoMediaMetadata(testVideoPlayRequest()))
+                .build(),
+        )
+        val session = buildVideoMediaSession(
+            context = context,
+            player = player,
+            request = testVideoPlayRequest(),
+            dataSourceFactory = DefaultHttpDataSource.Factory(),
+        )
+        session to player
     }
 
     /** The button pipeline is a one-way binder call; a no-op leaves nothing to wait on. */
@@ -92,7 +71,7 @@ class VideoMediaSessionTest {
     @Test
     fun metadataCarriesTitleArtworkAndMovieType() {
         val withPoster = videoMediaMetadata(
-            playRequest(posterUrl = "https://server/api/tmdb/images/w500/heat.jpg"),
+            testVideoPlayRequest(posterUrl = "https://server/api/tmdb/images/w500/heat.jpg"),
         )
 
         assertEquals("Heat", withPoster.title.toString())
@@ -102,13 +81,13 @@ class VideoMediaSessionTest {
         )
         assertEquals(MediaMetadata.MEDIA_TYPE_MOVIE, withPoster.mediaType)
 
-        assertEquals(null, videoMediaMetadata(playRequest()).artworkUri)
+        assertEquals(null, videoMediaMetadata(testVideoPlayRequest()).artworkUri)
     }
 
     @Test
     fun anEpisodeIsTypedAsATvShowForTheSystemSurface() {
         val episode = videoMediaMetadata(
-            playRequest().copy(media = PlaybackMediaRef.Episode(900), title = "Severance · S1 E3 · In Perpetuity"),
+            testVideoPlayRequest().copy(media = PlaybackMediaRef.Episode(900), title = "Severance · S1 E3 · In Perpetuity"),
         )
 
         assertEquals("Severance · S1 E3 · In Perpetuity", episode.title.toString())
@@ -160,7 +139,7 @@ class VideoMediaSessionTest {
     fun pauseBeforeThePlayerIsReadyCancelsPendingAutoplay() {
         val (session, player) = buildSession()
         // The startPlayback shape: intent to play with preparation still in flight.
-        instrumentation.runOnMainSync {
+        onMain {
             player.playWhenReady = true
             player.prepare()
         }
