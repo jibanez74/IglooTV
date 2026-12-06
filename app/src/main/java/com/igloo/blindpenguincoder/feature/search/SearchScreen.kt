@@ -68,13 +68,14 @@ import com.igloo.blindpenguincoder.feature.shared.SeeAllCard
 import com.igloo.blindpenguincoder.feature.shared.TrackRow
 import com.igloo.blindpenguincoder.feature.shared.TrackRowColumn
 import com.igloo.blindpenguincoder.feature.shared.TrackRowFocus
-import com.igloo.blindpenguincoder.feature.shared.TrackRowMenu
+import com.igloo.blindpenguincoder.feature.shared.TrackMenuLayer
 import com.igloo.blindpenguincoder.feature.shared.TrackRowRequesters
 import com.igloo.blindpenguincoder.feature.shared.TrackRowUi
 import com.igloo.blindpenguincoder.feature.shared.loadedItems
 import com.igloo.blindpenguincoder.feature.shared.paneCardlessAnchor
 import com.igloo.blindpenguincoder.feature.shared.paneCountLine
 import com.igloo.blindpenguincoder.feature.shared.railEntries
+import com.igloo.blindpenguincoder.feature.shared.rememberTrackMenu
 import com.igloo.blindpenguincoder.feature.shared.showingCountLine
 
 /**
@@ -126,7 +127,6 @@ fun SearchScreen(
     val tabRowRequester = remember { FocusRequester() }
     val firstItemRequester = remember { FocusRequester() }
     val cardlessHandoffRequester = remember { FocusRequester() }
-    val menuReturnRequester = remember { FocusRequester() }
     // The field and Clear join the tabs' "do not steal" set: results landing while the user
     // types must leave the keyboard where it is, exactly as a page landing under a focused tab.
     val focusOwnership = remember { PaneFocusOwnership(SEARCH_CHROME_FOCUS_KEYS) }
@@ -160,11 +160,11 @@ fun SearchScreen(
     // or move the keyboard's cursor.
     val cancelVoiceSearch = { if (state.voiceActive) voiceSession.cancel() }
     // The row whose More menu is open; the menu is the pane's last child, over everything.
-    var trackMenu by remember(tab) { mutableStateOf<Pair<TrackRowUi, Rect>?>(null) }
+    val trackMenu = rememberTrackMenu(tab)
     // So does anything opening over the pane, the expanded rail and a track's More menu
     // included: a phrase heard under it would hand focus to results nobody can see, or pull it
     // out of the rail or the menu.
-    val menuOpen = trackMenu != null
+    val menuOpen = trackMenu.isOpen
     LaunchedEffect(covered, menuOpen) { if (covered || menuOpen) cancelVoiceSearch() }
     LaunchedEffect(likes.notice) { if (likes.notice != null) likeNoticeIsNewer = true }
     LaunchedEffect(state.searched) { memory.onSearched(state.searched) }
@@ -181,7 +181,7 @@ fun SearchScreen(
             // padding so the scroll surface spans the panel (section 8.3).
             modifier = Modifier
                 .fillMaxSize()
-                .clearedSemanticsIf(trackMenu != null),
+                .clearedSemanticsIf(trackMenu.isOpen),
             verticalArrangement = Arrangement.spacedBy(IglooTheme.spacing.md),
         ) {
             PaneHeader(
@@ -401,8 +401,8 @@ fun SearchScreen(
                             contentStartRequester = contentStartRequester,
                             navigationRequester = navigationRequester,
                             returnRequester = returnRequester,
-                            menuReturnRequester = menuReturnRequester,
-                            menuOpenFor = trackMenu?.first?.id,
+                            menuReturnRequester = trackMenu.returnRequester,
+                            menuOpenFor = trackMenu.openFor,
                             tabRowRequester = tabRowRequester,
                             screenReader = spokenAccessibilityEnabled,
                             onMovieSelected = onMovieSelected,
@@ -422,7 +422,7 @@ fun SearchScreen(
                             },
                             onPlayTrack = actions.onPlayTrack,
                             onToggleLike = actions.onToggleLike,
-                            onOpenMore = { track, bounds -> trackMenu = track to bounds },
+                            onOpenMore = trackMenu::open,
                         )
 
                         SearchTab.Movies -> SearchPosterGrid(
@@ -482,8 +482,8 @@ fun SearchScreen(
                             navigationRequester = navigationRequester,
                             returnRequester = returnRequester,
                             firstItemRequester = firstItemRequester,
-                            menuReturnRequester = menuReturnRequester,
-                            menuOpenFor = trackMenu?.first?.id,
+                            menuReturnRequester = trackMenu.returnRequester,
+                            menuOpenFor = trackMenu.openFor,
                             upRequester = tabRowRequester,
                             lastFocusedTrack = memory.lastFocusedTrack,
                             onTrackFocused = { memory.lastFocusedTrack = it },
@@ -492,27 +492,15 @@ fun SearchScreen(
                             onRetryAppend = actions.onRetryAppend,
                             onPlayTrack = actions.onPlayTrack,
                             onToggleLike = actions.onToggleLike,
-                            onOpenMore = { track, bounds -> trackMenu = track to bounds },
+                            onOpenMore = trackMenu::open,
                         )
                     }
                 }
             }
         }
 
-        // Last child, over the body, like every anchored menu. Dismissal restores focus to
-        // the More control that opened it, in the callback rather than an effect (section 9.3).
-        trackMenu?.let { (track, bounds) ->
-            TrackRowMenu(
-                track = track,
-                anchorBounds = bounds,
-                onGoToAlbum = onAlbumSelected,
-                onGoToArtist = onMusicianSelected,
-                onDismiss = {
-                    trackMenu = null
-                    menuReturnRequester.requestFocusSafely()
-                },
-            )
-        }
+        // Last child, over the body, like every anchored menu.
+        TrackMenuLayer(trackMenu, onGoToAlbum = onAlbumSelected, onGoToArtist = onMusicianSelected)
     }
 }
 

@@ -20,7 +20,6 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.Dp
@@ -31,7 +30,6 @@ import com.igloo.blindpenguincoder.core.ui.IglooIcons
 import com.igloo.blindpenguincoder.core.ui.clearedSemanticsIf
 import com.igloo.blindpenguincoder.core.ui.countNoun
 import com.igloo.blindpenguincoder.core.ui.jsonSaver
-import com.igloo.blindpenguincoder.core.ui.requestFocusSafely
 import com.igloo.blindpenguincoder.feature.shared.AppendState
 import com.igloo.blindpenguincoder.feature.shared.PaneEmpty
 import com.igloo.blindpenguincoder.feature.shared.PaneFirstPageError
@@ -45,11 +43,11 @@ import com.igloo.blindpenguincoder.feature.shared.PaneRefreshButton
 import com.igloo.blindpenguincoder.feature.shared.PaneTabRow
 import com.igloo.blindpenguincoder.feature.shared.TabPresentation
 import com.igloo.blindpenguincoder.feature.shared.TrackRowColumn
-import com.igloo.blindpenguincoder.feature.shared.TrackRowMenu
-import com.igloo.blindpenguincoder.feature.shared.TrackRowUi
+import com.igloo.blindpenguincoder.feature.shared.TrackMenuLayer
 import com.igloo.blindpenguincoder.feature.shared.loadedItems
 import com.igloo.blindpenguincoder.feature.shared.paneCardlessAnchor
 import com.igloo.blindpenguincoder.feature.shared.paneCountLine
+import com.igloo.blindpenguincoder.feature.shared.rememberTrackMenu
 import com.igloo.blindpenguincoder.feature.shared.showingCountLine
 import com.igloo.blindpenguincoder.feature.shared.toPaneListContent
 import kotlinx.serialization.Serializable
@@ -133,7 +131,6 @@ fun MusicScreen(
     val shuffleAllRequester = remember { FocusRequester() }
     val firstItemRequester = remember { FocusRequester() }
     val cardlessHandoffRequester = remember { FocusRequester() }
-    val menuReturnRequester = remember { FocusRequester() }
     val focusOwnership = remember { PaneFocusOwnership(MUSIC_TAB_FOCUS_KEYS) }
     // The Tracks tab's action row exists only over a populated list; the strip's way down and
     // the first row's way up follow whether it is composed.
@@ -141,7 +138,7 @@ fun MusicScreen(
     var lastFocusedTrackAction by remember { mutableStateOf(playAllRequester) }
     val contentUp = if (trackActionsShown) lastFocusedTrackAction else tabRowRequester
     // The row whose More menu is open; the menu is the pane's last child, over everything.
-    var trackMenu by remember(tab) { mutableStateOf<Pair<TrackRowUi, Rect>?>(null) }
+    val trackMenu = rememberTrackMenu(tab)
     val headerNotice = state.notice ?: likes.notice
 
     Box(modifier = Modifier.fillMaxSize()) {
@@ -151,7 +148,7 @@ fun MusicScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .testTag("music_body")
-                .clearedSemanticsIf(trackMenu != null),
+                .clearedSemanticsIf(trackMenu.isOpen),
             verticalArrangement = Arrangement.spacedBy(IglooTheme.spacing.md),
         ) {
             PaneHeader(
@@ -353,8 +350,8 @@ fun MusicScreen(
                         navigationRequester = navigationRequester,
                         returnRequester = returnRequester,
                         firstItemRequester = firstItemRequester,
-                        menuReturnRequester = menuReturnRequester,
-                        menuOpenFor = trackMenu?.first?.id,
+                        menuReturnRequester = trackMenu.returnRequester,
+                        menuOpenFor = trackMenu.openFor,
                         upRequester = contentUp,
                         lastFocusedTrack = lastFocusedTrack,
                         onTrackFocused = onTrackFocused,
@@ -363,26 +360,14 @@ fun MusicScreen(
                         onRetryAppend = actions.onRetryAppend,
                         onPlayTrack = actions.onPlayTrack,
                         onToggleLike = actions.onToggleLike,
-                        onOpenMore = { track, bounds -> trackMenu = track to bounds },
+                        onOpenMore = trackMenu::open,
                     )
                 }
             }
         }
 
-        // Last child, over the body, like every anchored menu. Dismissal restores focus to
-        // the More control that opened it, in the callback rather than an effect (section 9.3).
-        trackMenu?.let { (track, bounds) ->
-            TrackRowMenu(
-                track = track,
-                anchorBounds = bounds,
-                onGoToAlbum = onAlbumSelected,
-                onGoToArtist = onMusicianSelected,
-                onDismiss = {
-                    trackMenu = null
-                    menuReturnRequester.requestFocusSafely()
-                },
-            )
-        }
+        // Last child, over the body, like every anchored menu.
+        TrackMenuLayer(trackMenu, onGoToAlbum = onAlbumSelected, onGoToArtist = onMusicianSelected)
     }
 }
 

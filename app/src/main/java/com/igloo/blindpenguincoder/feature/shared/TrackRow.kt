@@ -48,6 +48,7 @@ import com.igloo.blindpenguincoder.core.ui.SkeletonStub
 import com.igloo.blindpenguincoder.core.ui.focusRing
 import com.igloo.blindpenguincoder.core.ui.hiddenFromAccessibilityIf
 import com.igloo.blindpenguincoder.core.ui.iglooSurface
+import com.igloo.blindpenguincoder.core.ui.requestFocusSafely
 
 /** The three controls of a track row, left to right. */
 enum class TrackRowColumn { Play, Like, More }
@@ -392,6 +393,55 @@ fun TrackRowMenu(
         anchorBounds = anchorBounds,
         onDismiss = onDismiss,
     )
+}
+
+/**
+ * A track pane's open More menu: the row and the bounds it is anchored to. [returnRequester]
+ * rides the opening row's More control, so dismissal lands back on it (section 9.3).
+ */
+@Stable
+class TrackMenuState internal constructor(val returnRequester: FocusRequester) {
+    internal var current by mutableStateOf<Pair<TrackRowUi, Rect>?>(null)
+        private set
+
+    val isOpen: Boolean get() = current != null
+
+    /** The id of the track whose menu is up, if any. */
+    val openFor: Long? get() = current?.first?.id
+
+    fun open(track: TrackRowUi, bounds: Rect) {
+        current = track to bounds
+    }
+
+    internal fun dismiss() {
+        current = null
+        returnRequester.requestFocusSafely()
+    }
+}
+
+/** A [TrackMenuState] that closes whenever [key] (the pane's tab) changes. */
+@Composable
+fun rememberTrackMenu(key: Any?): TrackMenuState {
+    val returnRequester = remember { FocusRequester() }
+    return remember(key) { TrackMenuState(returnRequester) }
+}
+
+/** Hosts [menu]'s [TrackRowMenu]; compose it as the pane's last child, over the body. */
+@Composable
+fun TrackMenuLayer(
+    menu: TrackMenuState,
+    onGoToAlbum: ((Long) -> Unit)?,
+    onGoToArtist: ((Long) -> Unit)?,
+) {
+    menu.current?.let { (track, bounds) ->
+        TrackRowMenu(
+            track = track,
+            anchorBounds = bounds,
+            onGoToAlbum = onGoToAlbum,
+            onGoToArtist = onGoToArtist,
+            onDismiss = menu::dismiss,
+        )
+    }
 }
 
 /** Whether More has anywhere to go from this row, given what the host can open. */
