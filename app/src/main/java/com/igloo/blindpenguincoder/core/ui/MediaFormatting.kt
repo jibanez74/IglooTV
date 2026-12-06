@@ -36,6 +36,12 @@ fun formatRuntime(minutes: Long): String {
     }
 }
 
+/** `"1995-12-15"` → `"1995"`; null when the text is too short to hold a year. */
+fun yearOf(isoDate: String?): String? = isoDate?.take(4)?.takeIf { it.length == 4 }
+
+/** A year as text; null for a missing year or the scraper's 0. */
+fun yearText(year: Long?): String? = year?.takeIf { it > 0 }?.toString()
+
 private val releaseDateFormat: DateTimeFormatter =
     DateTimeFormatter.ofLocalizedDate(FormatStyle.LONG).withLocale(Locale.US)
 

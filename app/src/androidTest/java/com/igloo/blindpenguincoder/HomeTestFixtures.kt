@@ -375,7 +375,7 @@ internal fun testMovieDetails(
     ratingBadge = ratingBadgeSpec(8.2),
     certification = "R",
     mediaBadges = listOf("4K", "HDR10", "5.1", "CC"),
-    runtimeText = "2h 50m",
+    runtimeMinutes = 170,
     releaseDateText = "December 15, 1995",
     genresLine = "Crime · Drama",
     overview = "Obsessive master thief Neil McCauley leads a top-notch crew.",
@@ -391,8 +391,6 @@ internal fun testMovieDetails(
     progress = progress,
     watched = watched,
     liked = liked,
-    metadataDescription = "Rated 8.2 out of 10, R, 4K, HDR10, 5.1 surround sound, " +
-        "subtitles available, 2 hours and 50 minutes, released December 15, 1995",
     playbackSettings = playbackSettings,
 )
 
@@ -419,8 +417,6 @@ internal fun testTheaterMovieDetails(
         revenue = "$187,436,818",
         status = "Released",
     ),
-    metadataDescription = "Rated 8.2 out of 10, R, 2 hours and 50 minutes, " +
-        "released December 15, 1995",
     heroTrailer = heroTrailer,
     playbackSettings = null,
 )

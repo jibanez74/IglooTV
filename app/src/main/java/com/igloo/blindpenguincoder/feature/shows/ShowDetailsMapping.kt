@@ -14,17 +14,19 @@ import com.igloo.blindpenguincoder.core.ui.progressFraction
 import com.igloo.blindpenguincoder.core.ui.ratingBadgeSpecOrNull
 import com.igloo.blindpenguincoder.core.ui.spoken
 import com.igloo.blindpenguincoder.core.ui.spokenSeason
+import com.igloo.blindpenguincoder.core.ui.yearOf
+import com.igloo.blindpenguincoder.core.ui.yearText
 import com.igloo.blindpenguincoder.data.model.ShowDetailsData
 import com.igloo.blindpenguincoder.data.model.ShowEpisode
-import com.igloo.blindpenguincoder.data.model.SqlNullFloat64
 import com.igloo.blindpenguincoder.data.model.ShowSeasonSummary
+import com.igloo.blindpenguincoder.data.model.SqlNullFloat64
 import com.igloo.blindpenguincoder.feature.movies.resumePositionSec
 import com.igloo.blindpenguincoder.feature.shared.CastCredit
 import com.igloo.blindpenguincoder.feature.shared.CrewEntry
 import com.igloo.blindpenguincoder.feature.shared.FactUi
-import com.igloo.blindpenguincoder.feature.shared.toVideoSources
 import com.igloo.blindpenguincoder.feature.shared.castMembers
 import com.igloo.blindpenguincoder.feature.shared.resumeProgressUi
+import com.igloo.blindpenguincoder.feature.shared.toVideoSources
 import com.igloo.blindpenguincoder.feature.shared.youTubeExtraVideos
 import com.igloo.blindpenguincoder.images.TmdbImageSize
 import com.igloo.blindpenguincoder.images.tmdbImageUrl
@@ -49,9 +51,8 @@ internal fun ShowDetailsData.toUi(apiBaseUrl: String): ShowDetailsUi {
     val episodeCount = numbered.sumOf { it.availableEpisodeCount }
     val tmdbSeasons = show.tmdbSeasonCount.orNull()?.takeIf { it > seasonCount }
     val tmdbEpisodes = show.tmdbEpisodeCount.orNull()?.takeIf { it > episodeCount }
-    val firstYear = show.firstAirDate.orNullIfBlank()?.take(4)?.takeIf { it.length == 4 }
-        ?: show.premiereYear.orNull()?.takeIf { it > 0 }?.toString()
-    val lastYear = show.lastAirDate.orNullIfBlank()?.take(4)?.takeIf { it.length == 4 }
+    val firstYear = yearOf(show.firstAirDate.orNullIfBlank()) ?: yearText(show.premiereYear.orNull())
+    val lastYear = yearOf(show.lastAirDate.orNullIfBlank())
     val years = when {
         firstYear == null -> null
         lastYear == null || lastYear == firstYear -> firstYear

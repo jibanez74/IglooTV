@@ -79,7 +79,7 @@ data class MovieDetailsUi(
     val ratingBadge: RatingBadgeSpec?,
     val certification: String?,
     val mediaBadges: List<String>,
-    val runtimeText: String?,
+    val runtimeMinutes: Long?,
     val releaseDateText: String?,
     val genresLine: String?,
     val overview: String?,
@@ -90,11 +90,6 @@ data class MovieDetailsUi(
     val progress: ProgressUi?,
     val watched: Boolean?,
     val liked: Boolean?,
-    /**
-     * The metadata row spoken as one TalkBack stop, composed by [metadataDescription] once for
-     * both sources so the sentence and the chips cannot drift apart.
-     */
-    val metadataDescription: String,
     /**
      * The hero's Play Trailer target on the in-theaters page (section 11.4.2) — null there when
      * TMDB lists no YouTube trailer, and always null for a library movie, whose hero action is
@@ -113,6 +108,12 @@ data class MovieDetailsUi(
      */
     val watchRoomPresets: WatchRoomPresets? = null,
 ) {
+    val runtimeText: String? get() = runtimeMinutes?.let(::formatRuntime)
+
+    /** The metadata row as one TalkBack stop, derived from the same fields as the chips. */
+    val metadataDescription: String
+        get() = metadataDescription(ratingBadge, certification, mediaBadges, runtimeMinutes, releaseDateText)
+
     /** Everything the hero's text column says, as its reading stop announces it. */
     val heroInfoDescription: String
         get() = heroInfoDescription(title, tagline, metadataDescription, genresLine)
@@ -608,13 +609,7 @@ class MovieDetailsViewModel(
     private fun toUi(details: MovieDetailsData): MovieDetailsUi {
         val movie = details.movie
         val apiBaseUrl = serverUrl.require().apiBaseUrl
-        // Zero-guarded like the Home hero: the scraper writes TMDB's "no data" as a valid 0.
-        val ratingBadge = ratingBadgeSpecOrNull(movie.criticRating?.orNull())
-        val certification = movie.certification?.orNullIfBlank()
         val technical = technicalRead.value
-        val badges = technical?.let(::mediaBadges).orEmpty()
-        val runtimeMinutes = movie.runTime?.orNull()?.takeIf { it > 0 }
-        val releaseDateText = movie.releaseDate?.orNullIfBlank()?.let(::formatReleaseDate)
         val settings = playbackSettingsUi(
             audioStreams = technical?.audioStreams,
             subtitles = technical?.subtitles,
@@ -629,11 +624,12 @@ class MovieDetailsViewModel(
             tagline = movie.tagLine?.orNullIfBlank(),
             backdropUrl = tmdbImageUrl(apiBaseUrl, TmdbImageSize.W1280, movie.backdropPath?.orNull()),
             posterUrl = tmdbImageUrl(apiBaseUrl, TmdbImageSize.W500, movie.posterPath?.orNull()),
-            ratingBadge = ratingBadge,
-            certification = certification,
-            mediaBadges = badges,
-            runtimeText = runtimeMinutes?.let(::formatRuntime),
-            releaseDateText = releaseDateText,
+            // Zero-guarded like the Home hero: the scraper writes TMDB's "no data" as a valid 0.
+            ratingBadge = ratingBadgeSpecOrNull(movie.criticRating?.orNull()),
+            certification = movie.certification?.orNullIfBlank(),
+            mediaBadges = technical?.let(::mediaBadges).orEmpty(),
+            runtimeMinutes = movie.runTime?.orNull()?.takeIf { it > 0 },
+            releaseDateText = movie.releaseDate?.orNullIfBlank()?.let(::formatReleaseDate),
             genresLine = joinedLine(details.genres.map { it.tag }, " · "),
             overview = movie.overview?.orNullIfBlank(),
             keyCrew = keyCrew(
@@ -661,13 +657,6 @@ class MovieDetailsViewModel(
             progress = progressUi(movie.id),
             watched = mutationState(MutationType.Watched, movie.id).displayed,
             liked = mutationState(MutationType.Like, movie.id).displayed,
-            metadataDescription = metadataDescription(
-                ratingBadge = ratingBadge,
-                certification = certification,
-                mediaBadges = badges,
-                runtimeMinutes = runtimeMinutes,
-                releaseDateText = releaseDateText,
-            ),
             playbackSettings = settings,
             watchRoomPresets = technical?.let { watchRoomPresets(it, settings) },
         )

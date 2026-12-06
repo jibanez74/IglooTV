@@ -18,6 +18,8 @@ import com.igloo.blindpenguincoder.core.ui.orKeepContent
 import com.igloo.blindpenguincoder.core.ui.progressFraction
 import com.igloo.blindpenguincoder.core.ui.ratingBadgeSpecOrNull
 import com.igloo.blindpenguincoder.core.ui.spoken
+import com.igloo.blindpenguincoder.core.ui.yearOf
+import com.igloo.blindpenguincoder.core.ui.yearText
 import com.igloo.blindpenguincoder.data.model.ContinueWatchingItem
 import com.igloo.blindpenguincoder.data.model.Movie
 import com.igloo.blindpenguincoder.data.model.ShowDetailsData
@@ -255,7 +257,7 @@ class HomeViewModel(
         apiBaseUrl: String,
     ): HomeHero {
         val remaining = formatRemainingTime(item.progressSec, item.durationSec)
-        val year = (card as? HomeContinueItem.Movie)?.movie?.year?.takeIf { it > 0 }?.toString()
+        val year = yearText((card as? HomeContinueItem.Movie)?.movie?.year)
         val episode = card as? HomeContinueItem.Episode
         return HomeHero(
             kind = HomeHeroKind.Continue,
@@ -392,7 +394,7 @@ class HomeViewModel(
                             HomeTheaterMovie(
                                 id = movie.id.toLong(),
                                 title = movie.title,
-                                year = movie.releaseDate.take(4).takeIf { it.length == 4 },
+                                year = yearOf(movie.releaseDate),
                                 posterUrl = tmdbImageUrl(
                                     apiBaseUrl = apiBaseUrl,
                                     size = TmdbImageSize.W500,
@@ -478,7 +480,7 @@ class HomeViewModel(
     private fun toMovieHero(movie: Movie, apiBaseUrl: String): HomeHero {
         val ratingBadge = ratingBadgeSpecOrNull(movie.criticRating?.orNull())
         val certification = movie.certification?.orNullIfBlank()
-        val year = movie.year?.orNull()?.takeIf { it > 0 }?.toString()
+        val year = yearText(movie.year?.orNull())
         val runtime = movie.runTime?.orNull()?.takeIf { it > 0 }
         return HomeHero(
             kind = HomeHeroKind.Movie,
@@ -504,7 +506,7 @@ class HomeViewModel(
         val show = details.show
         val ratingBadge = ratingBadgeSpecOrNull(show.voteAverage.orNull())
         val certification = show.certification.orNullIfBlank()
-        val year = show.premiereYear.orNull()?.takeIf { it > 0 }?.toString()
+        val year = yearText(show.premiereYear.orNull())
         val seasons = details.seasons.numberedSeasons().size.toLong().takeIf { it > 0 }
         return HomeHero(
             kind = HomeHeroKind.Show,

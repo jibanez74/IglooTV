@@ -4,7 +4,6 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.igloo.blindpenguincoder.core.network.ServerUrlProvider
 import com.igloo.blindpenguincoder.core.ui.formatReleaseDate
-import com.igloo.blindpenguincoder.core.ui.formatRuntime
 import com.igloo.blindpenguincoder.core.ui.joinedLine
 import com.igloo.blindpenguincoder.core.ui.ratingBadgeSpecOrNull
 import com.igloo.blindpenguincoder.data.model.TmdbMovie
@@ -55,11 +54,6 @@ class TheaterMovieDetailsViewModel(
 
     private fun toUi(movie: TmdbMovie): MovieDetailsUi {
         val apiBaseUrl = serverUrl.require().apiBaseUrl
-        // TMDB sends 0 for an unrated movie, exactly as the theaters rail's card guards against.
-        val ratingBadge = ratingBadgeSpecOrNull(movie.voteAverage)
-        val certification = certification(movie)
-        val runtimeMinutes = movie.runtime.takeIf { it > 0 }
-        val releaseDateText = movie.releaseDate.takeIf { it.isNotBlank() }?.let(::formatReleaseDate)
         val extraVideos = youTubeExtraVideos(videoSources(movie), apiBaseUrl)
         return MovieDetailsUi(
             id = movie.id.toLong(),
@@ -67,12 +61,13 @@ class TheaterMovieDetailsViewModel(
             tagline = movie.tagline.orNullIfBlank(),
             backdropUrl = tmdbImageUrl(apiBaseUrl, TmdbImageSize.W1280, movie.backdropPath),
             posterUrl = tmdbImageUrl(apiBaseUrl, TmdbImageSize.W500, movie.posterPath),
-            ratingBadge = ratingBadge,
-            certification = certification,
+            // TMDB sends 0 for an unrated movie, exactly as the theaters rail's card guards against.
+            ratingBadge = ratingBadgeSpecOrNull(movie.voteAverage),
+            certification = certification(movie),
             // No probed streams to derive badges from: this movie is not in the library.
             mediaBadges = emptyList(),
-            runtimeText = runtimeMinutes?.let(::formatRuntime),
-            releaseDateText = releaseDateText,
+            runtimeMinutes = movie.runtime.takeIf { it > 0 },
+            releaseDateText = movie.releaseDate.takeIf { it.isNotBlank() }?.let(::formatReleaseDate),
             genresLine = joinedLine(movie.genres.orEmpty().map { it.name }, " · "),
             overview = movie.overview.orNullIfBlank(),
             keyCrew = keyCrew(
@@ -101,13 +96,6 @@ class TheaterMovieDetailsViewModel(
             progress = null,
             watched = null,
             liked = null,
-            metadataDescription = metadataDescription(
-                ratingBadge = ratingBadge,
-                certification = certification,
-                mediaBadges = emptyList(),
-                runtimeMinutes = runtimeMinutes,
-                releaseDateText = releaseDateText,
-            ),
             heroTrailer = heroTrailer(movie, extraVideos),
         )
     }
