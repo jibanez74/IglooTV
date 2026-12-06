@@ -837,8 +837,10 @@ fun IglooApp(
         // restores onto) but leaves TalkBack traversal, exactly as the shell does under it.
         if (musicianOpen) {
             // The one details slot's fourth occupant, on the album layer's exact contract.
-            val launches = musicPageLaunches(MusicPlayOrigin.MusicianDetails) { index ->
-                loadedMusician?.let { toMusicPlayRequest(it, startIndex = index) }
+            val launches = remember(loadedMusician) {
+                musicPageLaunches(MusicPlayOrigin.MusicianDetails) { index ->
+                    loadedMusician?.let { toMusicPlayRequest(it, startIndex = index) }
+                }
             }
             DetailsLayer(hiddenFromAccessibility = musicPlayerOpen) {
                 MusicianDetailsScreen(
@@ -861,8 +863,10 @@ fun IglooApp(
             // covers it.
             // The album page only composes the action row with a loaded, non-empty track list,
             // so the press maps the details already on screen — no deferred-play flow.
-            val launches = musicPageLaunches(MusicPlayOrigin.AlbumDetails) { index ->
-                loadedAlbum?.let { toMusicPlayRequest(it, startIndex = index) }
+            val launches = remember(loadedAlbum) {
+                musicPageLaunches(MusicPlayOrigin.AlbumDetails) { index ->
+                    loadedAlbum?.let { toMusicPlayRequest(it, startIndex = index) }
+                }
             }
             DetailsLayer(hiddenFromAccessibility = musicPlayerOpen) {
                 AlbumDetailsScreen(
