@@ -34,6 +34,7 @@ import com.igloo.blindpenguincoder.feature.shared.AppendState
 import com.igloo.blindpenguincoder.feature.shared.DetailsState
 import com.igloo.blindpenguincoder.openDestination
 import com.igloo.blindpenguincoder.pressBack
+import com.igloo.blindpenguincoder.setIglooContent
 import com.igloo.blindpenguincoder.testLibraryState
 import com.igloo.blindpenguincoder.testMovieDetails
 import com.igloo.blindpenguincoder.testMovieGridItems
@@ -89,40 +90,38 @@ class MoviesGridBehaviorTest {
         selectedGenres.clear()
         opened.clear()
         detailsState = MovieDetailsUiState()
-        composeRule.setContent {
-            IglooTheme {
-                columns = IglooTheme.layout.gridColumns
-                TestIglooApp(
-                    movies = moviesState,
-                    moviesActions = LibraryActions(
-                        onRefresh = { refreshCalls += 1 },
-                        onRetryFirstPage = {},
-                        onRetryAppend = { appendRetries += 1 },
-                        onLoadMore = { loadMoreCalls += 1 },
-                        onSelectTab = { selectedTabs += it },
-                        onPressTab = { pressedTabs += it },
-                        onSelectGenre = { selectedGenres += it },
-                        onToggleSort = { sortToggles += 1 },
-                    ),
-                    onMovieSelected = { movieId ->
-                        opened += movieId
-                        if (openDetailsOnSelect) {
-                            detailsState = MovieDetailsUiState(
-                                openMovieId = movieId,
-                                details = DetailsState.Loaded(testMovieDetails(id = movieId)),
-                            )
-                        }
-                    },
-                    onCloseDetails = {
-                        detailsState = detailsState.copy(
-                            openMovieId = null,
-                            details = DetailsState.Loading,
+        composeRule.setIglooContent {
+            columns = IglooTheme.layout.gridColumns
+            TestIglooApp(
+                movies = moviesState,
+                moviesActions = LibraryActions(
+                    onRefresh = { refreshCalls += 1 },
+                    onRetryFirstPage = {},
+                    onRetryAppend = { appendRetries += 1 },
+                    onLoadMore = { loadMoreCalls += 1 },
+                    onSelectTab = { selectedTabs += it },
+                    onPressTab = { pressedTabs += it },
+                    onSelectGenre = { selectedGenres += it },
+                    onToggleSort = { sortToggles += 1 },
+                ),
+                onMovieSelected = { movieId ->
+                    opened += movieId
+                    if (openDetailsOnSelect) {
+                        detailsState = MovieDetailsUiState(
+                            openMovieId = movieId,
+                            details = DetailsState.Loaded(testMovieDetails(id = movieId)),
                         )
-                    },
-                    details = detailsState,
-                    spokenAccessibilityEnabled = spokenAccessibilityEnabled,
-                )
-            }
+                    }
+                },
+                onCloseDetails = {
+                    detailsState = detailsState.copy(
+                        openMovieId = null,
+                        details = DetailsState.Loading,
+                    )
+                },
+                details = detailsState,
+                spokenAccessibilityEnabled = spokenAccessibilityEnabled,
+            )
         }
         composeRule.waitForIdle()
         openMovies()

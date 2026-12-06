@@ -27,6 +27,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import com.igloo.blindpenguincoder.core.design.IglooDarkColors
 import com.igloo.blindpenguincoder.core.design.IglooTheme
 import com.igloo.blindpenguincoder.core.design.LocalIglooReducedMotion
+import com.igloo.blindpenguincoder.setIglooContent
 import com.igloo.blindpenguincoder.spokenFeedbackEnabled
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeFalse
@@ -68,31 +69,29 @@ class IglooMediaRailFadeTest {
     }
 
     private fun assertStartInsetFade(direction: LayoutDirection) {
-        composeRule.setContent {
-            IglooTheme {
-                CompositionLocalProvider(
-                    LocalIglooReducedMotion provides true,
-                    LocalLayoutDirection provides direction,
-                ) {
-                    Box(Modifier.fillMaxSize().background(IglooTheme.colors.background)) {
-                        IglooMediaRail(
-                            title = RAIL_TITLE,
-                            state = IglooRailState.Loaded((0L until CARD_COUNT).toList()),
-                            itemKey = { it },
-                            entryRequester = null,
-                            leftFocusRequester = FocusRequester.Cancel,
-                            lastFocusedKey = null,
-                            onItemFocused = {},
-                            contentInset = PaddingValues(start = INSET_START, end = 48.dp),
-                        ) { id, itemModifier, _ ->
-                            Box(
-                                itemModifier
-                                    .testTag("fade_card_$id")
-                                    .size(CARD_WIDTH, CARD_HEIGHT)
-                                    .background(CARD_COLOR)
-                                    .focusable(),
-                            )
-                        }
+        composeRule.setIglooContent {
+            CompositionLocalProvider(
+                LocalIglooReducedMotion provides true,
+                LocalLayoutDirection provides direction,
+            ) {
+                Box(Modifier.fillMaxSize().background(IglooTheme.colors.background)) {
+                    IglooMediaRail(
+                        title = RAIL_TITLE,
+                        state = IglooRailState.Loaded((0L until CARD_COUNT).toList()),
+                        itemKey = { it },
+                        entryRequester = null,
+                        leftFocusRequester = FocusRequester.Cancel,
+                        lastFocusedKey = null,
+                        onItemFocused = {},
+                        contentInset = PaddingValues(start = INSET_START, end = 48.dp),
+                    ) { id, itemModifier, _ ->
+                        Box(
+                            itemModifier
+                                .testTag("fade_card_$id")
+                                .size(CARD_WIDTH, CARD_HEIGHT)
+                                .background(CARD_COLOR)
+                                .focusable(),
+                        )
                     }
                 }
             }

@@ -38,7 +38,9 @@ import com.igloo.blindpenguincoder.core.design.IglooTheme
 import com.igloo.blindpenguincoder.core.navigation.IglooDestination
 import com.igloo.blindpenguincoder.core.ui.IglooRailState
 import com.igloo.blindpenguincoder.inertWatchRoomsActions
+import com.igloo.blindpenguincoder.moveTo
 import com.igloo.blindpenguincoder.openDestination
+import com.igloo.blindpenguincoder.setIglooContent
 import com.igloo.blindpenguincoder.testWatchRoom
 import com.igloo.blindpenguincoder.testWatchRooms
 import com.igloo.blindpenguincoder.testWatchRoomsState
@@ -69,14 +71,12 @@ class WatchRoomsBehaviorTest {
     private fun setContent(initial: WatchRoomsUiState = testWatchRoomsState()) {
         roomsState = initial
         refreshCalls = 0
-        composeRule.setContent {
-            IglooTheme {
-                columns = IglooTheme.layout.roomGridColumns
-                TestIglooApp(
-                    watchRooms = roomsState,
-                    watchRoomsActions = inertWatchRoomsActions.copy(onRefresh = { refreshCalls += 1 }),
-                )
-            }
+        composeRule.setIglooContent {
+            columns = IglooTheme.layout.roomGridColumns
+            TestIglooApp(
+                watchRooms = roomsState,
+                watchRoomsActions = inertWatchRoomsActions.copy(onRefresh = { refreshCalls += 1 }),
+            )
         }
         composeRule.waitForIdle()
         composeRule.openDestination(IglooDestination.WatchRooms)
@@ -447,12 +447,10 @@ class WatchRoomsBehaviorTest {
         composeRule.waitForIdle()
         assertEquals(1, shown)
 
-        composeRule.runOnUiThread { owner.registry.currentState = Lifecycle.State.CREATED }
-        composeRule.waitForIdle()
+        owner.moveTo(composeRule, Lifecycle.State.CREATED)
         assertEquals(1, shown)
 
-        composeRule.runOnUiThread { owner.registry.currentState = Lifecycle.State.STARTED }
-        composeRule.waitForIdle()
+        owner.moveTo(composeRule, Lifecycle.State.STARTED)
         assertEquals(2, shown)
     }
 }

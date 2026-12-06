@@ -55,6 +55,7 @@ import com.igloo.blindpenguincoder.feature.auth.toFailureNotice
 import com.igloo.blindpenguincoder.findActivity
 import com.igloo.blindpenguincoder.isPoliteLiveRegion
 import com.igloo.blindpenguincoder.letChromeHide
+import com.igloo.blindpenguincoder.moveTo
 import com.igloo.blindpenguincoder.playback.media3.FakeVideoPlayerEngine
 import com.igloo.blindpenguincoder.playback.media3.VideoPlayerEngine
 import com.igloo.blindpenguincoder.playback.model.EpisodeContext
@@ -1034,15 +1035,9 @@ class VideoPlayerScreenTest {
         composeRule.onNodeWithTag("movie_track_menu").assertDoesNotExist()
         composeRule.onNodeWithTag("movie_quality").assertIsFocused()
 
-        composeRule.runOnUiThread {
-            lifecycleOwner.registry.currentState = Lifecycle.State.CREATED
-        }
-        composeRule.waitForIdle()
+        lifecycleOwner.moveTo(composeRule, Lifecycle.State.CREATED)
         engine = FakeVideoPlayerEngine()
-        composeRule.runOnUiThread {
-            lifecycleOwner.registry.currentState = Lifecycle.State.RESUMED
-        }
-        composeRule.waitForIdle()
+        lifecycleOwner.moveTo(composeRule, Lifecycle.State.RESUMED)
         assertEquals(PlaybackMode.Direct, engineRequests.last().mode)
     }
 
@@ -1339,17 +1334,11 @@ class VideoPlayerScreenTest {
         engine.emit(VideoPlayerEvent.Time(currentSec = 600.0, durationSec = 7200.0))
         composeRule.waitForIdle()
 
-        composeRule.runOnUiThread {
-            lifecycleOwner.registry.currentState = Lifecycle.State.CREATED
-        }
-        composeRule.waitForIdle()
+        lifecycleOwner.moveTo(composeRule, Lifecycle.State.CREATED)
         awaitSaveCount(1)
 
         engine = FakeVideoPlayerEngine()
-        composeRule.runOnUiThread {
-            lifecycleOwner.registry.currentState = Lifecycle.State.RESUMED
-        }
-        composeRule.waitForIdle()
+        lifecycleOwner.moveTo(composeRule, Lifecycle.State.RESUMED)
 
         assertEquals(listOf("start:600.0:false"), engine.playbackCommands)
         // ON_PAUSE and ON_STOP both flush the frozen position and collapse into one write; the
@@ -1422,20 +1411,14 @@ class VideoPlayerScreenTest {
         assertEquals(1, oldEngine.surfaceCreateCount)
         val transportBeforeStandby = oldEngine.playbackCommands
 
-        composeRule.runOnUiThread {
-            lifecycleOwner.registry.currentState = Lifecycle.State.CREATED
-        }
-        composeRule.waitForIdle()
+        lifecycleOwner.moveTo(composeRule, Lifecycle.State.CREATED)
         assertTrue(oldEngine.released)
         // A late system/media command has no path back into a released background engine.
         oldEngine.play()
         assertEquals(transportBeforeStandby, oldEngine.playbackCommands)
 
         engine = FakeVideoPlayerEngine()
-        composeRule.runOnUiThread {
-            lifecycleOwner.registry.currentState = Lifecycle.State.RESUMED
-        }
-        composeRule.waitForIdle()
+        lifecycleOwner.moveTo(composeRule, Lifecycle.State.RESUMED)
 
         assertEquals(
             listOf("hostResumed", "hostPaused"),
@@ -1464,17 +1447,11 @@ class VideoPlayerScreenTest {
         assertEquals(PlaybackMode.Remux, requireNotNull(currentRequest).mode)
         val oldEngine = engine
 
-        composeRule.runOnUiThread {
-            lifecycleOwner.registry.currentState = Lifecycle.State.CREATED
-        }
-        composeRule.waitForIdle()
+        lifecycleOwner.moveTo(composeRule, Lifecycle.State.CREATED)
         assertTrue(oldEngine.released)
 
         engine = FakeVideoPlayerEngine()
-        composeRule.runOnUiThread {
-            lifecycleOwner.registry.currentState = Lifecycle.State.RESUMED
-        }
-        composeRule.waitForIdle()
+        lifecycleOwner.moveTo(composeRule, Lifecycle.State.RESUMED)
 
         assertEquals(PlaybackMode.Remux, engineRequests.last().mode)
         assertEquals(listOf("start:600.0:false"), engine.playbackCommands)
@@ -1607,17 +1584,11 @@ class VideoPlayerScreenTest {
             .performKeyInput { pressKey(Key.DirectionCenter) }
         val oldEngine = engine
 
-        composeRule.runOnUiThread {
-            lifecycleOwner.registry.currentState = Lifecycle.State.CREATED
-        }
-        composeRule.waitForIdle()
+        lifecycleOwner.moveTo(composeRule, Lifecycle.State.CREATED)
         assertTrue(oldEngine.released)
 
         engine = FakeVideoPlayerEngine()
-        composeRule.runOnUiThread {
-            lifecycleOwner.registry.currentState = Lifecycle.State.RESUMED
-        }
-        composeRule.waitForIdle()
+        lifecycleOwner.moveTo(composeRule, Lifecycle.State.RESUMED)
 
         assertEquals(1, engineRequests.last().audioTypeIndex)
         composeRule.onNodeWithTag("movie_track_menu").assertDoesNotExist()
@@ -1699,15 +1670,9 @@ class VideoPlayerScreenTest {
         repeat(2) {
             engine.emit(VideoPlayerEvent.Time(currentSec = 900.0, durationSec = 7200.0))
             composeRule.waitForIdle()
-            composeRule.runOnUiThread {
-                lifecycleOwner.registry.currentState = Lifecycle.State.CREATED
-            }
-            composeRule.waitForIdle()
+            lifecycleOwner.moveTo(composeRule, Lifecycle.State.CREATED)
             engine = FakeVideoPlayerEngine()
-            composeRule.runOnUiThread {
-                lifecycleOwner.registry.currentState = Lifecycle.State.RESUMED
-            }
-            composeRule.waitForIdle()
+            lifecycleOwner.moveTo(composeRule, Lifecycle.State.RESUMED)
 
             // This visit's own playhead is not a resume point; rewinding before it again would
             // walk the movie backwards one buffer per Home press.
@@ -2076,17 +2041,11 @@ class VideoPlayerScreenTest {
         playEpisodeTo(7185)
         upNextStatus().assert(hasText("Playing in 15s"))
 
-        composeRule.runOnUiThread {
-            lifecycleOwner.registry.currentState = Lifecycle.State.CREATED
-        }
-        composeRule.waitForIdle()
+        lifecycleOwner.moveTo(composeRule, Lifecycle.State.CREATED)
         assertTrue(engine.released)
 
         engine = FakeVideoPlayerEngine()
-        composeRule.runOnUiThread {
-            lifecycleOwner.registry.currentState = Lifecycle.State.RESUMED
-        }
-        composeRule.waitForIdle()
+        lifecycleOwner.moveTo(composeRule, Lifecycle.State.RESUMED)
         engine.emit(VideoPlayerEvent.Ready(7200.0))
         composeRule.waitForIdle()
 

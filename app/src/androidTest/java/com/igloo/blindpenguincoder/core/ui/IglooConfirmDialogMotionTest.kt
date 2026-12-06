@@ -38,6 +38,7 @@ import com.igloo.blindpenguincoder.feature.home.HomeHeroState
 import com.igloo.blindpenguincoder.feature.home.HomeUiState
 import com.igloo.blindpenguincoder.feature.home.SignOutUiState
 import com.igloo.blindpenguincoder.feature.shared.PosterItem
+import com.igloo.blindpenguincoder.setIglooContent
 import com.igloo.blindpenguincoder.testHomeMovies
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -190,23 +191,21 @@ class IglooConfirmDialogMotionTest {
     }
 
     private fun setDialog(reducedMotion: Boolean) {
-        composeRule.setContent {
-            IglooTheme {
-                CompositionLocalProvider(LocalIglooReducedMotion provides reducedMotion) {
-                    Box(
-                        Modifier
-                            .fillMaxSize()
-                            .background(Color.White),
-                    ) {
-                        IglooConfirmDialog(
-                            title = "Sign out of Igloo?",
-                            body = "Jose will be removed from this TV.",
-                            confirmText = "Sign out",
-                            dismissText = "Cancel",
-                            onConfirm = {},
-                            onDismiss = {},
-                        )
-                    }
+        composeRule.setIglooContent {
+            CompositionLocalProvider(LocalIglooReducedMotion provides reducedMotion) {
+                Box(
+                    Modifier
+                        .fillMaxSize()
+                        .background(Color.White),
+                ) {
+                    IglooConfirmDialog(
+                        title = "Sign out of Igloo?",
+                        body = "Jose will be removed from this TV.",
+                        confirmText = "Sign out",
+                        dismissText = "Cancel",
+                        onConfirm = {},
+                        onDismiss = {},
+                    )
                 }
             }
         }

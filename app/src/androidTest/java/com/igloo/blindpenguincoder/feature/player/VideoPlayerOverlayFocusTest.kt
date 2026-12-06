@@ -22,7 +22,6 @@ import androidx.compose.ui.test.requestFocus
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.igloo.blindpenguincoder.AnimationScaleRule
 import com.igloo.blindpenguincoder.TestIglooApp
-import com.igloo.blindpenguincoder.core.design.IglooTheme
 import com.igloo.blindpenguincoder.core.error.ApiResult
 import com.igloo.blindpenguincoder.core.error.AppError
 import com.igloo.blindpenguincoder.core.ui.IglooRailState
@@ -44,6 +43,7 @@ import com.igloo.blindpenguincoder.playback.model.PlayableAudioTrack
 import com.igloo.blindpenguincoder.playback.model.PlaybackMediaRef
 import com.igloo.blindpenguincoder.playback.youtube.FakeTrailerPlayerEngine
 import com.igloo.blindpenguincoder.pressBack
+import com.igloo.blindpenguincoder.setIglooContent
 import com.igloo.blindpenguincoder.testContinueHero
 import com.igloo.blindpenguincoder.testContinueItems
 import com.igloo.blindpenguincoder.testMovieDetails
@@ -140,68 +140,66 @@ class VideoPlayerOverlayFocusTest {
         playRequests = MutableSharedFlow(extraBufferCapacity = 1)
         homePlayRequests = MutableSharedFlow(extraBufferCapacity = 1)
         showPlayRequests = MutableSharedFlow(extraBufferCapacity = 1)
-        composeRule.setContent {
-            IglooTheme {
-                val progressViewModel = remember {
-                    VideoPlayerViewModel(
-                        saveProgress = { _, _ ->
-                            if (failProgressSaves) {
-                                ApiResult.Failure(AppError.Network)
-                            } else {
-                                ApiResult.Success(WatchedData(watched = false))
-                            }
-                        },
-                        onWatchedStateCommitted = {},
-                    )
-                }
-                TestIglooApp(
-                    home = HomeUiState(
-                        hero = hero,
-                        continueWatching = IglooRailState.Loaded(testContinueItems),
-                    ),
-                    details = detailsState,
-                    showDetails = showState,
-                    onRequestPlayback = {
-                        requestPlayback()?.let(playRequests::tryEmit)
+        composeRule.setIglooContent {
+            val progressViewModel = remember {
+                VideoPlayerViewModel(
+                    saveProgress = { _, _ ->
+                        if (failProgressSaves) {
+                            ApiResult.Failure(AppError.Network)
+                        } else {
+                            ApiResult.Success(WatchedData(watched = false))
+                        }
                     },
-                    playRequests = playRequests,
-                    homePlayRequests = homePlayRequests,
-                    showPlayRequests = showPlayRequests,
-                    onPlayShowEpisode = { episodeId ->
-                        showPlayRequests.tryEmit(
-                            showEpisodeRequest.copy(media = PlaybackMediaRef.Episode(episodeId)),
-                        )
-                    },
-                    // The hand-off's request: the next episode at its saved position, no prompt.
-                    prepareUpNext = { next ->
-                        ApiResult.Success(
-                            episodeRequest.copy(
-                                media = PlaybackMediaRef.Episode(next.id),
-                                title = "Severance · S1 E${next.episodeNumber} · ${next.name}",
-                                resumeAtSec = 300.0,
-                                promptForResume = false,
-                                episode = EpisodeContext(seasonNumber = next.seasonNumber),
-                            ),
-                        )
-                    },
-                    onPlayerLandedOnEpisode = { season, episode, site -> landed += Triple(season, episode, site) },
-                    videoPlayerViewModel = progressViewModel,
-                    videoPlayerEngineFactory = { _, request ->
-                        launched += request
-                        FakeVideoPlayerEngine().also { engines += it }
-                    },
-                    onMovieSelected = {},
-                    onTheaterMovieSelected = {},
-                    onCloseDetails = {
-                        detailsState = detailsState.copy(
-                            openMovieId = null,
-                            details = DetailsState.Loading,
-                        )
-                        showState = ShowDetailsUiState()
-                    },
-                    trailerEngineFactory = { _, _ -> FakeTrailerPlayerEngine() },
+                    onWatchedStateCommitted = {},
                 )
             }
+            TestIglooApp(
+                home = HomeUiState(
+                    hero = hero,
+                    continueWatching = IglooRailState.Loaded(testContinueItems),
+                ),
+                details = detailsState,
+                showDetails = showState,
+                onRequestPlayback = {
+                    requestPlayback()?.let(playRequests::tryEmit)
+                },
+                playRequests = playRequests,
+                homePlayRequests = homePlayRequests,
+                showPlayRequests = showPlayRequests,
+                onPlayShowEpisode = { episodeId ->
+                    showPlayRequests.tryEmit(
+                        showEpisodeRequest.copy(media = PlaybackMediaRef.Episode(episodeId)),
+                    )
+                },
+                // The hand-off's request: the next episode at its saved position, no prompt.
+                prepareUpNext = { next ->
+                    ApiResult.Success(
+                        episodeRequest.copy(
+                            media = PlaybackMediaRef.Episode(next.id),
+                            title = "Severance · S1 E${next.episodeNumber} · ${next.name}",
+                            resumeAtSec = 300.0,
+                            promptForResume = false,
+                            episode = EpisodeContext(seasonNumber = next.seasonNumber),
+                        ),
+                    )
+                },
+                onPlayerLandedOnEpisode = { season, episode, site -> landed += Triple(season, episode, site) },
+                videoPlayerViewModel = progressViewModel,
+                videoPlayerEngineFactory = { _, request ->
+                    launched += request
+                    FakeVideoPlayerEngine().also { engines += it }
+                },
+                onMovieSelected = {},
+                onTheaterMovieSelected = {},
+                onCloseDetails = {
+                    detailsState = detailsState.copy(
+                        openMovieId = null,
+                        details = DetailsState.Loading,
+                    )
+                    showState = ShowDetailsUiState()
+                },
+                trailerEngineFactory = { _, _ -> FakeTrailerPlayerEngine() },
+            )
         }
         composeRule.waitForIdle()
     }

@@ -13,8 +13,8 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import com.igloo.blindpenguincoder.core.design.IglooTheme
 import com.igloo.blindpenguincoder.core.ui.IglooButton
+import com.igloo.blindpenguincoder.setIglooContent
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -38,20 +38,18 @@ class PaneHeaderLiveRegionTest {
     private var notice by mutableStateOf<String?>(null)
 
     private fun setHeader() {
-        composeRule.setContent {
-            IglooTheme {
-                // Narrow enough that the long caption wraps under itself beside the title.
-                Box(Modifier.width(HEADER_WIDTH).testTag(HEADER_TAG)) {
-                    PaneHeader(
-                        title = "Search",
-                        countText = countText,
-                        countDescription = "12 results",
-                        countTag = COUNT_TAG,
-                        notice = notice,
-                        contentInset = PaddingValues(),
-                    ) {
-                        IglooButton(text = "Clear", onClick = {})
-                    }
+        composeRule.setIglooContent {
+            // Narrow enough that the long caption wraps under itself beside the title.
+            Box(Modifier.width(HEADER_WIDTH).testTag(HEADER_TAG)) {
+                PaneHeader(
+                    title = "Search",
+                    countText = countText,
+                    countDescription = "12 results",
+                    countTag = COUNT_TAG,
+                    notice = notice,
+                    contentInset = PaddingValues(),
+                ) {
+                    IglooButton(text = "Clear", onClick = {})
                 }
             }
         }

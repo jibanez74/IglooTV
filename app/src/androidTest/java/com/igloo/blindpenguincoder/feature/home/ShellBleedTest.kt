@@ -1,6 +1,5 @@
 package com.igloo.blindpenguincoder.feature.home
 
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
@@ -12,11 +11,9 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.unit.Dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.igloo.blindpenguincoder.AnimationScaleRule
-import com.igloo.blindpenguincoder.AssertReferenceViewport
-import com.igloo.blindpenguincoder.ReferenceViewport
+import com.igloo.blindpenguincoder.ReferenceTvPanel
 import com.igloo.blindpenguincoder.TestIglooApp
 import com.igloo.blindpenguincoder.core.design.IglooTheme
-import com.igloo.blindpenguincoder.core.design.LocalIglooReducedMotion
 import com.igloo.blindpenguincoder.core.navigation.IglooDestination
 import com.igloo.blindpenguincoder.core.ui.IglooRailState
 import com.igloo.blindpenguincoder.openDestination
@@ -56,24 +53,17 @@ class ShellBleedTest {
 
     private fun setShellContent() {
         composeRule.setContent {
-            IglooTheme {
-                AssertReferenceViewport()
+            ReferenceTvPanel {
                 railWidth = IglooTheme.layout.navRailCollapsedWidth
                 gutter = IglooTheme.spacing.xl
-                // The ambient backdrop loops forever, so with motion on the Compose clock never
-                // goes idle and every assertion below would spin until it timed out.
-                CompositionLocalProvider(LocalIglooReducedMotion provides true) {
-                    ReferenceViewport {
-                        TestIglooApp(
-                            home = HomeUiState(
-                                hero = HomeHeroState.Loaded(listOf(testHero)),
-                                continueWatching = IglooRailState.Loaded(testContinueMovies),
-                                latestMovies = IglooRailState.Loaded(testHomeMovies),
-                                latestShows = IglooRailState.Loaded(testHomeShows),
-                            ),
-                        )
-                    }
-                }
+                TestIglooApp(
+                    home = HomeUiState(
+                        hero = HomeHeroState.Loaded(listOf(testHero)),
+                        continueWatching = IglooRailState.Loaded(testContinueMovies),
+                        latestMovies = IglooRailState.Loaded(testHomeMovies),
+                        latestShows = IglooRailState.Loaded(testHomeShows),
+                    ),
+                )
             }
         }
         composeRule.waitForIdle()

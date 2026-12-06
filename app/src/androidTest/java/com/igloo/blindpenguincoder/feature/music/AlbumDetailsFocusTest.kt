@@ -16,13 +16,13 @@ import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.igloo.blindpenguincoder.AnimationScaleRule
 import com.igloo.blindpenguincoder.TestIglooApp
-import com.igloo.blindpenguincoder.core.design.IglooTheme
 import com.igloo.blindpenguincoder.core.ui.IglooRailState
 import com.igloo.blindpenguincoder.feature.home.HomeHeroState
 import com.igloo.blindpenguincoder.feature.home.HomeUiState
 import com.igloo.blindpenguincoder.feature.shared.DetailsState
 import com.igloo.blindpenguincoder.focusAndPress
 import com.igloo.blindpenguincoder.pressBack
+import com.igloo.blindpenguincoder.setIglooContent
 import com.igloo.blindpenguincoder.testAlbumDetails
 import com.igloo.blindpenguincoder.testAlbums
 import com.igloo.blindpenguincoder.testHomeShows
@@ -64,35 +64,33 @@ class AlbumDetailsFocusTest {
         albumDetailsState = initialAlbumDetails
         opened.clear()
         openedMusicians.clear()
-        composeRule.setContent {
-            IglooTheme {
-                TestIglooApp(
-                    spokenAccessibilityEnabled = spokenAccessibilityEnabled,
-                    // Hero hidden so the rails own the pane's entry anchor: this suite's
-                    // subject is the round trip between an album card and the overlay.
-                    home = HomeUiState(
-                        hero = HomeHeroState.Hidden,
-                        continueWatching = IglooRailState.Loaded(testContinueMovies),
-                        latestAlbums = IglooRailState.Loaded(testAlbums),
-                        latestShows = IglooRailState.Loaded(testHomeShows),
-                    ),
-                    albumDetails = albumDetailsState,
-                    onAlbumSelected = { albumId ->
-                        opened += albumId
-                        albumDetailsState = AlbumDetailsUiState(
-                            openAlbumId = albumId,
-                            details = openLoads(albumId),
-                        )
-                    },
-                    onCloseDetails = {
-                        albumDetailsState = AlbumDetailsUiState()
-                    },
-                    onMusicianSelected = { musicianId ->
-                        openedMusicians += musicianId
-                        albumDetailsState = AlbumDetailsUiState()
-                    },
-                )
-            }
+        composeRule.setIglooContent {
+            TestIglooApp(
+                spokenAccessibilityEnabled = spokenAccessibilityEnabled,
+                // Hero hidden so the rails own the pane's entry anchor: this suite's
+                // subject is the round trip between an album card and the overlay.
+                home = HomeUiState(
+                    hero = HomeHeroState.Hidden,
+                    continueWatching = IglooRailState.Loaded(testContinueMovies),
+                    latestAlbums = IglooRailState.Loaded(testAlbums),
+                    latestShows = IglooRailState.Loaded(testHomeShows),
+                ),
+                albumDetails = albumDetailsState,
+                onAlbumSelected = { albumId ->
+                    opened += albumId
+                    albumDetailsState = AlbumDetailsUiState(
+                        openAlbumId = albumId,
+                        details = openLoads(albumId),
+                    )
+                },
+                onCloseDetails = {
+                    albumDetailsState = AlbumDetailsUiState()
+                },
+                onMusicianSelected = { musicianId ->
+                    openedMusicians += musicianId
+                    albumDetailsState = AlbumDetailsUiState()
+                },
+            )
         }
         composeRule.waitForIdle()
     }

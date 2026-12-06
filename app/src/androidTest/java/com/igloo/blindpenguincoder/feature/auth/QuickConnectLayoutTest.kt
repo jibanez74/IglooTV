@@ -1,25 +1,17 @@
 package com.igloo.blindpenguincoder.feature.auth
 
-import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
-import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
-import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import com.igloo.blindpenguincoder.AssertReferenceViewport
-import com.igloo.blindpenguincoder.ReferenceViewport
-import com.igloo.blindpenguincoder.VIEWPORT_TAG
-import com.igloo.blindpenguincoder.core.design.IglooTheme
-import com.igloo.blindpenguincoder.core.design.LocalIglooReducedMotion
+import com.igloo.blindpenguincoder.ReferenceTvPanel
+import com.igloo.blindpenguincoder.assertWithinViewport
 import com.igloo.blindpenguincoder.core.design.UiScale
 import com.igloo.blindpenguincoder.core.error.AppError
 import com.igloo.blindpenguincoder.isPoliteLiveRegion
-import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -53,17 +45,20 @@ class QuickConnectLayoutTest {
         // above it was scrolled away to get there.
         composeRule.onNodeWithContentDescription("Use email and password instead")
             .assertIsFocused()
-            .assertFullyOnscreen("switch button")
+            .assertWithinViewport(composeRule, "switch button", horizontal = false)
 
-        composeRule.onNodeWithText("Sign in to Igloo").assertFullyOnscreen("title")
-        composeRule.onNodeWithText(SERVER_ORIGIN).assertFullyOnscreen("server address")
+        composeRule.onNodeWithText("Sign in to Igloo")
+            .assertWithinViewport(composeRule, "title", horizontal = false)
+        composeRule.onNodeWithText(SERVER_ORIGIN)
+            .assertWithinViewport(composeRule, "server address", horizontal = false)
         composeRule.onNodeWithContentDescription("Requesting pairing code")
-            .assertFullyOnscreen("pairing box")
-        composeRule.onNodeWithText(INSTRUCTIONS).assertFullyOnscreen("instructions")
+            .assertWithinViewport(composeRule, "pairing box", horizontal = false)
+        composeRule.onNodeWithText(INSTRUCTIONS)
+            .assertWithinViewport(composeRule, "instructions", horizontal = false)
         composeRule.onNodeWithText("$SERVER_ORIGIN/settings/account")
-            .assertFullyOnscreen("approval url")
+            .assertWithinViewport(composeRule, "approval url", horizontal = false)
         composeRule.onNodeWithContentDescription("Change server address")
-            .assertFullyOnscreen("leave button")
+            .assertWithinViewport(composeRule, "leave button", horizontal = false)
     }
 
     /**
@@ -80,9 +75,9 @@ class QuickConnectLayoutTest {
 
         composeRule.onNodeWithContentDescription("Use email and password instead")
             .assertIsFocused()
-            .assertFullyOnscreen("switch button with errors")
+            .assertWithinViewport(composeRule, "switch button with errors", horizontal = false)
         composeRule.onNodeWithContentDescription("Change server address")
-            .assertFullyOnscreen("leave button with errors")
+            .assertWithinViewport(composeRule, "leave button with errors", horizontal = false)
         composeRule.onNodeWithContentDescription("Request a new pairing code").assertIsDisplayed()
         composeRule.onNodeWithContentDescription("Retry connecting to server").assertIsDisplayed()
     }
@@ -106,9 +101,9 @@ class QuickConnectLayoutTest {
             .assert(isPoliteLiveRegion())
         composeRule.onNodeWithContentDescription("Use email and password instead")
             .assertIsFocused()
-            .assertFullyOnscreen("switch button with a notice")
+            .assertWithinViewport(composeRule, "switch button with a notice", horizontal = false)
         composeRule.onNodeWithContentDescription("Change server address")
-            .assertFullyOnscreen("leave button with a notice")
+            .assertWithinViewport(composeRule, "leave button with a notice", horizontal = false)
     }
 
     private fun setContent(
@@ -117,42 +112,19 @@ class QuickConnectLayoutTest {
         notice: String? = null,
     ) {
         composeRule.setContent {
-            AssertReferenceViewport()
-            IglooTheme(uiScale = UiScale.Standard) {
-                CompositionLocalProvider(LocalIglooReducedMotion provides true) {
-                    ReferenceViewport {
-                        QuickConnectContent(
-                            phase = phase,
-                            serverOrigin = SERVER_ORIGIN,
-                            restoreError = restoreError,
-                            canCancel = false,
-                            onRetryRestore = {},
-                            onRetryPairing = {},
-                            onSwitchToPassword = {},
-                            onLeave = {},
-                            notice = notice,
-                        )
-                    }
-                }
+            ReferenceTvPanel(uiScale = UiScale.Standard) {
+                QuickConnectContent(
+                    phase = phase,
+                    serverOrigin = SERVER_ORIGIN,
+                    restoreError = restoreError,
+                    canCancel = false,
+                    onRetryRestore = {},
+                    onRetryPairing = {},
+                    onSwitchToPassword = {},
+                    onLeave = {},
+                    notice = notice,
+                )
             }
         }
-    }
-
-    /** IglooTheme derives its viewport factor from the window, not from the box above. */
-
-    /**
-     * Measured against the 960×540 box, not `onRoot()`. The root is the whole test-activity
-     * window, which on a taller device leaves room for content that overflows a real TV panel to
-     * still sit inside it — the assertion would pass on a card that does not fit.
-     */
-    private fun SemanticsNodeInteraction.assertFullyOnscreen(
-        case: String,
-    ): SemanticsNodeInteraction {
-        assertIsDisplayed()
-        val viewport = composeRule.onNodeWithTag(VIEWPORT_TAG).getUnclippedBoundsInRoot()
-        val bounds = getUnclippedBoundsInRoot()
-        assertTrue("$case: starts above the viewport: $bounds", bounds.top >= viewport.top)
-        assertTrue("$case: ends below the viewport: $bounds", bounds.bottom <= viewport.bottom)
-        return this
     }
 }

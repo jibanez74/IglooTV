@@ -33,6 +33,7 @@ import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.igloo.blindpenguincoder.core.design.IglooTheme
+import com.igloo.blindpenguincoder.setIglooContent
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -254,20 +255,18 @@ class PairingCodeAccessibilityTest {
 
     @Test
     fun signInControlsFollowCodeInBothDirectionsWithoutSpatialJumps() {
-        composeRule.setContent {
-            IglooTheme {
-                QuickConnectContent(
-                    phase = QuickConnectPhase.CodeReady("O0I1B8"),
-                    serverOrigin = "https://example.test",
-                    restoreError = null,
-                    canCancel = false,
-                    onRetryRestore = {},
-                    onRetryPairing = {},
-                    onSwitchToPassword = {},
-                    onLeave = {},
-                    spokenAccessibilityEnabled = true,
-                )
-            }
+        composeRule.setIglooContent {
+            QuickConnectContent(
+                phase = QuickConnectPhase.CodeReady("O0I1B8"),
+                serverOrigin = "https://example.test",
+                restoreError = null,
+                canCancel = false,
+                onRetryRestore = {},
+                onRetryPairing = {},
+                onSwitchToPassword = {},
+                onLeave = {},
+                spokenAccessibilityEnabled = true,
+            )
         }
         awaitFirstCharacterFocus()
         val stops = (0..5).map { composeRule.onNodeWithTag(characterTag(it)) } + listOf(
@@ -298,13 +297,11 @@ class PairingCodeAccessibilityTest {
         code: String,
         spokenAccessibilityEnabled: Boolean,
     ) {
-        composeRule.setContent {
-            IglooTheme {
-                PairingCode(
-                    phase = QuickConnectPhase.CodeReady(code),
-                    spokenAccessibilityEnabled = spokenAccessibilityEnabled,
-                )
-            }
+        composeRule.setIglooContent {
+            PairingCode(
+                phase = QuickConnectPhase.CodeReady(code),
+                spokenAccessibilityEnabled = spokenAccessibilityEnabled,
+            )
         }
         composeRule.waitForIdle()
         if (spokenAccessibilityEnabled) awaitFirstCharacterFocus()

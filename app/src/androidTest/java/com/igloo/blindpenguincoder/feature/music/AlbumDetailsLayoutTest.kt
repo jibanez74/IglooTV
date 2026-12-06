@@ -17,8 +17,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import com.igloo.blindpenguincoder.AssertReferenceViewport
-import com.igloo.blindpenguincoder.ReferenceViewport
+import com.igloo.blindpenguincoder.ReferenceTvPanel
 import com.igloo.blindpenguincoder.core.design.IglooTheme
 import com.igloo.blindpenguincoder.core.design.UiScale
 import com.igloo.blindpenguincoder.feature.shared.TrackRowRequesters
@@ -85,36 +84,33 @@ class AlbumDetailsLayoutTest {
 
     private fun setSectionsContent() {
         composeRule.setContent {
-            AssertReferenceViewport()
             val density = LocalDensity.current
             CompositionLocalProvider(
                 LocalDensity provides Density(density.density, fontScale),
             ) {
-                IglooTheme(uiScale = uiScale) {
+                ReferenceTvPanel(uiScale = uiScale, pinReducedMotion = false) {
                     safeAreaHorizontal = IglooTheme.layout.safeAreaHorizontal
-                    ReferenceViewport {
-                        val factsRequester = remember { FocusRequester() }
-                        val playReturnRequester = remember { FocusRequester() }
-                        val trackRequesters = remember(album.discs) {
-                            List(album.discs.sumOf { it.tracks.size }) { TrackRowRequesters() }
-                        }
-                        Column(Modifier.fillMaxWidth()) {
-                            AlbumDetailsSections(
-                                album = album,
-                                likes = TrackLikesUiState(likedIds = emptySet()),
-                                artistRequesters = emptyList(),
-                                trackRequesters = trackRequesters,
-                                factsRequester = factsRequester,
-                                upFromBelow = null,
-                                playReturnRow = null,
-                                playReturnRequester = playReturnRequester,
-                                onOpenMusician = null,
-                                onPlayTrack = {},
-                                onToggleLike = {},
-                                onOpenMore = { _, _ -> },
-                                contentInset = PaddingValues(horizontal = safeAreaHorizontal),
-                            )
-                        }
+                    val factsRequester = remember { FocusRequester() }
+                    val playReturnRequester = remember { FocusRequester() }
+                    val trackRequesters = remember(album.discs) {
+                        List(album.discs.sumOf { it.tracks.size }) { TrackRowRequesters() }
+                    }
+                    Column(Modifier.fillMaxWidth()) {
+                        AlbumDetailsSections(
+                            album = album,
+                            likes = TrackLikesUiState(likedIds = emptySet()),
+                            artistRequesters = emptyList(),
+                            trackRequesters = trackRequesters,
+                            factsRequester = factsRequester,
+                            upFromBelow = null,
+                            playReturnRow = null,
+                            playReturnRequester = playReturnRequester,
+                            onOpenMusician = null,
+                            onPlayTrack = {},
+                            onToggleLike = {},
+                            onOpenMore = { _, _ -> },
+                            contentInset = PaddingValues(horizontal = safeAreaHorizontal),
+                        )
                     }
                 }
             }

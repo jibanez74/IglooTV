@@ -25,7 +25,6 @@ import androidx.compose.ui.unit.width
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.igloo.blindpenguincoder.AnimationScaleRule
 import com.igloo.blindpenguincoder.TestIglooApp
-import com.igloo.blindpenguincoder.core.design.IglooTheme
 import com.igloo.blindpenguincoder.core.ui.IglooRailState
 import com.igloo.blindpenguincoder.data.model.AuthUser
 import com.igloo.blindpenguincoder.feature.home.HomeHeroState
@@ -34,6 +33,7 @@ import com.igloo.blindpenguincoder.feature.shared.DetailsState
 import com.igloo.blindpenguincoder.feature.shared.ProgressUi
 import com.igloo.blindpenguincoder.isPoliteLiveRegion
 import com.igloo.blindpenguincoder.pressBack
+import com.igloo.blindpenguincoder.setIglooContent
 import com.igloo.blindpenguincoder.testAuthUser
 import com.igloo.blindpenguincoder.testContinueMovies
 import com.igloo.blindpenguincoder.testHero
@@ -80,34 +80,32 @@ class MovieDetailsFocusTest {
     ) {
         detailsState = initialDetails
         opened.clear()
-        composeRule.setContent {
-            IglooTheme {
-                TestIglooApp(
-                    spokenAccessibilityEnabled = spokenAccessibilityEnabled,
-                    user = user,
-                    // Hero hidden by default so the rails own the pane's entry anchor: this
-                    // suite's subject is the round trip between a card and the overlay.
-                    home = HomeUiState(
-                        hero = hero,
-                        continueWatching = IglooRailState.Loaded(testContinueMovies),
-                        latestMovies = IglooRailState.Loaded(testHomeMovies),
-                    ),
-                    details = detailsState,
-                    onMovieSelected = { movieId ->
-                        opened += movieId
-                        detailsState = MovieDetailsUiState(
-                            openMovieId = movieId,
-                            details = DetailsState.Loaded(testMovieDetails(id = movieId)),
-                        )
-                    },
-                    onCloseDetails = {
-                        detailsState = detailsState.copy(
-                            openMovieId = null,
-                            details = DetailsState.Loading,
-                        )
-                    },
-                )
-            }
+        composeRule.setIglooContent {
+            TestIglooApp(
+                spokenAccessibilityEnabled = spokenAccessibilityEnabled,
+                user = user,
+                // Hero hidden by default so the rails own the pane's entry anchor: this
+                // suite's subject is the round trip between a card and the overlay.
+                home = HomeUiState(
+                    hero = hero,
+                    continueWatching = IglooRailState.Loaded(testContinueMovies),
+                    latestMovies = IglooRailState.Loaded(testHomeMovies),
+                ),
+                details = detailsState,
+                onMovieSelected = { movieId ->
+                    opened += movieId
+                    detailsState = MovieDetailsUiState(
+                        openMovieId = movieId,
+                        details = DetailsState.Loaded(testMovieDetails(id = movieId)),
+                    )
+                },
+                onCloseDetails = {
+                    detailsState = detailsState.copy(
+                        openMovieId = null,
+                        details = DetailsState.Loading,
+                    )
+                },
+            )
         }
         composeRule.waitForIdle()
     }

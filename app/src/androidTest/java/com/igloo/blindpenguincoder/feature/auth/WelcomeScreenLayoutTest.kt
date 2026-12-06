@@ -5,23 +5,16 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
-import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
-import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.unit.Density
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import com.igloo.blindpenguincoder.AssertReferenceViewport
-import com.igloo.blindpenguincoder.ReferenceViewport
-import com.igloo.blindpenguincoder.VIEWPORT_TAG
-import com.igloo.blindpenguincoder.core.design.IglooTheme
-import com.igloo.blindpenguincoder.core.design.LocalIglooReducedMotion
+import com.igloo.blindpenguincoder.ReferenceTvPanel
+import com.igloo.blindpenguincoder.assertWithinViewport
 import com.igloo.blindpenguincoder.core.design.UiScale
-import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -53,13 +46,14 @@ class WelcomeScreenLayoutTest {
                 composeRule.waitForIdle()
 
                 val case = "$scale at font scale $font"
-                composeRule.onNodeWithText(WELCOME_HEADLINE).assertFullyOnscreen(case)
-                composeRule.onNodeWithText(WELCOME_INTRO).assertFullyOnscreen(case)
+                composeRule.onNodeWithText(WELCOME_HEADLINE).assertWithinViewport(composeRule, case)
+                composeRule.onNodeWithText(WELCOME_INTRO).assertWithinViewport(composeRule, case)
                 WelcomeSteps.forEach { step ->
                     composeRule.onNodeWithContentDescription(step.accessibilityLabel)
-                        .assertFullyOnscreen(case)
+                        .assertWithinViewport(composeRule, case)
                 }
-                composeRule.onNodeWithContentDescription(WELCOME_ACTION).assertFullyOnscreen(case)
+                composeRule.onNodeWithContentDescription(WELCOME_ACTION)
+                    .assertWithinViewport(composeRule, case)
             }
         }
     }
@@ -75,48 +69,15 @@ class WelcomeScreenLayoutTest {
 
     private fun setWelcomeContent() {
         composeRule.setContent {
-            AssertReferenceViewport()
             val density = LocalDensity.current
             CompositionLocalProvider(
                 LocalDensity provides Density(density.density, fontScale),
             ) {
-                IglooTheme(uiScale = uiScale) {
-                    // Pinned on, and provided inside the theme because the theme supplies its own
-                    // value from the system animator scale and would otherwise win. The ambient
-                    // backdrop loops forever, so with motion on the Compose clock never goes idle
-                    // and every assertion below would spin until it timed out. Motion itself is
-                    // verified on-device, not here.
-                    CompositionLocalProvider(
-                        LocalIglooReducedMotion provides true,
-                    ) {
-                        ReferenceViewport {
-                            WelcomeScreen(onGetStarted = {})
-                        }
-                    }
+                // Motion is pinned off here and verified on-device instead.
+                ReferenceTvPanel(uiScale = uiScale) {
+                    WelcomeScreen(onGetStarted = {})
                 }
             }
         }
-    }
-
-    /**
-     * IglooTheme derives its viewport factor from the window rather than from the box below, so a
-     * device reporting 1200dp or wider would double every dimension and fail this suite for the
-     * wrong reason.
-     */
-
-    /**
-     * Measured against the 960×540 box, not `onRoot()`. The root is the whole test-activity
-     * window, which on a taller device leaves room for content that overflows a real TV panel to
-     * still sit inside it — the assertion would pass on a layout that does not fit.
-     */
-    private fun SemanticsNodeInteraction.assertFullyOnscreen(case: String): SemanticsNodeInteraction {
-        assertIsDisplayed()
-        val viewport = composeRule.onNodeWithTag(VIEWPORT_TAG).getUnclippedBoundsInRoot()
-        val bounds = getUnclippedBoundsInRoot()
-        assertTrue("$case: starts above the viewport: $bounds", bounds.top >= viewport.top)
-        assertTrue("$case: ends below the viewport: $bounds", bounds.bottom <= viewport.bottom)
-        assertTrue("$case: starts left of the viewport: $bounds", bounds.left >= viewport.left)
-        assertTrue("$case: ends right of the viewport: $bounds", bounds.right <= viewport.right)
-        return this
     }
 }

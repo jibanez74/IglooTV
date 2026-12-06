@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.LocalDensity
@@ -38,6 +39,9 @@ import androidx.compose.ui.unit.dp
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry
 import androidx.test.runner.lifecycle.Stage
+import com.igloo.blindpenguincoder.core.design.IglooTheme
+import com.igloo.blindpenguincoder.core.design.LocalIglooReducedMotion
+import com.igloo.blindpenguincoder.core.design.UiScale
 import com.igloo.blindpenguincoder.core.design.viewportFactor
 import com.igloo.blindpenguincoder.core.navigation.IglooDestination
 import org.junit.Assert.assertEquals
@@ -53,6 +57,10 @@ internal fun ComposeContentTestRule.pressBack() {
     }
     waitForIdle()
 }
+
+/** `setContent { IglooTheme { … } }`, the shape almost every suite composes. */
+internal fun ComposeContentTestRule.setIglooContent(content: @Composable () -> Unit) =
+    setContent { IglooTheme(content = content) }
 
 internal tailrec fun Context.findActivity(): Activity = when (this) {
     is Activity -> this
@@ -129,8 +137,46 @@ internal fun ReferenceViewport(content: @Composable BoxScope.() -> Unit) {
     )
 }
 
+/**
+ * The themed [ReferenceViewport] a layout suite composes into. Reduced motion is pinned inside the
+ * theme, which would otherwise supply the system value; ambient backdrops keep the clock busy.
+ */
+@Composable
+internal fun ReferenceTvPanel(
+    uiScale: UiScale = UiScale.Standard,
+    pinReducedMotion: Boolean = true,
+    content: @Composable BoxScope.() -> Unit,
+) {
+    IglooTheme(uiScale = uiScale) {
+        AssertReferenceViewport()
+        CompositionLocalProvider(
+            LocalIglooReducedMotion provides (pinReducedMotion || LocalIglooReducedMotion.current),
+        ) {
+            ReferenceViewport(content)
+        }
+    }
+}
+
 internal fun ComposeTestRule.viewportBounds() =
     onNodeWithTag(VIEWPORT_TAG).fetchSemanticsNode().boundsInRoot
+
+/** Displayed and inside the [ReferenceViewport]; [horizontal] adds its left and right edges. */
+internal fun SemanticsNodeInteraction.assertWithinViewport(
+    rule: ComposeTestRule,
+    case: String,
+    horizontal: Boolean = true,
+): SemanticsNodeInteraction {
+    assertIsDisplayed()
+    val viewport = rule.onNodeWithTag(VIEWPORT_TAG).getUnclippedBoundsInRoot()
+    val bounds = getUnclippedBoundsInRoot()
+    assertTrue("$case: starts above the viewport: $bounds", bounds.top >= viewport.top)
+    assertTrue("$case: ends below the viewport: $bounds", bounds.bottom <= viewport.bottom)
+    if (horizontal) {
+        assertTrue("$case: starts left of the viewport: $bounds", bounds.left >= viewport.left)
+        assertTrue("$case: ends right of the viewport: $bounds", bounds.right <= viewport.right)
+    }
+    return this
+}
 
 /** Runs a player's auto-hide clock dry, so its chrome rests hidden over the playing video. */
 internal fun ComposeTestRule.letChromeHide() {

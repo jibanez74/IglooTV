@@ -19,8 +19,8 @@ import androidx.compose.ui.test.requestFocus
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.igloo.blindpenguincoder.AnimationScaleRule
 import com.igloo.blindpenguincoder.TestIglooApp
-import com.igloo.blindpenguincoder.core.design.IglooTheme
 import com.igloo.blindpenguincoder.feature.shared.DetailsState
+import com.igloo.blindpenguincoder.setIglooContent
 import com.igloo.blindpenguincoder.testMusicianDetails
 import org.junit.Rule
 import org.junit.Test
@@ -48,15 +48,13 @@ class MusicianDetailsAccessibilityTest {
         spokenAccessibilityEnabled: Boolean = false,
     ) {
         musicianState = initial
-        composeRule.setContent {
-            IglooTheme {
-                TestIglooApp(
-                    spokenAccessibilityEnabled = spokenAccessibilityEnabled,
-                    musicianDetails = musicianState,
-                    onMusicianSelected = { },
-                    onAlbumSelected = { },
-                )
-            }
+        composeRule.setIglooContent {
+            TestIglooApp(
+                spokenAccessibilityEnabled = spokenAccessibilityEnabled,
+                musicianDetails = musicianState,
+                onMusicianSelected = { },
+                onAlbumSelected = { },
+            )
         }
         composeRule.waitForIdle()
     }

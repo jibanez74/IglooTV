@@ -11,6 +11,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.igloo.blindpenguincoder.TestLifecycleOwner
+import com.igloo.blindpenguincoder.moveTo
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -88,14 +89,12 @@ class LiveFlagTest {
     @Test
     fun aChangeMadeWhileTheAppWasAwayIsReadOnResume() {
         setContent()
-        composeRule.runOnUiThread { lifecycleOwner.registry.currentState = Lifecycle.State.STARTED }
-        composeRule.waitForIdle()
+        lifecycleOwner.moveTo(composeRule, Lifecycle.State.STARTED)
 
         truth = true
         flag().assertTextEquals("off")
 
-        composeRule.runOnUiThread { lifecycleOwner.registry.currentState = Lifecycle.State.RESUMED }
-        composeRule.waitForIdle()
+        lifecycleOwner.moveTo(composeRule, Lifecycle.State.RESUMED)
 
         flag().assertTextEquals("on")
     }

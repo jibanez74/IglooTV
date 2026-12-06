@@ -29,6 +29,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.igloo.blindpenguincoder.AnimationScaleRule
 import com.igloo.blindpenguincoder.TestLifecycleOwner
+import com.igloo.blindpenguincoder.backgroundAndReturn
 import com.igloo.blindpenguincoder.core.design.IglooTheme
 import com.igloo.blindpenguincoder.core.error.ApiResult
 import com.igloo.blindpenguincoder.core.error.AppError
@@ -39,6 +40,7 @@ import com.igloo.blindpenguincoder.data.model.TrackListItem
 import com.igloo.blindpenguincoder.data.model.TracksData
 import com.igloo.blindpenguincoder.data.repository.MusicQueueFetcher
 import com.igloo.blindpenguincoder.isPoliteLiveRegion
+import com.igloo.blindpenguincoder.moveTo
 import com.igloo.blindpenguincoder.playback.media3.FakeMusicPlayerEngine
 import com.igloo.blindpenguincoder.playback.model.MusicPlayRequest
 import com.igloo.blindpenguincoder.playback.model.MusicPlayerEvent
@@ -164,18 +166,6 @@ class MusicPlayerScreenTest {
     private fun startPlaying() {
         engine.emit(MusicPlayerEvent.Ready(125.0))
         engine.emit(MusicPlayerEvent.IsPlayingChanged(true))
-        composeRule.waitForIdle()
-    }
-
-    /** Home and back: the trip that releases the engine and rebuilds a paused replacement. */
-    private fun backgroundAndReturn() {
-        composeRule.runOnUiThread {
-            lifecycleOwner.registry.currentState = Lifecycle.State.CREATED
-        }
-        composeRule.waitForIdle()
-        composeRule.runOnUiThread {
-            lifecycleOwner.registry.currentState = Lifecycle.State.RESUMED
-        }
         composeRule.waitForIdle()
     }
 
@@ -522,20 +512,14 @@ class MusicPlayerScreenTest {
         val oldEngine = engine
         val transportBeforeStandby = oldEngine.playbackCommands
 
-        composeRule.runOnUiThread {
-            lifecycleOwner.registry.currentState = Lifecycle.State.CREATED
-        }
-        composeRule.waitForIdle()
+        lifecycleOwner.moveTo(composeRule, Lifecycle.State.CREATED)
         assertTrue(oldEngine.released)
         // A late system/media command has no path back into a released background engine.
         oldEngine.play()
         assertEquals(transportBeforeStandby, oldEngine.playbackCommands)
 
         engine = FakeMusicPlayerEngine(testAlbumPlayRequest().tracks.map { it.durationSec })
-        composeRule.runOnUiThread {
-            lifecycleOwner.registry.currentState = Lifecycle.State.RESUMED
-        }
-        composeRule.waitForIdle()
+        lifecycleOwner.moveTo(composeRule, Lifecycle.State.RESUMED)
 
         // The replacement resumes this visit's own playhead, paused: standby silenced the
         // music and only an explicit Play may bring it back.
@@ -561,12 +545,12 @@ class MusicPlayerScreenTest {
         advanceToSecondTrack()
 
         engine = FakeMusicPlayerEngine(testAlbumPlayRequest().tracks.map { it.durationSec })
-        backgroundAndReturn()
+        lifecycleOwner.backgroundAndReturn(composeRule)
         assertEquals(listOf("start:1:42.0:false"), engine.playbackCommands)
 
         // A second trip with no position tick in between: the playhead is still this visit's.
         engine = FakeMusicPlayerEngine(testAlbumPlayRequest().tracks.map { it.durationSec })
-        backgroundAndReturn()
+        lifecycleOwner.backgroundAndReturn(composeRule)
         assertEquals(listOf("start:1:42.0:false"), engine.playbackCommands)
     }
 
@@ -635,7 +619,7 @@ class MusicPlayerScreenTest {
         composeRule.waitForIdle()
 
         engine = FakeMusicPlayerEngine()
-        backgroundAndReturn()
+        lifecycleOwner.backgroundAndReturn(composeRule)
 
         assertEquals(53, engineRequests.last().tracks.size)
     }

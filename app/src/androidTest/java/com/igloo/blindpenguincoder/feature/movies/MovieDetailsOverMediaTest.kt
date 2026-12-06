@@ -17,9 +17,9 @@ import coil3.request.SuccessResult
 import coil3.request.transformations
 import coil3.test.FakeImageLoaderEngine
 import com.igloo.blindpenguincoder.AnimationScaleRule
-import com.igloo.blindpenguincoder.core.design.IglooTheme
 import com.igloo.blindpenguincoder.feature.shared.DetailsState
 import com.igloo.blindpenguincoder.inertDetailsActions
+import com.igloo.blindpenguincoder.setIglooContent
 import com.igloo.blindpenguincoder.testMovieDetails
 import java.util.concurrent.atomic.AtomicInteger
 import org.junit.After
@@ -99,31 +99,29 @@ class MovieDetailsOverMediaTest {
     }
 
     private fun setContent(backdropUrl: String, posterUrl: String? = null) {
-        composeRule.setContent {
-            IglooTheme {
-                MovieDetailsScreen(
-                    // Pinned: the Shield test device runs TalkBack, and this suite
-                    // asserts the focus chain without the reading stops.
-                    spokenAccessibilityEnabled = false,
-                    state = DetailsState.Loaded(
-                        testMovieDetails().copy(backdropUrl = backdropUrl, posterUrl = posterUrl),
-                    ),
-                    actions = inertDetailsActions,
-                    isAdmin = false,
-                    onPlay = {},
-                    playReturnRequester = remember { FocusRequester() },
-                    onPlayVideo = { _, _ -> },
-                    extrasReturnRequester = remember { FocusRequester() },
-                    heroTrailerReturnRequester = remember { FocusRequester() },
-                    moreMenuOpen = false,
-                    onOpenMoreMenu = {},
-                    onDismissMoreMenu = {},
-                    moreRequester = remember { FocusRequester() },
-                    playbackSettingsOpen = false,
-                    onOpenPlaybackSettings = {},
-                    onDismissPlaybackSettings = {},
-                )
-            }
+        composeRule.setIglooContent {
+            MovieDetailsScreen(
+                // Pinned: the Shield test device runs TalkBack, and this suite
+                // asserts the focus chain without the reading stops.
+                spokenAccessibilityEnabled = false,
+                state = DetailsState.Loaded(
+                    testMovieDetails().copy(backdropUrl = backdropUrl, posterUrl = posterUrl),
+                ),
+                actions = inertDetailsActions,
+                isAdmin = false,
+                onPlay = {},
+                playReturnRequester = remember { FocusRequester() },
+                onPlayVideo = { _, _ -> },
+                extrasReturnRequester = remember { FocusRequester() },
+                heroTrailerReturnRequester = remember { FocusRequester() },
+                moreMenuOpen = false,
+                onOpenMoreMenu = {},
+                onDismissMoreMenu = {},
+                moreRequester = remember { FocusRequester() },
+                playbackSettingsOpen = false,
+                onOpenPlaybackSettings = {},
+                onDismissPlaybackSettings = {},
+            )
         }
         composeRule.waitForIdle()
     }

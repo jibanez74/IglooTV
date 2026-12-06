@@ -22,7 +22,6 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.igloo.blindpenguincoder.AnimationScaleRule
 import com.igloo.blindpenguincoder.TestIglooApp
 import com.igloo.blindpenguincoder.closedWatchRoomState
-import com.igloo.blindpenguincoder.core.design.IglooTheme
 import com.igloo.blindpenguincoder.core.ui.IglooRailState
 import com.igloo.blindpenguincoder.core.navigation.IglooDestination
 import com.igloo.blindpenguincoder.focusAndPress
@@ -31,6 +30,7 @@ import com.igloo.blindpenguincoder.openDestination
 import com.igloo.blindpenguincoder.playback.model.RoomPlayhead
 import com.igloo.blindpenguincoder.playback.model.VideoPlayRequest
 import com.igloo.blindpenguincoder.pressBack
+import com.igloo.blindpenguincoder.setIglooContent
 import com.igloo.blindpenguincoder.testWatchRoomPage
 import com.igloo.blindpenguincoder.testWatchRoomState
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -69,67 +69,65 @@ class WatchRoomScreenTest {
 
     /** The Watch Rooms pane, with room 1 opening over it the way the view model opens it. */
     private fun setContent(opened: WatchRoomUiState = testWatchRoomState()) {
-        composeRule.setContent {
-            IglooTheme {
-                TestIglooApp(
-                    watchRoom = room,
-                    watchRoomActions = inertWatchRoomActions.copy(
-                        onWatch = { watches += 1 },
-                        onRequestClose = {
-                            closeRequests += 1
-                            room = room.copy(confirmingClose = true)
-                        },
-                        onDismissClose = {
-                            closeDismissals += 1
-                            room = room.copy(confirmingClose = false)
-                        },
-                        onRequestLeave = {
-                            leaveRequests += 1
-                            room = room.copy(confirmingLeave = true)
-                        },
-                        onDismissLeave = {
-                            leaveDismissals += 1
-                            room = room.copy(confirmingLeave = false)
-                        },
-                        onEditInvitees = {
-                            room = room.copy(
-                                editing = EditInviteesUi(
-                                    people = IglooRailState.Loaded(
-                                        listOf(
-                                            RoomMemberUi(id = 2, name = "Maria", avatarUrl = null),
-                                            RoomMemberUi(id = 3, name = "Ana", avatarUrl = null),
-                                        ),
+        composeRule.setIglooContent {
+            TestIglooApp(
+                watchRoom = room,
+                watchRoomActions = inertWatchRoomActions.copy(
+                    onWatch = { watches += 1 },
+                    onRequestClose = {
+                        closeRequests += 1
+                        room = room.copy(confirmingClose = true)
+                    },
+                    onDismissClose = {
+                        closeDismissals += 1
+                        room = room.copy(confirmingClose = false)
+                    },
+                    onRequestLeave = {
+                        leaveRequests += 1
+                        room = room.copy(confirmingLeave = true)
+                    },
+                    onDismissLeave = {
+                        leaveDismissals += 1
+                        room = room.copy(confirmingLeave = false)
+                    },
+                    onEditInvitees = {
+                        room = room.copy(
+                            editing = EditInviteesUi(
+                                people = IglooRailState.Loaded(
+                                    listOf(
+                                        RoomMemberUi(id = 2, name = "Maria", avatarUrl = null),
+                                        RoomMemberUi(id = 3, name = "Ana", avatarUrl = null),
                                     ),
-                                    selected = setOf(2),
-                                    initial = setOf(2),
                                 ),
-                            )
-                        },
-                        onToggleInvitee = { id ->
-                            toggled += id
-                            room = room.copy(
-                                editing = room.editing?.let {
-                                    it.copy(selected = if (id in it.selected) it.selected - id else it.selected + id)
-                                },
-                            )
-                        },
-                        onSaveInvitees = { saves += 1 },
-                        onDismissEdit = {
-                            editDismissals += 1
-                            room = room.copy(editing = null)
-                        },
-                    ),
-                    onRoomSelected = { id ->
-                        selected += id
-                        room = opened
+                                selected = setOf(2),
+                                initial = setOf(2),
+                            ),
+                        )
                     },
-                    onLeaveRoom = {
-                        leaves += 1
-                        room = closedWatchRoomState
+                    onToggleInvitee = { id ->
+                        toggled += id
+                        room = room.copy(
+                            editing = room.editing?.let {
+                                it.copy(selected = if (id in it.selected) it.selected - id else it.selected + id)
+                            },
+                        )
                     },
-                    roomPlayRequests = roomPlayRequests,
-                )
-            }
+                    onSaveInvitees = { saves += 1 },
+                    onDismissEdit = {
+                        editDismissals += 1
+                        room = room.copy(editing = null)
+                    },
+                ),
+                onRoomSelected = { id ->
+                    selected += id
+                    room = opened
+                },
+                onLeaveRoom = {
+                    leaves += 1
+                    room = closedWatchRoomState
+                },
+                roomPlayRequests = roomPlayRequests,
+            )
         }
         composeRule.openDestination(IglooDestination.WatchRooms)
     }

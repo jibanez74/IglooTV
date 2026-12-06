@@ -37,11 +37,11 @@ import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.igloo.blindpenguincoder.AnimationScaleRule
 import com.igloo.blindpenguincoder.clickActionLabel
-import com.igloo.blindpenguincoder.core.design.IglooTheme
 import com.igloo.blindpenguincoder.core.ui.IglooRailState
 import com.igloo.blindpenguincoder.feature.shared.DetailsState
 import com.igloo.blindpenguincoder.isHeading
 import com.igloo.blindpenguincoder.isPoliteLiveRegion
+import com.igloo.blindpenguincoder.setIglooContent
 import com.igloo.blindpenguincoder.testSeason
 import com.igloo.blindpenguincoder.testShowDetails
 import com.igloo.blindpenguincoder.testShowDetailsState
@@ -88,23 +88,21 @@ class ShowDetailsAccessibilityTest {
         selectedSeasons.clear()
         pressed.clear()
         watchedSets.clear()
-        composeRule.setContent {
-            IglooTheme {
-                ShowDetailsScreen(
-                    state = state,
-                    actions = ShowDetailsActions(
-                        onRetry = { retries += 1 },
-                        onSelectSeason = { selectedSeasons += it },
-                        onRetrySeason = { seasonRetries += 1 },
-                        onSetEpisodeWatched = { id, watched -> watchedSets += id to watched },
-                    ),
-                    onPlayEpisode = { episodeId, site -> pressed += episodeId to site },
-                    playReturnRequester = remember { FocusRequester() },
-                    episodeReturnRequester = remember { FocusRequester() },
-                    progressSyncError = progressSyncError,
-                    spokenAccessibilityEnabled = spokenAccessibilityEnabled,
-                )
-            }
+        composeRule.setIglooContent {
+            ShowDetailsScreen(
+                state = state,
+                actions = ShowDetailsActions(
+                    onRetry = { retries += 1 },
+                    onSelectSeason = { selectedSeasons += it },
+                    onRetrySeason = { seasonRetries += 1 },
+                    onSetEpisodeWatched = { id, watched -> watchedSets += id to watched },
+                ),
+                onPlayEpisode = { episodeId, site -> pressed += episodeId to site },
+                playReturnRequester = remember { FocusRequester() },
+                episodeReturnRequester = remember { FocusRequester() },
+                progressSyncError = progressSyncError,
+                spokenAccessibilityEnabled = spokenAccessibilityEnabled,
+            )
         }
         composeRule.waitForIdle()
     }

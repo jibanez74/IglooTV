@@ -14,7 +14,6 @@ import androidx.compose.ui.test.pressKey
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.igloo.blindpenguincoder.AnimationScaleRule
 import com.igloo.blindpenguincoder.TestIglooApp
-import com.igloo.blindpenguincoder.core.design.IglooTheme
 import com.igloo.blindpenguincoder.core.navigation.IglooDestination
 import com.igloo.blindpenguincoder.core.ui.IglooRailState
 import com.igloo.blindpenguincoder.feature.library.LibraryActions
@@ -26,6 +25,7 @@ import com.igloo.blindpenguincoder.feature.shared.DetailsState
 import com.igloo.blindpenguincoder.feature.shows.ShowDetailsUiState
 import com.igloo.blindpenguincoder.openDestination
 import com.igloo.blindpenguincoder.pressBack
+import com.igloo.blindpenguincoder.setIglooContent
 import com.igloo.blindpenguincoder.testLibraryState
 import com.igloo.blindpenguincoder.testShowDetails
 import com.igloo.blindpenguincoder.testShowDetailsState
@@ -61,30 +61,28 @@ class ShowsGridBehaviorTest {
         openedShows.clear()
         selectedTabs.clear()
         selectedGenres.clear()
-        composeRule.setContent {
-            IglooTheme {
-                TestIglooApp(
-                    shows = showsState,
-                    showsActions = LibraryActions(
-                        onRefresh = {},
-                        onRetryFirstPage = {},
-                        onRetryAppend = {},
-                        onLoadMore = {},
-                        onSelectTab = { selectedTabs += it },
-                        onPressTab = {},
-                        onSelectGenre = { selectedGenres += it },
-                        onToggleSort = {},
-                    ),
-                    showDetails = showDetailsState,
-                    onShowSelected = { id ->
-                        openedShows += id
-                        showDetailsState = testShowDetailsState(
-                            details = DetailsState.Loaded(testShowDetails(id = id)),
-                        )
-                    },
-                    onCloseDetails = { showDetailsState = ShowDetailsUiState() },
-                )
-            }
+        composeRule.setIglooContent {
+            TestIglooApp(
+                shows = showsState,
+                showsActions = LibraryActions(
+                    onRefresh = {},
+                    onRetryFirstPage = {},
+                    onRetryAppend = {},
+                    onLoadMore = {},
+                    onSelectTab = { selectedTabs += it },
+                    onPressTab = {},
+                    onSelectGenre = { selectedGenres += it },
+                    onToggleSort = {},
+                ),
+                showDetails = showDetailsState,
+                onShowSelected = { id ->
+                    openedShows += id
+                    showDetailsState = testShowDetailsState(
+                        details = DetailsState.Loaded(testShowDetails(id = id)),
+                    )
+                },
+                onCloseDetails = { showDetailsState = ShowDetailsUiState() },
+            )
         }
         composeRule.waitForIdle()
         openShows()

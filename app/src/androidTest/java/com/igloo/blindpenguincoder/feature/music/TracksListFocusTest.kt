@@ -16,7 +16,6 @@ import androidx.compose.ui.test.requestFocus
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.igloo.blindpenguincoder.AnimationScaleRule
 import com.igloo.blindpenguincoder.TestIglooApp
-import com.igloo.blindpenguincoder.core.design.IglooTheme
 import com.igloo.blindpenguincoder.core.navigation.IglooDestination
 import com.igloo.blindpenguincoder.core.ui.IglooRailState
 import com.igloo.blindpenguincoder.feature.shared.AppendState
@@ -27,6 +26,7 @@ import com.igloo.blindpenguincoder.playback.model.MusicPlayRequest
 import com.igloo.blindpenguincoder.playback.model.MusicPlayTrack
 import com.igloo.blindpenguincoder.playback.model.MusicQueueSource
 import com.igloo.blindpenguincoder.pressBack
+import com.igloo.blindpenguincoder.setIglooContent
 import com.igloo.blindpenguincoder.testAlbumDetails
 import com.igloo.blindpenguincoder.testMusicState
 import com.igloo.blindpenguincoder.testTrackEntries
@@ -66,34 +66,32 @@ class TracksListFocusTest {
         played.clear()
         openedAlbums.clear()
         loadMoreCalls = 0
-        composeRule.setContent {
-            IglooTheme {
-                TestIglooApp(
-                    music = musicState,
-                    musicActions = MusicActions(
-                        onRefresh = {},
-                        onRetryFirstPage = {},
-                        onRetryAppend = {},
-                        onLoadMore = { loadMoreCalls += 1 },
-                        onSelectTab = {},
-                        onPressTab = {},
-                        onPlayTrack = { played += it },
-                        onPlayAll = {},
-                        onShuffleAll = {},
-                        onToggleLike = {},
-                    ),
-                    musicPlayRequests = playRequests,
-                    albumDetails = albumDetailsState,
-                    onAlbumSelected = { albumId ->
-                        openedAlbums += albumId
-                        albumDetailsState = AlbumDetailsUiState(
-                            openAlbumId = albumId,
-                            details = DetailsState.Loaded(testAlbumDetails(id = albumId)),
-                        )
-                    },
-                    onCloseDetails = { albumDetailsState = AlbumDetailsUiState() },
-                )
-            }
+        composeRule.setIglooContent {
+            TestIglooApp(
+                music = musicState,
+                musicActions = MusicActions(
+                    onRefresh = {},
+                    onRetryFirstPage = {},
+                    onRetryAppend = {},
+                    onLoadMore = { loadMoreCalls += 1 },
+                    onSelectTab = {},
+                    onPressTab = {},
+                    onPlayTrack = { played += it },
+                    onPlayAll = {},
+                    onShuffleAll = {},
+                    onToggleLike = {},
+                ),
+                musicPlayRequests = playRequests,
+                albumDetails = albumDetailsState,
+                onAlbumSelected = { albumId ->
+                    openedAlbums += albumId
+                    albumDetailsState = AlbumDetailsUiState(
+                        openAlbumId = albumId,
+                        details = DetailsState.Loaded(testAlbumDetails(id = albumId)),
+                    )
+                },
+                onCloseDetails = { albumDetailsState = AlbumDetailsUiState() },
+            )
         }
         composeRule.waitForIdle()
         composeRule.openDestination(IglooDestination.Music)

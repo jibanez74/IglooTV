@@ -18,13 +18,13 @@ import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.igloo.blindpenguincoder.AnimationScaleRule
 import com.igloo.blindpenguincoder.TestIglooApp
-import com.igloo.blindpenguincoder.core.design.IglooTheme
 import com.igloo.blindpenguincoder.core.ui.IglooRailState
 import com.igloo.blindpenguincoder.feature.home.HomeHeroState
 import com.igloo.blindpenguincoder.feature.home.HomeUiState
 import com.igloo.blindpenguincoder.feature.shared.DetailsState
 import com.igloo.blindpenguincoder.playback.youtube.FakeTrailerPlayerEngine
 import com.igloo.blindpenguincoder.pressBack
+import com.igloo.blindpenguincoder.setIglooContent
 import com.igloo.blindpenguincoder.testHomeShows
 import com.igloo.blindpenguincoder.testContinueMovies
 import com.igloo.blindpenguincoder.testTheaterMovieDetails
@@ -61,37 +61,35 @@ class TheaterMovieDetailsTest {
     ) {
         detailsState = MovieDetailsUiState()
         engines.clear()
-        composeRule.setContent {
-            IglooTheme {
-                TestIglooApp(
-                    spokenAccessibilityEnabled = spokenAccessibilityEnabled,
-                    home = HomeUiState(
-                        hero = HomeHeroState.Hidden,
-                        continueWatching = IglooRailState.Loaded(testContinueMovies),
-                        inTheaters = IglooRailState.Loaded(testTheaterMovies),
-                        latestShows = IglooRailState.Loaded(testHomeShows),
-                    ),
-                    details = detailsState,
-                    // The in-theaters page's only hero action is the trailer, which the screen
-                    // opens through the host's own player callback, so this bag holds Retry alone.
-                    detailsActions = MovieDetailsActions.Theater(onRetry = {}),
-                    onTheaterMovieSelected = {
-                        detailsState = MovieDetailsUiState(
-                            openMovieId = it,
-                            details = DetailsState.Loaded(movie),
-                        )
-                    },
-                    onCloseDetails = {
-                        detailsState = detailsState.copy(
-                            openMovieId = null,
-                            details = DetailsState.Loading,
-                        )
-                    },
-                    trailerEngineFactory = { _, _ ->
-                        FakeTrailerPlayerEngine().also { engines += it }
-                    },
-                )
-            }
+        composeRule.setIglooContent {
+            TestIglooApp(
+                spokenAccessibilityEnabled = spokenAccessibilityEnabled,
+                home = HomeUiState(
+                    hero = HomeHeroState.Hidden,
+                    continueWatching = IglooRailState.Loaded(testContinueMovies),
+                    inTheaters = IglooRailState.Loaded(testTheaterMovies),
+                    latestShows = IglooRailState.Loaded(testHomeShows),
+                ),
+                details = detailsState,
+                // The in-theaters page's only hero action is the trailer, which the screen
+                // opens through the host's own player callback, so this bag holds Retry alone.
+                detailsActions = MovieDetailsActions.Theater(onRetry = {}),
+                onTheaterMovieSelected = {
+                    detailsState = MovieDetailsUiState(
+                        openMovieId = it,
+                        details = DetailsState.Loaded(movie),
+                    )
+                },
+                onCloseDetails = {
+                    detailsState = detailsState.copy(
+                        openMovieId = null,
+                        details = DetailsState.Loading,
+                    )
+                },
+                trailerEngineFactory = { _, _ ->
+                    FakeTrailerPlayerEngine().also { engines += it }
+                },
+            )
         }
         composeRule.waitForIdle()
     }

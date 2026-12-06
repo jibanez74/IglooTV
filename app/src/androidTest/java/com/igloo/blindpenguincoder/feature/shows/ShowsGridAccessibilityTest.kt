@@ -28,6 +28,7 @@ import com.igloo.blindpenguincoder.feature.library.LibraryUiState
 import com.igloo.blindpenguincoder.feature.shared.AppendState
 import com.igloo.blindpenguincoder.isPoliteLiveRegion
 import com.igloo.blindpenguincoder.openDestination
+import com.igloo.blindpenguincoder.setIglooContent
 import com.igloo.blindpenguincoder.testLibraryState
 import com.igloo.blindpenguincoder.testShowGridItems
 import org.junit.Assert.assertEquals
@@ -53,11 +54,9 @@ class ShowsGridAccessibilityTest {
 
     private fun setContent(initial: LibraryUiState = testLibraryState(LibraryKind.Shows)) {
         showsState = initial
-        composeRule.setContent {
-            IglooTheme {
-                columns = IglooTheme.layout.gridColumns
-                TestIglooApp(shows = showsState, onShowSelected = {})
-            }
+        composeRule.setIglooContent {
+            columns = IglooTheme.layout.gridColumns
+            TestIglooApp(shows = showsState, onShowSelected = {})
         }
         composeRule.waitForIdle()
         composeRule.openDestination(IglooDestination.TvShows)

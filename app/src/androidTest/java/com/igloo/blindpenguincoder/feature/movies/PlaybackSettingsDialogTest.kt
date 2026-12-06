@@ -19,12 +19,12 @@ import androidx.compose.ui.test.requestFocus
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.igloo.blindpenguincoder.AnimationScaleRule
 import com.igloo.blindpenguincoder.TestIglooApp
-import com.igloo.blindpenguincoder.core.design.IglooTheme
 import com.igloo.blindpenguincoder.core.ui.IglooRailState
 import com.igloo.blindpenguincoder.feature.home.HomeHeroState
 import com.igloo.blindpenguincoder.feature.home.HomeUiState
 import com.igloo.blindpenguincoder.feature.shared.DetailsState
 import com.igloo.blindpenguincoder.pressBack
+import com.igloo.blindpenguincoder.setIglooContent
 import com.igloo.blindpenguincoder.testContinueMovies
 import com.igloo.blindpenguincoder.testHomeMovies
 import com.igloo.blindpenguincoder.testMovieDetails
@@ -70,43 +70,41 @@ class PlaybackSettingsDialogTest {
     private fun setShellContent() {
         selection = PlaybackSelection()
         detailsState = loadedState()
-        composeRule.setContent {
-            IglooTheme {
-                TestIglooApp(
-                    home = HomeUiState(
-                        hero = HomeHeroState.Hidden,
-                        continueWatching = IglooRailState.Loaded(testContinueMovies),
-                        latestMovies = IglooRailState.Loaded(testHomeMovies),
-                    ),
-                    details = detailsState,
-                    detailsActions = MovieDetailsActions.Library(
-                        onToggleWatched = {},
-                        onToggleLike = {},
-                        onSelectPlaybackMode = {
-                            selection = selection.copy(mode = it)
-                            repaint()
-                        },
-                        onSelectAudioTrack = {
-                            selection = selection.copy(audioStreamId = it)
-                            repaint()
-                        },
-                        onSelectSubtitle = {
-                            selection = selection.copy(
-                                subtitle = it?.let(SubtitleChoice::Track) ?: SubtitleChoice.Off,
-                            )
-                            repaint()
-                        },
-                        onRetry = {},
-                    ),
-                    onMovieSelected = {},
-                    onCloseDetails = {
-                        detailsState = detailsState.copy(
-                            openMovieId = null,
-                            details = DetailsState.Loading,
-                        )
+        composeRule.setIglooContent {
+            TestIglooApp(
+                home = HomeUiState(
+                    hero = HomeHeroState.Hidden,
+                    continueWatching = IglooRailState.Loaded(testContinueMovies),
+                    latestMovies = IglooRailState.Loaded(testHomeMovies),
+                ),
+                details = detailsState,
+                detailsActions = MovieDetailsActions.Library(
+                    onToggleWatched = {},
+                    onToggleLike = {},
+                    onSelectPlaybackMode = {
+                        selection = selection.copy(mode = it)
+                        repaint()
                     },
-                )
-            }
+                    onSelectAudioTrack = {
+                        selection = selection.copy(audioStreamId = it)
+                        repaint()
+                    },
+                    onSelectSubtitle = {
+                        selection = selection.copy(
+                            subtitle = it?.let(SubtitleChoice::Track) ?: SubtitleChoice.Off,
+                        )
+                        repaint()
+                    },
+                    onRetry = {},
+                ),
+                onMovieSelected = {},
+                onCloseDetails = {
+                    detailsState = detailsState.copy(
+                        openMovieId = null,
+                        details = DetailsState.Loading,
+                    )
+                },
+            )
         }
         composeRule.waitForIdle()
     }

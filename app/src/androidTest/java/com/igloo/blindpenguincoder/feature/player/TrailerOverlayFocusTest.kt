@@ -16,7 +16,6 @@ import androidx.compose.ui.test.requestFocus
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.igloo.blindpenguincoder.AnimationScaleRule
 import com.igloo.blindpenguincoder.TestIglooApp
-import com.igloo.blindpenguincoder.core.design.IglooTheme
 import com.igloo.blindpenguincoder.core.ui.IglooRailState
 import com.igloo.blindpenguincoder.feature.home.HomeHeroState
 import com.igloo.blindpenguincoder.feature.home.HomeUiState
@@ -24,6 +23,7 @@ import com.igloo.blindpenguincoder.feature.movies.MovieDetailsUiState
 import com.igloo.blindpenguincoder.feature.shared.DetailsState
 import com.igloo.blindpenguincoder.playback.youtube.FakeTrailerPlayerEngine
 import com.igloo.blindpenguincoder.pressBack
+import com.igloo.blindpenguincoder.setIglooContent
 import com.igloo.blindpenguincoder.testContinueMovies
 import com.igloo.blindpenguincoder.testMovieDetails
 import org.junit.Assert.assertEquals
@@ -55,27 +55,25 @@ class TrailerOverlayFocusTest {
             details = DetailsState.Loaded(testMovieDetails(id = 1)),
         )
         engines.clear()
-        composeRule.setContent {
-            IglooTheme {
-                TestIglooApp(
-                    home = HomeUiState(
-                        hero = HomeHeroState.Hidden,
-                        continueWatching = IglooRailState.Loaded(testContinueMovies),
-                    ),
-                    details = detailsState,
-                    onMovieSelected = {},
-                    onTheaterMovieSelected = {},
-                    onCloseDetails = {
-                        detailsState = detailsState.copy(
-                            openMovieId = null,
-                            details = DetailsState.Loading,
-                        )
-                    },
-                    trailerEngineFactory = { _, _ ->
-                        FakeTrailerPlayerEngine().also { engines += it }
-                    },
-                )
-            }
+        composeRule.setIglooContent {
+            TestIglooApp(
+                home = HomeUiState(
+                    hero = HomeHeroState.Hidden,
+                    continueWatching = IglooRailState.Loaded(testContinueMovies),
+                ),
+                details = detailsState,
+                onMovieSelected = {},
+                onTheaterMovieSelected = {},
+                onCloseDetails = {
+                    detailsState = detailsState.copy(
+                        openMovieId = null,
+                        details = DetailsState.Loading,
+                    )
+                },
+                trailerEngineFactory = { _, _ ->
+                    FakeTrailerPlayerEngine().also { engines += it }
+                },
+            )
         }
         composeRule.waitForIdle()
     }

@@ -24,9 +24,9 @@ import com.igloo.blindpenguincoder.AnimationScaleRule
 import com.igloo.blindpenguincoder.TestIglooApp
 import com.igloo.blindpenguincoder.assertPlatformTree
 import com.igloo.blindpenguincoder.clickActionLabelled
-import com.igloo.blindpenguincoder.core.design.IglooTheme
 import com.igloo.blindpenguincoder.core.ui.IglooRailState
 import com.igloo.blindpenguincoder.pressBack
+import com.igloo.blindpenguincoder.setIglooContent
 import com.igloo.blindpenguincoder.testContinueHero
 import com.igloo.blindpenguincoder.testHomeShows
 import com.igloo.blindpenguincoder.testContinueMovies
@@ -76,20 +76,18 @@ class HomeHeroFocusTest {
         opened.clear()
         showsOpened.clear()
         resumed.clear()
-        composeRule.setContent {
-            IglooTheme {
-                TestIglooApp(
-                    home = HomeUiState(
-                        hero = heroState,
-                        continueWatching = IglooRailState.Loaded(testContinueMovies),
-                        latestMovies = IglooRailState.Loaded(testHomeMovies),
-                        latestShows = IglooRailState.Loaded(testHomeShows),
-                    ),
-                    onMovieSelected = { id -> opened += id },
-                    onShowSelected = { id -> showsOpened += id },
-                    onResumeEpisode = { id -> resumed += id },
-                )
-            }
+        composeRule.setIglooContent {
+            TestIglooApp(
+                home = HomeUiState(
+                    hero = heroState,
+                    continueWatching = IglooRailState.Loaded(testContinueMovies),
+                    latestMovies = IglooRailState.Loaded(testHomeMovies),
+                    latestShows = IglooRailState.Loaded(testHomeShows),
+                ),
+                onMovieSelected = { id -> opened += id },
+                onShowSelected = { id -> showsOpened += id },
+                onResumeEpisode = { id -> resumed += id },
+            )
         }
         composeRule.waitForIdle()
     }

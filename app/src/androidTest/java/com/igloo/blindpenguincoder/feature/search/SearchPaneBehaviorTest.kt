@@ -23,7 +23,6 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.igloo.blindpenguincoder.AnimationScaleRule
 import com.igloo.blindpenguincoder.FakeVoiceSearch
 import com.igloo.blindpenguincoder.TestIglooApp
-import com.igloo.blindpenguincoder.core.design.IglooTheme
 import com.igloo.blindpenguincoder.core.navigation.IglooDestination
 import com.igloo.blindpenguincoder.core.ui.IglooRailState
 import com.igloo.blindpenguincoder.feature.movies.MovieDetailsUiState
@@ -38,6 +37,7 @@ import com.igloo.blindpenguincoder.playback.model.MusicPlayRequest
 import com.igloo.blindpenguincoder.playback.model.MusicQueueSource
 import com.igloo.blindpenguincoder.playback.queue.toMusicPlayTrack
 import com.igloo.blindpenguincoder.pressBack
+import com.igloo.blindpenguincoder.setIglooContent
 import com.igloo.blindpenguincoder.testAlbumDetails
 import com.igloo.blindpenguincoder.testLibraryTracks
 import com.igloo.blindpenguincoder.testMovieDetails
@@ -99,88 +99,86 @@ class SearchPaneBehaviorTest {
         searchNowCalls = 0
         clearCalls = 0
         retries = 0
-        composeRule.setContent {
-            IglooTheme {
-                TestIglooApp(
-                    search = searchState,
-                    searchActions = SearchActions(
-                        onQueryChange = { queries += it },
-                        onSearchNow = { searchNowCalls += 1 },
-                        onClear = {
-                            clearCalls += 1
-                            searchState = SearchUiState()
-                        },
-                        onVoiceSearch = { event ->
-                            voiceEvents += event
-                            // The view model's emissions: startup, readiness, partials in the field,
-                            // then the phrase with every tab back to its skeleton (the answer
-                            // follows), or the field put back with a notice.
-                            searchState = when (event) {
-                                VoiceSearchEvent.Starting -> searchState.copy(voicePhase = VoiceSearchPhase.Starting, voiceNotice = null)
-                                VoiceSearchEvent.Listening -> if (searchState.voicePhase == VoiceSearchPhase.Starting) {
-                                    searchState.copy(voicePhase = VoiceSearchPhase.Listening)
-                                } else searchState
-                                is VoiceSearchEvent.Partial -> if (searchState.voicePhase == VoiceSearchPhase.Listening) {
-                                    searchState.copy(query = event.text)
-                                } else searchState
-                                is VoiceSearchEvent.Done -> when (val outcome = event.outcome) {
-                                    is VoiceSearchOutcome.Recognized -> testSearchState(
-                                        query = outcome.text,
-                                        all = PagedState(IglooRailState.Loading, contentGeneration = 1),
-                                    )
-                                    else -> searchState.copy(query = "help", voicePhase = VoiceSearchPhase.Idle, voiceNotice = outcome.toNotice())
-                                }
+        composeRule.setIglooContent {
+            TestIglooApp(
+                search = searchState,
+                searchActions = SearchActions(
+                    onQueryChange = { queries += it },
+                    onSearchNow = { searchNowCalls += 1 },
+                    onClear = {
+                        clearCalls += 1
+                        searchState = SearchUiState()
+                    },
+                    onVoiceSearch = { event ->
+                        voiceEvents += event
+                        // The view model's emissions: startup, readiness, partials in the field,
+                        // then the phrase with every tab back to its skeleton (the answer
+                        // follows), or the field put back with a notice.
+                        searchState = when (event) {
+                            VoiceSearchEvent.Starting -> searchState.copy(voicePhase = VoiceSearchPhase.Starting, voiceNotice = null)
+                            VoiceSearchEvent.Listening -> if (searchState.voicePhase == VoiceSearchPhase.Starting) {
+                                searchState.copy(voicePhase = VoiceSearchPhase.Listening)
+                            } else searchState
+                            is VoiceSearchEvent.Partial -> if (searchState.voicePhase == VoiceSearchPhase.Listening) {
+                                searchState.copy(query = event.text)
+                            } else searchState
+                            is VoiceSearchEvent.Done -> when (val outcome = event.outcome) {
+                                is VoiceSearchOutcome.Recognized -> testSearchState(
+                                    query = outcome.text,
+                                    all = PagedState(IglooRailState.Loading, contentGeneration = 1),
+                                )
+                                else -> searchState.copy(query = "help", voicePhase = VoiceSearchPhase.Idle, voiceNotice = outcome.toNotice())
                             }
-                        },
-                        onSelectTab = { tab ->
-                            selectedTabs += tab
-                            searchState = searchState.copy(tab = tab)
-                        },
-                        onPressTab = { tab ->
-                            pressedTabs += tab
-                            searchState = searchState.copy(tab = tab)
-                        },
-                        onRetryFirstPage = { retries += 1 },
-                        onRetryAppend = {},
-                        onLoadMore = {},
-                        onPlayTrack = { id ->
-                            playedTracks += id
-                            playRequests.tryEmit(
-                                MusicPlayRequest(
-                                    source = MusicQueueSource.TrackList,
-                                    startIndex = 0,
-                                    tracks = testLibraryTracks.map { it.toMusicPlayTrack() },
-                                ),
-                            )
-                        },
-                        onToggleLike = {},
-                    ),
-                    voiceSearch = voiceSearch,
-                    trackLikes = likesState,
-                    searchPlayRequests = playRequests,
-                    details = detailsState,
-                    onMovieSelected = { movieId ->
-                        detailsState = MovieDetailsUiState(
-                            openMovieId = movieId,
-                            details = DetailsState.Loaded(testMovieDetails(id = movieId)),
+                        }
+                    },
+                    onSelectTab = { tab ->
+                        selectedTabs += tab
+                        searchState = searchState.copy(tab = tab)
+                    },
+                    onPressTab = { tab ->
+                        pressedTabs += tab
+                        searchState = searchState.copy(tab = tab)
+                    },
+                    onRetryFirstPage = { retries += 1 },
+                    onRetryAppend = {},
+                    onLoadMore = {},
+                    onPlayTrack = { id ->
+                        playedTracks += id
+                        playRequests.tryEmit(
+                            MusicPlayRequest(
+                                source = MusicQueueSource.TrackList,
+                                startIndex = 0,
+                                tracks = testLibraryTracks.map { it.toMusicPlayTrack() },
+                            ),
                         )
                     },
-                    albumDetails = albumDetailsState,
-                    onAlbumSelected = { albumId ->
-                        albumDetailsState = AlbumDetailsUiState(
-                            openAlbumId = albumId,
-                            details = DetailsState.Loaded(testAlbumDetails(id = albumId)),
-                        )
-                    },
-                    onMusicianSelected = {},
-                    onShowSelected = {},
-                    onCloseDetails = {
-                        detailsState = MovieDetailsUiState()
-                        albumDetailsState = AlbumDetailsUiState()
-                    },
-                    musicPlayerEngineFactory = { _, _ -> FakeMusicPlayerEngine() },
-                )
-            }
+                    onToggleLike = {},
+                ),
+                voiceSearch = voiceSearch,
+                trackLikes = likesState,
+                searchPlayRequests = playRequests,
+                details = detailsState,
+                onMovieSelected = { movieId ->
+                    detailsState = MovieDetailsUiState(
+                        openMovieId = movieId,
+                        details = DetailsState.Loaded(testMovieDetails(id = movieId)),
+                    )
+                },
+                albumDetails = albumDetailsState,
+                onAlbumSelected = { albumId ->
+                    albumDetailsState = AlbumDetailsUiState(
+                        openAlbumId = albumId,
+                        details = DetailsState.Loaded(testAlbumDetails(id = albumId)),
+                    )
+                },
+                onMusicianSelected = {},
+                onShowSelected = {},
+                onCloseDetails = {
+                    detailsState = MovieDetailsUiState()
+                    albumDetailsState = AlbumDetailsUiState()
+                },
+                musicPlayerEngineFactory = { _, _ -> FakeMusicPlayerEngine() },
+            )
         }
         composeRule.waitForIdle()
         openSearch()

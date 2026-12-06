@@ -50,6 +50,7 @@ import com.igloo.blindpenguincoder.focusAndPress
 import com.igloo.blindpenguincoder.inertMusicActions
 import com.igloo.blindpenguincoder.openDestination
 import com.igloo.blindpenguincoder.pressBack
+import com.igloo.blindpenguincoder.setIglooContent
 import com.igloo.blindpenguincoder.testAlbums
 import com.igloo.blindpenguincoder.testContinueEpisode
 import com.igloo.blindpenguincoder.testContinueItems
@@ -130,39 +131,37 @@ class HomeRailBehaviorTest {
         showsOpened.clear()
         resumedEpisodes.clear()
         musicTabsPressed.clear()
-        composeRule.setContent {
-            IglooTheme {
-                expandedWidth = IglooTheme.layout.navRailExpandedWidth
-                TestIglooApp(
-                    // Hero hidden: this suite pins the rails' own focus contract, where the
-                    // first rail legitimately owns the pane's entry anchor (section 11.3.1).
-                    // The hero's focus behavior is HomeHeroFocusTest's subject.
-                    home = HomeUiState(
-                        hero = HomeHeroState.Hidden,
-                        continueWatching = continueState,
-                        latestMovies = latestState,
-                        latestShows = showsState,
-                        latestAlbums = albumsState,
-                        inTheaters = theatersState,
-                    ),
-                    onRetryRail = { rail ->
-                        when (rail) {
-                            HomeRail.ContinueWatching -> continueRetries += 1
-                            HomeRail.LatestMovies -> latestRetries += 1
-                            HomeRail.LatestShows -> showRetries += 1
-                            HomeRail.LatestAlbums -> albumRetries += 1
-                            HomeRail.InTheaters -> theaterRetries += 1
-                        }
-                    },
-                    onMovieSelected = { opened += it },
-                    onTheaterMovieSelected = onTheaterMovieSelected,
-                    onAlbumSelected = onAlbumSelected,
-                    onShowSelected = onShowSelected,
-                    onResumeEpisode = { resumedEpisodes += it },
-                    musicActions = inertMusicActions.copy(onPressTab = { musicTabsPressed += it }),
-                    spokenAccessibilityEnabled = spokenAccessibilityEnabled,
-                )
-            }
+        composeRule.setIglooContent {
+            expandedWidth = IglooTheme.layout.navRailExpandedWidth
+            TestIglooApp(
+                // Hero hidden: this suite pins the rails' own focus contract, where the
+                // first rail legitimately owns the pane's entry anchor (section 11.3.1).
+                // The hero's focus behavior is HomeHeroFocusTest's subject.
+                home = HomeUiState(
+                    hero = HomeHeroState.Hidden,
+                    continueWatching = continueState,
+                    latestMovies = latestState,
+                    latestShows = showsState,
+                    latestAlbums = albumsState,
+                    inTheaters = theatersState,
+                ),
+                onRetryRail = { rail ->
+                    when (rail) {
+                        HomeRail.ContinueWatching -> continueRetries += 1
+                        HomeRail.LatestMovies -> latestRetries += 1
+                        HomeRail.LatestShows -> showRetries += 1
+                        HomeRail.LatestAlbums -> albumRetries += 1
+                        HomeRail.InTheaters -> theaterRetries += 1
+                    }
+                },
+                onMovieSelected = { opened += it },
+                onTheaterMovieSelected = onTheaterMovieSelected,
+                onAlbumSelected = onAlbumSelected,
+                onShowSelected = onShowSelected,
+                onResumeEpisode = { resumedEpisodes += it },
+                musicActions = inertMusicActions.copy(onPressTab = { musicTabsPressed += it }),
+                spokenAccessibilityEnabled = spokenAccessibilityEnabled,
+            )
         }
         composeRule.waitForIdle()
         // Under a screen reader the shell's first focus request waits until it can be announced,

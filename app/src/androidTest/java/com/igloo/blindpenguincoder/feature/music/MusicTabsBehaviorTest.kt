@@ -19,6 +19,7 @@ import com.igloo.blindpenguincoder.core.navigation.IglooDestination
 import com.igloo.blindpenguincoder.core.ui.IglooRailState
 import com.igloo.blindpenguincoder.feature.shared.PagedState
 import com.igloo.blindpenguincoder.openDestination
+import com.igloo.blindpenguincoder.setIglooContent
 import com.igloo.blindpenguincoder.testMusicState
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -50,26 +51,24 @@ class MusicTabsBehaviorTest {
         selectedTabs.clear()
         pressedTabs.clear()
         retries = 0
-        composeRule.setContent {
-            IglooTheme {
-                columns = IglooTheme.layout.gridColumns
-                TestIglooApp(
-                    music = musicState,
-                    musicActions = MusicActions(
-                        onRefresh = {},
-                        onRetryFirstPage = { retries += 1 },
-                        onRetryAppend = {},
-                        onLoadMore = {},
-                        onSelectTab = { selectedTabs += it },
-                        onPressTab = { pressedTabs += it },
-                        onPlayTrack = {},
-                        onPlayAll = {},
-                        onShuffleAll = {},
-                        onToggleLike = {},
-                    ),
-                    onAlbumSelected = {},
-                )
-            }
+        composeRule.setIglooContent {
+            columns = IglooTheme.layout.gridColumns
+            TestIglooApp(
+                music = musicState,
+                musicActions = MusicActions(
+                    onRefresh = {},
+                    onRetryFirstPage = { retries += 1 },
+                    onRetryAppend = {},
+                    onLoadMore = {},
+                    onSelectTab = { selectedTabs += it },
+                    onPressTab = { pressedTabs += it },
+                    onPlayTrack = {},
+                    onPlayAll = {},
+                    onShuffleAll = {},
+                    onToggleLike = {},
+                ),
+                onAlbumSelected = {},
+            )
         }
         composeRule.waitForIdle()
         composeRule.openDestination(IglooDestination.Music)

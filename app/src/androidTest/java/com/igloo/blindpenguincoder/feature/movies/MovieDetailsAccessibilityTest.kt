@@ -30,11 +30,11 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.compose.ui.text.TextLayoutResult
 import com.igloo.blindpenguincoder.AnimationScaleRule
 import com.igloo.blindpenguincoder.clickActionLabel
-import com.igloo.blindpenguincoder.core.design.IglooTheme
 import com.igloo.blindpenguincoder.core.ui.requestFocusSafely
 import com.igloo.blindpenguincoder.feature.shared.DetailsState
 import com.igloo.blindpenguincoder.isHeading
 import com.igloo.blindpenguincoder.isPoliteLiveRegion
+import com.igloo.blindpenguincoder.setIglooContent
 import com.igloo.blindpenguincoder.testMovieDetails
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -85,40 +85,38 @@ class MovieDetailsAccessibilityTest {
         plays = 0
         playedExtras.clear()
         menuSelections.clear()
-        composeRule.setContent {
-            IglooTheme {
-                MovieDetailsScreen(
-                    state = state,
-                    mutationNotice = mutationNotice,
-                    actions = MovieDetailsActions.Library(
-                        onToggleWatched = { watchedToggles += 1 },
-                        onToggleLike = { likeToggles += 1 },
-                        onSelectPlaybackMode = {},
-                        onSelectAudioTrack = {},
-                        onSelectSubtitle = {},
-                        onRetry = { retries += 1 },
-                    ),
-                    isAdmin = isAdmin,
-                    onPlay = { plays += 1 },
-                    playReturnRequester = remember { FocusRequester() },
-                    onPlayVideo = { video, _ -> playedExtras += video.id },
-                    extrasReturnRequester = remember { FocusRequester() },
-                    heroTrailerReturnRequester = remember { FocusRequester() },
-                    moreMenuOpen = moreMenuOpen,
-                    onOpenMoreMenu = { moreMenuOpen = true },
-                    onDismissMoreMenu = {
-                        moreMenuOpen = false
-                        moreRequester.requestFocusSafely()
-                    },
-                    moreRequester = moreRequester,
-                    // The dialog stays closed here — its open/dismiss behavior has its own
-                    // suite; this host only proves the menu item still announces and fires.
-                    playbackSettingsOpen = false,
-                    onOpenPlaybackSettings = { menuSelections += "Playback Settings" },
-                    onDismissPlaybackSettings = {},
-                    spokenAccessibilityEnabled = spokenAccessibilityEnabled,
-                )
-            }
+        composeRule.setIglooContent {
+            MovieDetailsScreen(
+                state = state,
+                mutationNotice = mutationNotice,
+                actions = MovieDetailsActions.Library(
+                    onToggleWatched = { watchedToggles += 1 },
+                    onToggleLike = { likeToggles += 1 },
+                    onSelectPlaybackMode = {},
+                    onSelectAudioTrack = {},
+                    onSelectSubtitle = {},
+                    onRetry = { retries += 1 },
+                ),
+                isAdmin = isAdmin,
+                onPlay = { plays += 1 },
+                playReturnRequester = remember { FocusRequester() },
+                onPlayVideo = { video, _ -> playedExtras += video.id },
+                extrasReturnRequester = remember { FocusRequester() },
+                heroTrailerReturnRequester = remember { FocusRequester() },
+                moreMenuOpen = moreMenuOpen,
+                onOpenMoreMenu = { moreMenuOpen = true },
+                onDismissMoreMenu = {
+                    moreMenuOpen = false
+                    moreRequester.requestFocusSafely()
+                },
+                moreRequester = moreRequester,
+                // The dialog stays closed here — its open/dismiss behavior has its own
+                // suite; this host only proves the menu item still announces and fires.
+                playbackSettingsOpen = false,
+                onOpenPlaybackSettings = { menuSelections += "Playback Settings" },
+                onDismissPlaybackSettings = {},
+                spokenAccessibilityEnabled = spokenAccessibilityEnabled,
+            )
         }
         composeRule.waitForIdle()
     }

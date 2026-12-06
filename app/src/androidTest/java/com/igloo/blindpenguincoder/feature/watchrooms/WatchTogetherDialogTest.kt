@@ -22,11 +22,11 @@ import com.igloo.blindpenguincoder.AnimationScaleRule
 import com.igloo.blindpenguincoder.TestIglooApp
 import com.igloo.blindpenguincoder.clickActionLabelled
 import com.igloo.blindpenguincoder.closedWatchRoomState
-import com.igloo.blindpenguincoder.core.design.IglooTheme
 import com.igloo.blindpenguincoder.core.ui.IglooRailState
 import com.igloo.blindpenguincoder.feature.movies.MovieDetailsUiState
 import com.igloo.blindpenguincoder.feature.shared.DetailsState
 import com.igloo.blindpenguincoder.pressBack
+import com.igloo.blindpenguincoder.setIglooContent
 import com.igloo.blindpenguincoder.testMovieDetails
 import com.igloo.blindpenguincoder.testWatchRoomState
 import com.igloo.blindpenguincoder.testWatchTogetherState
@@ -64,34 +64,32 @@ class WatchTogetherDialogTest {
 
     /** Movie 1's page, with Watch Together opening as [opened] when the menu asks. */
     private fun setContent(opened: WatchTogetherUiState = testWatchTogetherState()) {
-        composeRule.setContent {
-            IglooTheme {
-                TestIglooApp(
-                    details = MovieDetailsUiState(openMovieId = 1, details = DetailsState.Loaded(testMovieDetails())),
-                    watchTogether = together,
-                    watchTogetherActions = WatchTogetherActions(
-                        onToggle = { toggled += it },
-                        onCreate = { creates += 1 },
-                        onRetry = { retries += 1 },
-                        onDismiss = { together = WatchTogetherUiState() },
-                    ),
-                    onOpenWatchTogether = {
-                        opens += 1
-                        together = opened
-                    },
-                    createdRooms = createdRooms,
-                    watchRoom = room,
-                    onRoomSelected = { id ->
-                        selectedRooms += id
-                        room = testWatchRoomState()
-                    },
-                    onLeaveRoom = {
-                        leaves += 1
-                        room = closedWatchRoomState
-                    },
-                    onCloseDetails = { detailsCloses += 1 },
-                )
-            }
+        composeRule.setIglooContent {
+            TestIglooApp(
+                details = MovieDetailsUiState(openMovieId = 1, details = DetailsState.Loaded(testMovieDetails())),
+                watchTogether = together,
+                watchTogetherActions = WatchTogetherActions(
+                    onToggle = { toggled += it },
+                    onCreate = { creates += 1 },
+                    onRetry = { retries += 1 },
+                    onDismiss = { together = WatchTogetherUiState() },
+                ),
+                onOpenWatchTogether = {
+                    opens += 1
+                    together = opened
+                },
+                createdRooms = createdRooms,
+                watchRoom = room,
+                onRoomSelected = { id ->
+                    selectedRooms += id
+                    room = testWatchRoomState()
+                },
+                onLeaveRoom = {
+                    leaves += 1
+                    room = closedWatchRoomState
+                },
+                onCloseDetails = { detailsCloses += 1 },
+            )
         }
         composeRule.waitForIdle()
     }

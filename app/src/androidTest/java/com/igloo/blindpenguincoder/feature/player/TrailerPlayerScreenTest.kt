@@ -15,11 +15,12 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.igloo.blindpenguincoder.AnimationScaleRule
 import com.igloo.blindpenguincoder.TestLifecycleOwner
-import com.igloo.blindpenguincoder.core.design.IglooTheme
+import com.igloo.blindpenguincoder.backgroundAndReturn
 import com.igloo.blindpenguincoder.letChromeHide
 import com.igloo.blindpenguincoder.playback.youtube.FakeTrailerPlayerEngine
 import com.igloo.blindpenguincoder.playback.youtube.TrailerPlayerEvent
 import com.igloo.blindpenguincoder.pressBack
+import com.igloo.blindpenguincoder.setIglooContent
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -56,24 +57,17 @@ class TrailerPlayerScreenTest {
         closes = 0
         lifecycleOwner = TestLifecycleOwner()
         lifecycleOwner.registry.currentState = Lifecycle.State.RESUMED
-        composeRule.setContent {
-            IglooTheme {
-                CompositionLocalProvider(LocalLifecycleOwner provides lifecycleOwner) {
-                    TrailerPlayerScreen(
-                        videoKey = "0xbkYZbdIVw",
-                        title = "Official Trailer",
-                        typeLabel = "Trailer",
-                        onClose = { closes += 1 },
-                        engineFactory = { _, _ -> engine },
-                    )
-                }
+        composeRule.setIglooContent {
+            CompositionLocalProvider(LocalLifecycleOwner provides lifecycleOwner) {
+                TrailerPlayerScreen(
+                    videoKey = "0xbkYZbdIVw",
+                    title = "Official Trailer",
+                    typeLabel = "Trailer",
+                    onClose = { closes += 1 },
+                    engineFactory = { _, _ -> engine },
+                )
             }
         }
-        composeRule.waitForIdle()
-    }
-
-    private fun moveLifecycleTo(state: Lifecycle.State) {
-        composeRule.runOnUiThread { lifecycleOwner.registry.currentState = state }
         composeRule.waitForIdle()
     }
 
@@ -285,8 +279,7 @@ class TrailerPlayerScreenTest {
         startPlaying()
         val transportBeforeStandby = engine.playbackCommands
 
-        moveLifecycleTo(Lifecycle.State.CREATED)
-        moveLifecycleTo(Lifecycle.State.RESUMED)
+        lifecycleOwner.backgroundAndReturn(composeRule)
 
         // The mount replays a resume, then standby and the return each land exactly once.
         assertEquals(listOf("hostResumed", "hostPaused", "hostResumed"), lifecycleCommands())

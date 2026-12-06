@@ -27,7 +27,6 @@ import androidx.compose.ui.test.requestFocus
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.igloo.blindpenguincoder.AnimationScaleRule
 import com.igloo.blindpenguincoder.TestIglooApp
-import com.igloo.blindpenguincoder.core.design.IglooTheme
 import com.igloo.blindpenguincoder.core.ui.IglooRailState
 import com.igloo.blindpenguincoder.feature.home.HomeHeroState
 import com.igloo.blindpenguincoder.feature.home.HomeUiState
@@ -35,6 +34,7 @@ import com.igloo.blindpenguincoder.feature.shared.DetailsState
 import com.igloo.blindpenguincoder.inertShowDetailsActions
 import com.igloo.blindpenguincoder.isHeading
 import com.igloo.blindpenguincoder.pressBack
+import com.igloo.blindpenguincoder.setIglooContent
 import com.igloo.blindpenguincoder.testEpisode
 import com.igloo.blindpenguincoder.testEpisodes
 import com.igloo.blindpenguincoder.testHomeShows
@@ -94,48 +94,46 @@ class ShowDetailsFocusTest {
         watchedSets.clear()
         played.clear()
         selectedSeasons.clear()
-        composeRule.setContent {
-            IglooTheme {
-                TestIglooApp(
-                    spokenAccessibilityEnabled = spokenAccessibilityEnabled,
-                    home = HomeUiState(
-                        hero = hero,
-                        latestShows = IglooRailState.Loaded(testHomeShows),
-                    ),
-                    showDetails = showState,
-                    showDetailsActions = ShowDetailsActions(
-                        onRetry = {},
-                        onSelectSeason = { number ->
-                            selectedSeasons += number
-                            val episodes = seasonOnSelect(number)
-                            showState = showState.copy(
-                                selectedSeason = number,
-                                episodes = episodes,
-                                playTarget = if (episodes is IglooRailState.Loaded) {
-                                    PlayTargetUi(
-                                        episodeId = episodes.items.first().id,
-                                        label = "Play S$number E1",
-                                        spokenLabel = "Play season $number, episode 1",
-                                        actionLabel = "Play",
-                                    )
-                                } else {
-                                    null
-                                },
-                            )
-                        },
-                        onRetrySeason = {},
-                        onSetEpisodeWatched = { id, watched -> watchedSets += id to watched },
-                    ),
-                    onShowSelected = { id ->
-                        opened += id
-                        showState = testShowDetailsState(
-                            details = DetailsState.Loaded(testShowDetails(id = id)),
+        composeRule.setIglooContent {
+            TestIglooApp(
+                spokenAccessibilityEnabled = spokenAccessibilityEnabled,
+                home = HomeUiState(
+                    hero = hero,
+                    latestShows = IglooRailState.Loaded(testHomeShows),
+                ),
+                showDetails = showState,
+                showDetailsActions = ShowDetailsActions(
+                    onRetry = {},
+                    onSelectSeason = { number ->
+                        selectedSeasons += number
+                        val episodes = seasonOnSelect(number)
+                        showState = showState.copy(
+                            selectedSeason = number,
+                            episodes = episodes,
+                            playTarget = if (episodes is IglooRailState.Loaded) {
+                                PlayTargetUi(
+                                    episodeId = episodes.items.first().id,
+                                    label = "Play S$number E1",
+                                    spokenLabel = "Play season $number, episode 1",
+                                    actionLabel = "Play",
+                                )
+                            } else {
+                                null
+                            },
                         )
                     },
-                    onPlayShowEpisode = { played += it },
-                    onCloseDetails = { showState = ShowDetailsUiState() },
-                )
-            }
+                    onRetrySeason = {},
+                    onSetEpisodeWatched = { id, watched -> watchedSets += id to watched },
+                ),
+                onShowSelected = { id ->
+                    opened += id
+                    showState = testShowDetailsState(
+                        details = DetailsState.Loaded(testShowDetails(id = id)),
+                    )
+                },
+                onPlayShowEpisode = { played += it },
+                onCloseDetails = { showState = ShowDetailsUiState() },
+            )
         }
         composeRule.waitForIdle()
     }
@@ -502,18 +500,16 @@ class ShowDetailsFocusTest {
         progressSyncError: String,
         spokenAccessibilityEnabled: Boolean = false,
     ) {
-        composeRule.setContent {
-            IglooTheme {
-                ShowDetailsScreen(
-                    state = state,
-                    actions = inertShowDetailsActions,
-                    onPlayEpisode = { _, _ -> },
-                    playReturnRequester = remember { FocusRequester() },
-                    episodeReturnRequester = remember { FocusRequester() },
-                    progressSyncError = progressSyncError,
-                    spokenAccessibilityEnabled = spokenAccessibilityEnabled,
-                )
-            }
+        composeRule.setIglooContent {
+            ShowDetailsScreen(
+                state = state,
+                actions = inertShowDetailsActions,
+                onPlayEpisode = { _, _ -> },
+                playReturnRequester = remember { FocusRequester() },
+                episodeReturnRequester = remember { FocusRequester() },
+                progressSyncError = progressSyncError,
+                spokenAccessibilityEnabled = spokenAccessibilityEnabled,
+            )
         }
         composeRule.waitForIdle()
     }

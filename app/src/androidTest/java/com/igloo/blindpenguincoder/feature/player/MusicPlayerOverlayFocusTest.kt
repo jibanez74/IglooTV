@@ -16,7 +16,6 @@ import androidx.compose.ui.test.requestFocus
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.igloo.blindpenguincoder.AnimationScaleRule
 import com.igloo.blindpenguincoder.TestIglooApp
-import com.igloo.blindpenguincoder.core.design.IglooTheme
 import com.igloo.blindpenguincoder.core.ui.IglooRailState
 import com.igloo.blindpenguincoder.feature.home.HomeHeroState
 import com.igloo.blindpenguincoder.feature.home.HomeUiState
@@ -27,6 +26,7 @@ import com.igloo.blindpenguincoder.playback.media3.FakeMusicPlayerEngine
 import com.igloo.blindpenguincoder.playback.model.MusicPlayRequest
 import com.igloo.blindpenguincoder.playback.model.MusicQueueSource
 import com.igloo.blindpenguincoder.pressBack
+import com.igloo.blindpenguincoder.setIglooContent
 import com.igloo.blindpenguincoder.testAlbumDetails
 import com.igloo.blindpenguincoder.testAlbums
 import com.igloo.blindpenguincoder.testContinueMovies
@@ -60,32 +60,30 @@ class MusicPlayerOverlayFocusTest {
         albumDetailsState = AlbumDetailsUiState()
         engines.clear()
         engineRequests.clear()
-        composeRule.setContent {
-            IglooTheme {
-                TestIglooApp(
-                    // Hero hidden so the rails own the pane's entry anchor: this suite's
-                    // subject is the round trip between the album overlay and its player.
-                    home = HomeUiState(
-                        hero = HomeHeroState.Hidden,
-                        continueWatching = IglooRailState.Loaded(testContinueMovies),
-                        latestAlbums = IglooRailState.Loaded(testAlbums),
-                    ),
-                    albumDetails = albumDetailsState,
-                    onAlbumSelected = { albumId ->
-                        albumDetailsState = AlbumDetailsUiState(
-                            openAlbumId = albumId,
-                            details = DetailsState.Loaded(testAlbumDetails(id = albumId)),
-                        )
-                    },
-                    onCloseDetails = {
-                        albumDetailsState = AlbumDetailsUiState()
-                    },
-                    musicPlayerEngineFactory = { _, request ->
-                        engineRequests += request
-                        FakeMusicPlayerEngine().also { engines += it }
-                    },
-                )
-            }
+        composeRule.setIglooContent {
+            TestIglooApp(
+                // Hero hidden so the rails own the pane's entry anchor: this suite's
+                // subject is the round trip between the album overlay and its player.
+                home = HomeUiState(
+                    hero = HomeHeroState.Hidden,
+                    continueWatching = IglooRailState.Loaded(testContinueMovies),
+                    latestAlbums = IglooRailState.Loaded(testAlbums),
+                ),
+                albumDetails = albumDetailsState,
+                onAlbumSelected = { albumId ->
+                    albumDetailsState = AlbumDetailsUiState(
+                        openAlbumId = albumId,
+                        details = DetailsState.Loaded(testAlbumDetails(id = albumId)),
+                    )
+                },
+                onCloseDetails = {
+                    albumDetailsState = AlbumDetailsUiState()
+                },
+                musicPlayerEngineFactory = { _, request ->
+                    engineRequests += request
+                    FakeMusicPlayerEngine().also { engines += it }
+                },
+            )
         }
         composeRule.waitForIdle()
     }

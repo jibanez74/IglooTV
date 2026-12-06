@@ -14,7 +14,6 @@ import androidx.compose.ui.test.requestFocus
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.igloo.blindpenguincoder.AnimationScaleRule
 import com.igloo.blindpenguincoder.TestIglooApp
-import com.igloo.blindpenguincoder.core.design.IglooTheme
 import com.igloo.blindpenguincoder.core.navigation.IglooDestination
 import com.igloo.blindpenguincoder.feature.shared.DetailsState
 import com.igloo.blindpenguincoder.focusAndPress
@@ -23,6 +22,7 @@ import com.igloo.blindpenguincoder.playback.media3.FakeMusicPlayerEngine
 import com.igloo.blindpenguincoder.playback.model.MusicPlayRequest
 import com.igloo.blindpenguincoder.playback.model.MusicQueueSource
 import com.igloo.blindpenguincoder.pressBack
+import com.igloo.blindpenguincoder.setIglooContent
 import com.igloo.blindpenguincoder.testAlbumDetails
 import com.igloo.blindpenguincoder.testMusicState
 import com.igloo.blindpenguincoder.testMusicianDetails
@@ -65,36 +65,34 @@ class MusicianDetailsFocusTest {
         openedMusicians.clear()
         openedAlbums.clear()
         engineRequests.clear()
-        composeRule.setContent {
-            IglooTheme {
-                TestIglooApp(
-                    spokenAccessibilityEnabled = spokenAccessibilityEnabled,
-                    music = testMusicState(),
-                    musicianDetails = musicianState,
-                    albumDetails = albumState,
-                    onMusicianSelected = { id ->
-                        openedMusicians += id
-                        albumState = AlbumDetailsUiState()
-                        musicianState = MusicianDetailsUiState(openMusicianId = id, details = openLoads(id))
-                    },
-                    onAlbumSelected = { id ->
-                        openedAlbums += id
-                        musicianState = MusicianDetailsUiState()
-                        albumState = AlbumDetailsUiState(
-                            openAlbumId = id,
-                            details = DetailsState.Loaded(testAlbumDetails(id = id)),
-                        )
-                    },
-                    onCloseDetails = {
-                        musicianState = MusicianDetailsUiState()
-                        albumState = AlbumDetailsUiState()
-                    },
-                    musicPlayerEngineFactory = { _, request ->
-                        engineRequests += request
-                        FakeMusicPlayerEngine()
-                    },
-                )
-            }
+        composeRule.setIglooContent {
+            TestIglooApp(
+                spokenAccessibilityEnabled = spokenAccessibilityEnabled,
+                music = testMusicState(),
+                musicianDetails = musicianState,
+                albumDetails = albumState,
+                onMusicianSelected = { id ->
+                    openedMusicians += id
+                    albumState = AlbumDetailsUiState()
+                    musicianState = MusicianDetailsUiState(openMusicianId = id, details = openLoads(id))
+                },
+                onAlbumSelected = { id ->
+                    openedAlbums += id
+                    musicianState = MusicianDetailsUiState()
+                    albumState = AlbumDetailsUiState(
+                        openAlbumId = id,
+                        details = DetailsState.Loaded(testAlbumDetails(id = id)),
+                    )
+                },
+                onCloseDetails = {
+                    musicianState = MusicianDetailsUiState()
+                    albumState = AlbumDetailsUiState()
+                },
+                musicPlayerEngineFactory = { _, request ->
+                    engineRequests += request
+                    FakeMusicPlayerEngine()
+                },
+            )
         }
         composeRule.waitForIdle()
         composeRule.openDestination(IglooDestination.Music)
