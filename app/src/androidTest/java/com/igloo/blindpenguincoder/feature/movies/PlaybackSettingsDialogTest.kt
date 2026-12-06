@@ -19,14 +19,11 @@ import androidx.compose.ui.test.requestFocus
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.igloo.blindpenguincoder.AnimationScaleRule
 import com.igloo.blindpenguincoder.TestIglooApp
-import com.igloo.blindpenguincoder.core.ui.IglooRailState
-import com.igloo.blindpenguincoder.feature.home.HomeHeroState
-import com.igloo.blindpenguincoder.feature.home.HomeUiState
 import com.igloo.blindpenguincoder.feature.shared.DetailsState
 import com.igloo.blindpenguincoder.pressBack
 import com.igloo.blindpenguincoder.setIglooContent
-import com.igloo.blindpenguincoder.testContinueMovies
 import com.igloo.blindpenguincoder.testHomeMovies
+import com.igloo.blindpenguincoder.testHomeState
 import com.igloo.blindpenguincoder.testMovieDetails
 import com.igloo.blindpenguincoder.testPlaybackSettings
 import org.junit.Rule
@@ -72,11 +69,7 @@ class PlaybackSettingsDialogTest {
         detailsState = loadedState()
         composeRule.setIglooContent {
             TestIglooApp(
-                home = HomeUiState(
-                    hero = HomeHeroState.Hidden,
-                    continueWatching = IglooRailState.Loaded(testContinueMovies),
-                    latestMovies = IglooRailState.Loaded(testHomeMovies),
-                ),
+                home = testHomeState(latestMovies = testHomeMovies),
                 details = detailsState,
                 detailsActions = MovieDetailsActions.Library(
                     onToggleWatched = {},

@@ -15,12 +15,11 @@ import com.igloo.blindpenguincoder.ReferenceTvPanel
 import com.igloo.blindpenguincoder.TestIglooApp
 import com.igloo.blindpenguincoder.core.design.IglooTheme
 import com.igloo.blindpenguincoder.core.navigation.IglooDestination
-import com.igloo.blindpenguincoder.core.ui.IglooRailState
 import com.igloo.blindpenguincoder.openDestination
 import com.igloo.blindpenguincoder.testHomeShows
-import com.igloo.blindpenguincoder.testContinueMovies
 import com.igloo.blindpenguincoder.testHero
 import com.igloo.blindpenguincoder.testHomeMovies
+import com.igloo.blindpenguincoder.testHomeState
 import com.igloo.blindpenguincoder.viewportBounds
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -57,11 +56,10 @@ class ShellBleedTest {
                 railWidth = IglooTheme.layout.navRailCollapsedWidth
                 gutter = IglooTheme.spacing.xl
                 TestIglooApp(
-                    home = HomeUiState(
+                    home = testHomeState(
                         hero = HomeHeroState.Loaded(listOf(testHero)),
-                        continueWatching = IglooRailState.Loaded(testContinueMovies),
-                        latestMovies = IglooRailState.Loaded(testHomeMovies),
-                        latestShows = IglooRailState.Loaded(testHomeShows),
+                        latestMovies = testHomeMovies,
+                        latestShows = testHomeShows,
                     ),
                 )
             }

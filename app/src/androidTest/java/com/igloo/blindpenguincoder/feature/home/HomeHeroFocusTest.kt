@@ -24,14 +24,13 @@ import com.igloo.blindpenguincoder.AnimationScaleRule
 import com.igloo.blindpenguincoder.TestIglooApp
 import com.igloo.blindpenguincoder.assertPlatformTree
 import com.igloo.blindpenguincoder.clickActionLabelled
-import com.igloo.blindpenguincoder.core.ui.IglooRailState
 import com.igloo.blindpenguincoder.pressBack
 import com.igloo.blindpenguincoder.setIglooContent
 import com.igloo.blindpenguincoder.testContinueHero
 import com.igloo.blindpenguincoder.testHomeShows
-import com.igloo.blindpenguincoder.testContinueMovies
 import com.igloo.blindpenguincoder.testHero
 import com.igloo.blindpenguincoder.testHomeMovies
+import com.igloo.blindpenguincoder.testHomeState
 import com.igloo.blindpenguincoder.testShowHero
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -78,11 +77,10 @@ class HomeHeroFocusTest {
         resumed.clear()
         composeRule.setIglooContent {
             TestIglooApp(
-                home = HomeUiState(
+                home = testHomeState(
                     hero = heroState,
-                    continueWatching = IglooRailState.Loaded(testContinueMovies),
-                    latestMovies = IglooRailState.Loaded(testHomeMovies),
-                    latestShows = IglooRailState.Loaded(testHomeShows),
+                    latestMovies = testHomeMovies,
+                    latestShows = testHomeShows,
                 ),
                 onMovieSelected = { id -> opened += id },
                 onShowSelected = { id -> showsOpened += id },

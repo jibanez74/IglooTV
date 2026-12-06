@@ -37,15 +37,14 @@ import com.igloo.blindpenguincoder.core.design.IglooTheme
 import com.igloo.blindpenguincoder.core.design.UiScale
 import com.igloo.blindpenguincoder.core.navigation.IglooDestination
 import com.igloo.blindpenguincoder.core.ui.ANNOUNCED_FOCUS_WAIT_MS
-import com.igloo.blindpenguincoder.core.ui.IglooRailState
 import com.igloo.blindpenguincoder.findActivity
 import com.igloo.blindpenguincoder.openDestination
 import com.igloo.blindpenguincoder.pressBack
 import com.igloo.blindpenguincoder.testHomeShows
-import com.igloo.blindpenguincoder.testContinueMovies
 import com.igloo.blindpenguincoder.testAuthUser
 import com.igloo.blindpenguincoder.testHero
 import com.igloo.blindpenguincoder.testHomeMovies
+import com.igloo.blindpenguincoder.testHomeState
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -96,11 +95,10 @@ class NavigationRailBehaviorTest {
                     // Loaded with poster-less movies and a backdrop-less hero: the placeholder
                     // paths render with no network or image loading, so the shell tests stay
                     // hermetic while exercising the shipped entry anchor — the hero.
-                    home = HomeUiState(
+                    home = testHomeState(
                         hero = HomeHeroState.Loaded(listOf(testHero)),
-                        continueWatching = IglooRailState.Loaded(testContinueMovies),
-                        latestMovies = IglooRailState.Loaded(testHomeMovies),
-                        latestShows = IglooRailState.Loaded(testHomeShows),
+                        latestMovies = testHomeMovies,
+                        latestShows = testHomeShows,
                     ),
                     onSignOut = { signOut = SignOutUiState(confirming = true) },
                     onSignOutConfirm = { signOut = SignOutUiState() },

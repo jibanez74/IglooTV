@@ -16,9 +16,6 @@ import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.igloo.blindpenguincoder.AnimationScaleRule
 import com.igloo.blindpenguincoder.TestIglooApp
-import com.igloo.blindpenguincoder.core.ui.IglooRailState
-import com.igloo.blindpenguincoder.feature.home.HomeHeroState
-import com.igloo.blindpenguincoder.feature.home.HomeUiState
 import com.igloo.blindpenguincoder.feature.shared.DetailsState
 import com.igloo.blindpenguincoder.focusAndPress
 import com.igloo.blindpenguincoder.pressBack
@@ -26,7 +23,7 @@ import com.igloo.blindpenguincoder.setIglooContent
 import com.igloo.blindpenguincoder.testAlbumDetails
 import com.igloo.blindpenguincoder.testAlbums
 import com.igloo.blindpenguincoder.testHomeShows
-import com.igloo.blindpenguincoder.testContinueMovies
+import com.igloo.blindpenguincoder.testHomeState
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -69,12 +66,7 @@ class AlbumDetailsFocusTest {
                 spokenAccessibilityEnabled = spokenAccessibilityEnabled,
                 // Hero hidden so the rails own the pane's entry anchor: this suite's
                 // subject is the round trip between an album card and the overlay.
-                home = HomeUiState(
-                    hero = HomeHeroState.Hidden,
-                    continueWatching = IglooRailState.Loaded(testContinueMovies),
-                    latestAlbums = IglooRailState.Loaded(testAlbums),
-                    latestShows = IglooRailState.Loaded(testHomeShows),
-                ),
+                home = testHomeState(latestAlbums = testAlbums, latestShows = testHomeShows),
                 albumDetails = albumDetailsState,
                 onAlbumSelected = { albumId ->
                     opened += albumId

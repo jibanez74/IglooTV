@@ -34,12 +34,11 @@ import com.igloo.blindpenguincoder.core.design.IglooMotion
 import com.igloo.blindpenguincoder.core.design.IglooTheme
 import com.igloo.blindpenguincoder.core.design.LocalIglooReducedMotion
 import com.igloo.blindpenguincoder.feature.home.HomeContinueItem
-import com.igloo.blindpenguincoder.feature.home.HomeHeroState
-import com.igloo.blindpenguincoder.feature.home.HomeUiState
 import com.igloo.blindpenguincoder.feature.home.SignOutUiState
 import com.igloo.blindpenguincoder.feature.shared.PosterItem
 import com.igloo.blindpenguincoder.setIglooContent
 import com.igloo.blindpenguincoder.testHomeMovies
+import com.igloo.blindpenguincoder.testHomeState
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import org.junit.Assert.assertTrue
@@ -119,10 +118,9 @@ class IglooConfirmDialogMotionTest {
                         signOut = signOut,
                         // Hero hidden — a legitimate 11.3.1 state — so the sampled rail-card
                         // bounds stay on the 540dp viewport; this test's subject is the scrim.
-                        home = HomeUiState(
-                            hero = HomeHeroState.Hidden,
-                            continueWatching = IglooRailState.Loaded(continueMovies),
-                            latestMovies = IglooRailState.Loaded(testHomeMovies),
+                        home = testHomeState(
+                            continueWatching = continueMovies,
+                            latestMovies = testHomeMovies,
                         ),
                         onSignOut = { signOut = SignOutUiState(confirming = true) },
                         onSignOutConfirm = { signOut = SignOutUiState() },

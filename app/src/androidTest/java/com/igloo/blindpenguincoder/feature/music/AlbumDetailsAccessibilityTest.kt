@@ -22,16 +22,13 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.igloo.blindpenguincoder.AnimationScaleRule
 import com.igloo.blindpenguincoder.TestIglooApp
 import com.igloo.blindpenguincoder.clickActionLabelled
-import com.igloo.blindpenguincoder.core.ui.IglooRailState
-import com.igloo.blindpenguincoder.feature.home.HomeHeroState
-import com.igloo.blindpenguincoder.feature.home.HomeUiState
 import com.igloo.blindpenguincoder.feature.shared.DetailsState
 import com.igloo.blindpenguincoder.isHeading
 import com.igloo.blindpenguincoder.isPoliteLiveRegion
 import com.igloo.blindpenguincoder.setIglooContent
 import com.igloo.blindpenguincoder.testAlbumDetails
 import com.igloo.blindpenguincoder.testAlbums
-import com.igloo.blindpenguincoder.testContinueMovies
+import com.igloo.blindpenguincoder.testHomeState
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -63,11 +60,7 @@ class AlbumDetailsAccessibilityTest {
             TestIglooApp(
                 spokenAccessibilityEnabled = spokenAccessibilityEnabled,
                 trackLikes = trackLikes,
-                home = HomeUiState(
-                    hero = HomeHeroState.Hidden,
-                    continueWatching = IglooRailState.Loaded(testContinueMovies),
-                    latestAlbums = IglooRailState.Loaded(testAlbums),
-                ),
+                home = testHomeState(latestAlbums = testAlbums),
                 albumDetails = albumDetailsState,
                 onAlbumSelected = { },
             )

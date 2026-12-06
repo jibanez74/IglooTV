@@ -24,10 +24,8 @@ import com.igloo.blindpenguincoder.AnimationScaleRule
 import com.igloo.blindpenguincoder.TestIglooApp
 import com.igloo.blindpenguincoder.core.error.ApiResult
 import com.igloo.blindpenguincoder.core.error.AppError
-import com.igloo.blindpenguincoder.core.ui.IglooRailState
 import com.igloo.blindpenguincoder.data.model.WatchedData
 import com.igloo.blindpenguincoder.feature.home.HomeHeroState
-import com.igloo.blindpenguincoder.feature.home.HomeUiState
 import com.igloo.blindpenguincoder.feature.movies.MovieDetailsUiState
 import com.igloo.blindpenguincoder.feature.shared.DetailsState
 import com.igloo.blindpenguincoder.feature.shows.EpisodeLaunchSite
@@ -46,6 +44,7 @@ import com.igloo.blindpenguincoder.pressBack
 import com.igloo.blindpenguincoder.setIglooContent
 import com.igloo.blindpenguincoder.testContinueHero
 import com.igloo.blindpenguincoder.testContinueItems
+import com.igloo.blindpenguincoder.testHomeState
 import com.igloo.blindpenguincoder.testMovieDetails
 import com.igloo.blindpenguincoder.testShowDetailsState
 import com.igloo.blindpenguincoder.testVideoPlayRequest
@@ -154,10 +153,7 @@ class VideoPlayerOverlayFocusTest {
                 )
             }
             TestIglooApp(
-                home = HomeUiState(
-                    hero = hero,
-                    continueWatching = IglooRailState.Loaded(testContinueItems),
-                ),
+                home = testHomeState(hero = hero, continueWatching = testContinueItems),
                 details = detailsState,
                 showDetails = showState,
                 onRequestPlayback = {
