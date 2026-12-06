@@ -35,7 +35,10 @@ internal fun ProgressSyncRetry(
     )
 }
 
-/** The details headers' retry stop, with pinned sides and explicit vertical focus targets. */
+/**
+ * The details headers' and the video player's retry stop, with pinned sides and explicit vertical
+ * focus targets; tagged `<tagPrefix>progress_retry` and `<tagPrefix>progress_error`.
+ */
 @Composable
 internal fun DetailsProgressSyncRetry(
     message: String,
@@ -45,6 +48,7 @@ internal fun DetailsProgressSyncRetry(
     downRequester: FocusRequester?,
     onFocusChanged: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
+    tagPrefix: String = "details_",
 ) {
     ProgressSyncRetry(
         message = message,
@@ -53,7 +57,7 @@ internal fun DetailsProgressSyncRetry(
             .focusRequester(requester)
             .pinnedSideways(up = upRequester, down = downRequester)
             .onFocusChanged { onFocusChanged(it.isFocused) }
-            .testTag("details_progress_retry"),
-        modifier = modifier.testTag("details_progress_error"),
+            .testTag("${tagPrefix}progress_retry"),
+        modifier = modifier.testTag("${tagPrefix}progress_error"),
     )
 }

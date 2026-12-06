@@ -30,7 +30,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.onPreviewKeyEvent
@@ -64,7 +63,7 @@ import com.igloo.blindpenguincoder.core.ui.rememberRefocusAfterSwap
 import com.igloo.blindpenguincoder.core.ui.requestFocusSafely
 import com.igloo.blindpenguincoder.data.model.PlaybackMode
 import com.igloo.blindpenguincoder.feature.auth.toFailureNotice
-import com.igloo.blindpenguincoder.feature.shared.ProgressSyncRetry
+import com.igloo.blindpenguincoder.feature.shared.DetailsProgressSyncRetry
 import com.igloo.blindpenguincoder.playback.media3.VideoPlayerEngine
 import com.igloo.blindpenguincoder.playback.model.PlaybackChapter
 import com.igloo.blindpenguincoder.playback.model.TrackOption
@@ -744,23 +743,18 @@ private fun VideoPlayerChrome(
                 PlayerHoldMessage(text = holdMessage, tag = "movie_loading")
             }
             if (progressSyncError != null) {
-                ProgressSyncRetry(
+                DetailsProgressSyncRetry(
                     message = progressSyncError,
                     onRetry = onRetryProgressSync,
-                    retryModifier = Modifier
-                        .focusRequester(progressRetryRequester)
-                        .pinnedSideways(
-                            up = backRequester,
-                            down = upNextRequester ?: playPauseRequester,
-                        )
-                        .onFocusChanged {
-                            onProgressRetryFocusChanged(it.isFocused)
-                            if (it.isFocused) onAnyControlFocused()
-                        }
-                        .testTag("movie_progress_retry"),
-                    modifier = Modifier
-                        .align(Alignment.Center)
-                        .testTag("movie_progress_error"),
+                    requester = progressRetryRequester,
+                    upRequester = backRequester,
+                    downRequester = upNextRequester ?: playPauseRequester,
+                    onFocusChanged = { focused ->
+                        onProgressRetryFocusChanged(focused)
+                        if (focused) onAnyControlFocused()
+                    },
+                    modifier = Modifier.align(Alignment.Center),
+                    tagPrefix = "movie_",
                 )
             }
         }
