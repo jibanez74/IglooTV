@@ -3,14 +3,17 @@ package com.igloo.blindpenguincoder.feature.player
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
@@ -31,25 +34,32 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.isTraversalGroup
 import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import com.igloo.blindpenguincoder.core.design.IglooMotion
 import com.igloo.blindpenguincoder.core.design.IglooTheme
 import com.igloo.blindpenguincoder.core.design.OVER_MEDIA_CONTROL_FILL
 import com.igloo.blindpenguincoder.core.design.OVER_MEDIA_SECONDARY
 import com.igloo.blindpenguincoder.core.design.OVER_MEDIA_TERTIARY
 import com.igloo.blindpenguincoder.core.design.OVER_MEDIA_TRACK
 import com.igloo.blindpenguincoder.core.design.iglooSafeArea
+import com.igloo.blindpenguincoder.core.design.iglooTween
 import com.igloo.blindpenguincoder.core.design.overMedia
 import com.igloo.blindpenguincoder.core.design.recessedPrimary
 import com.igloo.blindpenguincoder.core.design.recessedPrimaryContent
@@ -69,9 +79,10 @@ import com.igloo.blindpenguincoder.core.ui.progressFraction
 import kotlinx.coroutines.delay
 
 /**
- * The pieces every full-screen player shares (section 11.8): the over-media transport button,
- * the presentation-only seek strip, the error surface, and the global key map. The trailer and
- * movie players each own their chrome layout; what they must not do is drift apart on these.
+ * The pieces every full-screen player shares (section 11.8): the root, the chrome frame, the
+ * over-media transport button, the presentation-only seek strip, the error surface, and the
+ * global key map. Each player fills the frame its own way; what they must not do is drift apart
+ * on these.
  */
 
 /**
@@ -253,7 +264,7 @@ internal fun PlayerTopBar(
 }
 
 /** The top bar's scrim: black at the edge, clear where the media shows through. */
-internal fun Modifier.playerTopScrim(): Modifier = background(
+private fun Modifier.playerTopScrim(): Modifier = background(
     Brush.verticalGradient(
         0f to Color.Black.copy(alpha = SCRIM_STRENGTH),
         1f to Color.Black.copy(alpha = 0f),
@@ -261,12 +272,75 @@ internal fun Modifier.playerTopScrim(): Modifier = background(
 )
 
 /** The transport block's scrim: the mirror of [playerTopScrim]. */
-internal fun Modifier.playerBottomScrim(): Modifier = background(
+private fun Modifier.playerBottomScrim(): Modifier = background(
     Brush.verticalGradient(
         0f to Color.Black.copy(alpha = 0f),
         1f to Color.Black.copy(alpha = SCRIM_STRENGTH),
     ),
 )
+
+/** Every player's root: black, full-screen, the global key map, and its pane. */
+internal fun Modifier.playerRoot(
+    paneTitle: String,
+    tag: String,
+    onKey: (KeyEvent) -> Boolean,
+): Modifier = this
+    .fillMaxSize()
+    .background(Color.Black)
+    .onPreviewKeyEvent(onKey)
+    .semantics {
+        this.paneTitle = paneTitle
+        isTraversalGroup = true
+    }
+    .testTag(tag)
+
+/**
+ * Every player's chrome: the [topBar], a weighted [middle] over the picture, and the [bottom]
+ * block on its scrim inside the safe area. With [visible] the chrome fades rather than leaving
+ * composition, so dismissal never detaches the focused control or reshuffles TalkBack traversal;
+ * null keeps it always shown.
+ */
+@Composable
+internal fun PlayerChromeFrame(
+    topBar: @Composable () -> Unit,
+    modifier: Modifier = Modifier,
+    visible: Boolean? = null,
+    middleModifier: Modifier = Modifier,
+    middleAlignment: Alignment = Alignment.TopStart,
+    bottomModifier: Modifier = Modifier,
+    middle: @Composable BoxScope.() -> Unit,
+    bottom: @Composable ColumnScope.() -> Unit,
+) {
+    val fade = if (visible != null) {
+        // Under reduced motion iglooTween snaps.
+        val alpha by animateFloatAsState(
+            targetValue = if (visible) 1f else 0f,
+            animationSpec = iglooTween(IglooMotion.STANDARD_MS),
+            label = "playerChrome",
+        )
+        Modifier.graphicsLayer { this.alpha = alpha }
+    } else {
+        Modifier
+    }
+    Column(modifier = modifier.fillMaxSize().then(fade)) {
+        topBar()
+        // The full width, so a hold message's centring is the picture's, not the left edge's.
+        Box(
+            modifier = Modifier.weight(1f).fillMaxWidth().then(middleModifier),
+            contentAlignment = middleAlignment,
+            content = middle,
+        )
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .then(bottomModifier)
+                .playerBottomScrim()
+                .iglooSafeArea(),
+            verticalArrangement = Arrangement.spacedBy(IglooTheme.spacing.md),
+            content = bottom,
+        )
+    }
+}
 
 /** What a video player says in the middle of the picture while it has nothing to show. */
 @Composable

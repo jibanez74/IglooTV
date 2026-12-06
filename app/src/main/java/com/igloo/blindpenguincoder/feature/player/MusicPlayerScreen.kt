@@ -2,9 +2,7 @@ package com.igloo.blindpenguincoder.feature.player
 
 import android.content.Context
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -18,19 +16,13 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
-import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
-import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.isTraversalGroup
-import androidx.compose.ui.semantics.paneTitle
-import androidx.compose.ui.semantics.semantics
 import com.igloo.blindpenguincoder.core.ui.PoliteAnnouncement
 import com.igloo.blindpenguincoder.core.ui.rememberSpokenAccessibilityEnabled
 import com.igloo.blindpenguincoder.core.ui.requestFocusSafely
@@ -212,34 +204,26 @@ fun MusicPlayerScreen(
 
     val currentTrack = queue.request.tracks.getOrNull(state.currentTrackIndex)
     Box(
-        modifier = modifier
-            .fillMaxSize()
-            .background(Color.Black)
-            .onPreviewKeyEvent { event ->
-                handleMusicSkipKey(
-                    event = event,
-                    controlsDisabled = controlsDisabled,
-                    skipToNext = skipNext,
-                    skipToPrevious = skipPrevious,
-                ) || handlePlayerKey(
-                    event = event,
-                    // The chrome never hides, so every d-pad press falls through to the
-                    // focused control and only the media keys act globally.
-                    chromeVisible = true,
-                    controlsDisabled = controlsDisabled,
-                    showChrome = {},
-                    play = play,
-                    pause = pause,
-                    togglePlayPause = togglePlayPause,
-                    seekBy = seekBy,
-                    focusPlayPause = { playPauseRequester.requestFocusSafely() },
-                )
-            }
-            .semantics {
-                paneTitle = "Music player"
-                isTraversalGroup = true
-            }
-            .testTag("music_player"),
+        modifier = modifier.playerRoot(paneTitle = "Music player", tag = "music_player") { event ->
+            handleMusicSkipKey(
+                event = event,
+                controlsDisabled = controlsDisabled,
+                skipToNext = skipNext,
+                skipToPrevious = skipPrevious,
+            ) || handlePlayerKey(
+                event = event,
+                // The chrome never hides, so every d-pad press falls through to the
+                // focused control and only the media keys act globally.
+                chromeVisible = true,
+                controlsDisabled = controlsDisabled,
+                showChrome = {},
+                play = play,
+                pause = pause,
+                togglePlayPause = togglePlayPause,
+                seekBy = seekBy,
+                focusPlayPause = { playPauseRequester.requestFocusSafely() },
+            )
+        },
     ) {
         if (controlsDisabled) {
             PlayerFailureSurface(

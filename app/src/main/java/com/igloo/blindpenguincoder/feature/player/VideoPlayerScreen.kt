@@ -3,12 +3,8 @@ package com.igloo.blindpenguincoder.feature.player
 import android.content.Context
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.foundation.background
 import androidx.compose.foundation.focusGroup
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -30,21 +26,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.isTraversalGroup
-import androidx.compose.ui.semantics.paneTitle
-import androidx.compose.ui.semantics.semantics
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.igloo.blindpenguincoder.core.design.IglooMotion
 import com.igloo.blindpenguincoder.core.design.IglooTheme
-import com.igloo.blindpenguincoder.core.design.iglooSafeArea
 import com.igloo.blindpenguincoder.core.design.iglooTween
 import com.igloo.blindpenguincoder.core.design.overMedia
 import com.igloo.blindpenguincoder.core.error.ApiResult
@@ -438,30 +427,25 @@ fun VideoPlayerScreen(
 
     val modalUp = state.phase == VideoPlayerPhase.AwaitingResume || playerMenu != null
     Box(
-        modifier = modifier
-            .fillMaxSize()
-            .background(Color.Black)
-            .onPreviewKeyEvent { event ->
-                handlePlayerKey(
-                    event = event,
-                    chromeVisible = chrome.visible,
-                    controlsDisabled = state.phase == VideoPlayerPhase.Error || modalUp,
-                    showChrome = chrome::show,
-                    play = play,
-                    pause = pause,
-                    togglePlayPause = togglePlayPause,
-                    seekBy = seekBy,
-                    focusPlayPause = { playPauseRequester.requestFocusSafely() },
-                    // Gated on the offer: a card that left composition under its focus must not
-                    // keep Left and Right pinned on the chrome that took it back.
-                    upNextFocused = upNextFocused && upNextOffer != null,
-                )
-            }
-            .semantics {
-                paneTitle = "${request.media.noun.replaceFirstChar(Char::uppercase)} player"
-                isTraversalGroup = true
-            }
-            .testTag("movie_player"),
+        modifier = modifier.playerRoot(
+            paneTitle = "${request.media.noun.replaceFirstChar(Char::uppercase)} player",
+            tag = "movie_player",
+        ) { event ->
+            handlePlayerKey(
+                event = event,
+                chromeVisible = chrome.visible,
+                controlsDisabled = state.phase == VideoPlayerPhase.Error || modalUp,
+                showChrome = chrome::show,
+                play = play,
+                pause = pause,
+                togglePlayPause = togglePlayPause,
+                seekBy = seekBy,
+                focusPlayPause = { playPauseRequester.requestFocusSafely() },
+                // Gated on the offer: a card that left composition under its focus must not
+                // keep Left and Right pinned on the chrome that took it back.
+                upNextFocused = upNextFocused && upNextOffer != null,
+            )
+        },
     ) {
         key(engine) {
             engine.VideoSurface(
@@ -691,13 +675,6 @@ private fun VideoPlayerChrome(
     onOpenMenu: (PlayerMenu) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    // Always composed, alpha-hidden: dismissal must not detach the focused control or reshuffle
-    // TalkBack traversal. Under reduced motion iglooTween snaps.
-    val chromeAlpha by animateFloatAsState(
-        targetValue = if (visible) 1f else 0f,
-        animationSpec = iglooTween(IglooMotion.STANDARD_MS),
-        label = "videoPlayerChrome",
-    )
     val playing = state.playWhenReady
     // A one-track menu is a choice with no alternatives; the subtitle menu earns its place with
     // a single track because "None" is its second option. Chapters follow the same rule — one
@@ -712,27 +689,26 @@ private fun VideoPlayerChrome(
         }
     }
 
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .graphicsLayer { alpha = chromeAlpha },
-    ) {
-        PlayerTopBar(
-            title = title,
-            backRequester = backRequester,
-            downRequester = when {
-                progressSyncError != null -> progressRetryRequester
-                upNextRequester != null -> upNextRequester
-                else -> playPauseRequester
-            },
-            backTag = "movie_back",
-            onBack = onBack,
-            onFocused = onAnyControlFocused,
-            titleAccessory = topBarAccessory,
-        )
-
-        // The full width, so the hold message's centring is the picture's, not the left edge's.
-        Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+    PlayerChromeFrame(
+        modifier = modifier,
+        visible = visible,
+        bottomModifier = Modifier.onSizeChanged { onBottomBlockSizeChanged(it.height) },
+        topBar = {
+            PlayerTopBar(
+                title = title,
+                backRequester = backRequester,
+                downRequester = when {
+                    progressSyncError != null -> progressRetryRequester
+                    upNextRequester != null -> upNextRequester
+                    else -> playPauseRequester
+                },
+                backTag = "movie_back",
+                onBack = onBack,
+                onFocused = onAnyControlFocused,
+                titleAccessory = topBarAccessory,
+            )
+        },
+        middle = {
             // The engine's own narration (capacity waits, reconnects) outranks the generic word.
             val holdMessage = when (state.phase) {
                 VideoPlayerPhase.Loading -> state.statusMessage ?: "Loading $mediaNoun…"
@@ -757,58 +733,49 @@ private fun VideoPlayerChrome(
                     tagPrefix = "movie_",
                 )
             }
-        }
-
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .onSizeChanged { onBottomBlockSizeChanged(it.height) }
-                .playerBottomScrim()
-                .iglooSafeArea(),
-            verticalArrangement = Arrangement.spacedBy(IglooTheme.spacing.md),
-        ) {
-            // The track-menu buttons stay one Right press away, so only the row's outer
-            // edges cancel sideways. Up leaves for the card when it is up, else the Retry, else Back.
-            val transportUp = upNextRequester
-                ?: if (progressSyncError != null) progressRetryRequester else backRequester
-            fun Modifier.transportEdges(isFirst: Boolean = false, isLast: Boolean = false) =
-                transportFocus(transportUp, isFirst, isLast, onAnyControlFocused)
-            PlayerTransportRow {
-                SeekTransportButtons(
-                    tagPrefix = "movie_",
-                    playing = playing,
-                    playPauseRequester = playPauseRequester,
-                    upRequester = transportUp,
-                    onTogglePlayPause = onTogglePlayPause,
-                    onSeekBy = onSeekBy,
-                    isLast = menus.isEmpty(),
-                    onFocused = onAnyControlFocused,
-                )
-                // Text, not icons: IglooIcons has no chapter/audio/CC glyphs, and section 5.4
-                // prefers a readable word over a novel symbol at TV distance. Chapters sits
-                // with the seek controls — a chapter jump is a seek — ahead of the track pair,
-                // matching section 11.8's transport order.
-                // Right cancels only on the row's last visible control.
-                menus.forEach { menu ->
-                    IglooButton(
-                        text = menu.text,
-                        onClick = { onOpenMenu(menu) },
-                        variant = IglooButtonVariant.Ghost,
-                        semanticLabel = menu.semanticLabel,
-                        overMedia = true,
-                        modifier = Modifier
-                            .focusRequester(menuButtonRequesters.getValue(menu))
-                            .transportEdges(isLast = menu == menus.last())
-                            .testTag(menu.tag),
-                    )
-                }
-            }
-            PlayerSeekBar(
-                currentTimeSec = state.currentTimeSec,
-                durationSec = state.durationSec,
-                seekTrackTag = "movie_seek_track",
+        },
+    ) {
+        // The track-menu buttons stay one Right press away, so only the row's outer
+        // edges cancel sideways. Up leaves for the card when it is up, else the Retry, else Back.
+        val transportUp = upNextRequester
+            ?: if (progressSyncError != null) progressRetryRequester else backRequester
+        fun Modifier.transportEdges(isFirst: Boolean = false, isLast: Boolean = false) =
+            transportFocus(transportUp, isFirst, isLast, onAnyControlFocused)
+        PlayerTransportRow {
+            SeekTransportButtons(
+                tagPrefix = "movie_",
+                playing = playing,
+                playPauseRequester = playPauseRequester,
+                upRequester = transportUp,
+                onTogglePlayPause = onTogglePlayPause,
+                onSeekBy = onSeekBy,
+                isLast = menus.isEmpty(),
+                onFocused = onAnyControlFocused,
             )
+            // Text, not icons: IglooIcons has no chapter/audio/CC glyphs, and section 5.4
+            // prefers a readable word over a novel symbol at TV distance. Chapters sits
+            // with the seek controls — a chapter jump is a seek — ahead of the track pair,
+            // matching section 11.8's transport order.
+            // Right cancels only on the row's last visible control.
+            menus.forEach { menu ->
+                IglooButton(
+                    text = menu.text,
+                    onClick = { onOpenMenu(menu) },
+                    variant = IglooButtonVariant.Ghost,
+                    semanticLabel = menu.semanticLabel,
+                    overMedia = true,
+                    modifier = Modifier
+                        .focusRequester(menuButtonRequesters.getValue(menu))
+                        .transportEdges(isLast = menu == menus.last())
+                        .testTag(menu.tag),
+                )
+            }
         }
+        PlayerSeekBar(
+            currentTimeSec = state.currentTimeSec,
+            durationSec = state.durationSec,
+            seekTrackTag = "movie_seek_track",
+        )
     }
 }
 

@@ -2,13 +2,8 @@ package com.igloo.blindpenguincoder.feature.player
 
 import android.content.Context
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -21,23 +16,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.key
-import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.isTraversalGroup
-import androidx.compose.ui.semantics.paneTitle
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
-import com.igloo.blindpenguincoder.core.design.IglooMotion
-import com.igloo.blindpenguincoder.core.design.IglooTheme
-import com.igloo.blindpenguincoder.core.design.iglooSafeArea
-import com.igloo.blindpenguincoder.core.design.iglooTween
 import com.igloo.blindpenguincoder.core.ui.PoliteAnnouncement
 import com.igloo.blindpenguincoder.core.ui.requestFocusSafely
 import com.igloo.blindpenguincoder.playback.youtube.TrailerPhase
@@ -143,27 +127,19 @@ fun TrailerPlayerScreen(
     }
 
     Box(
-        modifier = modifier
-            .fillMaxSize()
-            .background(Color.Black)
-            .onPreviewKeyEvent { event ->
-                handlePlayerKey(
-                    event = event,
-                    chromeVisible = chrome.visible,
-                    controlsDisabled = state.phase == TrailerPhase.Error,
-                    showChrome = chrome::show,
-                    play = play,
-                    pause = pause,
-                    togglePlayPause = togglePlayPause,
-                    seekBy = seekBy,
-                    focusPlayPause = { playPauseRequester.requestFocusSafely() },
-                )
-            }
-            .semantics {
-                paneTitle = "Trailer player"
-                isTraversalGroup = true
-            }
-            .testTag("trailer_player"),
+        modifier = modifier.playerRoot(paneTitle = "Trailer player", tag = "trailer_player") { event ->
+            handlePlayerKey(
+                event = event,
+                chromeVisible = chrome.visible,
+                controlsDisabled = state.phase == TrailerPhase.Error,
+                showChrome = chrome::show,
+                play = play,
+                pause = pause,
+                togglePlayPause = togglePlayPause,
+                seekBy = seekBy,
+                focusPlayPause = { playPauseRequester.requestFocusSafely() },
+            )
+        },
     ) {
         // The video surface, full-bleed. Fakes have no surface; the black ground stands in.
         key(engine) {
@@ -226,62 +202,42 @@ private fun PlayerChrome(
     onTogglePlayPause: () -> Unit,
     onSeekBy: (Double) -> Unit,
 ) {
-    // Always composed, alpha-hidden: dismissal must not detach the focused control or reshuffle
-    // TalkBack traversal. Under reduced motion iglooTween snaps.
-    val chromeAlpha by animateFloatAsState(
-        targetValue = if (visible) 1f else 0f,
-        animationSpec = iglooTween(IglooMotion.STANDARD_MS),
-        label = "trailerChrome",
-    )
-    val playing = state.playWhenReady
-
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .graphicsLayer { alpha = chromeAlpha },
-    ) {
-        PlayerTopBar(
-            title = title,
-            subtitle = typeLabel,
-            backRequester = backRequester,
-            downRequester = playPauseRequester,
-            backTag = "trailer_back",
-            onBack = onBack,
-            onFocused = onAnyControlFocused,
-            closeLabel = "Close trailer",
-        )
-
-        // The full width, so the hold message's centring is the picture's, not the left edge's.
-        Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+    PlayerChromeFrame(
+        visible = visible,
+        topBar = {
+            PlayerTopBar(
+                title = title,
+                subtitle = typeLabel,
+                backRequester = backRequester,
+                downRequester = playPauseRequester,
+                backTag = "trailer_back",
+                onBack = onBack,
+                onFocused = onAnyControlFocused,
+                closeLabel = "Close trailer",
+            )
+        },
+        middle = {
             if (state.phase == TrailerPhase.Loading) {
                 PlayerHoldMessage(text = "Loading trailer…", tag = "trailer_loading")
             }
-        }
-
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .playerBottomScrim()
-                .iglooSafeArea(),
-            verticalArrangement = Arrangement.spacedBy(IglooTheme.spacing.md),
-        ) {
-            PlayerTransportRow {
-                SeekTransportButtons(
-                    tagPrefix = "trailer_",
-                    playing = playing,
-                    playPauseRequester = playPauseRequester,
-                    upRequester = backRequester,
-                    onTogglePlayPause = onTogglePlayPause,
-                    onSeekBy = onSeekBy,
-                    onFocused = onAnyControlFocused,
-                )
-            }
-            PlayerSeekBar(
-                currentTimeSec = state.currentTimeSec,
-                durationSec = state.durationSec,
-                seekTrackTag = "trailer_seek_track",
+        },
+    ) {
+        PlayerTransportRow {
+            SeekTransportButtons(
+                tagPrefix = "trailer_",
+                playing = state.playWhenReady,
+                playPauseRequester = playPauseRequester,
+                upRequester = backRequester,
+                onTogglePlayPause = onTogglePlayPause,
+                onSeekBy = onSeekBy,
+                onFocused = onAnyControlFocused,
             )
         }
+        PlayerSeekBar(
+            currentTimeSec = state.currentTimeSec,
+            durationSec = state.durationSec,
+            seekTrackTag = "trailer_seek_track",
+        )
     }
 }
 

@@ -1,12 +1,9 @@
 package com.igloo.blindpenguincoder.feature.player
 
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
@@ -25,7 +22,6 @@ import com.igloo.blindpenguincoder.core.design.IglooTheme
 import com.igloo.blindpenguincoder.core.design.OVER_MEDIA_CONTROL_FILL
 import com.igloo.blindpenguincoder.core.design.OVER_MEDIA_SECONDARY
 import com.igloo.blindpenguincoder.core.design.OVER_MEDIA_TERTIARY
-import com.igloo.blindpenguincoder.core.design.iglooSafeArea
 import com.igloo.blindpenguincoder.core.design.overMedia
 import com.igloo.blindpenguincoder.core.ui.ArtworkOrGlyph
 import com.igloo.blindpenguincoder.core.ui.IglooIcons
@@ -65,22 +61,19 @@ internal fun MusicPlayerChrome(
     val transportUpRequester = if (spokenAccessibilityEnabled) metadataRequester else backRequester
     val backDownRequester = if (spokenAccessibilityEnabled) metadataRequester else playPauseRequester
 
-    Column(modifier = Modifier.fillMaxSize()) {
-        PlayerTopBar(
-            title = request.source.title,
-            backRequester = backRequester,
-            downRequester = backDownRequester,
-            backTag = "music_back",
-            onBack = onBack,
-        )
-
-        Box(
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxWidth()
-                .padding(vertical = IglooTheme.spacing.md),
-            contentAlignment = Alignment.Center,
-        ) {
+    PlayerChromeFrame(
+        topBar = {
+            PlayerTopBar(
+                title = request.source.title,
+                backRequester = backRequester,
+                downRequester = backDownRequester,
+                backTag = "music_back",
+                onBack = onBack,
+            )
+        },
+        middleModifier = Modifier.padding(vertical = IglooTheme.spacing.md),
+        middleAlignment = Alignment.Center,
+        middle = {
             MusicPlayerCover(coverUrl = currentTrack?.coverUrl)
             val holdMessage = when (state.phase) {
                 MusicPlayerPhase.Loading -> "Loading…"
@@ -97,95 +90,87 @@ internal fun MusicPlayerChrome(
                         .testTag("music_loading"),
                 )
             }
+        },
+    ) {
+        if (notice != null) {
+            IglooNotice(text = notice, modifier = Modifier.testTag("music_queue_notice"))
         }
-
+        // The visible pair carries one spoken sentence. TV TalkBack can reach it through a
+        // focus-only reading stop; sighted users keep the direct transport-to-Back route.
+        val positionLine = musicPositionLine(
+            source = request.source,
+            index = state.currentTrackIndex,
+            queueSize = request.tracks.size,
+            track = currentTrack,
+        )
+        var metadataFocused by remember { mutableStateOf(false) }
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .playerBottomScrim()
-                .iglooSafeArea(),
-            verticalArrangement = Arrangement.spacedBy(IglooTheme.spacing.md),
+            modifier = if (spokenAccessibilityEnabled) {
+                Modifier.readingStopTarget(
+                    tag = "music_track_metadata",
+                    focused = metadataFocused,
+                    requester = metadataRequester,
+                    upRequester = backRequester,
+                    downRequester = playPauseRequester,
+                    onFocusChanged = { metadataFocused = it },
+                    description = "$trackTitle. $positionLine.",
+                    radius = IglooTheme.radius.lg,
+                )
+            } else {
+                Modifier.clearAndSetSemantics {
+                    contentDescription = "$trackTitle. $positionLine."
+                }
+            },
         ) {
-            if (notice != null) {
-                IglooNotice(text = notice, modifier = Modifier.testTag("music_queue_notice"))
-            }
-            // The visible pair carries one spoken sentence. TV TalkBack can reach it through a
-            // focus-only reading stop; sighted users keep the direct transport-to-Back route.
-            val positionLine = musicPositionLine(
-                source = request.source,
-                index = state.currentTrackIndex,
-                queueSize = request.tracks.size,
-                track = currentTrack,
+            IglooText(
+                text = trackTitle,
+                style = IglooTheme.typography.titleLarge.overMedia(true),
+                color = Color.White,
+                maxLines = 1,
+                modifier = Modifier.testTag("music_track_title"),
             )
-            var metadataFocused by remember { mutableStateOf(false) }
-            Column(
-                modifier = if (spokenAccessibilityEnabled) {
-                    Modifier.readingStopTarget(
-                        tag = "music_track_metadata",
-                        focused = metadataFocused,
-                        requester = metadataRequester,
-                        upRequester = backRequester,
-                        downRequester = playPauseRequester,
-                        onFocusChanged = { metadataFocused = it },
-                        description = "$trackTitle. $positionLine.",
-                        radius = IglooTheme.radius.lg,
-                    )
-                } else {
-                    Modifier.clearAndSetSemantics {
-                        contentDescription = "$trackTitle. $positionLine."
-                    }
-                },
-            ) {
-                IglooText(
-                    text = trackTitle,
-                    style = IglooTheme.typography.titleLarge.overMedia(true),
-                    color = Color.White,
-                    maxLines = 1,
-                    modifier = Modifier.testTag("music_track_title"),
-                )
-                IglooText(
-                    text = positionLine,
-                    style = IglooTheme.typography.bodyLarge.overMedia(true),
-                    color = OVER_MEDIA_SECONDARY,
-                    maxLines = 1,
-                    modifier = Modifier.testTag("music_track_position"),
-                )
-            }
-            PlayerSeekBar(
-                currentTimeSec = state.currentTimeSec,
-                durationSec = state.durationSec,
-                seekTrackTag = "music_seek_track",
+            IglooText(
+                text = positionLine,
+                style = IglooTheme.typography.bodyLarge.overMedia(true),
+                color = OVER_MEDIA_SECONDARY,
+                maxLines = 1,
+                modifier = Modifier.testTag("music_track_position"),
             )
-            fun Modifier.transportEdges(isFirst: Boolean = false, isLast: Boolean = false) =
-                transportFocus(transportUpRequester, isFirst, isLast)
-            PlayerTransportRow {
-                TransportButton(
-                    icon = IglooIcons.SkipPrevious,
-                    label = "Previous track",
-                    onClick = onSkipToPrevious,
-                    modifier = Modifier
-                        .transportEdges(isFirst = true)
-                        .testTag("music_previous"),
-                )
-                SeekTransportButtons(
-                    tagPrefix = "music_",
-                    playing = playing,
-                    playPauseRequester = playPauseRequester,
-                    upRequester = transportUpRequester,
-                    onTogglePlayPause = onTogglePlayPause,
-                    onSeekBy = onSeekBy,
-                    isFirst = false,
-                    isLast = false,
-                )
-                TransportButton(
-                    icon = IglooIcons.SkipNext,
-                    label = "Next track",
-                    onClick = onSkipToNext,
-                    modifier = Modifier
-                        .transportEdges(isLast = true)
-                        .testTag("music_next"),
-                )
-            }
+        }
+        PlayerSeekBar(
+            currentTimeSec = state.currentTimeSec,
+            durationSec = state.durationSec,
+            seekTrackTag = "music_seek_track",
+        )
+        fun Modifier.transportEdges(isFirst: Boolean = false, isLast: Boolean = false) =
+            transportFocus(transportUpRequester, isFirst, isLast)
+        PlayerTransportRow {
+            TransportButton(
+                icon = IglooIcons.SkipPrevious,
+                label = "Previous track",
+                onClick = onSkipToPrevious,
+                modifier = Modifier
+                    .transportEdges(isFirst = true)
+                    .testTag("music_previous"),
+            )
+            SeekTransportButtons(
+                tagPrefix = "music_",
+                playing = playing,
+                playPauseRequester = playPauseRequester,
+                upRequester = transportUpRequester,
+                onTogglePlayPause = onTogglePlayPause,
+                onSeekBy = onSeekBy,
+                isFirst = false,
+                isLast = false,
+            )
+            TransportButton(
+                icon = IglooIcons.SkipNext,
+                label = "Next track",
+                onClick = onSkipToNext,
+                modifier = Modifier
+                    .transportEdges(isLast = true)
+                    .testTag("music_next"),
+            )
         }
     }
 }
