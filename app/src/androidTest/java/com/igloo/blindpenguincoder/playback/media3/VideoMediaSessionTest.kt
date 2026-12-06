@@ -87,7 +87,8 @@ class VideoMediaSessionTest {
     @Test
     fun anEpisodeIsTypedAsATvShowForTheSystemSurface() {
         val episode = videoMediaMetadata(
-            testVideoPlayRequest().copy(media = PlaybackMediaRef.Episode(900), title = "Severance · S1 E3 · In Perpetuity"),
+            testVideoPlayRequest(media = PlaybackMediaRef.Episode(900))
+                .copy(title = "Severance · S1 E3 · In Perpetuity"),
         )
 
         assertEquals("Severance · S1 E3 · In Perpetuity", episode.title.toString())

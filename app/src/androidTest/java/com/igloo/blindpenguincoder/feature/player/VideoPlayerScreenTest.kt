@@ -135,8 +135,10 @@ class VideoPlayerScreenTest {
     )
 
     /** An episode with one to follow, two hours long like the movie so the tick helpers serve both. */
-    private fun episodeRequest(resumable: Boolean = false, durationSec: Double? = 7200.0) = testVideoPlayRequest().copy(
-        media = PlaybackMediaRef.Episode(900),
+    private fun episodeRequest(
+        resumable: Boolean = false,
+        durationSec: Double? = 7200.0,
+    ) = testVideoPlayRequest(media = PlaybackMediaRef.Episode(900)).copy(
         title = "Severance · S1 E3 · In Perpetuity",
         durationSec = durationSec,
         episode = EpisodeContext(seasonNumber = 1, upNext = upNextEpisode.copy(resumable = resumable)),
@@ -314,7 +316,10 @@ class VideoPlayerScreenTest {
         roomReports.clear()
         roomStarts.clear()
         room = roomAt(playhead, generation = 1, startPlaying = startPlaying)
-        setContent(testVideoPlayRequest(resumeAtSec = playhead?.positionSec).copy(watchRoomId = 7, promptForResume = false))
+        setContent(
+            testVideoPlayRequest(resumeAtSec = playhead?.positionSec)
+                .copy(watchRoomId = 7, promptForResume = false),
+        )
     }
 
     private fun startPlaying() {

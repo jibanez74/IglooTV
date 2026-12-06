@@ -3,7 +3,8 @@ package com.igloo.blindpenguincoder
 import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.rules.ExternalResource
 
-internal fun onMain(block: () -> Unit) = InstrumentationRegistry.getInstrumentation().runOnMainSync(block)
+internal fun onMain(block: () -> Unit) =
+    InstrumentationRegistry.getInstrumentation().runOnMainSync(block)
 
 /** [read]'s value, read on the main thread the player lives on. */
 internal fun <T> readOnMain(read: () -> T): T {

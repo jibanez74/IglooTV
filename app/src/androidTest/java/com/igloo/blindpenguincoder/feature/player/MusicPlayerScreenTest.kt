@@ -567,7 +567,9 @@ class MusicPlayerScreenTest {
             ),
         )
         setContent(
-            request = testAlbumPlayRequest(source = MusicQueueSource.LibraryInOrder(nextOffset = 3, total = 53)),
+            request = testAlbumPlayRequest(
+                source = MusicQueueSource.LibraryInOrder(nextOffset = 3, total = 53),
+            ),
             queueFetcher = fetcher,
         )
         startPlaying()
@@ -611,7 +613,9 @@ class MusicPlayerScreenTest {
             pages = mutableListOf((904L..953L).map { id -> libraryTrack(id, "Track $id") }),
         )
         setContent(
-            request = testAlbumPlayRequest(source = MusicQueueSource.LibraryInOrder(nextOffset = 3, total = 53)),
+            request = testAlbumPlayRequest(
+                source = MusicQueueSource.LibraryInOrder(nextOffset = 3, total = 53),
+            ),
             queueFetcher = fetcher,
         )
         startPlaying()
