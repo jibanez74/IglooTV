@@ -14,14 +14,13 @@ import com.igloo.blindpenguincoder.feature.shared.FIRST_PAGE
 import com.igloo.blindpenguincoder.feature.shared.LoadedPage
 import com.igloo.blindpenguincoder.feature.shared.PagedLoader
 import com.igloo.blindpenguincoder.feature.shared.PagedState
-import com.igloo.blindpenguincoder.feature.shared.TAB_SWITCH_DEBOUNCE_MS
+import com.igloo.blindpenguincoder.feature.shared.TabbedPagers
 import com.igloo.blindpenguincoder.feature.shared.loadedItems
 import com.igloo.blindpenguincoder.feature.shared.pageNumberedPage
 import com.igloo.blindpenguincoder.playback.model.MusicPlayRequest
 import com.igloo.blindpenguincoder.playback.queue.MusicQueueController
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -159,16 +158,19 @@ class MusicViewModel(
         },
     )
 
-    private val pagers: Map<MusicTab, PagedLoader<MusicUiState, *, *>> = mapOf(
-        MusicTab.Musicians to musiciansPager,
-        MusicTab.Albums to albumsPager,
-        MusicTab.Tracks to tracksPager,
+    private val tabs = TabbedPagers(
+        scope = viewModelScope,
+        state = _uiState,
+        tabOf = { it.tab },
+        withTab = { state, tab -> state.copy(tab = tab) },
+        loaders = mapOf(
+            MusicTab.Musicians to musiciansPager,
+            MusicTab.Albums to albumsPager,
+            MusicTab.Tracks to tracksPager,
+        ),
     )
 
-    private val selectedPager: PagedLoader<MusicUiState, *, *> get() = pagers.getValue(_uiState.value.tab)
-
     private var statsJob: Job? = null
-    private var debounceJob: Job? = null
     private var shuffleJob: Job? = null
 
     /**
@@ -178,7 +180,7 @@ class MusicViewModel(
      */
     fun refresh() {
         loadStats()
-        selectedPager.ensureLoaded()
+        tabs.selected.ensureLoaded()
     }
 
     /**
@@ -187,47 +189,21 @@ class MusicViewModel(
      */
     fun reload() {
         if (_uiState.value.refreshing) return
-        selectedPager.loadFirstPage(userInitiated = true)
+        tabs.selected.loadFirstPage(userInitiated = true)
         loadStats()
     }
 
-    /**
-     * A tab taking focus. The highlight moves at once — the tab's own state is what it shows —
-     * but a tab with nothing loaded waits [TAB_SWITCH_DEBOUNCE_MS] before requesting, so a slide
-     * across the strip puts no throwaway request on the wire.
-     */
-    fun selectTab(tab: MusicTab) {
-        debounceJob?.cancel()
-        _uiState.update { it.copy(tab = tab) }
-        val pager = pagers.getValue(tab)
-        if (pager.isLoaded) return
-        debounceJob = viewModelScope.launch {
-            delay(TAB_SWITCH_DEBOUNCE_MS)
-            pager.ensureLoaded()
-        }
-    }
+    /** A tab taking focus: the highlight moves at once, an empty tab loads after the debounce. */
+    fun selectTab(tab: MusicTab) = tabs.select(tab)
 
     /** A press on a tab — TalkBack's click action: deliberate, so it loads at once. */
-    fun pressTab(tab: MusicTab) {
-        debounceJob?.cancel()
-        _uiState.update { it.copy(tab = tab) }
-        pagers.getValue(tab).ensureLoaded()
-    }
+    fun pressTab(tab: MusicTab) = tabs.press(tab)
 
-    /** The first-page error card's Retry on the selected tab. */
-    fun retryFirstPage() {
-        selectedPager.loadFirstPage(userInitiated = true)
-    }
+    fun retryFirstPage() = tabs.retryFirstPage()
 
-    /** The selected tab's prefetch. */
-    fun loadMore() {
-        selectedPager.loadMore()
-    }
+    fun loadMore() = tabs.loadMore()
 
-    /** The Retry on a failed tail of the selected tab. */
-    fun retryAppend() {
-        selectedPager.retryAppend()
-    }
+    fun retryAppend() = tabs.retryAppend()
 
     /** A row's Play on the Tracks tab: the loaded list from that row (web parity). */
     fun playTrack(id: Long) {

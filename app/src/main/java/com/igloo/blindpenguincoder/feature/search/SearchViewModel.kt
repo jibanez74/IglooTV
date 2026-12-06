@@ -7,7 +7,6 @@ import com.igloo.blindpenguincoder.core.error.map
 import com.igloo.blindpenguincoder.core.ui.IglooRailState
 import com.igloo.blindpenguincoder.core.network.ServerUrlProvider
 import com.igloo.blindpenguincoder.core.network.withApiBaseUrl
-import com.igloo.blindpenguincoder.data.api.MAX_LIBRARY_PER_PAGE
 import com.igloo.blindpenguincoder.data.model.SearchPageData
 import com.igloo.blindpenguincoder.data.model.TrackListItem
 import com.igloo.blindpenguincoder.data.repository.SearchRepository
@@ -23,7 +22,7 @@ import com.igloo.blindpenguincoder.feature.shared.LoadedPage
 import com.igloo.blindpenguincoder.feature.shared.PagedLoader
 import com.igloo.blindpenguincoder.feature.shared.PagedState
 import com.igloo.blindpenguincoder.feature.shared.PosterItem
-import com.igloo.blindpenguincoder.feature.shared.TAB_SWITCH_DEBOUNCE_MS
+import com.igloo.blindpenguincoder.feature.shared.TabbedPagers
 import com.igloo.blindpenguincoder.feature.shared.loadedItems
 import com.igloo.blindpenguincoder.feature.shared.pageNumberedPage
 import com.igloo.blindpenguincoder.feature.shows.toPosterItem
@@ -159,7 +158,7 @@ class SearchViewModel(
         id = { it.id },
         present = { it },
         fetch = { page ->
-            search.searchMovies(searched, page, MAX_LIBRARY_PER_PAGE).withApiBaseUrl(serverUrl).map { (data, apiBaseUrl) ->
+            search.searchMovies(searched, page).withApiBaseUrl(serverUrl).map { (data, apiBaseUrl) ->
                 data.toLoadedPage(page) { movie -> movie.toPosterItem(apiBaseUrl) }
             }
         },
@@ -171,7 +170,7 @@ class SearchViewModel(
         id = { it.id },
         present = { it },
         fetch = { page ->
-            search.searchShows(searched, page, MAX_LIBRARY_PER_PAGE).withApiBaseUrl(serverUrl).map { (data, apiBaseUrl) ->
+            search.searchShows(searched, page).withApiBaseUrl(serverUrl).map { (data, apiBaseUrl) ->
                 data.toLoadedPage(page) { show -> show.toPosterItem(apiBaseUrl) }
             }
         },
@@ -183,7 +182,7 @@ class SearchViewModel(
         id = { it.id },
         present = { it },
         fetch = { page ->
-            search.searchAlbums(searched, page, MAX_LIBRARY_PER_PAGE).map { it.toLoadedPage(page) { album -> album.toCardUi() } }
+            search.searchAlbums(searched, page).map { it.toLoadedPage(page) { album -> album.toCardUi() } }
         },
     )
 
@@ -193,7 +192,7 @@ class SearchViewModel(
         id = { it.id },
         present = { it },
         fetch = { page ->
-            search.searchMusicians(searched, page, MAX_LIBRARY_PER_PAGE).map { it.toLoadedPage(page) { musician -> musician.toCardUi() } }
+            search.searchMusicians(searched, page).map { it.toLoadedPage(page) { musician -> musician.toCardUi() } }
         },
     )
 
@@ -202,22 +201,26 @@ class SearchViewModel(
         write = { state, paged -> state.copy(tracks = paged) },
         id = { it.id },
         present = { tracks -> tracks.map { it.toSearchEntry() } },
-        fetch = { page -> search.searchTracks(searched, page, MAX_LIBRARY_PER_PAGE).map { it.toLoadedPage(page) { track -> track } } },
+        fetch = { page -> search.searchTracks(searched, page).map { it.toLoadedPage(page) { track -> track } } },
     )
 
-    private val loaders: Map<SearchTab, PagedLoader<SearchUiState, *, *>> = mapOf(
-        SearchTab.All to allLoader,
-        SearchTab.Movies to moviesLoader,
-        SearchTab.Shows to showsLoader,
-        SearchTab.Albums to albumsLoader,
-        SearchTab.Musicians to musiciansLoader,
-        SearchTab.Tracks to tracksLoader,
+    private val tabs = TabbedPagers(
+        scope = viewModelScope,
+        state = _uiState,
+        tabOf = { it.tab },
+        withTab = { state, tab -> state.copy(tab = tab) },
+        loaders = mapOf(
+            SearchTab.All to allLoader,
+            SearchTab.Movies to moviesLoader,
+            SearchTab.Shows to showsLoader,
+            SearchTab.Albums to albumsLoader,
+            SearchTab.Musicians to musiciansLoader,
+            SearchTab.Tracks to tracksLoader,
+        ),
+        canLoad = { searched.isNotBlank() },
     )
-
-    private val selectedLoader: PagedLoader<SearchUiState, *, *> get() = loaders.getValue(_uiState.value.tab)
 
     private var debounceJob: Job? = null
-    private var tabDebounceJob: Job? = null
 
     /**
      * The field's text when a voice attempt started, put back if it hears nothing; null exactly
@@ -264,8 +267,8 @@ class SearchViewModel(
         when {
             trimmed.isEmpty() -> Unit
             trimmed != searched -> submit(trimmed)
-            selectedLoader.paged.content is IglooRailState.Error ->
-                selectedLoader.loadFirstPage(userInitiated = true)
+            tabs.selected.paged.content is IglooRailState.Error ->
+                tabs.selected.loadFirstPage(userInitiated = true)
         }
     }
 
@@ -321,43 +324,17 @@ class SearchViewModel(
         clearResults()
     }
 
-    /**
-     * A tab taking focus. The highlight moves at once, but a tab with nothing loaded waits
-     * [TAB_SWITCH_DEBOUNCE_MS] before requesting, so a slide across the strip puts no throwaway
-     * request on the wire.
-     */
-    fun selectTab(tab: SearchTab) {
-        tabDebounceJob?.cancel()
-        _uiState.update { it.copy(tab = tab) }
-        val loader = loaders.getValue(tab)
-        if (loader.isLoaded || searched.isBlank()) return
-        tabDebounceJob = viewModelScope.launch {
-            delay(TAB_SWITCH_DEBOUNCE_MS)
-            loader.ensureLoaded()
-        }
-    }
+    /** A tab taking focus: the highlight moves at once, an empty tab loads after the debounce. */
+    fun selectTab(tab: SearchTab) = tabs.select(tab)
 
     /** A press on a tab, or a See-all card: deliberate, so it loads at once. */
-    fun pressTab(tab: SearchTab) {
-        tabDebounceJob?.cancel()
-        _uiState.update { it.copy(tab = tab) }
-        if (searched.isNotBlank()) loaders.getValue(tab).ensureLoaded()
-    }
+    fun pressTab(tab: SearchTab) = tabs.press(tab)
 
-    /** The first-page error card's Retry on the selected tab. */
-    fun retryFirstPage() {
-        if (searched.isNotBlank()) selectedLoader.loadFirstPage(userInitiated = true)
-    }
+    fun retryFirstPage() = tabs.retryFirstPage()
 
-    /** The selected tab's prefetch. */
-    fun loadMore() {
-        selectedLoader.loadMore()
-    }
+    fun loadMore() = tabs.loadMore()
 
-    /** The Retry on a failed tail of the selected tab. */
-    fun retryAppend() {
-        selectedLoader.retryAppend()
-    }
+    fun retryAppend() = tabs.retryAppend()
 
     /**
      * A row's Play: the rows on screen become the queue, from the pressed one — the Tracks tab's
@@ -374,7 +351,7 @@ class SearchViewModel(
 
     private fun submit(trimmed: String) {
         resetResults { it.copy(searched = trimmed) }
-        selectedLoader.ensureLoaded()
+        tabs.selected.ensureLoaded()
     }
 
     private fun clearResults() {
@@ -388,9 +365,8 @@ class SearchViewModel(
      * tab focus still waiting out its debounce belonged to the old query, so it goes too.
      */
     private fun resetResults(withQuery: (SearchUiState) -> SearchUiState) {
-        tabDebounceJob?.cancel()
-        val resets = loaders.values.map { it.reset() }
-        _uiState.update { state -> resets.fold(withQuery(state)) { next, reset -> reset(next) } }
+        val reset = tabs.resetAll()
+        _uiState.update { reset(withQuery(it)) }
     }
 }
 

@@ -199,3 +199,52 @@ class PagedLoader<S, T, R>(
         }
     }
 }
+
+/**
+ * A pane's tabs, one [PagedLoader] each. Focus waits [TAB_SWITCH_DEBOUNCE_MS] before loading an
+ * empty tab, a press loads at once; [canLoad] gates every first-page request.
+ */
+class TabbedPagers<Tab, S>(
+    private val scope: CoroutineScope,
+    private val state: MutableStateFlow<S>,
+    private val tabOf: (S) -> Tab,
+    private val withTab: (S, Tab) -> S,
+    private val loaders: Map<Tab, PagedLoader<S, *, *>>,
+    private val canLoad: () -> Boolean = { true },
+) {
+    private var tabJob: Job? = null
+
+    val selected: PagedLoader<S, *, *> get() = loaders.getValue(tabOf(state.value))
+
+    fun select(tab: Tab) {
+        tabJob?.cancel()
+        state.update { withTab(it, tab) }
+        val loader = loaders.getValue(tab)
+        if (loader.isLoaded || !canLoad()) return
+        tabJob = scope.launch {
+            delay(TAB_SWITCH_DEBOUNCE_MS)
+            loader.ensureLoaded()
+        }
+    }
+
+    fun press(tab: Tab) {
+        tabJob?.cancel()
+        state.update { withTab(it, tab) }
+        if (canLoad()) loaders.getValue(tab).ensureLoaded()
+    }
+
+    fun retryFirstPage() {
+        if (canLoad()) selected.loadFirstPage(userInitiated = true)
+    }
+
+    fun loadMore() = selected.loadMore()
+
+    fun retryAppend() = selected.retryAppend()
+
+    /** Every tab back to its skeleton as one state change; a pending tab load goes too. */
+    fun resetAll(): (S) -> S {
+        tabJob?.cancel()
+        val resets = loaders.values.map { it.reset() }
+        return { current -> resets.fold(current) { next, reset -> reset(next) } }
+    }
+}
