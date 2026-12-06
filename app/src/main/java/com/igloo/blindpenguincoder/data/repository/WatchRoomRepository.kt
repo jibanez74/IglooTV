@@ -3,7 +3,6 @@ package com.igloo.blindpenguincoder.data.repository
 import com.igloo.blindpenguincoder.core.error.ApiResult
 import com.igloo.blindpenguincoder.core.error.map
 import com.igloo.blindpenguincoder.core.network.IglooJson
-import com.igloo.blindpenguincoder.core.network.safeApiCall
 import com.igloo.blindpenguincoder.data.api.WatchRoomApi
 import com.igloo.blindpenguincoder.data.model.CreateWatchRoomData
 import com.igloo.blindpenguincoder.data.model.CreateWatchRoomRequest
@@ -73,16 +72,14 @@ class WatchRoomRepository(
     suspend fun create(request: CreateWatchRoomRequest): ApiResult<Long> =
         envelopeData<CreateWatchRoomData>("new watch room") { api.create(request) }.map { it.roomId }
 
-    override suspend fun join(id: Long): ApiResult<Unit> = safeApiCall(request = { api.join(id) }, decode = { })
+    override suspend fun join(id: Long): ApiResult<Unit> = emptyResponse { api.join(id) }
 
-    override suspend fun delete(id: Long): ApiResult<Unit> =
-        safeApiCall(request = { api.delete(id) }, decode = { })
+    override suspend fun delete(id: Long): ApiResult<Unit> = emptyResponse { api.delete(id) }
 
     override suspend fun updateMembers(id: Long, invitedUserIds: List<Long>): ApiResult<Unit> =
-        safeApiCall(request = { api.updateMembers(id, UpdateWatchRoomMembersRequest(invitedUserIds)) }, decode = { })
+        emptyResponse { api.updateMembers(id, UpdateWatchRoomMembersRequest(invitedUserIds)) }
 
-    override suspend fun leave(id: Long): ApiResult<Unit> =
-        safeApiCall(request = { api.leave(id) }, decode = { })
+    override suspend fun leave(id: Long): ApiResult<Unit> = emptyResponse { api.leave(id) }
 
     override suspend fun connect(id: Long, session: suspend (RoomSocket) -> Unit) {
         api.socket(id) {

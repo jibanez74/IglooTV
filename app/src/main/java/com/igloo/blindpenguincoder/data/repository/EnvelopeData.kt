@@ -19,3 +19,7 @@ internal suspend inline fun <reified T> envelopeData(
         response.body<ApiEnvelope<T>>().data ?: error("Missing data in $noun response")
     },
 )
+
+/** A route whose success carries nothing the client reads. */
+internal suspend fun emptyResponse(request: suspend () -> HttpResponse): ApiResult<Unit> =
+    safeApiCall(request = request, decode = { })

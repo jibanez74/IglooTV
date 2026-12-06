@@ -35,10 +35,7 @@ class VideoPlaybackApi(
         profileId: String,
         query: List<Pair<String, String>>,
     ): HttpResponse =
-        client.get("${mediaBase(media)}/hls/$profileId/playlist.m3u8") {
-            query.forEach { (name, value) -> parameter(name, value) }
-            awaitMediaPreparation()
-        }
+        client.get(hlsPlaylistUrl(media, profileId, query)) { awaitMediaPreparation() }
 
     /** Same manifest address as a string for Media3, which fetches on its own stack. */
     fun hlsPlaylistUrl(
@@ -73,12 +70,10 @@ class VideoPlaybackApi(
             jsonBody(body)
         }
 
-    private fun mediaBase(media: PlaybackMediaRef): String {
-        val apiBaseUrl = serverUrl.require().apiBaseUrl
-        return when (media) {
-            is PlaybackMediaRef.Movie -> "$apiBaseUrl/movies/${media.id}"
-            is PlaybackMediaRef.Episode -> "$apiBaseUrl/shows/episodes/${media.id}"
-        }
-    }
-
+    private fun mediaBase(media: PlaybackMediaRef): String = serverUrl.api(
+        when (media) {
+            is PlaybackMediaRef.Movie -> "/movies/${media.id}"
+            is PlaybackMediaRef.Episode -> "/shows/episodes/${media.id}"
+        },
+    )
 }
