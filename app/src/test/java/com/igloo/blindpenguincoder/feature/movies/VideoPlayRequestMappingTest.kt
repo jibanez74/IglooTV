@@ -1,16 +1,15 @@
 package com.igloo.blindpenguincoder.feature.movies
 
-import com.igloo.blindpenguincoder.data.model.AudioStream
 import com.igloo.blindpenguincoder.data.model.Chapter
 import com.igloo.blindpenguincoder.data.model.Movie
 import com.igloo.blindpenguincoder.data.model.MovieTechnicalDetailsData
-import com.igloo.blindpenguincoder.data.model.MovieTechnicalFile
 import com.igloo.blindpenguincoder.data.model.PlaybackMode
 import com.igloo.blindpenguincoder.data.model.SqlNullFloat64
-import com.igloo.blindpenguincoder.data.model.SqlNullString
-import com.igloo.blindpenguincoder.data.model.Subtitle
-import com.igloo.blindpenguincoder.data.model.VideoStream
 import com.igloo.blindpenguincoder.data.model.WatchProgress
+import com.igloo.blindpenguincoder.data.model.audioStream
+import com.igloo.blindpenguincoder.data.model.subtitle
+import com.igloo.blindpenguincoder.data.model.technical
+import com.igloo.blindpenguincoder.data.model.videoStream
 import com.igloo.blindpenguincoder.playback.model.PlayableAudioTrack
 import com.igloo.blindpenguincoder.playback.model.PlayableSubtitleTrack
 import com.igloo.blindpenguincoder.playback.model.PlaybackChapter
@@ -411,65 +410,9 @@ class VideoPlayRequestMappingTest {
         duration = durationSec?.let { SqlNullFloat64(it, valid = true) },
     )
 
-    private fun technical(
-        mimeType: String = "video/x-matroska",
-        video: List<VideoStream> = emptyList(),
-        audio: List<AudioStream> = listOf(audioStream(id = 1, streamIndex = 1, isDefault = true)),
-        subtitles: List<Subtitle> = emptyList(),
-        chapters: List<Chapter> = emptyList(),
-    ) = MovieTechnicalDetailsData(
-        movie = MovieTechnicalFile(mimeType = mimeType),
-        videoStreams = video,
-        audioStreams = audio,
-        subtitles = subtitles,
-        chapters = chapters,
-    )
-
     private fun chapter(title: String, startTime: Long) = Chapter(
         title = title,
         startTime = startTime,
-    )
-
-    private fun videoStream(codec: String, width: Long, height: Long) =
-        VideoStream(
-            codec = codec,
-            width = width,
-            height = height,
-        )
-
-    private fun audioStream(
-        id: Long,
-        streamIndex: Long,
-        codec: String = "dts",
-        codecProfile: String? = null,
-        channels: Long = 6,
-        channelLayout: String? = "5.1(side)",
-        language: String? = "eng",
-        isDefault: Boolean = false,
-    ) = AudioStream(
-        id = id,
-        streamIndex = streamIndex,
-        codec = codec,
-        codecProfile = codecProfile?.let { SqlNullString(it, valid = true) },
-        channels = channels,
-        channelLayout = channelLayout?.let { SqlNullString(it, valid = true) },
-        language = language?.let { SqlNullString(it, valid = true) },
-        isDefault = isDefault,
-    )
-
-    private fun subtitle(
-        id: Long,
-        streamIndex: Long,
-        codec: String = "subrip",
-        language: String = "eng",
-        isDefault: Boolean = false,
-    ) = Subtitle(
-        id = id,
-        streamIndex = streamIndex,
-        codec = codec,
-        language = SqlNullString(language, valid = true),
-        isForced = false,
-        isDefault = isDefault,
     )
 
     private fun progress(progressSec: Double?, durationSec: Double?) = WatchProgress(

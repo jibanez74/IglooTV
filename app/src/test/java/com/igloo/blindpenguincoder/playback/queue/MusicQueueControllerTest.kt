@@ -5,10 +5,8 @@ import com.igloo.blindpenguincoder.data.api.MusicApi
 import com.igloo.blindpenguincoder.data.repository.MusicQueueFetcher
 import com.igloo.blindpenguincoder.core.error.AppError
 import com.igloo.blindpenguincoder.data.model.ShuffleTracksData
-import com.igloo.blindpenguincoder.data.model.SqlNullInt64
-import com.igloo.blindpenguincoder.data.model.SqlNullString
-import com.igloo.blindpenguincoder.data.model.TrackListItem
 import com.igloo.blindpenguincoder.data.model.TracksData
+import com.igloo.blindpenguincoder.data.model.trackListItem
 import com.igloo.blindpenguincoder.playback.model.MAX_QUEUE_TRACKS
 import com.igloo.blindpenguincoder.playback.model.MusicPlayRequest
 import com.igloo.blindpenguincoder.playback.model.MusicPlayTrack
@@ -61,16 +59,7 @@ class MusicQueueControllerTest {
         }
     }
 
-    private fun row(id: Long) = TrackListItem(
-        id = id,
-        title = "Track $id",
-        duration = 200_000,
-        albumId = SqlNullInt64(0, valid = false),
-        albumTitle = SqlNullString("", valid = false),
-        albumCover = SqlNullString("", valid = false),
-        musicianId = SqlNullInt64(0, valid = false),
-        musicianName = SqlNullString("", valid = false),
-    )
+    private fun row(id: Long) = trackListItem(id, durationMs = 200_000, musician = null, album = null)
 
     private fun tracks(ids: LongRange) = ids.map { MusicPlayTrack(it, "Track $it", 200.0) }
 

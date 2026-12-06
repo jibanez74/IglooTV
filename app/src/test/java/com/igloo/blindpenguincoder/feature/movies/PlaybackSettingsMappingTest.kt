@@ -2,8 +2,9 @@ package com.igloo.blindpenguincoder.feature.movies
 
 import com.igloo.blindpenguincoder.data.model.AudioStream
 import com.igloo.blindpenguincoder.data.model.PlaybackMode
-import com.igloo.blindpenguincoder.data.model.SqlNullString
 import com.igloo.blindpenguincoder.data.model.Subtitle
+import com.igloo.blindpenguincoder.data.model.audioStream
+import com.igloo.blindpenguincoder.data.model.subtitle
 import com.igloo.blindpenguincoder.playback.model.playbackModeLabel
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -12,45 +13,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class PlaybackSettingsMappingTest {
-
-    private fun audioStream(
-        id: Long = 1,
-        streamIndex: Long = 1,
-        channels: Long = 6,
-        channelLayout: String? = "5.1(side)",
-        language: String? = "eng",
-        isDefault: Boolean = false,
-        codec: String = "dts",
-    ) = AudioStream(
-        id = id,
-        streamIndex = streamIndex,
-        codec = codec,
-        channels = channels,
-        channelLayout = sqlString(channelLayout),
-        language = sqlString(language),
-        isDefault = isDefault,
-    )
-
-    private fun subtitle(
-        id: Long = 1,
-        streamIndex: Long = 2,
-        codec: String = "subrip",
-        language: String? = "eng",
-        title: String? = null,
-        isForced: Boolean = false,
-        isDefault: Boolean = false,
-    ) = Subtitle(
-        id = id,
-        streamIndex = streamIndex,
-        codec = codec,
-        language = sqlString(language),
-        title = sqlString(title),
-        isForced = isForced,
-        isDefault = isDefault,
-    )
-
-    private fun sqlString(value: String?) =
-        SqlNullString(value = value.orEmpty(), valid = value != null)
 
     // --- mode labels ---
 

@@ -1,8 +1,6 @@
 package com.igloo.blindpenguincoder.playback.queue
 
-import com.igloo.blindpenguincoder.data.model.SqlNullInt64
-import com.igloo.blindpenguincoder.data.model.SqlNullString
-import com.igloo.blindpenguincoder.data.model.TrackListItem
+import com.igloo.blindpenguincoder.data.model.trackListItem
 import com.igloo.blindpenguincoder.playback.model.MusicPlayTrack
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -12,25 +10,9 @@ import kotlin.random.Random
 
 class MusicQueueMappingTest {
 
-    private fun row(
-        durationMs: Long = 125_000,
-        musician: String? = "The Beatles",
-        albumTitle: String? = "Help!",
-        cover: String? = "https://i.scdn.co/image/help.jpg",
-    ) = TrackListItem(
-        id = 900,
-        title = "Yesterday",
-        duration = durationMs,
-        albumId = SqlNullInt64(1, valid = albumTitle != null),
-        albumTitle = SqlNullString(albumTitle.orEmpty(), valid = albumTitle != null),
-        albumCover = SqlNullString(cover.orEmpty(), valid = cover != null),
-        musicianId = SqlNullInt64(4, valid = musician != null),
-        musicianName = SqlNullString(musician.orEmpty(), valid = musician != null),
-    )
-
     @Test
     fun `a library row maps milliseconds to seconds and carries its own metadata`() {
-        val track = row().toMusicPlayTrack()
+        val track = trackListItem(900, "Yesterday").toMusicPlayTrack()
 
         assertEquals(900L, track.id)
         assertEquals("Yesterday", track.title)
@@ -42,7 +24,7 @@ class MusicQueueMappingTest {
 
     @Test
     fun `invalid wrappers and a missing duration become null and zero`() {
-        val track = row(durationMs = 0, musician = null, albumTitle = null, cover = null)
+        val track = trackListItem(900, "Yesterday", durationMs = 0, musician = null, album = null)
             .toMusicPlayTrack()
 
         assertEquals(0.0, track.durationSec, 0.0)
@@ -53,7 +35,7 @@ class MusicQueueMappingTest {
 
     @Test
     fun `a blank wrapper is absent, the album page's rule`() {
-        val track = row(musician = "  ", cover = "").toMusicPlayTrack()
+        val track = trackListItem(900, "Yesterday", musician = "  ", cover = "").toMusicPlayTrack()
 
         assertNull(track.artistName)
         assertNull(track.coverUrl)
