@@ -80,16 +80,18 @@ internal fun TestScope.routedLibraryHttp(
 }
 
 /**
- * A tab taking focus and being stayed on: the switch, plus the debounce it waits out. Tests
- * about the debounce itself call `selectTab` and drive the clock themselves.
+ * A tab taking focus and being stayed on: [select], plus the debounce it waits out. Tests
+ * about the debounce itself select and drive the clock themselves.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
-internal fun TestScope.landOn(model: LibraryViewModel, tab: LibraryTab) {
-    model.selectTab(tab)
+internal fun TestScope.afterTabDebounce(select: () -> Unit) {
+    select()
     // Past the debounce and no further: `advanceUntilIdle` here would run the virtual clock
     // into the client's request timeout in the tests that deliberately hold a response open.
     advanceTimeBy(TAB_SWITCH_DEBOUNCE_MS + 1)
 }
+
+internal fun TestScope.landOn(model: LibraryViewModel, tab: LibraryTab) = afterTabDebounce { model.selectTab(tab) }
 
 internal fun LibraryUiState.gridIds(): List<Long> =
     (paged.content as IglooRailState.Loaded).items.map { it.id }

@@ -10,6 +10,7 @@ import com.igloo.blindpenguincoder.data.repository.searchPageJson
 import com.igloo.blindpenguincoder.data.repository.searchSectionJson
 import com.igloo.blindpenguincoder.data.repository.simpleAlbumJson
 import com.igloo.blindpenguincoder.data.repository.trackListItemJson
+import com.igloo.blindpenguincoder.feature.library.afterTabDebounce
 import com.igloo.blindpenguincoder.feature.library.collectPlayRequests
 import com.igloo.blindpenguincoder.feature.library.items
 import com.igloo.blindpenguincoder.feature.shared.AppendState
@@ -104,10 +105,7 @@ class SearchViewModelTest {
         advanceTimeBy(SEARCH_DEBOUNCE_MS + 1)
     }
 
-    private fun TestScope.landOn(model: SearchViewModel, tab: SearchTab) {
-        model.selectTab(tab)
-        advanceTimeBy(TAB_SWITCH_DEBOUNCE_MS + 1)
-    }
+    private fun TestScope.landOn(model: SearchViewModel, tab: SearchTab) = afterTabDebounce { model.selectTab(tab) }
 
     // --- the query ---
 

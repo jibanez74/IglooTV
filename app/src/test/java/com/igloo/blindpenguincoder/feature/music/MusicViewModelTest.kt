@@ -13,13 +13,13 @@ import com.igloo.blindpenguincoder.data.repository.simpleAlbumJson
 import com.igloo.blindpenguincoder.data.repository.simpleMusicianJson
 import com.igloo.blindpenguincoder.data.repository.trackListItemJson
 import com.igloo.blindpenguincoder.data.repository.tracksJson
+import com.igloo.blindpenguincoder.feature.library.afterTabDebounce
 import com.igloo.blindpenguincoder.feature.library.collectPlayRequests
 import com.igloo.blindpenguincoder.feature.library.items
 import com.igloo.blindpenguincoder.feature.shared.AppendState
 import com.igloo.blindpenguincoder.feature.shared.TAB_SWITCH_DEBOUNCE_MS
 import com.igloo.blindpenguincoder.playback.model.MusicQueueSource
 import io.ktor.client.engine.mock.MockRequestHandler
-import io.ktor.http.HttpStatusCode
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -107,10 +107,7 @@ class MusicViewModelTest {
     /** The host's start effect is what fires the first load; there is no fetch in `init`. */
     private fun loaded(http: RoutedHttp) = MusicViewModel(http.test.musicRepository).also { it.refresh() }
 
-    private fun TestScope.landOn(model: MusicViewModel, tab: MusicTab) {
-        model.selectTab(tab)
-        advanceTimeBy(TAB_SWITCH_DEBOUNCE_MS + 1)
-    }
+    private fun TestScope.landOn(model: MusicViewModel, tab: MusicTab) = afterTabDebounce { model.selectTab(tab) }
 
     // --- wiring ---
 
@@ -144,8 +141,7 @@ class MusicViewModelTest {
         actions.onLoadMore()
         assertEquals(listOf("1", "2"), http.albumPages)
 
-        actions.onSelectTab(MusicTab.Tracks)
-        advanceTimeBy(TAB_SWITCH_DEBOUNCE_MS + 1)
+        afterTabDebounce { actions.onSelectTab(MusicTab.Tracks) }
         assertEquals(listOf("0"), http.trackOffsets)
 
         actions.onPlayTrack(2)

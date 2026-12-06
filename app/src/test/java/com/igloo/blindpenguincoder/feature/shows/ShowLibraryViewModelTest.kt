@@ -25,7 +25,6 @@ import com.igloo.blindpenguincoder.feature.shared.AppendState
 import com.igloo.blindpenguincoder.feature.shared.PosterItem
 import com.igloo.blindpenguincoder.feature.shared.TAB_SWITCH_DEBOUNCE_MS
 import io.ktor.client.engine.mock.MockRequestHandler
-import io.ktor.http.HttpStatusCode
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
@@ -113,8 +112,7 @@ class ShowLibraryViewModelTest {
         val model = loaded(http)
         val requestsBefore = http.paths.size
 
-        model.selectTab(LibraryTab.Liked)
-        advanceTimeBy(TAB_SWITCH_DEBOUNCE_MS + 1)
+        landOn(model, LibraryTab.Liked)
         model.pressTab(LibraryTab.Liked)
 
         assertEquals(LibraryTab.All, model.uiState.value.tab)
