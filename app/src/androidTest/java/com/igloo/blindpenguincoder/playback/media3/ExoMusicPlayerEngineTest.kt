@@ -29,7 +29,6 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/** Playlist failures and session artwork routing exercised through a real ExoPlayer. */
 @RunWith(AndroidJUnit4::class)
 class ExoMusicPlayerEngineTest {
 

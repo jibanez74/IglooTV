@@ -38,13 +38,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/**
- * The hero's focus contract (design-system.md section 11.3.1): one focus target, whichever page
- * shows. It owns the pane's entry anchor whenever it is visible; the skeleton is the same node, so
- * loading never moves focus; right and left turn the page in place, changing what the focused
- * target says; and each page names its feature and its place, with an action only where
- * something can be opened.
- */
+// §11.3.1
 @RunWith(AndroidJUnit4::class)
 class HomeHeroFocusTest {
 
@@ -92,11 +86,7 @@ class HomeHeroFocusTest {
 
     private fun hero() = composeRule.onNodeWithTag("home_hero")
     private fun press(key: Key) = hero().performKeyInput { pressKey(key) }
-    /**
-     * TalkBack reads a page turn, and a load under focus, because the description of the node its
-     * cursor is on changed. A live region on top made it re-read the hero every time focus came
-     * or went — measured on a Shield — since each focus change reports a content change.
-     */
+    // A live region made TalkBack re-read the hero on every focus change (measured on a Shield).
     private fun assertNoLiveRegion() =
         hero().assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.LiveRegion))
 
@@ -116,19 +106,14 @@ class HomeHeroFocusTest {
         heroState = bothPages
         composeRule.waitForIdle()
 
-        // Same node, still focused, now saying what loaded — read out as a change to the node
-        // TalkBack is on, not through a focus handoff it would not hear.
+        // Same node: TalkBack hears a change to the node it is on, not a handoff it would miss.
         hero().assertIsFocused().assertContentDescriptionEquals(moviePageDescription)
         assertEquals(skeletonNode, hero().fetchSemanticsNode().id)
         assertNoLiveRegion()
     }
 
-    /**
-     * The platform's own tree, as TalkBack receives it — not Compose's semantics tree, which every
-     * other case here reads. Two stacked page targets once passed every semantics assertion while
-     * the platform tree held only the top one: Compose leaves a node out of it when another covers
-     * it completely, so the page beneath could take focus without TalkBack ever hearing of it.
-     */
+    // The platform tree, as TalkBack gets it: Compose leaves out a node another fully covers, so
+    // stacked page targets once passed every semantics check.
     @Test
     fun thePlatformTreeHoldsOneFocusedHeroNodeOnEitherPage() {
         setShellContent(bothPages)
@@ -142,7 +127,6 @@ class HomeHeroFocusTest {
     private fun assertHeroNodesInPlatformTree(expected: List<Pair<String, Boolean>>) =
         composeRule.assertPlatformTree(expected, PLATFORM_TREE_TIMEOUT_MS, ::collectHeroNodes)
 
-    /** Every node announcing a hero page, with whether it holds input focus. */
     private fun collectHeroNodes(node: AccessibilityNodeInfo, into: MutableList<Pair<String, Boolean>>) {
         node.contentDescription?.toString()?.takeIf { it.startsWith("Recently added") }
             ?.let { into += it to node.isFocused }
@@ -208,7 +192,6 @@ class HomeHeroFocusTest {
 
         press(Key.DirectionRight)
 
-        // Focus has not moved; what the focused node says has.
         hero().assertIsFocused().assertContentDescriptionEquals(showPageDescription)
         assertEquals(node, hero().fetchSemanticsNode().id)
 
@@ -277,7 +260,6 @@ class HomeHeroFocusTest {
         setShellContent(bothPages)
         press(Key.DirectionRight)
 
-        // Back opens the spine on Home; right comes back in through the pane's entry anchor.
         composeRule.pressBack()
         val home = composeRule.onNodeWithContentDescription("Home").assertIsFocused()
         home.performKeyInput { pressKey(Key.DirectionRight) }
@@ -290,7 +272,6 @@ class HomeHeroFocusTest {
         setShellContent(bothPages)
 
         hero().assertContentDescriptionEquals(moviePageDescription).assertHasClickAction()
-        // The words on the plate are the target's to speak, not nodes of their own.
         composeRule.onAllNodesWithText("Heat").assertCountEquals(0)
 
         press(Key.DirectionRight)
@@ -299,7 +280,6 @@ class HomeHeroFocusTest {
         composeRule.onAllNodesWithText("Severance").assertCountEquals(0)
     }
 
-    /** Each page opens its own details page: the movie's, then the show's. */
     @Test
     fun selectOpensWhicheverPageIsShowing() {
         setShellContent(bothPages)
@@ -315,10 +295,7 @@ class HomeHeroFocusTest {
         assertEquals(listOf(testShowHero.id), showsOpened)
     }
 
-    /**
-     * What is in progress leads (section 11.3.1): the page says so, counts itself among three,
-     * and names its press as the episode's Continue Watching card does.
-     */
+    // §11.3.1
     @Test
     fun theLeadPageAnnouncesWhatIsInProgressAndNamesItsPressResume() {
         setShellContent(HomeHeroState.Loaded(listOf(testContinueHero, testHero, testShowHero)))
@@ -336,7 +313,6 @@ class HomeHeroFocusTest {
         hero().assert(clickActionLabelled("Open Heat"))
     }
 
-    /** The lead page's press resumes its episode; the pages after it still open their titles. */
     @Test
     fun selectOnTheLeadPageResumesItsEpisodeAndOpensNothing() {
         setShellContent(HomeHeroState.Loaded(listOf(testContinueHero, testHero, testShowHero)))
@@ -351,10 +327,6 @@ class HomeHeroFocusTest {
         assertEquals(listOf(testContinueHero.id), resumed)
     }
 
-    /**
-     * Finishing the title takes the lead page away while the hero may hold focus on it: the
-     * hero stays one focused node and shows the page that now stands first.
-     */
     @Test
     fun aLeadPageThatLeavesUnderFocusHandsTheHeroToTheNextPage() {
         setShellContent(HomeHeroState.Loaded(listOf(testContinueHero, testHero, testShowHero)))
@@ -366,7 +338,6 @@ class HomeHeroFocusTest {
         hero().assertIsFocused().assertContentDescriptionEquals(moviePageDescription)
     }
 
-    /** A lead page arriving in front keeps the user on a page they turned to. */
     @Test
     fun aLeadPageArrivingInFrontLeavesTheUserOnThePageTheyTurnedTo() {
         setShellContent(bothPages)
@@ -380,10 +351,6 @@ class HomeHeroFocusTest {
         )
     }
 
-    /**
-     * A hero nobody turned shows its first page, and first means whatever stands first: a title
-     * just started leads as soon as its rail knows of it, rather than waiting one Left away.
-     */
     @Test
     fun aHeroLeftOnItsFirstPageShowsTheLeadPageWhenOneArrives() {
         setShellContent(bothPages)
@@ -395,7 +362,6 @@ class HomeHeroFocusTest {
         hero().assertIsFocused().assert(clickActionLabelled("Resume Slow Horses S1 E3"))
     }
 
-    /** Turning back to the first page is remembering nothing: the lead still takes it. */
     @Test
     fun turningBackToTheFirstPageLetsANewLeadPageTakeIt() {
         setShellContent(bothPages)

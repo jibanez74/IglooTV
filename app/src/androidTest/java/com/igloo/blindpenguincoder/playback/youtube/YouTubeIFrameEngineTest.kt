@@ -12,12 +12,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/**
- * The WebView contract of the trailer surface. The state machine is unit-tested in
- * `TrailerPlayerStateMachineTest`; what this covers is the surface configuration that only a
- * real WebView exposes. The base URL points at TEST-NET-style dead space, so nothing here
- * depends on the network or on the IFrame API actually loading.
- */
+// The base URL points at dead space, so nothing depends on the network or the IFrame API.
 @RunWith(AndroidJUnit4::class)
 class YouTubeIFrameEngineTest {
 
@@ -35,9 +30,8 @@ class YouTubeIFrameEngineTest {
 
     @Test
     fun theSurfaceWrapsTheWebViewSoComposeHostingCanCompositeVideo() {
-        // Device-verified on the Shield: with the WebView as the direct child of Compose's
-        // AndroidView holder, Chromium decodes the embed's audio but never draws a frame. The
-        // plain view-group wrapper (and a WebChromeClient) is what keeps trailer video visible.
+        // Shield: as the direct child of AndroidView's holder, the WebView decodes audio but
+        // never draws a frame. The view-group wrapper (and a WebChromeClient) keeps video visible.
         val surface = surface()
         instrumentation.runOnMainSync {
             assertTrue(surface.getChildAt(0) is WebView)
@@ -51,7 +45,6 @@ class YouTubeIFrameEngineTest {
         instrumentation.runOnMainSync {
             // The embed autoplays from script; a user-gesture requirement would strand it paused.
             assertFalse(webView.settings.mediaPlaybackRequiresUserGesture)
-            // All D-pad input belongs to the Compose chrome.
             assertFalse(webView.isFocusable)
             assertFalse(webView.isFocusableInTouchMode)
         }

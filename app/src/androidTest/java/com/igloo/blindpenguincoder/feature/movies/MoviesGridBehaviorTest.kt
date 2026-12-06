@@ -47,11 +47,7 @@ import org.junit.runner.RunWith
 
 internal const val NO_GENRES_MESSAGE = "Genres aren't available right now. Refresh to try again."
 
-/**
- * The library grid's focus and paging contract (design-system.md sections 6.3, 8.3 and 11.4):
- * every state anchors the content pane, the left column exits to the spine, the prefetch fires
- * before the end, and a page landing underneath a focused card moves nothing.
- */
+// §6.3, §8.3, §11.4
 @RunWith(AndroidJUnit4::class)
 class MoviesGridBehaviorTest {
 
@@ -72,7 +68,6 @@ class MoviesGridBehaviorTest {
     private val opened = mutableListOf<Long>()
     private var columns = 0
 
-    /** When true, selecting a card opens a real details overlay, as the app does. */
     private var openDetailsOnSelect = false
     private var detailsState by mutableStateOf(MovieDetailsUiState())
 
@@ -133,10 +128,8 @@ class MoviesGridBehaviorTest {
         }
     }
 
-    /**
-     * Swaps the state after composition. `gridColumns` is a theme value, so it is only known
-     * once something has composed — a state built before `setContent` cannot size itself in rows.
-     */
+    // `gridColumns` is a theme value, known only once something has composed, so the state is
+    // swapped in after `setContent`.
     private fun showRows(
         rows: Int,
         append: AppendState = AppendState.Idle,
@@ -160,7 +153,6 @@ class MoviesGridBehaviorTest {
 
     private fun card(id: Long) = composeRule.onNodeWithTag("poster_card_$id")
 
-    /** The Genres tab with Drama chosen: the second chip, so left and up both have somewhere to go. */
     private fun genresTabState(
         genre: LibraryFilter.Genre = LibraryFilter.Genre(id = 9, tag = "Drama"),
         contentGeneration: Int = 0,
@@ -169,8 +161,6 @@ class MoviesGridBehaviorTest {
         genre = genre,
         contentGeneration = contentGeneration,
     )
-
-    // --- the anchor in every state ------------------------------------------------------------
 
     @Test
     fun theFirstCardHoldsThePanesEntryAnchor() {
@@ -195,7 +185,6 @@ class MoviesGridBehaviorTest {
             .assertIsFocused()
     }
 
-    /** A slow network must never trap the d-pad: the skeleton anchor still opens the spine. */
     @Test
     fun theLoadingSkeletonStillExitsToTheSpine() {
         setContent(testLibraryState(grid = IglooRailState.Loading, total = null))
@@ -245,8 +234,6 @@ class MoviesGridBehaviorTest {
             .assertIsFocused()
     }
 
-    // --- d-pad geometry -----------------------------------------------------------------------
-
     @Test
     fun leftFromTheFirstColumnExitsToTheNavigationRail() {
         setContent()
@@ -285,10 +272,7 @@ class MoviesGridBehaviorTest {
         composeRule.onNodeWithTag("movies_genre_9").assertIsFocused()
     }
 
-    /**
-     * The grid is the panel's right edge. Unpinned, the search left the grid entirely and
-     * resolved against the pane's siblings, landing back on the rows above.
-     */
+    // The grid is the panel's right edge; unpinned, the search escaped to the pane's siblings.
     @Test
     fun rightFromTheLastColumnStaysOnTheCard() {
         setContent()
@@ -304,7 +288,6 @@ class MoviesGridBehaviorTest {
         composeRule.onNodeWithTag("movies_tab_all").assertIsNotFocused()
     }
 
-    /** A partial last row ends short of the last column, with unfocusable skeletons beside it. */
     @Test
     fun rightFromTheLastCardOfAPartialRowStaysPut() {
         setContent()
@@ -322,7 +305,6 @@ class MoviesGridBehaviorTest {
         composeRule.onNodeWithTag("movies_tab_all").assertIsNotFocused()
     }
 
-    /** The cardless states carry the same right edge as the cards they stand in for. */
     @Test
     fun rightFromTheEmptyStateStaysPut() {
         setContent(
@@ -341,12 +323,7 @@ class MoviesGridBehaviorTest {
         empty.assertIsFocused()
     }
 
-    // --- the tab strip, the genre row, and the header ----------------------------------------
-
-    /**
-     * Tabs select on focus, so Refresh's way down is wired to the selected tab: a spatial
-     * search would land on whichever tab sits beneath the button and switch to it.
-     */
+    // Tabs select on focus: a spatial search down would land on the tab under Refresh and switch.
     @Test
     fun downFromRefreshLandsOnTheSelectedTabWithoutSwitching() {
         setContent(testLibraryState(tab = LibraryTab.Liked))
@@ -362,7 +339,6 @@ class MoviesGridBehaviorTest {
         assertEquals(emptyList<LibraryTab>(), selectedTabs)
     }
 
-    /** Sort sits over the strip too, so its `down` needs the same wiring Refresh's test pins. */
     @Test
     fun downFromSortLandsOnTheSelectedTabWithoutSwitching() {
         setContent(testLibraryState(tab = LibraryTab.Liked))
@@ -390,7 +366,6 @@ class MoviesGridBehaviorTest {
         composeRule.onNodeWithTag("movies_tab_all")
             .performKeyInput { pressKey(Key.DirectionDown) }
 
-        // The entry cell is the remembered card, not blindly the first.
         card(2).assertIsFocused()
     }
 
@@ -471,12 +446,10 @@ class MoviesGridBehaviorTest {
         lastChip.assertIsFocused()
     }
 
-    /** Focus is the switch: landing on a tab reports it, and focus stays there. */
     @Test
     fun focusingATabReportsTheTab() {
         setContent()
         card(1).performKeyInput { pressKey(Key.DirectionUp) }
-        // The selected tab taking focus is not a switch.
         assertEquals(emptyList<LibraryTab>(), selectedTabs)
 
         composeRule.onNodeWithTag("movies_tab_all")
@@ -486,11 +459,7 @@ class MoviesGridBehaviorTest {
         composeRule.onNodeWithTag("movies_tab_genres").assertIsFocused()
     }
 
-    /**
-     * A press on a focused-but-unselected tab is the retry after a failed switch reverted it.
-     * It reports as a press, not a second focus landing: the view model debounces the landing
-     * and a deliberate press must not wait behind it.
-     */
+    // The view model debounces a focus landing; a deliberate press must not wait behind it.
     @Test
     fun pressingAnUnselectedTabReportsAPress() {
         setContent()
@@ -505,10 +474,6 @@ class MoviesGridBehaviorTest {
         assertEquals(listOf(LibraryTab.Genres), pressedTabs)
     }
 
-    /**
-     * The revert leaves a tab focused that the strip no longer highlights, and moves the grid's
-     * wired `up` edge onto the tab it snapped back to. Both have to keep working.
-     */
     @Test
     fun aRevertedTabStaysFocusedAndTheGridStillReachesTheStrip() {
         setContent()
@@ -517,7 +482,6 @@ class MoviesGridBehaviorTest {
             .performKeyInput { pressKey(Key.DirectionRight) }
         composeRule.onNodeWithTag("movies_tab_genres").assertIsFocused()
 
-        // The switch failed: the grid never moved, so the selection snapped back to All.
         moviesState = testLibraryState(notice = "The server is unreachable.")
         composeRule.waitForIdle()
 
@@ -531,10 +495,7 @@ class MoviesGridBehaviorTest {
         composeRule.onNodeWithTag("movies_tab_all").assertIsFocused()
     }
 
-    /**
-     * The one replacement that must not re-anchor: the tab the user is standing on caused it.
-     * Pulling focus into the grid would make the strip impossible to traverse.
-     */
+    // Pulling focus into the grid here would make the strip impossible to traverse.
     @Test
     fun aTabSwitchLandingKeepsFocusOnTheTab() {
         setContent()
@@ -555,18 +516,13 @@ class MoviesGridBehaviorTest {
         composeRule.waitForIdle()
 
         composeRule.onNodeWithTag("movies_tab_liked").assertIsFocused()
-        // The grid is at the top, so the next press down lands on its first card.
         composeRule.onNodeWithTag("movies_tab_liked")
             .performKeyInput { pressKey(Key.DirectionDown) }
         card(11).assertIsFocused()
     }
 
-    /**
-     * The field bug (2026-11-13): a card focused on the Genres tab is still remembered when the
-     * All tab lands, scrolled to the top, with that card rows below the fold. The lazy grid had
-     * not composed it, so the entry requester riding it attached to nothing and every request
-     * went nowhere — Down from the strip, and the spine's Movies row and Right.
-     */
+    // The lazy grid has not composed the remembered card below the fold, so the entry requester
+    // riding it attached to nothing and every request went nowhere.
     private fun returnToAllWithAGenresCardRememberedOffScreen() {
         setContent(
             testLibraryState(
@@ -641,7 +597,6 @@ class MoviesGridBehaviorTest {
         assertEquals(listOf(LibraryFilter.Genre(id = 7, tag = "Action")), selectedGenres)
     }
 
-    /** Pins the deliberate yank: a chip press re-anchors on content, like Refresh. */
     @Test
     fun aGenreChipPressReanchorsFocusOnTheFirstCard() {
         setContent(genresTabState())
@@ -661,7 +616,6 @@ class MoviesGridBehaviorTest {
         card(1).assertIsFocused()
     }
 
-    /** The genres fetch resolves after first composition; the list landing must not move focus. */
     @Test
     fun genresArrivingLaterDoNotMoveFocus() {
         setContent(testLibraryState(genres = emptyList()))
@@ -700,10 +654,7 @@ class MoviesGridBehaviorTest {
         composeRule.onNodeWithTag("movies_genre_row").assertIsDisplayed()
     }
 
-    /**
-     * The strip renders outside the content `when`, so no grid state can take it away — an empty
-     * Liked view or a failed first page must still let the user switch sections.
-     */
+    // The strip renders outside the content `when`, so no grid state can take it away.
     @Test
     fun theTabStripRendersInEveryGridState() {
         setContent(testLibraryState(grid = IglooRailState.Loading))
@@ -721,7 +672,6 @@ class MoviesGridBehaviorTest {
         composeRule.onNodeWithTag("movies_tabs").assertIsDisplayed()
     }
 
-    /** The remembered genre comes back selected, still carrying the grid's `up` edge. */
     @Test
     fun theGenrePickerReturnsWithTheRememberedChipAnchored() {
         setContent(genresTabState())
@@ -738,10 +688,6 @@ class MoviesGridBehaviorTest {
         composeRule.onNodeWithTag("movies_genre_9").assertIsFocused()
     }
 
-    /**
-     * A refreshed list can drop the selected genre before the view model has re-resolved it. The
-     * anchor falls back to the first chip so the grid's wired `up` edge always resolves.
-     */
     @Test
     fun theGenreAnchorFallsBackToTheFirstChip() {
         setContent(genresTabState(genre = LibraryFilter.Genre(id = 99, tag = "Gone")))
@@ -751,7 +697,6 @@ class MoviesGridBehaviorTest {
         composeRule.onNodeWithTag("movies_genre_7").assertIsFocused()
     }
 
-    /** The Genres tab before its list has settled is a wait, not a failure. */
     @Test
     fun theGenresTabWaitingOnItsListShowsTheSkeletonAnchor() {
         setContent(
@@ -813,7 +758,6 @@ class MoviesGridBehaviorTest {
         composeRule.onNodeWithTag("movies_tab_liked").assertIsFocused()
     }
 
-    /** Focusable while the request is out, same contract as Refresh below. */
     @Test
     fun sortStaysAFocusTargetWhileTheOrderFlips() {
         setContent()
@@ -874,20 +818,12 @@ class MoviesGridBehaviorTest {
         card(1L + columns).assertIsFocused()
     }
 
-    // --- screen-reader row moves --------------------------------------------------------------
-
-    /**
-     * A cell the grid has laid out. Existence is not enough: the grid prefetches the next row,
-     * and a prefetched cell has a semantics node before it is placed.
-     */
+    /** Not mere existence: a prefetched cell has a semantics node before it is placed. */
     private fun isPlaced(id: Long) =
         composeRule.onAllNodesWithTag("poster_card_$id").fetchSemanticsNodes().isNotEmpty() &&
             card(id).isDisplayed()
 
-    /**
-     * Walks Down while the row below is already on screen — Compose's own, announced move — and
-     * returns the id of the card it stops on: one whose row below is not placed yet.
-     */
+    /** Walks Down while the row below is on screen; returns the card whose next row is unplaced. */
     private fun descendToTheLastPlacedRow(): Long {
         var id = 1L
         while (isPlaced(id + columns)) {
@@ -902,13 +838,8 @@ class MoviesGridBehaviorTest {
         return id
     }
 
-    /**
-     * TalkBack for TV only follows focus onto a card that was already on screen, and reacts to
-     * the scroll that follows an unannounced move by refocusing the new row's last card (see
-     * AnnouncedLazyMove). So under a screen reader, Down into a row below the fold scrolls that
-     * row on first and keeps the pressed card focused through the accessibility batch; the
-     * same-column card takes focus after the wait.
-     */
+    // TalkBack for TV refocuses the new row's last card after an unannounced scroll, so the row
+    // is scrolled on first and the same-column card takes focus after the wait.
     @Test
     fun underAScreenReaderDownIntoARowBelowTheFoldWaitsThenLandsInTheSameColumn() {
         setContent(spokenAccessibilityEnabled = true)
@@ -928,7 +859,6 @@ class MoviesGridBehaviorTest {
         card(target).assertIsFocused()
     }
 
-    /** Up is the same move the other way: a row scrolled off the top is placed before it is focused. */
     @Test
     fun underAScreenReaderUpIntoARowAboveTheFoldWaitsThenLandsInTheSameColumn() {
         setContent(spokenAccessibilityEnabled = true)
@@ -956,12 +886,10 @@ class MoviesGridBehaviorTest {
         card(target).assertIsFocused()
     }
 
-    /** The row below the fold is a shorter one: its last card is the nearest to this column. */
     @Test
     fun underAScreenReaderDownIntoAShorterRowBelowTheFoldLandsOnItsLastCard() {
         setContent(spokenAccessibilityEnabled = true)
         val origin = descendToTheLastPlacedRow()
-        // Cut the list to the origin's row plus one card, then move off the first column.
         val lastId = ((origin - 1) / columns + 1) * columns + 1
         moviesState = testLibraryState(
             grid = IglooRailState.Loaded(testMovieGridItems.take(lastId.toInt())),
@@ -981,7 +909,6 @@ class MoviesGridBehaviorTest {
         card(lastId).assertIsFocused()
     }
 
-    /** A row already on screen was in an accessibility snapshot, so Compose's own move is announced. */
     @Test
     fun underAScreenReaderDownIntoARowAlreadyOnScreenMovesAtOnce() {
         setContent(spokenAccessibilityEnabled = true)
@@ -995,7 +922,6 @@ class MoviesGridBehaviorTest {
         composeRule.mainClock.autoAdvance = true
     }
 
-    /** The last row has no row to scroll to, so its pinned edge still wins. */
     @Test
     fun underAScreenReaderDownFromTheLastRowStaysPut() {
         setContent(spokenAccessibilityEnabled = true)
@@ -1103,18 +1029,14 @@ class MoviesGridBehaviorTest {
         composeRule.onNodeWithContentDescription("Refresh the movie library").assertIsFocused()
     }
 
-    // --- paging -------------------------------------------------------------------------------
-
-    /** The tail is placeholders, never a landing site — it disappears when its page lands. */
     @Test
     fun theTailSkeletonsAreNotFocusTargets() {
         setContent()
         showRows(rows = 1, append = AppendState.Loading)
         card(1).performKeyInput { pressKey(Key.DirectionDown) }
 
-        // The only row is the last, so down has nowhere legitimate to go: a focusable skeleton
-        // would have swallowed the press, and an unpinned edge would have thrown focus out of
-        // the pane and into the navigation rail's lower section.
+        // Down has nowhere to go: a focusable skeleton would swallow it, and an unpinned edge
+        // would throw focus into the rail.
         card(1).assertIsFocused()
     }
 
@@ -1206,7 +1128,6 @@ class MoviesGridBehaviorTest {
         composeRule.onNodeWithContentDescription("Loading more movies").assertDoesNotExist()
     }
 
-    /** The regression guard for the whole key strategy. */
     @Test
     fun appendingAPageKeepsFocusOnTheFocusedCard() {
         setContent()
@@ -1220,8 +1141,6 @@ class MoviesGridBehaviorTest {
 
         card(2).assertIsFocused()
     }
-
-    // --- selection and return -----------------------------------------------------------------
 
     @Test
     fun selectingACardOpensIt() {
@@ -1334,11 +1253,8 @@ class MoviesGridBehaviorTest {
         ).assertIsFocused()
     }
 
-    /**
-     * The silent Liked reconcile can empty the grid under the open overlay — the card Back
-     * would restore to is gone. Back must still land inside the pane, on the empty state,
-     * never on the platform's fallback (the first rail row).
-     */
+    // The silent Liked reconcile can empty the grid under the overlay; Back must not fall to the
+    // platform's fallback, the first rail row.
     @Test
     fun backAfterTheGridEmptiedUnderTheOverlayLandsOnTheEmptyState() {
         openDetailsOnSelect = true
@@ -1366,7 +1282,6 @@ class MoviesGridBehaviorTest {
         ).assertIsFocused()
     }
 
-    /** Back out of the spine returns to content, not to a reset grid. */
     @Test
     fun backFromTheSpineReturnsToTheFocusedCard() {
         setContent()

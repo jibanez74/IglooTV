@@ -21,13 +21,8 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/**
- * The spoken count rides a 1dp live-region node, and TalkBack re-reads a live region whenever
- * its node changes — its description or its layout. The description is the caller's to keep
- * steady (a pane holds the last count through a request); this pins the other half, that
- * nothing the header draws can move the node. With the count beside the title, the header is
- * shorter than its actions, and a centred header shifted with every change of its own height.
- */
+// TalkBack re-reads a live region whenever its node changes, layout included, so nothing the
+// header draws may move the 1dp count node.
 @RunWith(AndroidJUnit4::class)
 class PaneHeaderLiveRegionTest {
 

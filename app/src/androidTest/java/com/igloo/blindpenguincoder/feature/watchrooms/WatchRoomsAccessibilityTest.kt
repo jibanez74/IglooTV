@@ -27,11 +27,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/**
- * What TalkBack is told on the Watch Rooms pane (design-system.md sections 11.10 and 12): a room
- * is one stop that names no action it cannot perform, the count reports scale politely, and the
- * empty scene speaks through the button that holds focus in its place.
- */
+// §11.10, §12
 @RunWith(AndroidJUnit4::class)
 class WatchRoomsAccessibilityTest {
 
@@ -60,7 +56,6 @@ class WatchRoomsAccessibilityTest {
         composeRule.onNode(hasText("Watch Rooms") and isHeading()).assertExists()
     }
 
-    /** The card says who is in the room, and its one action joins it. */
     @Test
     fun eachRoomIsOneStopThatJoinsTheRoom() {
         setContent()
@@ -73,7 +68,6 @@ class WatchRoomsAccessibilityTest {
         own.assert(clickActionLabelled("Join room"))
         composeRule.onNodeWithTag("watch_room_card_2")
             .assertContentDescriptionEquals("Movie 2, hosted by Maria, 2 members: Maria, Jose")
-        // The lines the card draws are the sentence's, not stops of their own.
         composeRule.onAllNodesWithText("Hosted by Maria").assertCountEquals(0)
     }
 
@@ -120,11 +114,8 @@ class WatchRoomsAccessibilityTest {
         )
     }
 
-    /**
-     * A d-pad user's screen reader follows focus and would never visit the scene's text, so the
-     * button that holds focus says it; the text itself is kept away from TalkBack so a reader
-     * that does wander by geometry does not hear it twice.
-     */
+    // A d-pad user's screen reader never visits the scene's text, so the focused button says it;
+    // the text is hidden so a reader moving by geometry does not hear it twice.
     @Test
     fun withNoRoomsRefreshSpeaksTheEmptySceneAndTheSceneStaysSilent() {
         setContent(empty)
@@ -140,7 +131,6 @@ class WatchRoomsAccessibilityTest {
         composeRule.onNodeWithTag("watch_rooms_count").assertContentDescriptionEquals("0 watch rooms")
     }
 
-    /** The scene's words give way to the pending state, then come back if nothing was found. */
     @Test
     fun withNoRoomsARefreshInFlightSaysRefreshing() {
         setContent(empty.copy(refreshing = true))

@@ -49,15 +49,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/**
- * The Search pane's focus contract (design-system.md sections 6.3 and 11.6): with nothing typed
- * the field is the pane's one target; with results the entry rides the selected tab's remembered
- * item with the strip and the field above it; the left column exits to the spine and the right
- * edge is pinned; a tab selects on focus without stealing it; See-all lands on the category's
- * results; Clear hands focus back to the field; Voice search sits above the field where a
- * recogniser answers and its phrase lands on the results; an overlay's Back and a player's
- * close land on the item that led away; and a Home round trip keeps the tab and the item.
- */
+// §6.3, §11.6
 @RunWith(AndroidJUnit4::class)
 class SearchPaneBehaviorTest {
 
@@ -111,9 +103,6 @@ class SearchPaneBehaviorTest {
                     },
                     onVoiceSearch = { event ->
                         voiceEvents += event
-                        // The view model's emissions: startup, readiness, partials in the field,
-                        // then the phrase with every tab back to its skeleton (the answer
-                        // follows), or the field put back with a notice.
                         searchState = when (event) {
                             VoiceSearchEvent.Starting -> searchState.copy(voicePhase = VoiceSearchPhase.Starting, voiceNotice = null)
                             VoiceSearchEvent.Listening -> if (searchState.voicePhase == VoiceSearchPhase.Starting) {
@@ -190,8 +179,6 @@ class SearchPaneBehaviorTest {
 
     private fun node(tag: String) = composeRule.onNodeWithTag(tag)
 
-    // --- the field with nothing typed ---
-
     @Test
     fun withNothingTypedTheFieldAndVoiceSearchAreThePanesOnlyTargets() {
         setContent(SearchUiState())
@@ -230,8 +217,6 @@ class SearchPaneBehaviorTest {
 
         assertEquals("he", queries.last())
     }
-
-    // --- the chain with results ---
 
     @Test
     fun enteringThePaneWithResultsLandsOnTheFirstSectionsFirstCard() {
@@ -280,7 +265,6 @@ class SearchPaneBehaviorTest {
         node("poster_card_1").performKeyInput { pressKey(Key.DirectionLeft) }
         composeRule.onNodeWithContentDescription("Search").assertIsFocused()
 
-        // The See-all card closes the Movies rail: the rail's last node, pinned on the right.
         node("search_see_all_movies").requestFocus()
         node("search_see_all_movies").performKeyInput { pressKey(Key.DirectionRight) }
         node("search_see_all_movies").assertIsFocused()
@@ -289,8 +273,6 @@ class SearchPaneBehaviorTest {
         node("search_voice").performKeyInput { pressKey(Key.DirectionLeft) }
         composeRule.onNodeWithContentDescription("Search").assertIsFocused()
     }
-
-    // --- voice search ---
 
     @Test
     fun withoutARecogniserTheButtonIsNotComposedAndClearIsAboveTheField() {
@@ -425,7 +407,6 @@ class SearchPaneBehaviorTest {
         node("more_menu").assertExists()
     }
 
-    /** A cancel puts the field back, says nothing and offers the button again. */
     private fun assertSessionEndedSilently() {
         assertEquals(VoiceSearchEvent.Done(VoiceSearchOutcome.Cancelled), voiceEvents.last())
         node("search_field").assertTextEquals("help")
@@ -480,7 +461,7 @@ class SearchPaneBehaviorTest {
     @Test
     fun movingIntoTheFieldWhileStartingStopsTheSession() = movingIntoTheFieldWhileActiveStopsTheSession(ready = false)
 
-    /** The field's focus summons the keyboard: a guess written under its cursor would scramble the user's typing. */
+    // Field focus summons the keyboard; a guess written under its cursor would scramble typing.
     private fun movingIntoTheFieldWhileActiveStopsTheSession(ready: Boolean) {
         setContent()
         node("search_voice").requestFocus()
@@ -509,7 +490,6 @@ class SearchPaneBehaviorTest {
         assertEquals(1, voiceSearch.cancels)
         assertSessionEndedSilently()
 
-        // The rail's own Back: it collapses back into the pane.
         composeRule.pressBack()
         rail.assertIsNotFocused()
         assertEquals(1, voiceSearch.cancels)
@@ -525,7 +505,6 @@ class SearchPaneBehaviorTest {
         composeRule.waitForIdle()
         node("search_notice").assertTextEquals(LIKE_NOTICE)
 
-        // The same line again, merged with its Starting into one frame: still the newer notice.
         composeRule.runOnUiThread {
             voiceSearch.deliver(VoiceSearchEvent.Starting)
             voiceSearch.deliver(VoiceSearchEvent.Done(VoiceSearchOutcome.NoMatch))
@@ -542,8 +521,6 @@ class SearchPaneBehaviorTest {
         deliver(VoiceSearchEvent.Listening)
 
         deliver(VoiceSearchEvent.Done(VoiceSearchOutcome.Recognized("casino")))
-        // The phrase lands on the skeleton's anchor, as the keyboard's Search does; the answer
-        // then carries focus to the first card.
         searchState = testSearchState(query = "casino", all = testSearchState().all.copy(contentGeneration = 2))
         composeRule.waitForIdle()
 
@@ -595,7 +572,6 @@ class SearchPaneBehaviorTest {
         node("musician_card_1").assertExists()
         node("track_play_901").assertExists()
         node("search_see_all_movies").assertExists()
-        // Two shows of two: nothing more to see.
         node("search_see_all_shows").assertDoesNotExist()
         node("search_see_all_tracks").assertExists()
     }
@@ -624,7 +600,6 @@ class SearchPaneBehaviorTest {
 
         node("search_section_movies").assertDoesNotExist()
         node("search_section_tracks").assertExists()
-        // The tracks column is the first and only section: its first Play is the pane's anchor.
         node("track_play_901").assertIsFocused()
         node("track_play_901").performKeyInput { pressKey(Key.DirectionUp) }
         node("search_tab_all").assertIsFocused()
@@ -633,8 +608,6 @@ class SearchPaneBehaviorTest {
     private fun testSearchStateTracksRows() =
         (testSearchState().all.content as IglooRailState.Loaded).items
             .filterIsInstance<SearchSectionUi.Tracks>().single().rows.take(2)
-
-    // --- tabs ---
 
     @Test
     fun landingOnATabSelectsItAndKeepsFocusWhenItsContentAppears() {
@@ -708,8 +681,6 @@ class SearchPaneBehaviorTest {
         node("musician_card_1").assertIsFocused()
     }
 
-    // --- Clear ---
-
     @Test
     fun clearEmptiesTheSearchAndHandsFocusToTheField() {
         setContent()
@@ -723,8 +694,6 @@ class SearchPaneBehaviorTest {
         node("search_tabs").assertDoesNotExist()
     }
 
-    // --- card-less states ---
-
     @Test
     fun everyCardlessStateAnchorsThePaneUnderTheStrip() {
         setContent(testSearchState(all = PagedState(IglooRailState.Loading)))
@@ -737,7 +706,6 @@ class SearchPaneBehaviorTest {
         retry.performKeyInput { pressKey(Key.DirectionCenter) }
         assertEquals(1, retries)
 
-        // The retry's answer replaces the list, as the view model's does: a new generation.
         searchState = testSearchState(
             searched = "zzz",
             all = PagedState(IglooRailState.Loaded(SearchKind.entries.map { emptySection(it) }), contentGeneration = 1),
@@ -769,8 +737,6 @@ class SearchPaneBehaviorTest {
         SearchKind.Musicians -> SearchSectionUi.Musicians(emptyList(), 0)
         SearchKind.Tracks -> SearchSectionUi.Tracks(emptyList(), emptyList(), 0)
     }
-
-    // --- overlays and the player ---
 
     @Test
     fun backFromAnOpenedMovieLandsOnTheCardThatOpenedIt() {
@@ -874,15 +840,13 @@ class SearchPaneBehaviorTest {
         setContent()
 
         node("poster_card_2").requestFocus()
-        // The view model's reset: rows give way to the skeleton on a new generation.
         searchState = testSearchState(searched = "yesterday", all = PagedState(IglooRailState.Loading, contentGeneration = 1))
         composeRule.waitForIdle()
         composeRule.onNodeWithContentDescription("Loading results").assertIsFocused()
 
         searchState = testSearchState(searched = "yesterday", all = testSearchState().all.copy(contentGeneration = 2))
         composeRule.waitForIdle()
-        // The view re-anchors on the first section's entry. The remembered card belonged to the
-        // old query, so it is the new results' first card even though they still hold card 2.
+        // The remembered card belonged to the old query, so focus re-anchors on the first card.
         node("poster_card_1").assertIsFocused()
     }
 
@@ -893,7 +857,6 @@ class SearchPaneBehaviorTest {
         retry.requestFocus()
         retry.assertIsFocused()
 
-        // The view model's reset: the error card gives way to the skeleton on a new generation.
         searchState = testSearchState(searched = "yesterday", all = PagedState(IglooRailState.Loading, contentGeneration = 1))
         composeRule.waitForIdle()
         composeRule.onNodeWithContentDescription("Loading results").assertIsFocused()
@@ -926,8 +889,6 @@ class SearchPaneBehaviorTest {
         node("search_field").assertIsFocused()
     }
 
-    // --- memory ---
-
     @Test
     fun aHomeRoundTripKeepsTheTabAndTheCard() {
         setContent()
@@ -954,8 +915,6 @@ class SearchPaneBehaviorTest {
         composeRule.openDestination(IglooDestination.Home)
         openSearch()
 
-        // The pane's entry is the first section's remembered card; the rails below are a
-        // spatial step away, column kept, as on Home.
         node("poster_card_3").assertIsFocused()
         node("poster_card_3").performKeyInput { pressKey(Key.DirectionDown) }
         node("show_card_2").assertIsFocused()

@@ -34,12 +34,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/**
- * What the Music pane says out loud (design-system.md sections 11.5 and 12): the pane is
- * named, the count reports scale without reading the list back, each row's Play speaks the
- * mapping's sentence with the letter folded in only on a bucket's first row, the letter
- * headers are silent, More says where it can go, and the menu takes the body out of the tree.
- */
+// §11.5, §12
 @RunWith(AndroidJUnit4::class)
 class TracksListAccessibilityTest {
 
@@ -103,7 +98,6 @@ class TracksListAccessibilityTest {
         composeRule.onNodeWithTag("track_play_903").assertContentDescriptionEquals(
             "All You Need Is Love. The Beatles · Help!. 2 minutes and 5 seconds.",
         )
-        // The visible letter and the row's text nodes never reach the reader on their own.
         composeRule.onNodeWithTag("tracks_letter_A")
             .assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.ContentDescription))
         composeRule.onNodeWithText("Abbey Road").assertDoesNotExist()

@@ -26,11 +26,7 @@ private const val INSTRUCTIONS =
     "Scan the QR code to open Account settings. Sign in through your " +
         "browser if asked, then enter the six-character TV code."
 
-/**
- * The quick-connect card must fit 960×540 without scrolling in its resting state. Focus lands on a
- * bottom control the moment the screen composes, so any overflow immediately scrolls the header out
- * of sight — see docs/design-system.md section 11.1.3.
- */
+// §11.1.3: focus lands on a bottom control at once, so any overflow scrolls the header away.
 @RunWith(AndroidJUnit4::class)
 class QuickConnectLayoutTest {
 
@@ -61,11 +57,7 @@ class QuickConnectLayoutTest {
             .assertWithinViewport(composeRule, "leave button", horizontal = false)
     }
 
-    /**
-     * An inline error is a degraded state and may push the card past the viewport; section 11.1
-     * gives the card form an internal scroll for exactly this. What must not degrade is reaching
-     * the controls.
-     */
+    // §11.1
     @Test
     fun anInlineErrorMayScrollButLeavesEveryControlReachable() {
         setContent(
@@ -82,12 +74,7 @@ class QuickConnectLayoutTest {
         composeRule.onNodeWithContentDescription("Retry connecting to server").assertIsDisplayed()
     }
 
-    /**
-     * The sign-out notice: signing out the last profile lands here rather than on the picker, so
-     * this screen carries the announced-message slot too (section 11.1.3). Like an inline error it
-     * is a degraded state and may scroll; what must hold is that it is announced and every control
-     * stays reachable.
-     */
+    // §11.1.3: signing out the last profile lands here, so this screen carries the notice slot.
     @Test
     fun aNoticeIsAnnouncedAndLeavesEveryControlReachable() {
         setContent(

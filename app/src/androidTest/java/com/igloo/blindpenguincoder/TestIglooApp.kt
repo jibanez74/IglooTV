@@ -51,7 +51,6 @@ import com.igloo.blindpenguincoder.playback.youtube.youTubeIFrameEngine
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
 
-/** The one signed-in user every shell-level suite hosts. */
 internal val testAuthUser = AuthUser(
     id = 1,
     name = "Jose",
@@ -62,7 +61,6 @@ internal val testAuthUser = AuthUser(
 
 internal const val TEST_SERVER_ORIGIN = "http://igloo.test:8080"
 
-/** A hero-less Home with Continue Watching loaded; a rail not given stays Loading. */
 internal fun testHomeState(
     hero: HomeHeroState = HomeHeroState.Hidden,
     continueWatching: List<HomeContinueItem> = testContinueMovies,
@@ -82,16 +80,8 @@ internal fun testHomeState(
 private fun <T> List<T>?.toRailState(): IglooRailState<T> =
     if (this == null) IglooRailState.Loading else IglooRailState.Loaded(this)
 
-/**
- * [IglooApp] with every wiring a test does not care about defaulted to an inert fixture, so a
- * suite spells only the states and spies it asserts. Callers own the [IglooTheme] wrapper —
- * several read theme values or vary the scale, and a theme inside this function would hide that.
- *
- * [spokenAccessibilityEnabled] is pinned off so the suites assert focus chains without the
- * reading stops; a suite that asserts the reading stops turns it back on explicitly. It is a
- * parameter rather than a device read because an instrumented run never observes a screen
- * reader — `UiAutomation` suppresses TalkBack for as long as it is connected.
- */
+// Callers own the [IglooTheme] wrapper. [spokenAccessibilityEnabled] is a parameter because an
+// instrumented run never sees a screen reader: `UiAutomation` suppresses TalkBack.
 @Composable
 internal fun TestIglooApp(
     user: AuthUser = testAuthUser,
@@ -117,8 +107,6 @@ internal fun TestIglooApp(
     watchTogetherActions: WatchTogetherActions = inertWatchTogetherActions,
     onOpenWatchTogether: () -> Unit = {},
     createdRooms: Flow<CreatedRoom> = emptyFlow(),
-    // Available by default — the Shield and the TV emulator configuration; a suite that asserts
-    // the Fire TV layout passes one that is not.
     voiceSearch: VoiceSearch = remember { FakeVoiceSearch() },
     searchPlayRequests: Flow<MusicPlayRequest> = emptyFlow(),
     details: MovieDetailsUiState = MovieDetailsUiState(),
@@ -130,8 +118,6 @@ internal fun TestIglooApp(
     onAlbumSelected: (Long) -> Unit = {},
     musicianDetails: MusicianDetailsUiState = MusicianDetailsUiState(),
     onMusicianSelected: (Long) -> Unit = {},
-    // Seeded and empty: rows are live but nothing is liked, so a suite asserts the resting
-    // state unless it says otherwise.
     trackLikes: TrackLikesUiState = TrackLikesUiState(likedIds = emptySet()),
     onRequestPlayback: () -> Unit = {},
     videoPlayerViewModel: VideoPlayerViewModel = rememberInertVideoPlayerViewModel(),

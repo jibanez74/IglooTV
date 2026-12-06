@@ -37,12 +37,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import kotlin.math.abs
 
-/**
- * A rail's scroll surface reaches the logical start edge (design-system.md section 8.3), so a
- * card scrolled past the gutter sits where the nav spine's translucent scrim would let it show
- * through. The rail paints its leading edge into the canvas. Asserted in pixels on a bare rail:
- * a semantics query sees the card either way, and the defect was only ever visible on a television.
- */
+// §8.3. In pixels: a semantics query sees the card whether or not the edge fade paints over it.
 @RunWith(AndroidJUnit4::class)
 class IglooMediaRailFadeTest {
 
@@ -98,8 +93,7 @@ class IglooMediaRailFadeTest {
         }
         composeRule.waitForIdle()
         val row = composeRule.onNodeWithTag("rail_scroll_$RAIL_TITLE")
-        // Move the first card from its resting inset to the physical start edge. The semantics
-        // action scrolls forward in either direction, independently of directional focus.
+        // The semantics action scrolls independently of directional focus.
         row.performSemanticsAction(SemanticsActions.ScrollBy) {
             it(INSET_START.value * density, 0f)
         }
@@ -118,7 +112,6 @@ class IglooMediaRailFadeTest {
 
         fun pixelFromStart(distance: Float): Int = capture.getPixel(xFromStart(distance), probeY)
 
-        // Prove all fade probes sit over actual card content, rather than an empty gutter.
         for (distance in listOf(8f, 120f, 140f)) {
             val rootX = rowBounds.left.value + xFromStart(distance) / density
             assertTrue(
@@ -132,8 +125,8 @@ class IglooMediaRailFadeTest {
             pixelFromStart(8f),
             TOLERANCE,
         )
-        // White cards must brighten toward the inner boundary, with both transition probes
-        // between the background and card colors. This also catches an incorrectly reversed ramp.
+        // Both transition probes must sit between the background and card colors, which also
+        // catches a reversed ramp.
         for (shift in listOf(16, 8, 0)) {
             val background = (IglooDarkColors.background.toArgb() shr shift) and 0xff
             val outerBlend = (pixelFromStart(120f) shr shift) and 0xff

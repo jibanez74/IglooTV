@@ -28,7 +28,6 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/** Artist credits must wrap rather than leave the 960x540 TV safe content width. */
 @RunWith(AndroidJUnit4::class)
 class AlbumDetailsLayoutTest {
 

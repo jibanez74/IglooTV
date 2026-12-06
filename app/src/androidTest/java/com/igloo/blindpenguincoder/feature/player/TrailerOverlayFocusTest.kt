@@ -28,12 +28,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/**
- * The trailer player as the shell's third overlay layer (design-system.md sections 6.3 and
- * 11.8.1): an extra card opens it, the details screen underneath leaves TalkBack traversal for
- * its lifetime, and closing it restores focus to the exact card that launched playback — all
- * against the fake engine, so no test touches youtube.com.
- */
+// §6.3, §11.8.1
 @RunWith(AndroidJUnit4::class)
 class TrailerOverlayFocusTest {
 
@@ -73,8 +68,7 @@ class TrailerOverlayFocusTest {
     }
 
     private fun openPlayerFromSecondExtraCard() {
-        // The second card, not the rail's first: a restore that regressed to the rail's entry
-        // anchor would still pass a first-card assertion.
+        // Not the rail's first card, so a restore to the entry anchor would fail.
         composeRule.onNodeWithTag("extra_card_202").requestFocus()
         composeRule.onNodeWithTag("extra_card_202").assertIsFocused()
         composeRule.onNodeWithTag("extra_card_202")
@@ -116,8 +110,6 @@ class TrailerOverlayFocusTest {
 
         composeRule.pressBack()
 
-        // The player is gone and its engine torn down, the details overlay survived the Back,
-        // and focus is back on the exact card that launched playback.
         composeRule.onNodeWithTag("trailer_player").assertDoesNotExist()
         assertEquals(true, engines.single().released)
         composeRule.onNodeWithTag("movie_details").assertExists()

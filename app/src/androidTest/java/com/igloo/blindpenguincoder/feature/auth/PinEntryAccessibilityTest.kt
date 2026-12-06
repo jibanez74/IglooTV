@@ -26,11 +26,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/**
- * A single PIN-protected profile lands straight on the gate. Whether there is a PIN to ask for
- * is the server's answer (design-system section 11.1.2), so these run against a canned local API
- * rather than a seeded flag.
- */
+// Whether there is a PIN is the server's answer (§11.1.2), hence the canned local API.
 @RunWith(AndroidJUnit4::class)
 class PinEntryAccessibilityTest {
 
@@ -83,9 +79,7 @@ class PinEntryAccessibilityTest {
             composeRule.onNodeWithContentDescription("9").performClick()
 
             val tree = composeRule.onRoot().printToString(maxDepth = Int.MAX_VALUE)
-            // Only what a screen reader would speak. printToString also prints node ids and pixel
-            // geometry, and matching against those makes the assertion fire on any unrelated
-            // composition change that shifts a node id onto "89".
+            // Spoken text only: printToString's node ids and geometry could match "89" by chance.
             val spoken = tree.lineSequence()
                 .filter { it.contains("Text = ") || it.contains("ContentDescription = ") }
                 .joinToString("\n")
@@ -142,7 +136,6 @@ class PinEntryAccessibilityTest {
         ActivityScenario.launch(MainActivity::class.java).use {
             composeRule.awaitScreen("Enter Jose's PIN")
 
-            // 1 -> 4 -> 7 -> Delete, then out of the keypad entirely.
             composeRule.onNodeWithContentDescription("1").assertIsFocused()
                 .performKeyInput { pressKey(Key.DirectionDown) }
             composeRule.onNodeWithContentDescription("4").assertIsFocused()
@@ -156,10 +149,6 @@ class PinEntryAccessibilityTest {
         }
     }
 
-    /**
-     * Coming back up from the footer used to land on the `1` key at the top-left, three rows away
-     * from wherever the user had actually left the pad.
-     */
     @Test
     fun leavingTheKeypadAndReturningLandsOnTheKeyTheUserLeft() {
         seedPinProtectedProfile(server.apiBaseUrl)
@@ -185,15 +174,7 @@ class PinEntryAccessibilityTest {
         }
     }
 
-    /**
-     * Verifying disables all eleven keys, so the focused key stops being focusable and focus is
-     * cleared for the duration of the request. The restore used to be keyed on `Unit` — it ran
-     * once at composition and never again — so a rejected PIN left the screen with nothing
-     * focused and no way back onto the pad.
-     *
-     * The local API answers `valid = false`, so this is a genuinely wrong PIN rather than a
-     * failure to connect — the same `isVerifying` false edge, on the path a user actually hits.
-     */
+    // Verifying disables every key and clears focus; the restore must rerun on the false edge.
     @Test
     fun aRejectedPinHandsFocusBackToTheKeypad() {
         seedPinProtectedProfile(server.apiBaseUrl)

@@ -1,4 +1,3 @@
-// HlsMediaSource and MergingMediaSource are part of Media3's unstable surface.
 @file:androidx.annotation.OptIn(UnstableApi::class)
 
 package com.igloo.blindpenguincoder.playback.media3
@@ -27,13 +26,8 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/**
- * The subtitle stream through the real Media3 pipeline — an HLS session merged with the
- * server's Matroska stream of one track, played on the device clock — over the fixtures
- * [SubtitleFixtureServer] serves. What the engine tests cannot show without real media: the
- * merged source prepares at a position past zero, survives a seek back, and the cues land on the
- * session's timeline.
- */
+// The real Media3 pipeline: an HLS session merged with the server's Matroska stream of one track,
+// which the engine tests cannot exercise without real media.
 @RunWith(AndroidJUnit4::class)
 class SubtitleStreamSourceTest {
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
@@ -41,7 +35,6 @@ class SubtitleStreamSourceTest {
     private val server = SubtitleFixtureServer()
     private lateinit var player: ExoPlayer
 
-    /** One onCues delivery: where the player was, and what was on screen from then on. */
     private data class CueChange(val positionMs: Long, val cues: List<Cue>)
 
     private val cueChanges = Collections.synchronizedList(mutableListOf<CueChange>())
@@ -142,16 +135,13 @@ class SubtitleStreamSourceTest {
         return id
     }
 
-    /**
-     * A seek reads the stream again from its first byte, and Media3 replays the cues before the
-     * target in one instant at the target, ending on the right state; only changes after the
-     * playhead moved say when a cue really showed.
-     */
+    // A seek rereads the stream and Media3 replays earlier cues at the target in one instant;
+    // only changes after the playhead moved say when a cue really showed.
     private fun CueChange.afterStart(startMs: Long): Boolean = positionMs > startMs + 50
 
     @Test
     fun aPgsTrackRendersOnTheSessionTimelineFromAStartPastZero() {
-        // A start past zero is what used to make a merged child that cannot seek fail.
+        // A start past zero once failed a merged child that cannot seek.
         play(trackIndex = 0, startMs = 2_800)
 
         val isShown = { change: CueChange -> change.afterStart(2_800) && change.cues.any { it.bitmap != null } }
@@ -190,7 +180,6 @@ class SubtitleStreamSourceTest {
         assertTrue("player errors: $errors", errors.isEmpty())
     }
 
-    /** A session played from its very start: no seek, so the stream is read once from byte 0. */
     @Test
     fun aTextTrackRendersFromTheSessionStart() {
         play(trackIndex = 1, startMs = 0)
@@ -200,12 +189,8 @@ class SubtitleStreamSourceTest {
         assertTrue("player errors: $errors", errors.isEmpty())
     }
 
-    /**
-     * Between a sparse track's cues — a forced track's, or the credits after the last cue — the
-     * server's stream sends only keepalives while FFmpeg reads on. A merged source loads its
-     * children in step, so a stream with no new cue must not hold the video's loading back; and
-     * the cues after the silence still land on time.
-     */
+    // A sparse track's stream sends only keepalives between cues, and a merged source loads its
+    // children in step.
     @Test
     fun aStreamWaitingForItsNextCueDoesNotHoldBackTheVideo() {
         server.subtitleHoldMs = 8_000

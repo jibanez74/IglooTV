@@ -24,12 +24,8 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/**
- * With no stored server URL, a fresh launch must land on the server setup
- * screen with no nav chrome. Deterministic: reaching NeedsServer requires
- * no network. State is cleared before the activity launches, so the launch
- * is done manually instead of via createAndroidComposeRule.
- */
+// State is cleared before the activity launches, so the launch is manual rather than through
+// createAndroidComposeRule.
 @RunWith(AndroidJUnit4::class)
 class AuthGateTest {
 
@@ -90,7 +86,6 @@ class AuthGateTest {
         }
     }
 
-    /** A first run now opens on the welcome screen; these tests are about what follows it. */
     private fun dismissWelcome() {
         composeRule.awaitScreen("Welcome to Igloo")
         composeRule.onNodeWithContentDescription("Get started").performClick()

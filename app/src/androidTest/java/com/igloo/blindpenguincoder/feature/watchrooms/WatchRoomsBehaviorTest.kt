@@ -50,11 +50,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/**
- * The Watch Rooms pane's focus contract (design-system.md sections 6.3 and 11.10): every state
- * anchors the content pane — on the Refresh button when there are no rooms — the edges are
- * wired, and a list changing underneath moves focus only when it has to.
- */
+// §6.3, §11.10
 @RunWith(AndroidJUnit4::class)
 class WatchRoomsBehaviorTest {
 
@@ -97,8 +93,6 @@ class WatchRoomsBehaviorTest {
     private val loading = testWatchRoomsState(rooms = IglooRailState.Loading)
     private val failed = testWatchRoomsState(rooms = IglooRailState.Error("Something went wrong"))
 
-    // --- the anchor in every state ------------------------------------------------------------
-
     @Test
     fun theFirstRoomHoldsThePanesEntryAnchor() {
         setContent()
@@ -107,7 +101,6 @@ class WatchRoomsBehaviorTest {
         card(1).assertIsFocused()
     }
 
-    /** The empty scene offers nothing to do, so the anchor is the one control that does. */
     @Test
     fun withNoRoomsTheRefreshButtonHoldsTheAnchor() {
         setContent(empty)
@@ -125,7 +118,6 @@ class WatchRoomsBehaviorTest {
         assertEquals(1, refreshCalls)
     }
 
-    /** A slow network must never trap the d-pad: the skeleton anchor still opens the spine. */
     @Test
     fun theLoadingSkeletonStillExitsToTheSpine() {
         setContent(loading)
@@ -163,8 +155,6 @@ class WatchRoomsBehaviorTest {
         retry().assertIsFocused()
     }
 
-    // --- d-pad geometry -----------------------------------------------------------------------
-
     @Test
     fun leftFromTheFirstColumnExitsToTheNavigationRail() {
         setContent()
@@ -174,7 +164,6 @@ class WatchRoomsBehaviorTest {
         railRow().assertIsFocused()
     }
 
-    /** The grid is the panel's right edge, at either column count. */
     @Test
     fun rightFromTheLastColumnStaysOnTheCard() {
         setContent()
@@ -228,7 +217,7 @@ class WatchRoomsBehaviorTest {
         railRow().assertIsFocused()
     }
 
-    /** Nothing below takes focus; unpinned, the search left the pane for the rail's footer. */
+    // Unpinned, the search left the pane for the rail's footer.
     @Test
     fun downFromRefreshStaysPutWhenThereAreNoRooms() {
         setContent(empty)
@@ -237,8 +226,6 @@ class WatchRoomsBehaviorTest {
 
         refresh().assertIsFocused()
     }
-
-    // --- focus memory -------------------------------------------------------------------------
 
     @Test
     fun aRoundTripThroughHomeComesBackToTheRoomTheUserLeft() {
@@ -253,8 +240,6 @@ class WatchRoomsBehaviorTest {
         remembered.assertIsFocused()
     }
 
-    // --- Refresh ------------------------------------------------------------------------------
-
     /** Focusable while refreshing: disabling it would remove the focused node from the tree. */
     @Test
     fun refreshStaysAFocusTargetWhileItIsRefreshing() {
@@ -268,7 +253,6 @@ class WatchRoomsBehaviorTest {
         refresh().assertIsFocused()
     }
 
-    /** The label swaps under the focus ring; the button must not resize with it. */
     @Test
     fun refreshKeepsItsWidthWhileTheLabelSaysRefreshing() {
         setContent()
@@ -316,8 +300,6 @@ class WatchRoomsBehaviorTest {
         composeRule.onNodeWithTag("watch_rooms_notice").assertIsDisplayed()
     }
 
-    // --- a re-read nobody pressed for ---------------------------------------------------------
-
     @Test
     fun aBackgroundReadLeavesFocusOnARoomThatIsStillThere() {
         setContent()
@@ -362,11 +344,8 @@ class WatchRoomsBehaviorTest {
         refresh().assertIsFocused()
     }
 
-    // --- the card's size ----------------------------------------------------------------------
-
     private var posterHeight = Dp.Unspecified
 
-    /** Two cards in one grid cell's width: a title that fits one line, and one that wraps. */
     private fun setCards(fontScale: Float) {
         composeRule.setContent {
             val density = LocalDensity.current
@@ -390,7 +369,6 @@ class WatchRoomsBehaviorTest {
     private fun cardHeight(tag: String) =
         composeRule.onNodeWithTag(tag).getUnclippedBoundsInRoot().height
 
-    /** The poster's height holds a wrapped title, so the grid's rows stay even. */
     @Test
     fun aWrappedTitleLeavesTheCardAtItsPostersHeightAtTheDefaultFontScale() {
         setCards(fontScale = 1f)
@@ -399,7 +377,7 @@ class WatchRoomsBehaviorTest {
         cardHeight("long").assertIsEqualTo(posterHeight, "two-line card")
     }
 
-    /** That height is a minimum (section 2.6): larger text makes the card taller, never clipped. */
+    // §2.6: the poster height is a minimum.
     @Test
     fun atTheLargestFontScaleAWrappedTitleGrowsTheCard() {
         setCards(fontScale = 1.3f)
@@ -412,12 +390,7 @@ class WatchRoomsBehaviorTest {
         )
     }
 
-    // --- when the list is read ----------------------------------------------------------------
-
-    /**
-     * The pane reads its list when it comes on screen and again on every start while it is up —
-     * and at no other time, which is why the effect is the pane's and not the host's.
-     */
+    // At no other time, which is why the effect is the pane's and not the host's.
     @Test
     fun thePaneAsksForItsListWhenItComesOnScreenAndOnEveryStart() {
         var shown = 0

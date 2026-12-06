@@ -14,10 +14,7 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/**
- * On the device rather than the JVM: Media3's [Format] normalization goes through
- * android.text.TextUtils, which plain unit tests cannot load. The mapping itself is pure.
- */
+// On the device: Media3's [Format] normalization goes through android.text.TextUtils.
 @RunWith(AndroidJUnit4::class)
 class TrackOptionsTest {
 
@@ -61,9 +58,7 @@ class TrackOptionsTest {
         )
         assertEquals(
             listOf(
-                // The generic word, not "7.1 surround": Media3 carries only a channel count, and
-                // the web's rule (ported as describeChannelLayout) names a layout solely when
-                // ffprobe reported one — a bare 8 could be 7.1 or 5.1.2.
+                // Media3 carries only a channel count, and a bare 8 could be 7.1 or 5.1.2.
                 TrackOption("1:0", "English · Surround", selected = true),
                 TrackOption("2:0", "Spanish · Stereo", selected = false),
             ),
@@ -130,8 +125,6 @@ class TrackOptionsTest {
         assertNull(parseTrackOptionId("a:0"))
     }
 
-    // --- HLS ---
-
     private fun wireAudio(label: String) = PlayableAudioTrack(label = label, codec = "eac3")
 
     @Test
@@ -161,18 +154,14 @@ class TrackOptionsTest {
 
     @Test
     fun anHlsAudioIdIsDistinguishableFromAnExoPlayerSelectionId() {
-        // The two id shapes are how the engine tells a session restart from a selection override.
         assertEquals(2, parseHlsAudioOptionId("audio:2"))
         assertNull(parseHlsAudioOptionId("1:0"))
         assertNull(parseHlsAudioOptionId("audio:x"))
         assertNull(parseHlsAudioOptionId("audio"))
     }
 
-    /**
-     * The ids a merged source really produces: Media3 prefixes every format id with its child's
-     * index, so the session's own tracks carry `0:` and the subtitle stream's `1:`. The old
-     * engine matched a bare stamped id that no merged track ever carries, and found nothing.
-     */
+    // Media3 prefixes each merged format id with its child's index: the session's tracks carry
+    // `0:`, the subtitle stream's `1:`.
     @Test
     fun theStreamedSubtitleIsTheTextGroupOfTheMergedSourcesSecondChild() {
         val streamed = tracks(
@@ -192,7 +181,6 @@ class TrackOptionsTest {
 
     @Test
     fun anHlsSubtitleIdIsDistinguishableFromAnExoPlayerSelectionId() {
-        // The two id shapes are how the engine tells a new stream from a selection override.
         assertEquals(2, parseHlsSubtitleOptionId("sub:2"))
         assertNull(parseHlsSubtitleOptionId("1:0"))
         assertNull(parseHlsSubtitleOptionId("sub:x"))
@@ -208,7 +196,6 @@ class TrackOptionsTest {
 
     @Test
     fun hlsSubtitleRowsListEveryWireTrackSelectableInWireOrder() {
-        // Image-based tracks stream like any other, so no row is inert or relabeled.
         assertEquals(
             listOf(
                 TrackOption("sub:0", "English · PGS", selected = true),
@@ -231,7 +218,6 @@ class TrackOptionsTest {
         assertEquals(0, typeIndexForOptionId(tracks, C.TRACK_TYPE_AUDIO, "0:0"))
         assertEquals(1, typeIndexForOptionId(tracks, C.TRACK_TYPE_AUDIO, "2:0"))
         assertEquals(0, typeIndexForOptionId(tracks, C.TRACK_TYPE_TEXT, "1:0"))
-        // A text group is not the Nth audio group.
         assertNull(typeIndexForOptionId(tracks, C.TRACK_TYPE_AUDIO, "1:0"))
     }
 }

@@ -22,11 +22,6 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/**
- * The splash is one accessibility node by design, so what is worth asserting here is what it
- * says and when it stops saying it — the geometry is a centered lockup with no fit budget to
- * blow, unlike the welcome screen.
- */
 @RunWith(AndroidJUnit4::class)
 class SplashScreenTest {
 
@@ -42,7 +37,6 @@ class SplashScreenTest {
 
         composeRule.onNodeWithContentDescription(SPLASH_LABEL).assertIsDisplayed()
 
-        // The mark and the two halves of the wordmark are inside it, not beside it.
         composeRule.onAllNodesWithText("I").assertCountEquals(0)
         composeRule.onAllNodesWithText(SPLASH_WORDMARK).assertCountEquals(0)
         composeRule.onAllNodesWithText(SPLASH_WORDMARK_SUFFIX).assertCountEquals(0)
@@ -55,8 +49,7 @@ class SplashScreenTest {
         composeRule.runOnUiThread { announce = false }
         composeRule.waitForIdle()
 
-        // Still drawn for the length of the fade, but no longer something TalkBack can land on
-        // over the screen that has taken focus.
+        // Still drawn through the fade, but no longer something TalkBack can land on.
         composeRule.onAllNodesWithContentDescription(SPLASH_LABEL).assertCountEquals(0)
     }
 
@@ -74,8 +67,7 @@ class SplashScreenTest {
     private fun setSplashContent() {
         composeRule.setContent {
             IglooTheme(uiScale = uiScale) {
-                // Provided inside the theme, which supplies its own value from the system animator
-                // scale and would otherwise win. The stagger is verified on-device, not here.
+                // Provided inside the theme, whose system-scale value would otherwise win.
                 CompositionLocalProvider(LocalIglooReducedMotion provides true) {
                     Box(Modifier.size(width = 960.dp, height = 540.dp)) {
                         SplashScreen(announce = announce)

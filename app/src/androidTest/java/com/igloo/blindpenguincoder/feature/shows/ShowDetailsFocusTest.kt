@@ -50,14 +50,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/**
- * The show page's focus contract (design-system.md sections 6.3 and 11.4.3), through the real
- * shell: every entry point lands on Play/Resume and Back returns to the card or hero that led
- * away, the vertical chain is hand-wired top to bottom with nothing escaping into the shell
- * composed underneath, a season chip changes the rail only when pressed — and then hands focus
- * down to that season's first episode — and a failed save's Retry card (section 11.8) joins the
- * chain between Play and the sections below it.
- */
+// §6.3, §11.4.3, §11.8
 @RunWith(AndroidJUnit4::class)
 class ShowDetailsFocusTest {
 
@@ -73,7 +66,6 @@ class ShowDetailsFocusTest {
     private val played = mutableListOf<Long>()
     private val selectedSeasons = mutableListOf<Long>()
 
-    /** What a chip press loads into the rail, by season; Loading holds the skeleton. */
     private var seasonOnSelect: (Long) -> IglooRailState<EpisodeUi> = { number ->
         when (number) {
             1L -> IglooRailState.Loaded(testEpisodes)
@@ -149,7 +141,6 @@ class ShowDetailsFocusTest {
         return this
     }
 
-    /** Opens the page loaded on its first season, as the view model would publish it. */
     private fun openShow(state: ShowDetailsUiState = testShowDetailsState()) =
         setShellContent(initialShow = state)
 
@@ -196,10 +187,7 @@ class ShowDetailsFocusTest {
         play().assertIsFocused()
     }
 
-    /**
-     * The loading and error states each have exactly one focusable and the shell is composed
-     * behind them: an unpinned edge would walk focus onto a card nobody can see.
-     */
+    // The shell stays composed behind: an unpinned edge would walk focus onto a card nobody sees.
     @Test
     fun theLoadingAnchorAndTheErrorRetryNeverEscapeIntoTheShell() {
         setShellContent(ShowDetailsUiState(openShowId = 40, details = DetailsState.Loading))
@@ -251,7 +239,6 @@ class ShowDetailsFocusTest {
         }
     }
 
-    /** The chips select on press: moving across them leaves the season and its rail alone. */
     @Test
     fun movingAcrossChipsChangesNothing() {
         openShow()
@@ -281,7 +268,6 @@ class ShowDetailsFocusTest {
         node("episode_card_901").assertDoesNotExist()
     }
 
-    /** A season that has to load lands on its skeleton, then on the first card when it lands. */
     @Test
     fun pressingAChipWhoseSeasonIsLoadingLandsOnTheSkeletonThenTheFirstCard() {
         seasonOnSelect = { IglooRailState.Loading }
@@ -332,7 +318,6 @@ class ShowDetailsFocusTest {
         episode(901).press(Key.DirectionRight)
         episode(902).press(Key.DirectionRight)
         episode(903).assertIsFocused()
-        // The rail's last card pins its right edge.
         episode(903).press(Key.DirectionRight)
         episode(903).assertIsFocused()
 
@@ -356,7 +341,7 @@ class ShowDetailsFocusTest {
         play().assertIsFocused()
     }
 
-    /** No seasons, no action: the entry anchor passes to the first section (section 11.4.2). */
+    // §11.4.2
     @Test
     fun aShowWithNoSeasonsHandsTheEntryAnchorToTheFirstSection() {
         openShow(
@@ -370,7 +355,6 @@ class ShowDetailsFocusTest {
 
         play().assertDoesNotExist()
         node("cast_card_101").assertIsFocused()
-        // Nothing above the first section: up stays put.
         node("cast_card_101").press(Key.DirectionUp).assertIsFocused()
     }
 
@@ -382,7 +366,6 @@ class ShowDetailsFocusTest {
                 playTarget = null,
             ),
         )
-        // With no target the slot is empty: the chips take the entry anchor.
         chip(1).assertIsFocused()
 
         chip(1).press(Key.DirectionDown)
@@ -398,12 +381,8 @@ class ShowDetailsFocusTest {
         chip(1).assertIsFocused()
     }
 
-    /**
-     * The slot keeps one footprint whatever the season holds, so retargeting the hero — a
-     * season loading, then landing with a target of a different width — never changes the
-     * hero's height. Measured from the title to the Overview heading below the hero: focus
-     * leaving a disposed Play may scroll the page, which moves both together.
-     */
+    // Measured from the title to the Overview heading: focus leaving a disposed Play may scroll
+    // the page, which moves both together.
     @Test
     fun theHeroDoesNotChangeHeightWhenTheSelectedSeasonRetargetsIt() {
         openShow()
@@ -434,11 +413,8 @@ class ShowDetailsFocusTest {
         assertEquals(before, heroSpan(), 0.5f)
     }
 
-    /**
-     * Under a screen reader the page lands on the hero summary: the skeleton giving way hands
-     * focus to the first focusable, and TalkBack settles there whatever follows, so the summary
-     * is the entry on purpose — Play is one press down, and the reading stops join the chain.
-     */
+    // The skeleton giving way hands focus to the first focusable and TalkBack settles there, so
+    // the summary is the entry on purpose.
     @Test
     fun underAScreenReaderThePageLandsOnTheHeroSummaryAndTheStopsJoinTheChain() {
         setShellContent(initialShow = testShowDetailsState(), spokenAccessibilityEnabled = true)
@@ -469,7 +445,6 @@ class ShowDetailsFocusTest {
         node("details_key_crew_stop").assertIsFocused()
     }
 
-    /** A chip press under a screen reader still lands on the season's first episode. */
     @Test
     fun underAScreenReaderAChipPressLandsOnItsFirstEpisode() {
         setShellContent(initialShow = testShowDetailsState(), spokenAccessibilityEnabled = true)
@@ -494,7 +469,6 @@ class ShowDetailsFocusTest {
         shell.assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.HideFromAccessibility))
     }
 
-    /** The page alone, as the host composes it, with a failed save's Retry card under the hero. */
     private fun setScreenContent(
         state: ShowDetailsUiState,
         progressSyncError: String,
@@ -514,10 +488,6 @@ class ShowDetailsFocusTest {
         composeRule.waitForIdle()
     }
 
-    /**
-     * The Retry card sits under Play: down from Play reaches it, down again the chips, and up walks
-     * back the same way; its sides are pinned like every edge of the page.
-     */
     @Test
     fun theProgressRetrySitsBetweenPlayAndTheChipsAndPinsItsSides() {
         setScreenContent(testShowDetailsState(), progressSyncError = SAVE_FAILED)
@@ -536,7 +506,6 @@ class ShowDetailsFocusTest {
         play().assertIsFocused()
     }
 
-    /** With nothing to play, the Retry card is the chain's top and the page's entry. */
     @Test
     fun withoutPlayTheProgressRetryIsTheEntryAndTheTopOfTheChain() {
         setScreenContent(
@@ -551,7 +520,6 @@ class ShowDetailsFocusTest {
         chip(1).assertIsFocused()
     }
 
-    /** Under a screen reader the card sits between Play and the Overview stop, both ways. */
     @Test
     fun underAScreenReaderTheProgressRetryPrecedesTheOverviewStop() {
         setScreenContent(
@@ -578,20 +546,13 @@ class ShowDetailsFocusTest {
         listOf(Key.DirectionLeft, Key.DirectionDown, Key.DirectionUp, Key.DirectionRight)
             .forEach(check)
 
-    /** Lets a screen-reader section move — reveal, snapshot wait, held focus, settle — finish. */
     private fun settleSectionMove() {
         composeRule.mainClock.advanceTimeBy(SECTION_MOVE_MS)
         composeRule.waitForIdle()
     }
 
-    // --- the episode menu ---
-
-    /**
-     * Holds Center on a card: foundation's long-press timer runs on real time, so the menu is
-     * awaited, not idled for. The release goes through the root — the card has left the
-     * semantics tree under the menu — and lands on the focused menu row, which must not take a
-     * release it never saw pressed as a click.
-     */
+    // Foundation's long-press timer runs on real time, so the menu is awaited. The release goes
+    // through the root (the card left the tree) and must not click the focused menu row.
     private fun SemanticsNodeInteraction.hold() {
         performKeyInput { keyDown(Key.DirectionCenter) }
         composeRule.waitUntil(timeoutMillis = 3_000) {
@@ -675,8 +636,6 @@ class ShowDetailsFocusTest {
         menuRow().press(Key.DirectionCenter)
         assertEquals(listOf(901L to false), watchedSets)
     }
-
-    // --- landing after the player's hand-off ---
 
     private fun land(seasonNumber: Long, episodeId: Long, site: EpisodeLaunchSite, sequence: Int = 1) =
         EpisodeLanding(seasonNumber, episodeId, site, sequence)

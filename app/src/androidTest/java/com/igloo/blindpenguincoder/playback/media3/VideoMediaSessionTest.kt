@@ -23,12 +23,6 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/**
- * The session's contract with the system, on a real player: media-button events must carry the
- * chrome's intent semantics (dedicated play/pause never toggle, pause cancels pending
- * autoplay). The per-instance session id both builders share is covered by
- * [MusicMediaSessionTest.twoLiveSessionsCoexistAcrossAnErrorRetry].
- */
 @RunWith(AndroidJUnit4::class)
 class VideoMediaSessionTest {
 
@@ -37,12 +31,8 @@ class VideoMediaSessionTest {
     @get:Rule
     val releases = ReleaseOnMainRule()
 
-    /**
-     * A real player and session over a TEST-NET address that never answers, so [prepare]d
-     * playback holds in BUFFERING — the state the app is really in while a pending autoplay
-     * exists. The button pipeline ignores pause-direction keys outside active playback (IDLE,
-     * ERROR), which the app never exposes: controls are disabled and keys swallowed there.
-     */
+    // TEST-NET never answers, so playback holds in BUFFERING as it does with a pending autoplay.
+    // The pipeline ignores pause keys in IDLE/ERROR, which the app never exposes.
     private fun buildSession(): Pair<MediaSession, ExoPlayer> = releases.track(
         release = { (session, player) ->
             session.release()
@@ -112,13 +102,8 @@ class VideoMediaSessionTest {
         assertFalse("a second dedicated Pause must not toggle", readOnMain { player.playWhenReady })
     }
 
-    /**
-     * The legacy key path resolves PLAY_PAUSE against the session's playback state, and only
-     * STATE_PLAYING counts as playing — so during buffering the key acts as play, never pause.
-     * Harmless for the app: the focused player window handles the toggle itself (and pauses on
-     * play intent even mid-buffer), and Assistant "pause" arrives as a controller command, not
-     * a key. The toggle-down half of the key is a hardware-playback check on the Shield.
-     */
+    // The legacy key path counts only STATE_PLAYING as playing, so while buffering the key acts
+    // as play. Harmless: the focused player window handles the toggle itself.
     @Test
     fun playPauseButtonActsAsPlayWhilePlaybackIsNotActive() {
         val (session, player) = buildSession()
@@ -139,7 +124,6 @@ class VideoMediaSessionTest {
     @Test
     fun pauseBeforeThePlayerIsReadyCancelsPendingAutoplay() {
         val (session, player) = buildSession()
-        // The startPlayback shape: intent to play with preparation still in flight.
         onMain {
             player.playWhenReady = true
             player.prepare()

@@ -33,12 +33,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/**
- * What the album detail overlay says to TalkBack (design-system.md sections 11.5.1 and 12):
- * the pane names the album, the shell leaves traversal while the overlay is up, each track row
- * is exactly one node speaking the mapping's sentence, and the hero reading stop exists only
- * while a spoken screen reader runs.
- */
+// §11.5.1, §12
 @RunWith(AndroidJUnit4::class)
 class AlbumDetailsAccessibilityTest {
 
@@ -113,7 +108,6 @@ class AlbumDetailsAccessibilityTest {
     fun theMetadataChipsAreOneAnnouncement() {
         setContent()
 
-        // Three chips, one sentence: consecutive two-word chip announcements would be noise.
         composeRule.onNodeWithContentDescription("August 6, 1965, 3 tracks, 7m 5s")
             .assertExists()
     }
@@ -132,8 +126,6 @@ class AlbumDetailsAccessibilityTest {
         composeRule.onNodeWithTag("track_play_903").assertContentDescriptionEquals(
             "Disc 2. Track 1. Act Naturally. 1 minute and 50 seconds.",
         )
-        // The row's inner text nodes are cleared into the one sentence above; the other two
-        // controls name only themselves and the track.
         composeRule.onNodeWithText("Ticket to Ride").assertDoesNotExist()
         composeRule.onNodeWithTag("track_like_902").assertContentDescriptionEquals("Like")
         composeRule.onNodeWithTag("track_more_902")
@@ -248,7 +240,6 @@ class AlbumDetailsAccessibilityTest {
         composeRule.onNodeWithTag("album_details_facts")
             .assertContentDescriptionEquals(factsDescription)
         composeRule.onNodeWithTag("album_artists").assertHasNoClickAction()
-        // The complete list rides the two deliberate stops instead of becoming chip-by-chip noise.
         composeRule.onNodeWithText("Billy Preston").assertDoesNotExist()
     }
 

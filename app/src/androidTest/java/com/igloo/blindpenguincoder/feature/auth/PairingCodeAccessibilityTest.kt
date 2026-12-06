@@ -273,7 +273,6 @@ class PairingCodeAccessibilityTest {
             composeRule.onNodeWithContentDescription("Use email and password instead"),
             composeRule.onNodeWithContentDescription("Change server address"),
         )
-        // Both arrow pairs traverse the same sequence, including the code/button boundary.
         for ((forward, backward) in listOf(
             Key.DirectionRight to Key.DirectionLeft,
             Key.DirectionDown to Key.DirectionUp,

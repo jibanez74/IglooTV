@@ -19,11 +19,8 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/**
- * The welcome screen has no internal scroll, so "does it fit" is the whole test. It is exercised
- * directly rather than through the activity so both [UiScale] and the system font scale can vary —
- * the worst case is Large at the 1.30 font-scale ceiling, which clears the budget by ~32dp.
- */
+// Composed directly so [UiScale] and the font scale can vary; Large at the 1.30 font-scale ceiling
+// clears the budget by ~32dp.
 @RunWith(AndroidJUnit4::class)
 class WelcomeScreenLayoutTest {
 
@@ -62,7 +59,6 @@ class WelcomeScreenLayoutTest {
     fun theActionIsFocusedImmediatelyUnderReducedMotion() {
         setWelcomeContent()
 
-        // A screen whose entrance snapped must still be complete and driveable.
         composeRule.onNodeWithText(WELCOME_HEADLINE).assertIsDisplayed()
         composeRule.onNodeWithContentDescription(WELCOME_ACTION).assertIsFocused()
     }
@@ -73,7 +69,6 @@ class WelcomeScreenLayoutTest {
             CompositionLocalProvider(
                 LocalDensity provides Density(density.density, fontScale),
             ) {
-                // Motion is pinned off here and verified on-device instead.
                 ReferenceTvPanel(uiScale = uiScale) {
                     WelcomeScreen(onGetStarted = {})
                 }

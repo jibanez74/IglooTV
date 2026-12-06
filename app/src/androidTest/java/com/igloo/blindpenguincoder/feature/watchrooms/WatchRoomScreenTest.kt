@@ -39,12 +39,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/**
- * A watch room's screen and the trips through it (design-system.md section 11.10.1): a card press
- * opens it over the pane, Watch opens the player over it, and each Back steps out one layer with
- * focus landing on the control that led in. A room that goes away on its own takes its player
- * with it.
- */
+// §11.10.1
 @RunWith(AndroidJUnit4::class)
 class WatchRoomScreenTest {
 
@@ -67,7 +62,6 @@ class WatchRoomScreenTest {
     private var saves = 0
     private val roomPlayRequests = MutableSharedFlow<VideoPlayRequest>(extraBufferCapacity = 1)
 
-    /** The Watch Rooms pane, with room 1 opening over it the way the view model opens it. */
     private fun setContent(opened: WatchRoomUiState = testWatchRoomState()) {
         composeRule.setIglooContent {
             TestIglooApp(
@@ -271,7 +265,6 @@ class WatchRoomScreenTest {
         roomPlayRequests.tryEmit(testWatchRoomPage().playRequest)
         composeRule.waitForIdle()
 
-        // The owner closed it: the view model leaves on its own.
         room = closedWatchRoomState
         composeRule.waitForIdle()
 

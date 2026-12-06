@@ -1,4 +1,3 @@
-// DataSource, DataSpec and AssetDataSource are part of Media3's unstable surface.
 @file:androidx.annotation.OptIn(UnstableApi::class)
 
 package com.igloo.blindpenguincoder.playback.media3
@@ -15,38 +14,24 @@ import androidx.media3.datasource.HttpDataSource
 import androidx.media3.datasource.TransferListener
 import androidx.test.platform.app.InstrumentationRegistry
 
-/**
- * Plays the Igloo server over the fixtures `fixtures/generate-subtitle-streams.sh` writes to
- * `assets/subtitle-streams`: a 12 s HLS session, answered by file name whatever the path, and
- * `/subtitles/<n>/stream.mkv` as track n's stream — 0 the PGS track, 1 the SubRip one — with no
- * length, like the server's chunked response. Cues sit at 1.0–2.5, 3.0–4.5, 6.0–7.0, 8.0–9.5 s.
- * The assets ship in the test APK, so they are read through the instrumentation's own context.
- */
+// Fixtures from `fixtures/generate-subtitle-streams.sh`: track 0 is PGS, 1 SubRip, served with no
+// length like the server's chunked stream. Cues sit at 1.0–2.5, 3.0–4.5, 6.0–7.0, 8.0–9.5 s.
 internal class SubtitleFixtureServer {
     private val context = InstrumentationRegistry.getInstrumentation().context
 
-    /** Every path opened, in order. */
     val requests: MutableList<String> = java.util.Collections.synchronizedList(mutableListOf())
 
-    /** Answers subtitle streams with this HTTP status instead, while set. */
     @Volatile
     var subtitleFailure: Int? = null
 
-    /** Answers media segments with this HTTP status instead, while set. */
     @Volatile
     var segmentFailure: Int? = null
 
-    /**
-     * Serves the playlist as a remux session's does while FFmpeg still runs: an EVENT playlist
-     * without its end tag, which Media3 plays as live.
-     */
+    /** An EVENT playlist without its end tag, as while FFmpeg runs; Media3 plays it as live. */
     @Volatile
     var eventPlaylist: Boolean = false
 
-    /**
-     * Holds each subtitle stream this long right after its primer, sending a Void every 250 ms,
-     * as the server does while FFmpeg reads on toward a sparse track's next cue.
-     */
+    /** Silence after the primer, a Void every 250 ms, as the server sends before a sparse cue. */
     @Volatile
     var subtitleHoldMs: Long = 0
 
@@ -116,7 +101,6 @@ internal class SubtitleFixtureServer {
     private fun readAsset(name: String): ByteArray =
         context.assets.open("subtitle-streams/$name").use { it.readBytes() }
 
-    /** A stream that goes silent after its primer until [holdUntilMs], but for keepalive Voids. */
     private class HeldStream(private val bytes: ByteArray, private val holdUntilMs: Long) {
         private val holdAt = primerEnd(bytes)
         private var position = 0

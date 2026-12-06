@@ -52,10 +52,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import kotlin.math.abs
 
-/**
- * The rail's expand/collapse contract and the three-state Back model. Animations are off via
- * [AnimationScaleRule], so `iglooTween` snaps and the two authored widths are frame-stable.
- */
+// AnimationScaleRule makes `iglooTween` snap, so the two rail widths are frame-stable.
 @RunWith(AndroidJUnit4::class)
 class NavigationRailBehaviorTest {
 
@@ -72,11 +69,7 @@ class NavigationRailBehaviorTest {
     private var expandedWidth: Dp = Dp.Unspecified
     private var hostActivity: Activity? = null
 
-    /**
-     * Under a screen reader the shell's first focus request waits until it can be announced, and
-     * `waitForIdle` does not fast-forward that delay, so [settleEntryFocus] advances the clock past
-     * it — the state a TalkBack user is in once Home has been read out.
-     */
+    // Under a screen reader [settleEntryFocus] advances past the announced first-focus wait.
     private fun setShellContent(
         initialSignOut: SignOutUiState = SignOutUiState(),
         spokenAccessibilityEnabled: Boolean = false,
@@ -92,9 +85,7 @@ class NavigationRailBehaviorTest {
                 expandedWidth = IglooTheme.layout.navRailExpandedWidth
                 TestIglooApp(
                     signOut = signOut,
-                    // Loaded with poster-less movies and a backdrop-less hero: the placeholder
-                    // paths render with no network or image loading, so the shell tests stay
-                    // hermetic while exercising the shipped entry anchor — the hero.
+                    // Poster-less and backdrop-less, so the placeholders render with no network.
                     home = testHomeState(
                         hero = HomeHeroState.Loaded(listOf(testHero)),
                         latestMovies = testHomeMovies,
@@ -114,17 +105,10 @@ class NavigationRailBehaviorTest {
         }
     }
 
-    /** The content anchor on Home: the hero, whenever it is visible (section 11.3.1). */
+    // §11.3.1
     private fun contentStartCard() = composeRule.onNodeWithTag("home_hero")
 
-    /**
-     * The content anchor on a destination that has no screen yet. The placeholder is one cleared
-     * node — the same contract as the hero and an inert poster card — so it is addressed by the
-     * description it announces, not by the text inside it. Settings rather than Movies or TV
-     * Shows: both render a real grid now, and this suite's subject is the shell, not a library
-     * screen. Its rail row sits past the fold of the rail's scrolling column at 540dp, so
-     * [openSettings] brings it into view the way d-pad focus would before pressing it.
-     */
+    // The placeholder is one cleared node, so it is addressed by its description, not its text.
     private fun placeholderStartCard() = composeRule.onNodeWithContentDescription(
         "Settings. ${IglooDestination.Settings.supportingText}",
     )
@@ -135,11 +119,6 @@ class NavigationRailBehaviorTest {
 
     private fun rail() = composeRule.onNodeWithTag("navigation_rail")
 
-    /**
-     * Walks the rail's focus from [from] to [to] with the d-pad, [past] rows further on the way
-     * down for the account rows below the last destination. Counted from the destination list,
-     * so the walks hold whatever the rail grows to.
-     */
     private fun walkRail(from: IglooDestination, to: IglooDestination, past: Int = 0) {
         val rows = IglooDestination.entries.indexOf(to) - IglooDestination.entries.indexOf(from)
         val key = if (rows > 0) Key.DirectionDown else Key.DirectionUp
@@ -151,9 +130,6 @@ class NavigationRailBehaviorTest {
     private val accountRows = listOf("Signed in as ${testAuthUser.name}", "Switch profile", "Sign out")
     private val hidden = SemanticsMatcher.keyIsDefined(SemanticsProperties.HideFromAccessibility)
     private val heard = SemanticsMatcher.keyNotDefined(SemanticsProperties.HideFromAccessibility)
-
-    // Back goes through the dispatcher BackHandler listens to; its fallback, when no handler
-    // is enabled, is what finishes the activity.
 
     @Test
     fun railRestsCollapsedAndExpandsWhileDpadFocusIsInside() {
@@ -215,11 +191,8 @@ class NavigationRailBehaviorTest {
         )
     }
 
-    /**
-     * The shell has just replaced the sign-in or PIN screen, and its anchor is in its first frame:
-     * focus taken there goes unannounced, and on a Shield TalkBack parked its cursor on the
-     * profile avatar instead. Under a screen reader the first request waits until it can be heard.
-     */
+    // The anchor is in its first frame, where focus goes unannounced: on a Shield TalkBack parked
+    // on the profile avatar instead.
     @Test
     fun underAScreenReaderTheShellsFirstFocusWaitsUntilItCanBeHeard() {
         composeRule.mainClock.autoAdvance = false
@@ -233,7 +206,6 @@ class NavigationRailBehaviorTest {
         contentStartCard().assertIsFocused()
     }
 
-    /** With no screen reader there is nothing to wait for: the anchor has focus at once. */
     @Test
     fun withoutAScreenReaderTheShellsFirstFocusIsImmediate() {
         composeRule.mainClock.autoAdvance = false
@@ -244,12 +216,8 @@ class NavigationRailBehaviorTest {
         composeRule.mainClock.autoAdvance = true
     }
 
-    /**
-     * The incoming pane's anchor is brand new, and TalkBack for TV drops a focus event that lands
-     * on it too soon (see requestFocusAnnounced). So under a screen reader the handoff waits, and
-     * the pressed rail row keeps focus until then; TalkBack would otherwise stay on the row and
-     * never read the card.
-     */
+    // TalkBack for TV drops a focus event on a brand-new node, so the pressed row keeps focus
+    // until the wait ends.
     @Test
     fun underAScreenReaderACrossBranchPressHandsFocusOverAfterTheWait() {
         setShellContent(spokenAccessibilityEnabled = true)
@@ -272,11 +240,6 @@ class NavigationRailBehaviorTest {
         rail().assertWidthIsEqualTo(collapsedWidth)
     }
 
-    /**
-     * A user who moves on during that wait keeps the focus they chose. Right from a rail row
-     * lands on the anchor itself, so the case that matters is going further before the wait ends
-     * — on Home, whose anchor is always the hero rather than the last card focused.
-     */
     @Test
     fun aMoveIntoThePaneDuringTheWaitIsNotOverridden() {
         setShellContent(spokenAccessibilityEnabled = true)
@@ -309,7 +272,6 @@ class NavigationRailBehaviorTest {
         assertEquals(chosen, composeRule.onNode(isFocused()).fetchSemanticsNode().id)
     }
 
-    /** A dialog opened during that wait keeps its focus; the handoff must not land behind it. */
     @Test
     fun signOutOpenedDuringTheWaitKeepsFocusInTheDialog() {
         setShellContent(spokenAccessibilityEnabled = true)
@@ -321,7 +283,6 @@ class NavigationRailBehaviorTest {
             .performKeyInput { pressKey(Key.DirectionCenter) }
         composeRule.mainClock.advanceTimeByFrame()
         composeRule.mainClock.advanceTimeByFrame()
-        // Down the destinations to Settings, then Switch profile, then Sign out.
         walkRail(IglooDestination.Movies, IglooDestination.Settings, past = 2)
         composeRule.onNodeWithContentDescription("Sign out")
             .performKeyInput { pressKey(Key.DirectionCenter) }
@@ -342,16 +303,11 @@ class NavigationRailBehaviorTest {
 
         composeRule.openDestination(IglooDestination.Search)
 
-        // The pane's one focus target with nothing typed yet: the query field.
         composeRule.onNodeWithTag("search_field").assertIsDisplayed().assertIsFocused()
     }
 
-    /**
-     * The destinations overflow the rail at 540dp, and a TV's default bring-into-view parks the
-     * focused row 30% down the column, which scrolled it for every row below Home and left Search
-     * cut in half behind the Movies pane. The row below Home and both its neighbours fit at rest,
-     * so reaching it must not move the column at all.
-     */
+    // A TV's default bring-into-view parks focus 30% down the column, which scrolled the rail for
+    // every row below Home.
     @Test
     fun focusingADestinationWhoseNeighboursAreInViewDoesNotScrollTheRail() {
         setShellContent()
@@ -365,11 +321,7 @@ class NavigationRailBehaviorTest {
         assertEquals(restingTop, search.getUnclippedBoundsInRoot().top)
     }
 
-    /**
-     * TalkBack for TV only follows focus onto a row that was on screen before the press (see
-     * docs/known-issues.md), so the row the d-pad reaches next must already be whole in the
-     * rail's viewport, walking down past the fold and back up again.
-     */
+    // TalkBack for TV only follows focus onto a row already on screen (docs/known-issues.md).
     @Test
     fun theDestinationTheDpadReachesNextIsAlreadyWholeOnScreen() {
         setShellContent()
@@ -393,12 +345,8 @@ class NavigationRailBehaviorTest {
         composeRule.onNodeWithContentDescription(destinations.first().label).assertIsFocused()
     }
 
-    /**
-     * With a physical remote, TalkBack for TV moves the arrows itself, to whatever node lies
-     * geometrically next to its cursor; from a card low on Home that was the row level with it,
-     * usually Sign out. So the collapsed rail lets TalkBack hear only the current destination's
-     * row, and the rest return the moment focus is inside.
-     */
+    // With a physical remote TalkBack moves by geometry; from a card low on Home that reached the
+    // row level with it, usually Sign out.
     @Test
     fun theCollapsedRailLetsTalkBackHearOnlyTheCurrentDestination() {
         setShellContent()
@@ -412,10 +360,8 @@ class NavigationRailBehaviorTest {
         (others + "Home").forEach { railRow(it).assert(heard) }
     }
 
-    /**
-     * At Large the destinations overflow their column, so a walk to Settings scrolls Home
-     * off the top. Collapsing must scroll it back: it is the only row TalkBack can reach.
-     */
+    // At Large the walk to Settings scrolls Home off the top, and Home is the only row TalkBack
+    // can reach once collapsed.
     @Test
     fun theCollapsedRailScrollsTheCurrentDestinationBackOnScreen() {
         setShellContent(uiScale = UiScale.Large)
@@ -469,7 +415,6 @@ class NavigationRailBehaviorTest {
         contentStartCard().performKeyInput { pressKey(Key.DirectionLeft) }
         composeRule.onNodeWithContentDescription("Home").assertIsFocused()
 
-        // Down the destinations to Settings, then Switch profile, then Sign out.
         walkRail(IglooDestination.Home, IglooDestination.Settings, past = 2)
         composeRule.onNodeWithContentDescription("Sign out").assertIsFocused()
 
@@ -488,15 +433,12 @@ class NavigationRailBehaviorTest {
 
         composeRule.pressBack()
 
-        // Back reaches the dialog's own handler rather than falling through to the rail's
-        // three-state model — and the shell's handlers are gated while it is open.
         composeRule.onAllNodesWithText("Sign out of Igloo?").assertCountEquals(0)
         composeRule.onNodeWithContentDescription("Sign out").assertIsFocused()
         assertTrue(
             "Back inside the dialog must not finish the activity",
             checkNotNull(hostActivity).let { !it.isFinishing && !it.isDestroyed },
         )
-        // The rail stays open behind the dialog, so cancelling lands the user back in it.
         rail().assertWidthIsEqualTo(expandedWidth)
     }
 

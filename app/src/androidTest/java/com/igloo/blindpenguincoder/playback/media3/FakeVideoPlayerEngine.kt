@@ -7,12 +7,6 @@ import androidx.compose.ui.viewinterop.AndroidView
 import com.igloo.blindpenguincoder.playback.RecordingFakeEngine
 import com.igloo.blindpenguincoder.playback.model.VideoPlayerEvent
 
-/**
- * The test-side [VideoPlayerEngine]: records the commands the chrome sends and lets a test emit
- * the events a real ExoPlayer would, so player suites run without touching a decoder or the
- * network. The [FakeTrailerPlayerEngine] recipe, extended with the movie seam's start and
- * track-selection members.
- */
 class FakeVideoPlayerEngine : RecordingFakeEngine<VideoPlayerEvent>(), VideoPlayerEngine {
 
     override var currentAudioTypeIndex: Int? = null
@@ -36,10 +30,7 @@ class FakeVideoPlayerEngine : RecordingFakeEngine<VideoPlayerEvent>(), VideoPlay
         )
     }
 
-    /**
-     * Whether each [startPlayback] was told its position was a genuine resume point. Kept off
-     * [commands] so the many tests that only care *that* playback started stay readable.
-     */
+    /** Whether each [startPlayback] was a genuine resume point; kept off [commands]. */
     val startRewinds = mutableListOf<Boolean>()
 
     override fun startPlayback(
@@ -78,8 +69,7 @@ class FakeVideoPlayerEngine : RecordingFakeEngine<VideoPlayerEvent>(), VideoPlay
 
     override fun selectSubtitleTrack(optionId: String?) {
         if (released) return
-        // Mirrors the real engine: null is an explicit "off"; an id that resolves to no wire
-        // ordinal never corrupts the remembered choice.
+        // As the real engine: null is an explicit "off"; an unresolvable id keeps the choice.
         if (optionId == null) {
             currentSubtitleTypeIndex = null
         } else {

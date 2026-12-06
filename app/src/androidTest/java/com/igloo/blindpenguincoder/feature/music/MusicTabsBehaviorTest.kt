@@ -26,11 +26,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/**
- * The Music pane's tab and anchoring contract (design-system.md sections 6.3 and 11.5): every
- * tab state anchors the pane, landing on a tab selects it without stealing focus, the left
- * column exits to the spine, and each tab remembers its own card across a round trip.
- */
+// §6.3, §11.5
 @RunWith(AndroidJUnit4::class)
 class MusicTabsBehaviorTest {
 
@@ -90,7 +86,6 @@ class MusicTabsBehaviorTest {
         albums.assertIsFocused()
         assertEquals(listOf(MusicTab.Albums), selectedTabs)
 
-        // The host answers the selection: the Albums tab's own pages appear underneath.
         musicState = testMusicState(tab = MusicTab.Albums)
         composeRule.waitForIdle()
 

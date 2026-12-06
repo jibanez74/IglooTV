@@ -26,12 +26,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/**
- * What the musician overlay says to TalkBack (design-system.md sections 11.5.2 and 12): the
- * pane names the artist, the shell leaves traversal, the chips are one announcement, each
- * row's Play speaks the mapping's sentence, More names the album it can open or says it has
- * none, and the hero reading stop exists only under a spoken screen reader.
- */
+// §11.5.2, §12
 @RunWith(AndroidJUnit4::class)
 class MusicianDetailsAccessibilityTest {
 
@@ -99,7 +94,6 @@ class MusicianDetailsAccessibilityTest {
         composeRule.onNodeWithTag("track_play_951")
             .assertContentDescriptionEquals("Yesterday. Help!. 2 minutes and 5 seconds.")
         composeRule.onNodeWithTag("track_more_951").assertContentDescriptionEquals("More actions for Yesterday")
-        // A row with no album on the wire has nowhere for More to go.
         composeRule.onNodeWithTag("track_more_953")
             .assertContentDescriptionEquals("More actions for Untagged Demo. None available.")
             .assertHasNoClickAction()

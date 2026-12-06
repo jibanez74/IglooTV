@@ -34,16 +34,8 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/**
- * The guard that was missing while `Primary` buttons had no visible focus indicator for the whole
- * life of the auth flow. Every other test asserts `assertIsFocused()`, which reads semantics — so
- * "correctly focused" and "invisibly focused" are indistinguishable to all of them, and a ring
- * drawn in `ring` on top of a fill in `primary` (identical values in the dark palette) passed
- * everything.
- *
- * These assert pixels instead. They are not golden-image tests: nothing is stored, nothing needs
- * re-blessing, and they compare two states of the same render on the device in front of them.
- */
+// Asserts pixels, not semantics: `assertIsFocused()` passes on a ring drawn invisibly over a fill
+// of the same colour (`ring == primary` in the dark palette).
 @RunWith(AndroidJUnit4::class)
 class FocusTreatmentTest {
 
@@ -53,25 +45,8 @@ class FocusTreatmentTest {
     private val context = InstrumentationRegistry.getInstrumentation().targetContext
     private val density = context.resources.displayMetrics.density
 
-    /**
-     * TalkBack paints a green accessibility-focus rectangle over the focused node, which sits
-     * exactly on top of the ring and the separator and makes those assertions meaningless.
-     * Skipped rather than failed: the Shield keeps TalkBack on for the a11y validation
-     * `AGENTS.md` requires, and a pixel test must not turn that into a red build.
-     *
-     * The predicate is [spokenFeedbackEnabled], not `AccessibilityManager.isEnabled`.
-     * `UiAutomation` registers itself as an accessibility service for the life of the
-     * instrumentation process, so `isEnabled` is true in any full run as soon as another suite
-     * touches `AnimationScaleRule`. That skipped all ten of these — the only pixel proof the
-     * focus treatment renders at all — in every full run, while they passed whenever the class
-     * was run on its own.
-     *
-     * Kept at class level rather than narrowed to the focused captures. The rest-state tests
-     * genuinely do not need it — nothing draws an accessibility rectangle over an unfocused
-     * control — but narrowing it was tried and reverted: on the Shield, the one device where the
-     * assumption ever fires, `createComposeRule` cannot get a compose hierarchy at all, so
-     * narrowing only converted a skip into a red build for an unrelated reason.
-     */
+    // TalkBack's focus rectangle covers the ring. Checks spokenFeedbackEnabled, not isEnabled:
+    // UiAutomation counts as an a11y service, so isEnabled skipped these in every full run.
     @Before
     fun skipWhileAnAccessibilityServiceIsDrawingItsOwnFocusIndicator() {
         assumeFalse(
@@ -93,33 +68,18 @@ class FocusTreatmentTest {
         assertDiffers("Ghost", unfocused, focused)
     }
 
-    /**
-     * The specific regression, and the one that survived every existing test. A `Primary` button is
-     * filled with `primary`, and in the dark palette `ring == primary`, so a ring alone is
-     * invisible here no matter how thick it is.
-     *
-     * "Outlined" is asserted as a shape in the luminance profile, not as a colour at a hardcoded
-     * offset: reading inward from the button's outermost glacier pixel, the trace must go
-     * **bright, then dark, then bright again** — ring, separation, fill. A control whose ring is
-     * its own fill colour goes bright and stays bright, and fails at the first assertion.
-     *
-     * Deliberately not "is there a dark pixel near the edge". The glow's own falloff is dark, so
-     * that version of the test passes on a button with no outline at all — verified by restoring
-     * the defect and watching it stay green.
-     */
+    // `ring == primary` here, so the trace inward must go bright, dark, bright (ring, separation,
+    // fill). "A dark pixel near the edge" would pass on the glow's falloff alone.
     @Test
     fun aFocusedPrimaryButtonIsOutlinedAgainstItsOwnFill() {
         val (_, focused) = captureBothStates(IglooButtonVariant.Primary)
 
         val glacier = IglooDarkColors.primary.toArgbLuminance()
-        // `ring` and `primary` are the same value, so this matches the ring and the fill alike.
-        // That is the point: the test is looking for the seam between two identical colours.
+        // Matches ring and fill alike; the test looks for the seam between the two.
         val isGlacier =
             { x: Int, y: Int -> contrastRatio(luminance(focused.getPixel(x, y)), glacier) < 1.1 }
 
-        // The button is located from the pixels rather than from node bounds: the treatment draws
-        // outside its layout bounds (the scale and the glow both do), so a capture cropped to
-        // those bounds starts partway inside and hides the very band under test.
+        // Located from pixels: the scale and glow draw outside the node bounds.
         var top = -1
         var bottom = -1
         for (y in 0 until focused.height) {
@@ -183,21 +143,12 @@ class FocusTreatmentTest {
         )
     }
 
-    /**
-     * The half of `25bb781` that shipped unfinished. Its KDoc and §6.1 both say `focusRing` owns
-     * the clip, and on that promise every call site gave up its own `.clip(shape)` — but the
-     * implementation only clipped while focused, so at rest each of them drew square-cornered and
-     * snapped round the instant focus arrived.
-     *
-     * Asserted at the corner, which is the only place a missing clip shows: with the clip, the
-     * pixel just inside the node's top-left bounds lies outside the corner arc and belongs to the
-     * canvas; without it, the content's own square corner is sitting there.
-     */
+    // §6.1: focusRing owns the clip at rest too. With it, the pixel just inside the top-left
+    // bounds lies outside the corner arc and reads as canvas.
     @Test
     fun restingContentIsClippedToTheCornerRadius() {
         val resting = captureRingProbe(focused = false, radius = { PROBE_RADIUS }) {
-            // Deliberately unclipped and edge-to-edge: the whole question is whether the
-            // modifier masks a child that does not mask itself.
+            // Unclipped on purpose: the modifier must mask it.
             Box(Modifier.size(PROBE_SIZE).background(OPAQUE_AVATAR))
         }
 
@@ -211,17 +162,8 @@ class FocusTreatmentTest {
         )
     }
 
-    /**
-     * The separator gap is `ringWidth + restWidth` and both are unscaled, so on a control narrower
-     * than twice it the inset rect inverts. An inverted rounded rect is the *empty* path, and
-     * clipping to the empty path erases the content — silently, with no crash and no log.
-     *
-     * Asserted on the ring rather than on the content, and the ring is the only honest choice: at
-     * any size small enough to trigger the inversion, the 3dp ring covers every pixel of the
-     * control anyway, so a content assertion would fail whether the clip was right or wrong. What
-     * this pins down is that the degenerate size still *renders a treatment* instead of throwing
-     * or blanking, and it fixes the floor in a place a future change to the gap will trip over.
-     */
+    // Below twice the unscaled gap the inset rect inverts, and clipping to it erases the content
+    // silently. The 3dp ring covers the whole control here, so only the ring can be asserted.
     @Test
     fun aFocusedControlTooSmallForTheGapStillDrawsItsTreatment() {
         val focused = captureRingProbe(
@@ -244,12 +186,9 @@ class FocusTreatmentTest {
         )
     }
 
-    /** `hasError` swaps the resting hairline to `destructive`; nothing covered it before. */
     @Test
     fun theRestingBorderTurnsDestructiveOnError() {
-        // One composition, driven by state. The rule allows a single setContent, so two captures
-        // of "the same probe with one parameter changed" have to come from flipping that
-        // parameter rather than from composing twice.
+        // The rule allows a single setContent, so the second capture flips state instead.
         val hasError = mutableStateOf(false)
         composeRule.setContent {
             RingProbe(focused = false, radius = PROBE_RADIUS, hasError = hasError.value) {
@@ -266,7 +205,7 @@ class FocusTreatmentTest {
         assertDestructiveHairline("hasError", plain, errored)
     }
 
-    /** `OutlineDestructive` is a Ghost whose resting hairline is `destructive` (section 9.1). */
+    // §9.1
     @Test
     fun anOutlineDestructiveButtonRestsOnTheDestructiveHairline() {
         val variant = mutableStateOf(IglooButtonVariant.Ghost)
@@ -278,8 +217,7 @@ class FocusTreatmentTest {
         composeRule.waitForIdle()
         val outline = composeRule.onRoot().captureToImage().asAndroidBitmap()
 
-        // The label changes colour too, and it is red: without this the scan would find it and
-        // pass on a button whose hairline never changed. The hairline is the button's own edge.
+        // The red label would match too; the hairline is the button's own left edge.
         val edge = assertDestructiveHairline("OutlineDestructive", ghost, outline)
         val buttonLeft = with(composeRule.density) { PROBE_PADDING_DP.dp.roundToPx() }
         assertTrue(
@@ -288,15 +226,8 @@ class FocusTreatmentTest {
         )
     }
 
-    /**
-     * Asserts that [destructive] differs from [plain] in a red resting hairline, and returns the
-     * x at which the two first differ on the middle row.
-     *
-     * Redness, not luminance: `destructive` and `border` are close in luminance and only the hue
-     * tells them apart, which is exactly what a luminance-only assertion would miss. The reddest
-     * of the first few differing pixels is read rather than the first, which can be a faint
-     * antialiased edge that is still mostly canvas.
-     */
+    // Redness, not luminance: `destructive` and `border` differ mostly in hue. The reddest of the
+    // first few differing pixels is read, since the first can be a faint antialiased edge.
     private fun assertDestructiveHairline(case: String, plain: Bitmap, destructive: Bitmap): Int {
         val row = plain.height / 2
         val edge = (0 until plain.width).firstOrNull { x ->
@@ -316,11 +247,6 @@ class FocusTreatmentTest {
         return edge
     }
 
-    /**
-     * `IglooTextField` is the one opt-out from the focus scale, for reasons `IglooTextField.kt`
-     * spells out at length — a scaled field mis-anchors the IME and resamples its glyphs soft.
-     * Nothing asserted that the opt-out actually reached a pixel.
-     */
     @Test
     fun optingOutOfTheFocusScaleKeepsTheControlTheSameSize() {
         val scaleOnFocus = mutableStateOf(true)
@@ -353,11 +279,7 @@ class FocusTreatmentTest {
         )
     }
 
-    /**
-     * `restBorder = false` is the home hero plate's opt-out: at rest the plate is meant to be
-     * bare, so nothing may paint over the canvas. Proved against the bordered probe first — a
-     * resting border that did not reach a pixel would make the bare assertion vacuous.
-     */
+    // Proved against the bordered probe first, or the bare assertion would be vacuous.
     @Test
     fun optingOutOfTheRestingBorderLeavesTheRestingControlBare() {
         val restBorder = mutableStateOf(true)
@@ -386,7 +308,6 @@ class FocusTreatmentTest {
         )
     }
 
-    /** Whether any pixel of [capture] stands apart from the dark canvas. */
     private fun paintsOverTheCanvas(capture: Bitmap): Boolean {
         val canvas = IglooDarkColors.background.toArgbLuminance()
         for (y in 0 until capture.height) {
@@ -397,11 +318,8 @@ class FocusTreatmentTest {
         return false
     }
 
-    /**
-     * `radius.pill` is 999dp, clamped to half the shortest side so it resolves to the shape it
-     * stands for. The avatar case only exercises a square, where the clamp and the correct radius
-     * coincide; a non-square pill is where an unclamped radius would produce an invalid outline.
-     */
+    // `radius.pill` is 999dp clamped to half the short side; only a non-square control tells a
+    // clamped radius from an unclamped one.
     @Test
     fun aPillRadiusOnANonSquareControlClampsToTheShortSide() {
         val resting = captureRingProbe(
@@ -422,18 +340,13 @@ class FocusTreatmentTest {
         )
     }
 
-    /** The palette was hardcoded to dark, and the commit that added these conceded light was untested. */
     @Test
     fun theTreatmentIsVisibleInTheLightPaletteToo() {
         val (unfocused, focused) = captureBothStates(IglooButtonVariant.Primary, darkTheme = false)
         assertDiffers("Primary (light)", unfocused, focused)
     }
 
-    /**
-     * Deliberately not a bare `!=`. A treatment that only lifted the least significant bits — an
-     * elevation glow on its own measures about 1.5:1 against the canvas — would satisfy inequality
-     * while being invisible at ten feet, which is exactly the failure being guarded against.
-     */
+    // Not a bare `!=`: a glow alone measures ~1.5:1 against the canvas, invisible at ten feet.
     private fun assertDiffers(case: String, unfocused: Bitmap, focused: Bitmap) {
         var changed = 0
         var peak = 1.0
@@ -458,12 +371,7 @@ class FocusTreatmentTest {
         )
     }
 
-    /**
-     * Renders a bare [focusRing] around [content] on the theme canvas and captures it.
-     *
-     * [radius] is a lambda because the interesting radii are theme tokens, which can only be read
-     * inside composition.
-     */
+    /** [radius] is a lambda because the radii are theme tokens, readable only in composition. */
     private fun captureRingProbe(
         focused: Boolean,
         radius: @Composable () -> Dp,
@@ -486,7 +394,6 @@ class FocusTreatmentTest {
         return composeRule.onRoot().captureToImage().asAndroidBitmap()
     }
 
-    /** A bare [focusRing] around [content], on the theme canvas with room for scale and glow. */
     @Composable
     private fun RingProbe(
         focused: Boolean,
@@ -525,7 +432,6 @@ class FocusTreatmentTest {
         }
     }
 
-    /** Width in pixels of the opaque band across the middle of the current capture. */
     private fun opaqueContentWidth(): Int {
         val capture = composeRule.onRoot().captureToImage().asAndroidBitmap()
         val content = OPAQUE_AVATAR.toArgbLuminance()
@@ -536,7 +442,6 @@ class FocusTreatmentTest {
         return if (hits.isEmpty()) 0 else hits.last() - hits.first() + 1
     }
 
-    /** Renders the button unfocused, captures, gives it focus, captures again. */
     private fun captureBothStates(
         variant: IglooButtonVariant,
         darkTheme: Boolean = true,
@@ -561,15 +466,12 @@ class FocusTreatmentTest {
         darkTheme: Boolean = true,
     ) {
         IglooTheme(darkTheme = darkTheme) {
-            // Reduced motion pinned on so both captures are taken at an endpoint rather than
-            // mid-tween, and provided inside the theme, which supplies its own value from the
-            // system animator scale and would otherwise win.
+            // Reduced motion pinned so captures land at an endpoint; provided inside the theme,
+            // whose own system-scale value would otherwise win.
             CompositionLocalProvider(LocalIglooReducedMotion provides true) {
                 Box(
                     Modifier
                         .background(IglooTheme.colors.background)
-                        // Room for the scale and the glow to land clear of the button, so the
-                        // scan below reads the treatment and not the edge of the canvas.
                         .padding(PROBE_PADDING_DP.dp),
                 ) {
                     IglooButton(
@@ -623,7 +525,6 @@ class FocusTreatmentTest {
         /** Room for the scale and the glow to land clear of the probe. */
         const val PROBE_PADDING_DP = 24
 
-        /** How far past the first differing pixel a hairline's own pixels can lie. */
         const val HAIRLINE_SCAN_PX = 3
 
         /** Narrower than twice the unscaled `ringWidth + restWidth` gap. */

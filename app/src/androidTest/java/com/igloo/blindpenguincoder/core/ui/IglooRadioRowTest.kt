@@ -25,11 +25,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/**
- * The radio row's semantics contract: one merged RadioButton node per row that announces label
- * and selected state, and an inert variant that stays focusable — so a hand-wired up/down chain
- * keeps its link — while announcing disabled with no action.
- */
+// The inert variant stays focusable so a hand-wired up/down chain keeps its link.
 @RunWith(AndroidJUnit4::class)
 class IglooRadioRowTest {
 

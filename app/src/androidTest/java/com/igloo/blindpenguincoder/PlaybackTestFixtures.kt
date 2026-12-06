@@ -10,7 +10,6 @@ import com.igloo.blindpenguincoder.playback.model.PlaybackChapter
 import com.igloo.blindpenguincoder.playback.model.PlaybackMediaRef
 import com.igloo.blindpenguincoder.playback.model.VideoPlayRequest
 
-/** The two-hour "Heat" request the video player suites start from. */
 internal fun testVideoPlayRequest(
     media: PlaybackMediaRef = PlaybackMediaRef.Movie(7),
     posterUrl: String? = null,
@@ -38,7 +37,7 @@ internal fun testVideoPlayRequest(
     chapters = chapters,
 )
 
-/** The "Help!" album queue the music player suites start from; [trackCount] keeps a prefix. */
+/** [trackCount] keeps a prefix of the "Help!" album queue. */
 internal fun testAlbumPlayRequest(
     source: MusicQueueSource = MusicQueueSource.Album(albumId = 11, title = "Help!"),
     startIndex: Int = 0,

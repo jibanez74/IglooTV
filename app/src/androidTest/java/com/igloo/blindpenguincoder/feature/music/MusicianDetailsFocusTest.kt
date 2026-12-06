@@ -31,13 +31,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/**
- * The musician overlay's focus contract (design-system.md sections 6.3 and 11.5.2): opening it
- * from a musician card lands focus on Play all — held by the skeleton's stub through the load —
- * the chain walks actions → discography rail → track rows → facts panel, no direction escapes
- * into the shell, Back restores the card that led away, and an album opened from the rail or a
- * row's More replaces the overlay in the one details slot.
- */
+// §6.3, §11.5.2
 @RunWith(AndroidJUnit4::class)
 class MusicianDetailsFocusTest {
 
@@ -111,7 +105,6 @@ class MusicianDetailsFocusTest {
         composeRule.onNodeWithTag("musician_play_all").assertIsFocused()
     }
 
-    /** Under a screen reader the page lands on the hero summary; Play all is one press down. */
     @Test
     fun underAScreenReaderThePageLandsOnTheHeroSummary() {
         setShellContent(
@@ -173,7 +166,6 @@ class MusicianDetailsFocusTest {
         composeRule.onNodeWithTag("track_play_953").performKeyInput { pressKey(Key.DirectionDown) }
         composeRule.onNodeWithTag("musician_details_facts").assertIsFocused()
 
-        // Up from the first row re-enters the rail on the card it remembered.
         composeRule.onNodeWithTag("track_play_951").requestFocus()
         composeRule.onNodeWithTag("track_play_951").performKeyInput { pressKey(Key.DirectionUp) }
         composeRule.onNodeWithTag("musician_album_12").assertIsFocused()

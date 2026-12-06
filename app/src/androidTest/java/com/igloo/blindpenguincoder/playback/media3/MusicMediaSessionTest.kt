@@ -28,13 +28,8 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.ByteArrayOutputStream
 
-/**
- * The album session's contract with the system (design-system.md section 11.8.2), on a real
- * player: the now-playing metadata is per track and follows the queue with no manual update
- * code, the system's SKIP buttons move the queue rather than seek, and two sessions coexist —
- * on error-Retry the replacement engine is constructed before the old one's disposal releases
- * it, which throws unless ids differ.
- */
+// §11.8.2. On error-Retry the replacement engine is built before the old one is released, which
+// throws unless the session ids differ.
 @RunWith(AndroidJUnit4::class)
 class MusicMediaSessionTest {
 
@@ -48,11 +43,6 @@ class MusicMediaSessionTest {
         coverUrl: String? = "https://i.scdn.co/image/help.jpg",
     ) = testAlbumPlayRequest(trackCount = 2, artistName = artistName, coverUrl = coverUrl)
 
-    /**
-     * A real player and session over a TEST-NET address that never answers, so the queue's
-     * shape is exercised without any decoding: every assertion here is about the playlist and
-     * the session, neither of which needs a byte of audio.
-     */
     private fun buildSession(): Pair<MediaSession, ExoPlayer> {
         val request = album()
         return releases.track(
@@ -91,7 +81,6 @@ class MusicMediaSessionTest {
         assertEquals("https://i.scdn.co/image/help.jpg", first.artworkUri.toString())
         assertEquals(MediaMetadata.MEDIA_TYPE_MUSIC, first.mediaType)
 
-        // The album page's rule: a missing artist or cover is absent, never an empty string.
         val bare = album(artistName = null, coverUrl = null)
         assertNull(musicMediaMetadata(bare.tracks[0], bare.tracks[0].coverUrl).artist)
         assertNull(musicMediaMetadata(bare.tracks[0], bare.tracks[0].coverUrl).artworkUri)
@@ -143,7 +132,6 @@ class MusicMediaSessionTest {
         val cover = loader.loadBitmap(Uri.parse("https://i.scdn.co/image/wide.png")).get()
 
         assertTrue("decoded ${cover.width} px wide, over the $cap px cap", cover.width <= cap)
-        // Subsampled by the smallest power of two that fits, never shrunk past it.
         assertTrue("decoded ${cover.width} px wide, under half the $cap px cap", cover.width * 2 > cap)
     }
 

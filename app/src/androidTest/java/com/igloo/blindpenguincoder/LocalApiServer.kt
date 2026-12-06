@@ -8,7 +8,6 @@ import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.CountDownLatch
 import kotlin.concurrent.thread
 
-/** What `POST /quick-connect/initiate` does, switchable mid-test. */
 sealed interface QuickConnectInitiate {
     /** Holds the connection open so the pairing phase rests at `RequestingCode`. */
     data object Hang : QuickConnectInitiate
@@ -16,35 +15,22 @@ sealed interface QuickConnectInitiate {
     /** Answers 500, which the pairing loop treats as non-retryable: `Failed` immediately. */
     data object Fail : QuickConnectInitiate
 
-    /** Issues [code] with a 1s poll interval so redeem outcomes land fast. */
     data class Code(val code: String) : QuickConnectInitiate
 }
 
-/**
- * A canned Igloo API on the device's loopback, for gates that cannot be reached without one.
- *
- * The PIN gate is published from the server's `has_pin` rather than the vault's copy, and the
- * quick-connect phase is the server's answer to `initiate` — so no amount of seeding puts those
- * screens in a chosen state with the server unreachable. Which is the point of those designs,
- * and inconvenient here. Only the routes the tested screens call are implemented; anything else
- * answers 404 loudly rather than pretending.
- *
- * Each connection is handled on its own thread so a deliberately hanging route (see
- * [QuickConnectInitiate.Hang]) never stalls the requests behind it.
- */
+// The PIN gate and the Quick Connect phase come from the server, so seeding alone can't reach
+// them. One thread per connection, so a hanging route never stalls the requests behind it.
 class LocalApiServer(private val hasPin: Boolean = true) {
 
     private val socket = ServerSocket(0)
     private val closed = CountDownLatch(1)
 
-    /** Whether the next `POST /user/pin/verify` accepts the digits. */
     @Volatile
     var pinValid: Boolean = false
 
     @Volatile
     var quickConnectInitiate: QuickConnectInitiate = QuickConnectInitiate.Hang
 
-    /** Whether `POST /quick-connect/redeem` approves (with a token) or stays pending. */
     @Volatile
     var quickConnectRedeemApproved: Boolean = false
 
@@ -52,7 +38,6 @@ class LocalApiServer(private val hasPin: Boolean = true) {
 
     private val requested = ConcurrentLinkedQueue<String>()
 
-    /** Every path asked for so far, so a test can assert on what was *not* loaded. */
     val requestedPaths: List<String> get() = requested.toList()
 
     fun clearRequestLog() = requested.clear()
@@ -85,8 +70,6 @@ class LocalApiServer(private val hasPin: Boolean = true) {
             path.endsWith("/auth/user") -> authUserJson()
             path.endsWith("/user/pin/verify") -> """{"error":false,"data":{"valid":$pinValid}}"""
             path.endsWith("/quick-connect/initiate") -> when (val behavior = quickConnectInitiate) {
-                // Held open until the server closes; the client sees no response at all, so the
-                // screen rests at "Requesting pairing code" for the whole test.
                 QuickConnectInitiate.Hang -> {
                     closed.await()
                     return
@@ -104,8 +87,7 @@ class LocalApiServer(private val hasPin: Boolean = true) {
             } else {
                 """{"error":false,"data":{"status":"pending"}}"""
             }
-            // The home rails load behind every authenticated gate; an empty library is the
-            // cleanest true state for tests that only assert on the shell.
+            // The home rails load behind every authenticated gate.
             path.endsWith("/movies/latest") -> """{"error":false,"data":{"movies":[]}}"""
             path.endsWith("/continue-watching") -> """{"error":false,"data":{"items":[]}}"""
             path.endsWith("/tmdb/movies/in-theaters") -> """{"error":false,"data":{"movies":[]}}"""
@@ -132,11 +114,7 @@ class LocalApiServer(private val hasPin: Boolean = true) {
         }
     }
 
-    /**
-     * Returns the request path, having consumed the headers and any body. The body has to be read
-     * even though nothing here inspects it: leaving it in the socket makes the close look like a
-     * reset to the client, which surfaces as a network error rather than the response just sent.
-     */
+    // The body must be read: left in the socket, the close looks like a reset to the client.
     private fun readRequest(input: InputStream): String {
         val requestLine = input.readLine()
         var contentLength = 0
@@ -161,11 +139,7 @@ class LocalApiServer(private val hasPin: Boolean = true) {
         return line.toString()
     }
 
-    /**
-     * `avatar` carries an uploaded relative path rather than null, so the gates that sign in
-     * exercise the shape that used to fail: it is what the server actually stores, and what
-     * `serverImageUrl` has to resolve before the rail can render it.
-     */
+    // A relative avatar path, as the server stores it, which `serverImageUrl` has to resolve.
     private fun authUserJson() = """
         {"error":false,"data":{"user":{
             "id":1,"name":"Jose","email":"jose@example.com","is_admin":false,

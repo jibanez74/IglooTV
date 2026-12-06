@@ -51,14 +51,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/**
- * What the show page says to TalkBack (design-system.md sections 11.4.3 and 12): the metadata
- * chips are one sentence, Play/Resume and the episode cards name their episode and offer the press
- * as a short action, the extra-video cards — which cannot act yet — announce none, the season
- * chips carry their selection and what pressing does, the hero's notice and Retry card speak
- * politely, and the prose a d-pad passes by is reachable as reading stops while a screen reader
- * runs.
- */
+// §11.4.3, §12
 @RunWith(AndroidJUnit4::class)
 class ShowDetailsAccessibilityTest {
 
@@ -107,7 +100,6 @@ class ShowDetailsAccessibilityTest {
         composeRule.waitForIdle()
     }
 
-    /** A pane-title change is spoken, so the loaded page names the show, not a generic frame. */
     @Test
     fun thePaneAnnouncesTheShowOnceLoaded() {
         setContent(testShowDetailsState(details = DetailsState.Loading))
@@ -145,8 +137,6 @@ class ShowDetailsAccessibilityTest {
     fun theMetadataChipsAreOneAnnouncement() {
         setContent()
 
-        // A run of two-character announcements would be noise; the row speaks the one sentence
-        // the view model composed.
         composeRule
             .onNodeWithContentDescription(
                 "Rated 8.4 out of 10, TV-MA, Returning Series, 2 seasons, 5 episodes, " +
@@ -156,11 +146,6 @@ class ShowDetailsAccessibilityTest {
         composeRule.onAllNodesWithText("TV-MA").assertCountEquals(0)
     }
 
-    /**
-     * Play/Resume takes the entry focus, names its episode the way a screen reader can say it, and
-     * offers the verb alone as its action — "double-tap to Resume", not the sentence again. The
-     * press plays the hero's target, from the hero.
-     */
     @Test
     fun theHeroActionNamesItsEpisodeAndOffersItsAction() {
         setContent()
@@ -178,7 +163,6 @@ class ShowDetailsAccessibilityTest {
         assertEquals(listOf(902L to EpisodeLaunchSite.Hero), pressed)
     }
 
-    /** A press that went nowhere is explained under the hero, politely, with no focus stop. */
     @Test
     fun aPlaybackNoticeIsAPoliteLiveRegionUnderTheHero() {
         val notice = "Couldn't prepare playback: no connection."
@@ -190,13 +174,10 @@ class ShowDetailsAccessibilityTest {
             .assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.Focused))
     }
 
-    /** A failed save's card says why, politely, and its Retry names what it retries. */
     @Test
     fun theProgressRetryCardSpeaksPolitelyAndNamesItsAction() {
         setContent(progressSyncError = "Couldn't save playback progress: no connection.")
 
-        // The message is the card's own text node, under the tagged card (the player's test
-        // reads its chrome card the same way).
         composeRule
             .onAllNodesWithText("Couldn't save playback progress: no connection.", substring = true)
             .filterToOne(hasAnyAncestor(hasTestTag("details_progress_error")))
@@ -255,11 +236,6 @@ class ShowDetailsAccessibilityTest {
         composeRule.onNode(hasText("Season 1") and isHeading()).assertExists()
     }
 
-    /**
-     * One node per card, speaking everything the card draws — and, entered from outside, the
-     * rail's season first — with the press offered as "Play 2. Half Loop", which plays that
-     * episode from the rail.
-     */
     @Test
     fun episodeCardsSpeakOneSentenceAndPlayOnPress() {
         setContent()
@@ -279,7 +255,6 @@ class ShowDetailsAccessibilityTest {
                 "Season 1. Episode 1, Good News About Hell. 57 minutes, aired February 17, 2022. " +
                     "Watched. Good News About Hell, the episode",
             )
-        // The texts drawn under the still are inside the card's one node.
         composeRule.onAllNodesWithText("2. Half Loop").assertCountEquals(0)
     }
 
@@ -312,7 +287,6 @@ class ShowDetailsAccessibilityTest {
             .assertHasNoClickAction()
     }
 
-    /** The movie page's extras play; here the player is not wired yet, so they announce none. */
     @Test
     fun extraVideoCardsAnnounceNoActionOnTheShowPage() {
         setContent()
@@ -385,10 +359,7 @@ class ShowDetailsAccessibilityTest {
         ).forEach { title -> composeRule.onNode(hasText(title) and isHeading()).assertExists() }
     }
 
-    /**
-     * Section 6.3: a live region on a focus target makes TalkBack re-read it whenever focus comes
-     * or goes. On a loaded page nothing carries one.
-     */
+    // §6.3: a live region on a focus target is re-read whenever focus comes or goes.
     @Test
     fun noLoadedNodeCarriesALiveRegion() {
         setContent(spokenAccessibilityEnabled = true)
@@ -397,7 +368,7 @@ class ShowDetailsAccessibilityTest {
             .assertCountEquals(0)
     }
 
-    /** Entry focus on Play/Resume must not scroll the hero away (section 11.4.1, Focus). */
+    // §11.4.1
     @Test
     fun theHeroStaysWholeWhenPlayTakesEntryFocus() {
         setContent()
@@ -406,12 +377,9 @@ class ShowDetailsAccessibilityTest {
         composeRule.onNodeWithTag("details_hero").assertTopPositionInRootIsEqualTo(0.dp)
     }
 
-    // --- mark watched ---
-
     private fun SemanticsNodeInteraction.customActionLabels(): List<String> =
         fetchSemanticsNode().config.getOrNull(SemanticsActions.CustomActions).orEmpty().map { it.label }
 
-    /** Runs the card's one custom action, as TalkBack's actions menu would. */
     private fun SemanticsNodeInteraction.performCustomAction(label: String) {
         val action = fetchSemanticsNode().config[SemanticsActions.CustomActions].single { it.label == label }
         composeRule.runOnUiThread { action.action() }
@@ -426,7 +394,6 @@ class ShowDetailsAccessibilityTest {
         val watched = composeRule.onNodeWithTag("episode_card_901")
         assertEquals(listOf("Mark watched"), unwatched.customActionLabels())
         assertEquals(listOf("Mark unwatched"), watched.customActionLabels())
-        // The press still plays; the custom action is the second choice, not a replacement.
         assertEquals("Play 2. Half Loop", unwatched.clickActionLabel())
 
         unwatched.performCustomAction("Mark watched")
@@ -453,7 +420,6 @@ class ShowDetailsAccessibilityTest {
         composeRule.onNodeWithTag("more_menu")
             .assert(SemanticsMatcher.expectValue(SemanticsProperties.PaneTitle, "Episode options"))
         composeRule.onNodeWithTag("more_menu_item_0").assertIsFocused().assertContentDescriptionEquals("Mark watched")
-        // The body is cleared under the menu; the page's own pane stays named.
         composeRule.onNodeWithTag("episode_card_903").assertDoesNotExist()
         composeRule.onNodeWithTag("show_details")
             .assert(SemanticsMatcher.expectValue(SemanticsProperties.PaneTitle, "Severance"))

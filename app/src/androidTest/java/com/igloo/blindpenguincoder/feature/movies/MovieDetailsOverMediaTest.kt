@@ -29,16 +29,8 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/**
- * A movie page's hero with real decode outcomes. Every other instrumented suite nulls its image
- * URLs so nothing hits the network; here a fake Coil engine serves a solid-color image, or a
- * failure, for the URLs this suite opts into.
- *
- * The hero stands on the missing-media tile (section 3.2), so the over-media treatment — read
- * here as the side scrim's tag — is on from the first frame whatever the picture does. What the
- * picture's outcome decides is what lies under it: the backdrop, the poster standing in for a
- * backdrop that failed, or the tile alone.
- */
+// A fake Coil engine serves a solid image or a failure. The hero stands on the missing-media tile
+// (§3.2), so the scrim is on from the first frame whatever the picture does.
 @OptIn(DelicateCoilApi::class)
 @RunWith(AndroidJUnit4::class)
 class MovieDetailsOverMediaTest {
@@ -49,10 +41,8 @@ class MovieDetailsOverMediaTest {
     @get:Rule(order = 1)
     val composeRule = createComposeRule()
 
-    /** Requests for the poster as the backdrop's blurred stand-in; the engine answers off the UI thread. */
     private val standInLoads = AtomicInteger()
 
-    /** Successful answers for the backdrop, so a test can wait for a decode it then relies on. */
     private val backdropDecodes = AtomicInteger()
 
     @Before
@@ -131,11 +121,9 @@ class MovieDetailsOverMediaTest {
         setContent(DECODING_BACKDROP, posterUrl = POSTER)
 
         composeRule.onNodeWithTag("details_backdrop_scrim").assertExists()
-        // Wait for the backdrop's own answer: before it, nothing has had the chance to go wrong.
         composeRule.waitUntil(timeoutMillis = 5_000) { backdropDecodes.get() > 0 }
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("details_backdrop").assertExists()
-        // The poster is only a stand-in: with a backdrop on screen it is never asked for.
         assertEquals(0, standInLoads.get())
     }
 
@@ -143,8 +131,6 @@ class MovieDetailsOverMediaTest {
     fun aFailedBackdropHandsItsPlaceToThePoster() {
         setContent(FAILING_BACKDROP, posterUrl = POSTER)
 
-        // The stand-in is drawn in the backdrop's place, under the same tag, once the backdrop's
-        // load has failed; the request for it is what tells the two apart.
         composeRule.waitUntil(timeoutMillis = 5_000) { standInLoads.get() > 0 }
         composeRule.onNodeWithTag("details_backdrop").assertExists()
         composeRule.onNodeWithTag("details_backdrop_scrim").assertExists()
@@ -160,7 +146,6 @@ class MovieDetailsOverMediaTest {
             composeRule.onAllNodesWithTag("details_backdrop")
                 .fetchSemanticsNodes().isEmpty()
         }
-        // The tile is still there, so the scrim and the white words are too.
         composeRule.onNodeWithTag("details_backdrop_scrim").assertExists()
     }
 

@@ -20,14 +20,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/**
- * The auth canvas fills the panel.
- *
- * It used to be a 480dp card centred on a 960dp viewport — half the screen was the card and the
- * rest was empty background, which is what "it looks like a mobile app" meant concretely. Nothing
- * caught it, because `QuickConnectLayoutTest`'s `assertFullyOnscreen` checked top and bottom only.
- * These assertions are horizontal on purpose.
- */
+// Horizontal on purpose: `assertFullyOnscreen` checks only top and bottom.
 @RunWith(AndroidJUnit4::class)
 class AuthSurfaceLayoutTest {
 
@@ -39,8 +32,7 @@ class AuthSurfaceLayoutTest {
 
     private var safeAreaHorizontal: Dp = Dp.Unspecified
 
-    // Driven through state so one setContent covers all three scales — a compose rule accepts
-    // exactly one, the same shape WelcomeScreenLayoutTest uses.
+    // Driven through state: a compose rule accepts exactly one setContent.
     private var uiScale by mutableStateOf(UiScale.Standard)
 
     private fun setCanvas(canvas: AuthCanvas) {

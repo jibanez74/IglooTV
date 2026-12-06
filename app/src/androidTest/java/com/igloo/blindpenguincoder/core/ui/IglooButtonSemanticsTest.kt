@@ -29,12 +29,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/**
- * The button's three semantics contracts (design-system section 9.1): an actionable button is
- * one Button node whose action label is what it says; a button drawn before its action exists
- * stays a focus target that announces neither role nor action (the inert poster-card contract);
- * a disabled one announces "disabled" and leaves the focus tree.
- */
+// §9.1
 @RunWith(AndroidJUnit4::class)
 class IglooButtonSemanticsTest {
 
@@ -100,8 +95,7 @@ class IglooButtonSemanticsTest {
             .assert(SemanticsMatcher.keyNotDefined(SemanticsActions.RequestFocus))
     }
 
-    // A watch room's Watch is inert until the room's state arrives. When that came after the page,
-    // focus sat on the inert button, and the swap to a live one dropped it: focus on nothing.
+    // Swapping a focused inert button for a live one dropped focus onto nothing.
     @Test
     fun aFocusedButtonKeepsFocusWhenItsActionArrivesOrGoes() {
         var live by mutableStateOf(false)

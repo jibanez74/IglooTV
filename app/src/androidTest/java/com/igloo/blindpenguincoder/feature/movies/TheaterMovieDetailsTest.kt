@@ -32,12 +32,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/**
- * The in-theaters detail screen (design-system.md section 11.4.2): opened from the theaters rail,
- * its hero carries Play Trailer alone — no Play, Watched or Like for a movie the library does not
- * hold — the trailer player opens from it and returns focus to it, and a movie TMDB lists no
- * trailer for hands the entry anchor to the first section instead of leaving the page focus-dead.
- */
+// §11.4.2
 @RunWith(AndroidJUnit4::class)
 class TheaterMovieDetailsTest {
 
@@ -50,7 +45,6 @@ class TheaterMovieDetailsTest {
     private var detailsState by mutableStateOf(MovieDetailsUiState())
     private val engines = mutableListOf<FakeTrailerPlayerEngine>()
 
-    /** The shell with the theaters rail loaded; opening a card publishes [movie] as the page. */
     private fun setShellContent(
         movie: MovieDetailsUi = testTheaterMovieDetails(),
         // Explicit, never the ambient default: the Shield test device runs TalkBack.
@@ -63,8 +57,7 @@ class TheaterMovieDetailsTest {
                 spokenAccessibilityEnabled = spokenAccessibilityEnabled,
                 home = testHomeState(inTheaters = testTheaterMovies, latestShows = testHomeShows),
                 details = detailsState,
-                // The in-theaters page's only hero action is the trailer, which the screen
-                // opens through the host's own player callback, so this bag holds Retry alone.
+                // The trailer opens through the host's player callback, so this holds Retry alone.
                 detailsActions = MovieDetailsActions.Theater(onRetry = {}),
                 onTheaterMovieSelected = {
                     detailsState = MovieDetailsUiState(
@@ -103,7 +96,6 @@ class TheaterMovieDetailsTest {
 
         composeRule.onNodeWithTag("movie_details").assertExists()
         composeRule.onNodeWithTag("details_play_trailer").assertIsFocused()
-        // None of the library hero's actions exist: there is nothing here to play, mark, or like.
         composeRule.onNodeWithTag("details_play").assertDoesNotExist()
         composeRule.onNodeWithTag("details_watched").assertDoesNotExist()
         composeRule.onNodeWithTag("details_like").assertDoesNotExist()
@@ -135,8 +127,7 @@ class TheaterMovieDetailsTest {
 
         composeRule.pressBack()
 
-        // Focus comes back to the hero's button, not to the extras rail's card: the same video
-        // is on both, and the restore has to name the control that actually led away.
+        // The same video is on both, so the restore must name the control that led away.
         composeRule.onNodeWithTag("trailer_player").assertDoesNotExist()
         composeRule.onNodeWithTag("movie_details").assertExists()
         composeRule.onNodeWithTag("details_play_trailer").assertIsFocused()
@@ -155,7 +146,6 @@ class TheaterMovieDetailsTest {
             .performKeyInput { pressKey(Key.DirectionUp) }
         composeRule.onNodeWithTag("details_play_trailer").assertIsFocused()
 
-        // Up out of the hero is pinned: the shell is still composed underneath this overlay.
         composeRule.onNodeWithTag("details_play_trailer")
             .performKeyInput { pressKey(Key.DirectionUp) }
         composeRule.onNodeWithTag("details_play_trailer").assertIsFocused()
@@ -170,8 +160,6 @@ class TheaterMovieDetailsTest {
 
         openFromTheatersRail()
 
-        // No action row at all, so entry focus lands on the first focusable below it — and up
-        // from there stays put, because there is nothing above to return to.
         composeRule.onNodeWithTag("details_play_trailer").assertDoesNotExist()
         composeRule.onNodeWithTag("cast_card_101").assertIsFocused()
         composeRule.onNodeWithTag("cast_card_101")
@@ -184,9 +172,7 @@ class TheaterMovieDetailsTest {
         setShellContent()
         openFromTheatersRail()
 
-        // One node for the whole block, with Status between production and language — the row
-        // only a TMDB record carries (web parity) — and the heading folded in, because TV
-        // TalkBack never reaches the heading's own text node.
+        // Heading folded in: TV TalkBack never reaches the heading's own text node.
         composeRule.onNodeWithTag("details_about")
             .performScrollTo()
             .assertContentDescriptionEquals(
@@ -195,11 +181,6 @@ class TheaterMovieDetailsTest {
             )
     }
 
-    /**
-     * The gated variant of the no-trailer anchor: with a screen reader running the hero prose
-     * takes the entry anchor, as on every details page, and with no action row below it down
-     * goes straight to the Overview stop — and back up to the prose.
-     */
     @Test
     fun withNoTrailerAndAScreenReaderTheHeroProseTakesTheEntryAnchor() {
         setShellContent(
@@ -222,12 +203,8 @@ class TheaterMovieDetailsTest {
         heroInfo.assertIsFocused()
     }
 
-    /**
-     * Compose's TV bring-into-view parks a focused node 30% down the viewport. Play Trailer sits
-     * low in a bottom-anchored hero, so that rule scrolled the poster's top off the screen on
-     * entry (docs/design-system.md section 11.4.1, Focus). Focus inside the hero shows the hero
-     * whole instead, while the sections below keep the platform's pivot.
-     */
+    // §11.4.1: TV bring-into-view parks focus 30% down, which scrolled the bottom-anchored hero's
+    // top off screen on entry.
     @Test
     fun theHeroStaysWholeWhileItsActionHoldsFocus() {
         setShellContent()
@@ -238,14 +215,12 @@ class TheaterMovieDetailsTest {
         val artworkTop = composeRule.onNodeWithTag("details_hero_artwork").getUnclippedBoundsInRoot().top
         assertTrue("the poster should sit inside the safe area, not at $artworkTop", artworkTop > 0.dp)
 
-        // Down into the cast rail: the platform pivot still moves the page.
         composeRule.onNodeWithTag("details_play_trailer").performKeyInput { pressKey(Key.DirectionDown) }
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("cast_card_101").assertIsFocused()
         val heroTop = composeRule.onNodeWithTag("details_hero").getUnclippedBoundsInRoot().top
         assertTrue("the cast rail should pivot the hero up, not leave it at $heroTop", heroTop < 0.dp)
 
-        // Up again: the hero returns whole rather than parking Play Trailer 30% down.
         composeRule.onNodeWithTag("cast_card_101").performKeyInput { pressKey(Key.DirectionUp) }
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("details_play_trailer").assertIsFocused()

@@ -47,7 +47,6 @@ import com.igloo.blindpenguincoder.core.navigation.IglooDestination
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 
-/** Presses Back on the activity hosting the compose content, as the remote does, then idles. */
 internal fun ComposeContentTestRule.pressBack() {
     runOnUiThread {
         val host = ActivityLifecycleMonitorRegistry.getInstance()
@@ -58,7 +57,6 @@ internal fun ComposeContentTestRule.pressBack() {
     waitForIdle()
 }
 
-/** `setContent { IglooTheme { … } }`, the shape almost every suite composes. */
 internal fun ComposeContentTestRule.setIglooContent(content: @Composable () -> Unit) =
     setContent { IglooTheme(content = content) }
 
@@ -68,7 +66,6 @@ internal tailrec fun Context.findActivity(): Activity = when (this) {
     else -> error("The compose test host context is not an Activity")
 }
 
-/** Fails the suite unless the device is the 960dp reference viewport its layout assumes. */
 @Composable
 internal fun AssertReferenceViewport() {
     val widthDp = LocalWindowInfo.current.containerSize.width / LocalDensity.current.density
@@ -80,11 +77,9 @@ internal fun AssertReferenceViewport() {
 
 internal fun isHeading() = SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading)
 
-/** A node TalkBack announces on change without interrupting what it is saying. */
 internal fun isPoliteLiveRegion() =
     SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite)
 
-/** What TalkBack offers as "double tap to …" — it must match what the press actually does. */
 internal fun SemanticsNodeInteraction.clickActionLabel(): String? =
     fetchSemanticsNode().config.getOrNull(SemanticsActions.OnClick)?.label
 
@@ -92,16 +87,12 @@ internal fun clickActionLabelled(label: String) = SemanticsMatcher("click action
     it.config.getOrNull(SemanticsActions.OnClick)?.label == label
 }
 
-/**
- * Selects [destination] on the navigation rail. The rail's rows overflow its column at 540dp, so
- * the row is brought into view first, the way d-pad focus would bring it.
- */
+/** The rail's rows overflow its column at 540dp, so the row is scrolled into view first. */
 internal fun ComposeTestRule.openDestination(destination: IglooDestination) {
     onNodeWithContentDescription(destination.label).performScrollTo().performClick()
     waitForIdle()
 }
 
-/** Focuses the node tagged [tag], presses select on it, and waits for what that opens to settle. */
 internal fun ComposeTestRule.focusAndPress(tag: String) {
     onNodeWithTag(tag).requestFocus()
     onNodeWithTag(tag)
@@ -110,7 +101,6 @@ internal fun ComposeTestRule.focusAndPress(tag: String) {
     waitForIdle()
 }
 
-/** Displayed, and neither starting above the window nor ending below it. */
 internal fun SemanticsNodeInteraction.assertFullyOnscreen(rule: ComposeTestRule): SemanticsNodeInteraction {
     assertIsDisplayed()
     val root = rule.onRoot().getUnclippedBoundsInRoot()
@@ -122,11 +112,8 @@ internal fun SemanticsNodeInteraction.assertFullyOnscreen(rule: ComposeTestRule)
 
 internal const val VIEWPORT_TAG = "tv-viewport"
 
-/**
- * The 960x540dp panel a layout suite measures against, tagged [VIEWPORT_TAG]. Not `onRoot()`: the
- * root is the whole test-activity window. IglooTheme derives its viewport factor from the window
- * rather than from this box, so pair it with [AssertReferenceViewport].
- */
+// Not `onRoot()`, which is the whole window. IglooTheme sizes from the window, not this box, so
+// pair it with [AssertReferenceViewport].
 @Composable
 internal fun ReferenceViewport(content: @Composable BoxScope.() -> Unit) {
     Box(
@@ -137,10 +124,7 @@ internal fun ReferenceViewport(content: @Composable BoxScope.() -> Unit) {
     )
 }
 
-/**
- * The themed [ReferenceViewport] a layout suite composes into. Reduced motion is pinned inside the
- * theme, which would otherwise supply the system value; ambient backdrops keep the clock busy.
- */
+// Reduced motion is pinned inside the theme, which would otherwise supply the system value.
 @Composable
 internal fun ReferenceTvPanel(
     uiScale: UiScale = UiScale.Standard,
@@ -160,7 +144,6 @@ internal fun ReferenceTvPanel(
 internal fun ComposeTestRule.viewportBounds() =
     onNodeWithTag(VIEWPORT_TAG).fetchSemanticsNode().boundsInRoot
 
-/** Displayed and inside the [ReferenceViewport]; [horizontal] adds its left and right edges. */
 internal fun SemanticsNodeInteraction.assertWithinViewport(
     rule: ComposeTestRule,
     case: String,
@@ -178,7 +161,6 @@ internal fun SemanticsNodeInteraction.assertWithinViewport(
     return this
 }
 
-/** Runs a player's auto-hide clock dry, so its chrome rests hidden over the playing video. */
 internal fun ComposeTestRule.letChromeHide() {
     mainClock.autoAdvance = false
     mainClock.advanceTimeBy(4_500)
@@ -186,11 +168,7 @@ internal fun ComposeTestRule.letChromeHide() {
     waitForIdle()
 }
 
-/**
- * What TalkBack reads is the platform tree, not Compose's semantics: whatever [collect] gathers
- * from it must be exactly [expected]. Polls, because the platform tree trails Compose's
- * semantics by an accessibility batch.
- */
+/** Polls: the platform tree TalkBack reads trails Compose's semantics by an accessibility batch. */
 internal fun <T> ComposeTestRule.assertPlatformTree(
     expected: List<T>,
     timeoutMs: Long = 5_000,

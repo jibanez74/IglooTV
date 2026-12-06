@@ -29,13 +29,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/**
- * The album detail overlay's focus contract (design-system.md sections 6.3 and 11.5.1):
- * opening it from an album card lands focus on Play Album — held by the skeleton's stub
- * through the load — Back closes it and puts focus back on the card that led away, the
- * vertical chain walks actions → track rows → facts panel keeping its column across the
- * rows' three actions, and no d-pad direction escapes into the shell still composed underneath.
- */
+// §6.3, §11.5.1
 @RunWith(AndroidJUnit4::class)
 class AlbumDetailsFocusTest {
 
@@ -64,8 +58,7 @@ class AlbumDetailsFocusTest {
         composeRule.setIglooContent {
             TestIglooApp(
                 spokenAccessibilityEnabled = spokenAccessibilityEnabled,
-                // Hero hidden so the rails own the pane's entry anchor: this suite's
-                // subject is the round trip between an album card and the overlay.
+                // Hero hidden so the rails own the pane's entry anchor.
                 home = testHomeState(latestAlbums = testAlbums, latestShows = testHomeShows),
                 albumDetails = albumDetailsState,
                 onAlbumSelected = { albumId ->
@@ -103,7 +96,6 @@ class AlbumDetailsFocusTest {
         composeRule.onNodeWithTag("album_play").assertIsFocused()
     }
 
-    /** Under a screen reader the page lands on the hero summary; Play Album is one press down. */
     @Test
     fun underAScreenReaderThePageLandsOnTheHeroSummary() {
         setShellContent(loadedState(), spokenAccessibilityEnabled = true)
@@ -122,7 +114,6 @@ class AlbumDetailsFocusTest {
 
         openAlbumCard(11)
 
-        // The stub is the screen's one focusable while loading, parked where Play Album lands.
         composeRule.onNodeWithContentDescription("Loading album details").assertIsFocused()
 
         albumDetailsState = albumDetailsState.copy(
@@ -137,8 +128,7 @@ class AlbumDetailsFocusTest {
     fun backClosesTheOverlayAndRestoresTheOriginatingCard() {
         setShellContent()
 
-        // A card that is not the rail's first: restoring the rail's entry anchor instead of
-        // the exact card that led away would still pass a weaker assertion.
+        // Not the rail's first card, so a restore to the entry anchor would fail.
         openAlbumCard(12)
         composeRule.onNodeWithTag("album_play").assertIsFocused()
 
@@ -164,13 +154,11 @@ class AlbumDetailsFocusTest {
         composeRule.onNodeWithTag("track_play_902").assertIsFocused()
         composeRule.onNodeWithTag("track_play_902")
             .performKeyInput { pressKey(Key.DirectionDown) }
-        // The chain crosses the disc boundary as if the header text were not there.
         composeRule.onNodeWithTag("track_play_903").assertIsFocused()
         composeRule.onNodeWithTag("track_play_903")
             .performKeyInput { pressKey(Key.DirectionDown) }
         composeRule.onNodeWithTag("album_details_facts").assertIsFocused()
 
-        // Up from the facts panel returns to the nearest row, not the top of the list.
         composeRule.onNodeWithTag("album_details_facts")
             .performKeyInput { pressKey(Key.DirectionUp) }
         composeRule.onNodeWithTag("track_play_903").assertIsFocused()
@@ -188,11 +176,9 @@ class AlbumDetailsFocusTest {
             .performKeyInput { pressKey(Key.DirectionRight) }
         val more = composeRule.onNodeWithTag("track_more_901")
         more.assertIsFocused()
-        // The row's right edge is pinned: the shell is composed underneath.
         more.performKeyInput { pressKey(Key.DirectionRight) }
         more.assertIsFocused()
 
-        // Down from a column lands in the same column of the next row, and up returns.
         more.performKeyInput { pressKey(Key.DirectionDown) }
         composeRule.onNodeWithTag("track_more_902").assertIsFocused()
         composeRule.onNodeWithTag("track_more_902")
@@ -201,7 +187,6 @@ class AlbumDetailsFocusTest {
         composeRule.onNodeWithTag("track_like_902")
             .performKeyInput { pressKey(Key.DirectionUp) }
         composeRule.onNodeWithTag("track_like_901").assertIsFocused()
-        // Up from any column of the first row returns to the artist chips above the list.
         composeRule.onNodeWithTag("track_like_901")
             .performKeyInput { pressKey(Key.DirectionUp) }
         composeRule.onNodeWithTag("album_artist_4").assertIsFocused()
@@ -222,7 +207,6 @@ class AlbumDetailsFocusTest {
         composeRule.onNodeWithTag("album_artist_4")
             .performKeyInput { pressKey(Key.DirectionUp) }
 
-        // The same focus memory the movie action row keeps: up lands on Shuffle, not Play.
         composeRule.onNodeWithTag("album_shuffle").assertIsFocused()
     }
 
@@ -311,8 +295,6 @@ class AlbumDetailsFocusTest {
 
         val retry = composeRule.onNodeWithContentDescription("Retry loading album details")
         retry.assertIsFocused()
-        // The screen's only focusable: every direction is pinned so a spatial search cannot
-        // land on an invisible shell card.
         retry.performKeyInput { pressKey(Key.DirectionUp) }
         retry.assertIsFocused()
         retry.performKeyInput { pressKey(Key.DirectionDown) }
@@ -323,7 +305,7 @@ class AlbumDetailsFocusTest {
         retry.assertIsFocused()
     }
 
-    /** Entry focus on Play Album must not scroll the hero away (section 11.4.1, Focus). */
+    // §11.4.1
     @Test
     fun theHeroStaysWholeWhenPlayTakesEntryFocus() {
         setShellContent()

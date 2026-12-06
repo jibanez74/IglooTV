@@ -20,11 +20,7 @@ import com.igloo.blindpenguincoder.feature.shared.AppendState
 import com.igloo.blindpenguincoder.feature.shared.PagedState
 import com.igloo.blindpenguincoder.feature.shared.PosterItem
 
-/**
- * The All view for "help": every category with more matches than rows, so each rail ends in a
- * See-all card and the tracks column in a See-all button; the rows are the other panes' own
- * fixtures so the cards carry the tags they have there.
- */
+// More matches than rows in every category, so each rail ends in See-all.
 internal val testSearchSections: List<SearchSectionUi> = listOf(
     SearchSectionUi.Movies(testMovieGridItems.take(3), total = 12),
     SearchSectionUi.Shows(testShowGridItems.take(2), total = 2),
@@ -39,11 +35,9 @@ internal val testSearchSections: List<SearchSectionUi> = listOf(
     ),
 )
 
-/** The track rows of the Tracks tab: ranked, so no letter headers. */
 internal val testSearchTrackEntries: List<TracksEntry> =
     testLibraryTracks.map { TracksEntry.Track(it.toRowUi()) }
 
-/** "help" searched and every tab loaded, the All view selected. */
 internal fun testSearchState(
     query: String = "help",
     searched: String = query.trim(),
@@ -77,12 +71,7 @@ internal val inertSearchActions = SearchActions(
     onToggleLike = {},
 )
 
-/**
- * The speech recogniser under instrumentation: a microphone cannot be driven by UiAutomation,
- * so a suite counts [starts] and [cancels] and hands the pane events with [deliver], on the UI
- * thread, as the real recogniser would. [available] off composes no button, the Fire TV
- * configuration.
- */
+// A microphone cannot be driven by UiAutomation; [available] off is the Fire TV configuration.
 internal class FakeVoiceSearch(override val available: Boolean = true) : VoiceSearch {
     var starts = 0
         private set
@@ -102,7 +91,6 @@ internal class FakeVoiceSearch(override val available: Boolean = true) : VoiceSe
                     deliver(VoiceSearchEvent.Starting)
                 }
 
-                // As the real session: a cancel during startup or listening reports itself.
                 override fun cancel() {
                     cancels += 1
                     if (active) deliver(VoiceSearchEvent.Done(VoiceSearchOutcome.Cancelled))

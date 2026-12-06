@@ -4,11 +4,6 @@ import com.igloo.blindpenguincoder.playback.media3.ENGINE_EVENT_REPLAY
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 
-/**
- * What every test-side player engine shares: the replayed event stream a test emits into, the
- * command log the chrome writes, and the release bookkeeping. Subclasses decide which commands
- * a released or backgrounded engine still records.
- */
 abstract class RecordingFakeEngine<E : Any> {
 
     private val _events = MutableSharedFlow<E>(replay = ENGINE_EVENT_REPLAY)
@@ -16,11 +11,8 @@ abstract class RecordingFakeEngine<E : Any> {
 
     val commands = mutableListOf<String>()
 
-    /**
-     * The transport traffic alone. Lifecycle notifications are excluded because registering a
-     * lifecycle observer replays the current state — every screen mount logs a "hostResumed"
-     * that transport assertions have no business being coupled to.
-     */
+    // Lifecycle notifications are excluded: registering an observer replays the current state,
+    // so every mount logs a "hostResumed".
     val playbackCommands: List<String>
         get() = commands.filterNot { it == "hostPaused" || it == "hostResumed" }
 

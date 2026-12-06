@@ -30,7 +30,6 @@ import org.junit.Assert.fail
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/** Cover failures must never enter the stream's profile-revocation bridge. */
 @RunWith(AndroidJUnit4::class)
 class MusicArtworkDataSourceTest {
     private val context = InstrumentationRegistry.getInstrumentation().targetContext
@@ -45,8 +44,7 @@ class MusicArtworkDataSourceTest {
                 val streams = bearerStreamDataSourceFactory(credentials, serverUrl, revoked::add)
                 val artwork = bearerArtworkDataSourceFactory(credentials, serverUrl)
 
-                // Prime the stream resolver with a profile, reproducing the stale identity that
-                // used to turn an unrelated external cover's 401 into profile removal.
+                // Primes the resolver with a profile, so a stray cover 401 has one to revoke.
                 openStream(streams, "${server.origin}/stream")
                 assertEquals("Bearer test-token", server.takeRequest().headers["authorization"])
 
@@ -117,7 +115,6 @@ class MusicArtworkDataSourceTest {
     }
 }
 
-/** Loopback HTTP fixture: one playable stream and rejected covers, with captured auth headers. */
 internal class MusicArtworkTestServer : Closeable {
     data class Request(val path: String, val headers: Map<String, String>)
 

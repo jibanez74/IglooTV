@@ -46,7 +46,6 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/** Pixel assertions for the modal's authored alpha reveal and single-scrim contract. */
 @RunWith(AndroidJUnit4::class)
 class IglooConfirmDialogMotionTest {
 
@@ -56,10 +55,8 @@ class IglooConfirmDialogMotionTest {
     private val density = InstrumentationRegistry.getInstrumentation()
         .targetContext.resources.displayMetrics.density
 
-    // Five cards in the top (Continue Watching) rail, so the last one lies right of both the
-    // expanded rail's overlay and the centered 480dp dialog card — the one place a scrimmed
-    // content pixel stays visible through the modal's whole reveal. Small fractions keep the
-    // sampled left sliver above the poster's bottom edge on the muted placeholder fill.
+    // Five cards, so the last lies right of both the rail overlay and the 480dp dialog: the one
+    // content pixel visible through the whole reveal.
     private val continueMovies = (
         testHomeMovies + listOf(
             PosterItem(id = 4, title = "Solaris", year = 1972, posterUrl = null),
@@ -116,8 +113,7 @@ class IglooConfirmDialogMotionTest {
                 CompositionLocalProvider(LocalIglooReducedMotion provides false) {
                     TestIglooApp(
                         signOut = signOut,
-                        // Hero hidden — a legitimate 11.3.1 state — so the sampled rail-card
-                        // bounds stay on the 540dp viewport; this test's subject is the scrim.
+                        // Hero hidden (§11.3.1) so the sampled card bounds stay on the viewport.
                         home = testHomeState(
                             continueWatching = continueMovies,
                             latestMovies = testHomeMovies,
@@ -140,9 +136,7 @@ class IglooConfirmDialogMotionTest {
         // row without making focus traversal geometry part of this pixel-only assertion.
         val signOut = composeRule.onNodeWithContentDescription("Sign out")
 
-        // The last card's poster is the placeholder's muted fill; its left sliver stays left
-        // of the centered film glyph and inside the screen even where the pane clips the
-        // peeking card.
+        // The poster's left sliver stays left of the film glyph and on screen.
         val cardBounds = composeRule.onNodeWithTag("continue_card_5").getUnclippedBoundsInRoot()
         val railDimmed = blend(
             background = IglooDarkColors.muted.toArgb(),

@@ -36,10 +36,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/**
- * What the TV Shows pane says out loud (design-system.md section 12): the "show" wording on
- * every announcement the Movies suite pins, and a card that names itself and opens its show.
- */
+// §12
 @RunWith(AndroidJUnit4::class)
 class ShowsGridAccessibilityTest {
 
@@ -71,7 +68,6 @@ class ShowsGridAccessibilityTest {
         composeRule.waitForIdle()
     }
 
-    /** One stop speaking the name and year, a button whose action opens the show's page. */
     @Test
     fun eachCardIsOneStopThatOpensItsShow() {
         setContent()
@@ -139,7 +135,6 @@ class ShowsGridAccessibilityTest {
             .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Refreshing"))
     }
 
-    /** Two tabs, each one cleared node with a Tab role; there is no Liked tab to announce. */
     @Test
     fun eachTabAnnouncesItsNameRoleSelectionAndAction() {
         setContent()
@@ -156,7 +151,6 @@ class ShowsGridAccessibilityTest {
         composeRule.onNodeWithTag("shows_tab_liked").assertDoesNotExist()
     }
 
-    /** The chip speaks the count with the right noun: "2 shows", "1 show". */
     @Test
     fun eachGenreChipAnnouncesItsNameCountSelectionAndAction() {
         setContent(

@@ -44,11 +44,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/**
- * The details overlay's focus contract (design-system.md sections 6.3 and 11.4): opening it
- * from a card lands focus on Play, Back closes it and puts focus back on the card that led
- * away, and no d-pad direction escapes into the shell still composed underneath.
- */
+// §6.3, §11.4
 @RunWith(AndroidJUnit4::class)
 class MovieDetailsFocusTest {
 
@@ -103,9 +99,6 @@ class MovieDetailsFocusTest {
         }
         composeRule.waitForIdle()
     }
-
-    // Back goes through the dispatcher BackHandler listens to; its fallback, when no handler
-    // is enabled, is what finishes the activity.
 
     private fun loadedState(movie: MovieDetailsUi = testMovieDetails()) = MovieDetailsUiState(
         openMovieId = movie.id,
@@ -172,8 +165,7 @@ class MovieDetailsFocusTest {
         composeRule.onNodeWithTag("continue_card_1").assertIsFocused()
     }
 
-    // A Play refusal's advice only works on the page that gave it, so it never follows Back home
-    // the way a failed write does: Home would show "this title" under a different billboard.
+    // A refusal's advice fits only its page: Home would show "this title" under another billboard.
     @Test
     fun backLeavesAPlayRefusalOnThePageItCameFrom() {
         setShellContent(
@@ -190,11 +182,7 @@ class MovieDetailsFocusTest {
         composeRule.onNodeWithTag("continue_card_1").assertIsFocused()
     }
 
-    /**
-     * The hero is its own call site with its own semantics, so it gets its own round trip: it
-     * announces "Open …" only once something can be opened (section 11.3.1), and Back comes
-     * home to it rather than to the first rail card.
-     */
+    // §11.3.1: the hero announces "Open …" only once something can be opened.
     @Test
     fun theHeroOpensDetailsAndBackReturnsToIt() {
         setShellContent(hero = HomeHeroState.Loaded(listOf(testHero)))
@@ -224,11 +212,7 @@ class MovieDetailsFocusTest {
         composeRule.onNodeWithTag("details_play").assertIsFocused()
     }
 
-    /**
-     * The loading and error states each have exactly one focusable, and the shell is composed
-     * behind them: an unpinned edge would walk focus onto a card nobody can see, with the ring
-     * vanishing and the remote driving invisible UI.
-     */
+    // The shell stays composed behind: an unpinned edge would walk focus onto a card nobody sees.
     @Test
     fun theLoadingAnchorNeverEscapesIntoTheShell() {
         setShellContent(MovieDetailsUiState(openMovieId = 1, details = DetailsState.Loading))
@@ -266,14 +250,11 @@ class MovieDetailsFocusTest {
 
         val play = composeRule.onNodeWithTag("details_play")
         play.assertIsFocused()
-        // Left and up off the row are pinned: the rails underneath are still composed, and a
-        // spatial search that found one would move focus to a card nobody can see.
         play.performKeyInput { pressKey(Key.DirectionLeft) }
         play.assertIsFocused()
         play.performKeyInput { pressKey(Key.DirectionUp) }
         play.assertIsFocused()
 
-        // Right walks the row to its end, and stops there.
         play.performKeyInput { pressKey(Key.DirectionRight) }
         composeRule.onNodeWithTag("details_watched").assertIsFocused()
         composeRule.onNodeWithTag("details_watched").performKeyInput { pressKey(Key.DirectionRight) }
@@ -293,9 +274,7 @@ class MovieDetailsFocusTest {
         val watched = composeRule.onNodeWithTag("details_watched")
         watched.assertIsFocused()
 
-        // A Like with no status yet is disabled, so it is not focusable and a rightward search
-        // would have to guess past the hole. Watched's hand-wired right skips straight to More,
-        // the always-present control that pins the row's right edge.
+        // A Like with no status is disabled and unfocusable; Watched's wired right skips to More.
         watched.performKeyInput { pressKey(Key.DirectionRight) }
         val more = composeRule.onNodeWithTag("details_more")
         more.assertIsFocused()
@@ -318,11 +297,9 @@ class MovieDetailsFocusTest {
         composeRule.onNodeWithTag("extra_card_201").performKeyInput { pressKey(Key.DirectionDown) }
         composeRule.onNodeWithTag("details_about").assertIsFocused()
 
-        // The last focusable on the screen: down stays put rather than falling through.
         composeRule.onNodeWithTag("details_about").performKeyInput { pressKey(Key.DirectionDown) }
         composeRule.onNodeWithTag("details_about").assertIsFocused()
 
-        // And back up the same chain.
         composeRule.onNodeWithTag("details_about").performKeyInput { pressKey(Key.DirectionUp) }
         composeRule.onNodeWithTag("extra_card_201").assertIsFocused()
         composeRule.onNodeWithTag("extra_card_201").performKeyInput { pressKey(Key.DirectionUp) }
@@ -331,12 +308,8 @@ class MovieDetailsFocusTest {
         play.assertIsFocused()
     }
 
-    /**
-     * With a spoken screen reader running the page lands on the hero prose — where TalkBack
-     * settles once the skeleton gives way, so the entry anchor is put there on purpose — and the
-     * vertical chain gains the reading stops (TV TalkBack follows input focus and never reaches
-     * plain text): down reaches the action row, then Overview and Key Crew before the cast rail.
-     */
+    // TV TalkBack follows input focus and never reaches plain text, hence the reading stops; entry
+    // lands on the hero prose, where TalkBack settles once the skeleton gives way.
     @Test
     fun theReadingStopsJoinTheChainWhileAScreenReaderRuns() {
         setShellContent(loadedState(), spokenAccessibilityEnabled = true)
@@ -345,7 +318,6 @@ class MovieDetailsFocusTest {
         val heroInfo = composeRule.onNodeWithTag("details_hero_info")
         heroInfo.assertIsFocused()
 
-        // Up from the hero prose pins; up from the action row climbs back to it.
         heroInfo.performKeyInput { pressKey(Key.DirectionUp) }
         heroInfo.assertIsFocused()
         heroInfo.performKeyInput { pressKey(Key.DirectionDown) }
@@ -353,7 +325,6 @@ class MovieDetailsFocusTest {
         play.performKeyInput { pressKey(Key.DirectionUp) }
         heroInfo.assertIsFocused()
 
-        // Down returns to the primary action, then the chain walks every section in order.
         heroInfo.performKeyInput { pressKey(Key.DirectionDown) }
         play.assertIsFocused()
         play.performKeyInput { pressKey(Key.DirectionDown) }
@@ -365,7 +336,6 @@ class MovieDetailsFocusTest {
         keyCrew.performKeyInput { pressKey(Key.DirectionDown) }
         composeRule.onNodeWithTag("cast_card_101").assertIsFocused()
 
-        // And back up the same chain.
         composeRule.onNodeWithTag("cast_card_101").performKeyInput { pressKey(Key.DirectionUp) }
         keyCrew.assertIsFocused()
         keyCrew.performKeyInput { pressKey(Key.DirectionUp) }
@@ -374,7 +344,6 @@ class MovieDetailsFocusTest {
         play.assertIsFocused()
     }
 
-    /** The stops keep the row's focus memory: up from the overview returns to the action left. */
     @Test
     fun upFromTheOverviewStopReturnsToTheLastFocusedAction() {
         setShellContent(loadedState(), spokenAccessibilityEnabled = true)
@@ -388,7 +357,6 @@ class MovieDetailsFocusTest {
         composeRule.onNodeWithTag("details_more").assertIsFocused()
     }
 
-    /** A reading stop's horizontal edges pin: the shell is still composed underneath. */
     @Test
     fun theReadingStopsPinTheirHorizontalEdges() {
         setShellContent(loadedState(), spokenAccessibilityEnabled = true)
@@ -402,11 +370,7 @@ class MovieDetailsFocusTest {
         overview.assertIsFocused()
     }
 
-    /**
-     * Up from the extras lands on the cast card the user left, not the rail's first card — the
-     * cast rail's entry requester rides its focus memory. Pinned on the second card because a
-     * regression to first-card would still pass the straight down-up walk above.
-     */
+    // Pinned on the second card: a regression to first-card would still pass a down-up walk.
     @Test
     fun upFromTheExtrasReturnsToTheLastFocusedCastCard() {
         setShellContent(loadedState())
@@ -421,7 +385,6 @@ class MovieDetailsFocusTest {
         composeRule.onNodeWithTag("cast_card_102").assertIsFocused()
     }
 
-    /** A movie with no YouTube extras chains the cast straight to About (the fallback wiring). */
     @Test
     fun aMovieWithoutExtrasStillChainsCastToAbout() {
         setShellContent(loadedState(testMovieDetails(extraVideos = emptyList())))
@@ -434,10 +397,6 @@ class MovieDetailsFocusTest {
         composeRule.onNodeWithTag("cast_card_101").assertIsFocused()
     }
 
-    /**
-     * The remaining shape of the cast rail's down wiring: with no extras and an empty About it
-     * is the page's last section, so its down edge pins rather than falling into the shell.
-     */
     @Test
     fun aMovieWhereCastIsTheLastSectionPinsItsDownEdge() {
         setShellContent(
@@ -470,10 +429,8 @@ class MovieDetailsFocusTest {
 
     @Test
     fun playIsTheOnlyFocusedControlOnceTheRowIsWalked() {
-        // Play's fill recedes while a sibling holds focus, so it stops out-shouting the ring on
-        // whatever is actually focused. The fill itself is pinned by RecessedPrimaryTest; what
-        // matters here is that the row never reports two focused controls, which is the state
-        // the recession keys off.
+        // Play's fill recedes while a sibling holds focus (pixels in RecessedPrimaryTest), keyed
+        // off the row never reporting two focused controls.
         setShellContent(loadedState())
 
         val play = composeRule.onNodeWithTag("details_play")
@@ -490,11 +447,6 @@ class MovieDetailsFocusTest {
         composeRule.onNodeWithTag("details_watched").assertIsNotFocused()
     }
 
-    /**
-     * The toggles reserve their wider label, so flipping one — by the user's own press or by
-     * the status request landing after first paint — repaints the button instead of shoving
-     * everything to its right while the eye is committed to one spot.
-     */
     @Test
     fun togglingWatchedDoesNotMoveItsSiblings() {
         setShellContent(loadedState())
@@ -513,11 +465,6 @@ class MovieDetailsFocusTest {
         assertEquals(likeBefore.right.value, likeAfter.right.value, 0.5f)
     }
 
-    /**
-     * The resume slot is reserved from first paint: the progress request lands after the hero
-     * is on screen, and marking a movie watched removes the strip — either would reflow the
-     * bottom-anchored hero under the user's eye if the slot came and went with the strip.
-     */
     @Test
     fun theHeroDoesNotMoveWhenTheResumeStripArrivesOrLeaves() {
         setShellContent(loadedState(testMovieDetails(progress = null)))
@@ -544,11 +491,7 @@ class MovieDetailsFocusTest {
         assertEquals(before.right.value, without.right.value, 0.5f)
     }
 
-    /**
-     * Up from the cast returns to the action the user left, not unconditionally to Play — the
-     * same focus memory the rail keeps for its own cards. Pinned on Like because a regression
-     * to always-Play would still pass a Play→down→up→Play walk.
-     */
+    // Pinned on Like: a regression to always-Play would still pass a Play-down-up walk.
     @Test
     fun upFromTheCastReturnsToTheLastFocusedAction() {
         setShellContent(loadedState())
@@ -562,7 +505,6 @@ class MovieDetailsFocusTest {
         composeRule.onNodeWithTag("cast_card_101").performKeyInput { pressKey(Key.DirectionUp) }
         composeRule.onNodeWithTag("details_like").assertIsFocused()
 
-        // The memory covers the whole row, More included.
         composeRule.onNodeWithTag("details_more").requestFocus()
         composeRule.onNodeWithTag("details_more").performKeyInput { pressKey(Key.DirectionDown) }
         composeRule.onNodeWithTag("cast_card_101").assertIsFocused()
@@ -581,11 +523,8 @@ class MovieDetailsFocusTest {
         composeRule.onNodeWithTag("more_menu_item_0").assertIsFocused()
     }
 
-    /**
-     * The screen-reader path composes a different screen — reading stops sit between the hero and
-     * the sections, and the covered body leaves the semantics tree entirely while the menu is up.
-     * The trigger, the entry row, the trap and the restore must be the same either way.
-     */
+    // The screen-reader path composes a different screen: reading stops, and the covered body
+    // leaves the semantics tree while the menu is up.
     @Test
     fun pressingMoreOpensTheMenuOnItsFirstItemWithAScreenReaderRunning() {
         setShellContent(loadedState(), spokenAccessibilityEnabled = true)
@@ -614,8 +553,6 @@ class MovieDetailsFocusTest {
         composeRule.onNodeWithTag("details_more").requestFocus()
         composeRule.onNodeWithTag("details_more").performKeyInput { pressKey(Key.DirectionCenter) }
 
-        // Up from the first row and the horizontals on an interior row are all pinned: the
-        // whole details screen is still composed under the menu.
         val first = composeRule.onNodeWithTag("more_menu_item_0")
         first.assertIsFocused()
         first.performKeyInput { pressKey(Key.DirectionUp) }
@@ -629,7 +566,6 @@ class MovieDetailsFocusTest {
         second.performKeyInput { pressKey(Key.DirectionRight) }
         second.assertIsFocused()
 
-        // Down from the last row stays put rather than falling through to the screen below.
         second.performKeyInput { pressKey(Key.DirectionDown) }
         val last = composeRule.onNodeWithTag("more_menu_item_2")
         last.assertIsFocused()
@@ -661,7 +597,6 @@ class MovieDetailsFocusTest {
 
         composeRule.pressBack()
 
-        // One Back spends itself on the menu; the overlay under it is untouched.
         composeRule.onNodeWithTag("movie_details").assertExists()
 
         composeRule.pressBack()
@@ -675,8 +610,7 @@ class MovieDetailsFocusTest {
         composeRule.onNodeWithTag("details_more").requestFocus()
         composeRule.onNodeWithTag("details_more").performKeyInput { pressKey(Key.DirectionCenter) }
 
-        // Item 1, Watch Together — still a stub. Item 0 opens the Playback Settings dialog,
-        // which suppresses this restore on purpose; PlaybackSettingsDialogTest covers it.
+        // Item 0 opens Playback Settings, which suppresses this restore on purpose.
         composeRule.onNodeWithTag("more_menu_item_0")
             .performKeyInput { pressKey(Key.DirectionDown) }
         composeRule.onNodeWithTag("more_menu_item_1")
@@ -692,7 +626,6 @@ class MovieDetailsFocusTest {
         composeRule.onNodeWithTag("details_more").requestFocus()
         composeRule.onNodeWithTag("details_more").performKeyInput { pressKey(Key.DirectionCenter) }
 
-        // Hidden means absent — not composed, so nothing to focus and nothing to announce.
         composeRule.onNodeWithContentDescription("Playback Settings").assertExists()
         composeRule.onNodeWithContentDescription("Watch Together").assertExists()
         composeRule.onNodeWithContentDescription("Technical Details").assertExists()
@@ -708,7 +641,6 @@ class MovieDetailsFocusTest {
         composeRule.onNodeWithTag("details_more").performKeyInput { pressKey(Key.DirectionCenter) }
 
         composeRule.onNodeWithContentDescription("Identify Movie").assertExists()
-        // Delete is the last row, after the separator.
         composeRule.onNodeWithTag("more_menu_item_4")
             .assert(
                 SemanticsMatcher.expectValue(
@@ -721,13 +653,9 @@ class MovieDetailsFocusTest {
 
     @Test
     fun theLongestResumeCaptionStaysInsideThePlayColumn() {
-        // It reads as Play's progress only if it matches Play. It used to be a sibling of the
-        // whole row capped at a fixed width, which ran it out under Watch, Like and More.
         setShellContent(loadedState(testMovieDetails(progress = subMinuteProgress)))
 
-        // Measured with focus parked elsewhere: focus scales Play 1.05x about its centre, which
-        // walks its reported left edge out by half the growth and would fail the alignment check
-        // for a reason that has nothing to do with the strip.
+        // Focus parked elsewhere: focus scales Play 1.05x about its centre, shifting its left edge.
         composeRule.onNodeWithTag("details_watched").requestFocus()
         composeRule.onNodeWithTag("details_watched").assertIsFocused()
 
@@ -744,7 +672,6 @@ class MovieDetailsFocusTest {
         assertEquals(1, captionLayouts.single().lineCount)
         assertFalse(captionLayouts.single().hasVisualOverflow)
 
-        // And it stops well short of the next control, rather than running under the whole row.
         val watched = composeRule.onNodeWithTag("details_watched").getUnclippedBoundsInRoot()
         assertTrue("the strip runs into Watch", track.right.value < watched.left.value)
     }

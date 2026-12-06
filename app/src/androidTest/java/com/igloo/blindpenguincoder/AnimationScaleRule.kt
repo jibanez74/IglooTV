@@ -3,19 +3,8 @@ package com.igloo.blindpenguincoder
 import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.rules.ExternalResource
 
-/**
- * Turns system animations off for one test class and puts the previous value back afterwards.
- *
- * The welcome screen's ambient backdrop loops forever, and an infinite animation never lets the
- * Compose test clock go idle — so a test that renders it has to disable animations first.
- * `rememberReducedMotion` reads exactly this setting and observes it live.
- *
- * Restoring matters as much as setting: `animator_duration_scale` is global device state, and
- * leaving it at 0 makes unrelated suites fail. PinEntryAccessibilityTest is sensitive to it.
- *
- * A device that had the setting unset gets it *deleted* again rather than written back as "1" —
- * writing a value the device never had is still leaving the device changed.
- */
+// An infinite animation never lets the Compose test clock idle. `animator_duration_scale` is
+// global, so it is restored after; an unset value is deleted again, not written back as "1".
 class AnimationScaleRule : ExternalResource() {
 
     private var previous: String? = null

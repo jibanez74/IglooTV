@@ -12,11 +12,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/**
- * The splash is a boot moment: it must appear at launch and must be gone once a screen has taken
- * focus. [AnimationScaleRule] keeps the welcome screen's ambient backdrop from holding the Compose
- * clock busy while these assertions wait.
- */
+// [AnimationScaleRule] keeps the welcome backdrop from holding the Compose clock busy.
 @RunWith(AndroidJUnit4::class)
 class SplashBootGateTest {
 
@@ -27,12 +23,8 @@ class SplashBootGateTest {
     @get:Rule(order = 1)
     val composeRule = createEmptyComposeRule()
 
-    /**
-     * Scoped to what a semantics query can actually see: the splash announces itself at launch and
-     * has gone silent by the time the screen beneath holds focus. It deliberately does not claim
-     * the splash is no longer *drawn* — `announce` drops at the start of the fade, so the node
-     * disappears while the pixels are still there. The visual hand-off is verified on-device.
-     */
+    // `announce` drops at the start of the fade, so the node goes while the pixels remain; only
+    // the silence is asserted here.
     @Test
     fun theSplashAnnouncesAtLaunchThenGoesSilentWithTheScreenBeneathLive() {
         clearStoredSetup()
@@ -47,7 +39,6 @@ class SplashBootGateTest {
             composeRule.waitUntil(WAIT_MILLIS) { splashNodeCount() == 0 }
             composeRule.onAllNodesWithContentDescription(SPLASH_LABEL).assertCountEquals(0)
 
-            // The point of handing off silently: TalkBack lands on the control that now has focus.
             composeRule.onNodeWithContentDescription("Get started").assertIsFocused()
         }
     }

@@ -28,7 +28,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/** Pixel assertions for the anchored menu's authored alpha reveal (section 7.2). */
+// §7.2
 @RunWith(AndroidJUnit4::class)
 class IglooMenuMotionTest {
 
@@ -95,11 +95,8 @@ class IglooMenuMotionTest {
         }
     }
 
-    /**
-     * The white canvas and dark card make the red channel a direct effective-alpha probe.
-     * Sampled inside the card's bottom-left padding — the resting rows above it are transparent
-     * over the same fill, but the focused first row and the label glyphs are not.
-     */
+    // The white canvas and dark card make the red channel an effective-alpha probe. Sampled in the
+    // card's bottom-left padding: the focused first row and the glyphs are not transparent.
     private fun revealFraction(): Float {
         val bounds = composeRule.onNodeWithTag("more_menu").getUnclippedBoundsInRoot()
         val bitmap = composeRule.onRoot().captureToImage().asAndroidBitmap()
