@@ -39,6 +39,20 @@ import com.igloo.blindpenguincoder.core.ui.IglooSkeletonTextureCell
 import com.igloo.blindpenguincoder.core.ui.requestFocusSafely
 import com.igloo.blindpenguincoder.core.ui.withRequester
 
+/** What every category grid of a tabbed pane (Music, Search) is wired to alike. */
+internal class PaneGridWiring(
+    val contentInset: PaddingValues,
+    val contentStartRequester: FocusRequester,
+    val navigationRequester: FocusRequester,
+    val returnRequester: FocusRequester,
+    val firstItemRequester: FocusRequester,
+    val upRequester: FocusRequester,
+    val focusOwnership: PaneFocusOwnership,
+    val screenReader: Boolean,
+    val onLoadMore: () -> Unit,
+    val onRetryAppend: () -> Unit,
+)
+
 /**
  * A pane's infinite-scrolling card grid (docs/design-system.md sections 11.4 and 11.5): the
  * library panes' posters and the Music pane's musician and album cards. It pages itself — within

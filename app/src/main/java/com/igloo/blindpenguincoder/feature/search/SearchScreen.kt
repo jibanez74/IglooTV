@@ -59,6 +59,7 @@ import com.igloo.blindpenguincoder.feature.shared.PaneFocusHandoffCoordinator
 import com.igloo.blindpenguincoder.feature.shared.PaneFocusOwnership
 import com.igloo.blindpenguincoder.feature.shared.PaneGrid
 import com.igloo.blindpenguincoder.feature.shared.PaneGridSkeleton
+import com.igloo.blindpenguincoder.feature.shared.PaneGridWiring
 import com.igloo.blindpenguincoder.feature.shared.PaneHeader
 import com.igloo.blindpenguincoder.feature.shared.PaneTabRow
 import com.igloo.blindpenguincoder.feature.shared.PosterItem
@@ -379,7 +380,7 @@ fun SearchScreen(
                 )
 
                 SearchContent.Populated -> {
-                    val grid = SearchGridWiring(
+                    val grid = PaneGridWiring(
                         contentInset = contentInset,
                         contentStartRequester = contentStartRequester,
                         navigationRequester = navigationRequester,
@@ -504,27 +505,13 @@ fun SearchScreen(
     }
 }
 
-/** What every category grid is wired to alike. */
-private class SearchGridWiring(
-    val contentInset: PaddingValues,
-    val contentStartRequester: FocusRequester,
-    val navigationRequester: FocusRequester,
-    val returnRequester: FocusRequester,
-    val firstItemRequester: FocusRequester,
-    val upRequester: FocusRequester,
-    val focusOwnership: PaneFocusOwnership,
-    val screenReader: Boolean,
-    val onLoadMore: () -> Unit,
-    val onRetryAppend: () -> Unit,
-)
-
 /** The Movies and TV Shows tabs: the library panes' poster grid over the search rows. */
 @Composable
 private fun SearchPosterGrid(
     tab: SearchTab,
     paged: PagedState<PosterItem>,
     memory: SearchPaneMemory,
-    wiring: SearchGridWiring,
+    wiring: PaneGridWiring,
     onItemSelected: (Long) -> Unit,
 ) {
     val kind = requireNotNull(tab.kind)
@@ -545,7 +532,7 @@ private fun <T> SearchGrid(
     tab: SearchTab,
     paged: PagedState<T>,
     memory: SearchPaneMemory,
-    wiring: SearchGridWiring,
+    wiring: PaneGridWiring,
     itemId: (T) -> Long,
     card: @Composable (item: T, modifier: Modifier) -> Unit,
 ) {
