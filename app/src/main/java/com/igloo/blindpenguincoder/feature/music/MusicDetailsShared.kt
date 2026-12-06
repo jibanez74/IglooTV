@@ -1,17 +1,13 @@
 package com.igloo.blindpenguincoder.feature.music
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
@@ -32,9 +28,6 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.isTraversalGroup
-import androidx.compose.ui.semantics.paneTitle
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.igloo.blindpenguincoder.core.design.IglooTheme
@@ -42,15 +35,14 @@ import com.igloo.blindpenguincoder.core.ui.IglooButton
 import com.igloo.blindpenguincoder.core.ui.IglooButtonVariant
 import com.igloo.blindpenguincoder.core.ui.IglooIcons
 import com.igloo.blindpenguincoder.core.ui.IglooNotice
-import com.igloo.blindpenguincoder.core.ui.IglooPinnedError
 import com.igloo.blindpenguincoder.core.ui.IglooText
 import com.igloo.blindpenguincoder.core.ui.SectionHeading
-import com.igloo.blindpenguincoder.core.ui.clearedSemanticsIf
-import com.igloo.blindpenguincoder.core.ui.rememberRefocusAfterSwap
 import com.igloo.blindpenguincoder.core.ui.requestFocusSafely
 import com.igloo.blindpenguincoder.core.ui.withRequester
 import com.igloo.blindpenguincoder.feature.shared.DetailChip
+import com.igloo.blindpenguincoder.feature.shared.DetailsScreenFrame
 import com.igloo.blindpenguincoder.feature.shared.DetailsScrollColumn
+import com.igloo.blindpenguincoder.feature.shared.DetailsState
 import com.igloo.blindpenguincoder.feature.shared.HeroArtwork
 import com.igloo.blindpenguincoder.feature.shared.TrackRow
 import com.igloo.blindpenguincoder.feature.shared.TrackRowMenu
@@ -69,18 +61,13 @@ import com.igloo.blindpenguincoder.feature.shared.rememberPlainColumnTrackRowFoc
  */
 
 /**
- * The overlay's frame: the entry anchor, the swap-capture pattern (section 11.4.1) that
- * re-lands focus on a state change only when the screen owned it, the three states, and the
- * one More menu hosted as the last child. [loaded] is the page's model once it has one and
- * [errorMessage] the full-screen error's text; with neither the [skeleton] shows. [trackRows]
- * are every row the page draws, in the order [content] composes them, so a menu opened by
- * index finds its track and returns focus to its More control on dismissal.
+ * The overlay's frame: [DetailsScreenFrame] plus the one More menu hosted as the last child.
+ * [trackRows] are every row the page draws, in the order [content] composes them, so a menu
+ * opened by index finds its track and returns focus to its More control on dismissal.
  */
 @Composable
-internal fun <T : Any> MusicDetailsScaffold(
-    stateKey: Any,
-    loaded: T?,
-    errorMessage: String?,
+internal fun <T> MusicDetailsScaffold(
+    state: DetailsState<T>,
     paneTitle: String,
     tag: String,
     trackRows: List<TrackRowUi>,
@@ -88,6 +75,7 @@ internal fun <T : Any> MusicDetailsScaffold(
     onRetry: () -> Unit,
     onGoToAlbum: ((Long) -> Unit)?,
     onGoToArtist: ((Long) -> Unit)?,
+    spokenAccessibilityEnabled: Boolean,
     modifier: Modifier = Modifier,
     skeleton: @Composable (anchorRequester: FocusRequester) -> Unit,
     content: @Composable (
@@ -97,76 +85,41 @@ internal fun <T : Any> MusicDetailsScaffold(
         onOpenMore: (Int, Rect) -> Unit,
     ) -> Unit,
 ) {
-    val colors = IglooTheme.colors
-    val entryRequester = remember { FocusRequester() }
-
-    // The hero's primary action is the first focused element on entry; while loading, the
-    // skeleton's action-slot stub holds the anchor so focus already sits where the real button
-    // will land. Requested safely because a trackless page anchors elsewhere.
-    LaunchedEffect(Unit) { entryRequester.requestFocusSafely() }
-
-    // Keyed on the state's class — a Loaded republish must not yank focus back.
-    val onScreenFocus = rememberRefocusAfterSwap(stateKey) { entryRequester.requestFocusSafely() }
     // The row whose More menu is open, and the requesters its dismissal returns focus through.
-    var trackMenu by remember(stateKey) { mutableStateOf<Pair<Int, Rect>?>(null) }
+    var trackMenu by remember(state::class) { mutableStateOf<Pair<Int, Rect>?>(null) }
     val trackRequesters = remember(trackRows.size) { List(trackRows.size) { TrackRowRequesters() } }
 
-    Box(
-        modifier = modifier
-            .fillMaxSize()
-            .background(colors.background)
-            .onFocusChanged { onScreenFocus(it.hasFocus) }
-            .semantics {
-                // The loaded pane announces the record itself; a pane-title change is spoken, so
-                // the load completing names it rather than a generic frame (section 12).
-                this.paneTitle = paneTitle
-                isTraversalGroup = true
+    DetailsScreenFrame(
+        state = state,
+        paneTitle = paneTitle,
+        tag = tag,
+        bodyTag = "${tag}_body",
+        covered = trackMenu != null,
+        retrySemanticLabel = retrySemanticLabel,
+        onRetry = onRetry,
+        spokenAccessibilityEnabled = spokenAccessibilityEnabled,
+        modifier = modifier,
+        skeleton = skeleton,
+        // Dismissal restores focus to the More that opened it, in the callback rather than an
+        // effect (section 9.3); an item that opened the other overlay leaves nothing to restore.
+        overlays = {
+            trackMenu?.let { (index, bounds) ->
+                trackRows.getOrNull(index)?.let { track ->
+                    TrackRowMenu(
+                        track = track,
+                        anchorBounds = bounds,
+                        onGoToAlbum = onGoToAlbum,
+                        onGoToArtist = onGoToArtist,
+                        onDismiss = {
+                            trackMenu = null
+                            trackRequesters.getOrNull(index)?.more?.requestFocusSafely()
+                        },
+                    )
+                }
             }
-            .testTag(tag),
-    ) {
-        // The menu is a small anchored card that occludes nothing, so the body leaves the
-        // semantics tree while it is up (the movie details rule); the tag stays outside.
-        Box(
-            modifier = Modifier
-                .testTag("${tag}_body")
-                .clearedSemanticsIf(trackMenu != null),
-        ) {
-            when {
-                loaded != null -> content(
-                    loaded,
-                    entryRequester,
-                    trackRequesters,
-                ) { index, bounds -> trackMenu = index to bounds }
-
-                errorMessage != null -> IglooPinnedError(
-                    message = errorMessage,
-                    actionText = "Retry",
-                    actionSemanticLabel = retrySemanticLabel,
-                    actionRequester = entryRequester,
-                    onAction = onRetry,
-                )
-
-                else -> skeleton(entryRequester)
-            }
-        }
-
-        // Last child, over the body. Dismissal restores focus to the More that opened it, in
-        // the callback rather than an effect (section 9.3); an item that opened the other
-        // overlay replaces this one, so its restore finds nothing and safely no-ops.
-        trackMenu?.let { (index, bounds) ->
-            trackRows.getOrNull(index)?.let { track ->
-                TrackRowMenu(
-                    track = track,
-                    anchorBounds = bounds,
-                    onGoToAlbum = onGoToAlbum,
-                    onGoToArtist = onGoToArtist,
-                    onDismiss = {
-                        trackMenu = null
-                        trackRequesters.getOrNull(index)?.more?.requestFocusSafely()
-                    },
-                )
-            }
-        }
+        },
+    ) { loaded, entryRequester ->
+        content(loaded, entryRequester, trackRequesters) { index, bounds -> trackMenu = index to bounds }
     }
 }
 

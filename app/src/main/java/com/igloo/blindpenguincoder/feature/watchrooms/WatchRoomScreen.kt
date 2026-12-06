@@ -1,11 +1,8 @@
 package com.igloo.blindpenguincoder.feature.watchrooms
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
@@ -25,9 +22,6 @@ import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.isTraversalGroup
-import androidx.compose.ui.semantics.paneTitle
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleStartEffect
 import com.igloo.blindpenguincoder.core.design.IglooTheme
@@ -39,20 +33,18 @@ import com.igloo.blindpenguincoder.core.ui.IglooButtonVariant
 import com.igloo.blindpenguincoder.core.ui.IglooConfirmDialog
 import com.igloo.blindpenguincoder.core.ui.IglooIcons
 import com.igloo.blindpenguincoder.core.ui.IglooNotice
-import com.igloo.blindpenguincoder.core.ui.IglooPinnedError
 import com.igloo.blindpenguincoder.core.ui.IglooText
 import com.igloo.blindpenguincoder.core.ui.OnClosed
 import com.igloo.blindpenguincoder.core.ui.PoliteAnnouncement
 import com.igloo.blindpenguincoder.core.ui.SectionHeading
-import com.igloo.blindpenguincoder.core.ui.clearedSemanticsIf
 import com.igloo.blindpenguincoder.core.ui.formatSpokenTime
 import com.igloo.blindpenguincoder.core.ui.formatTimecode
-import com.igloo.blindpenguincoder.core.ui.rememberRefocusAfterSwap
 import com.igloo.blindpenguincoder.core.ui.rememberSpokenAccessibilityEnabled
 import com.igloo.blindpenguincoder.core.ui.requestFocusSafely
 import com.igloo.blindpenguincoder.core.ui.withRequester
 import com.igloo.blindpenguincoder.feature.shared.DetailsHero
 import com.igloo.blindpenguincoder.feature.shared.DetailsHeroSkeleton
+import com.igloo.blindpenguincoder.feature.shared.DetailsScreenFrame
 import com.igloo.blindpenguincoder.feature.shared.DetailsScrollColumn
 import com.igloo.blindpenguincoder.feature.shared.DetailsState
 import com.igloo.blindpenguincoder.feature.shared.HeroArtwork
@@ -86,7 +78,6 @@ fun WatchRoomScreen(
     // Parameterized so tests can force both states, as the details pages do.
     spokenAccessibilityEnabled: Boolean = rememberSpokenAccessibilityEnabled(),
 ) {
-    val entryRequester = remember { FocusRequester() }
     val closeRequester = remember { FocusRequester() }
     val leaveRequester = remember { FocusRequester() }
     val editRequester = remember { FocusRequester() }
@@ -103,93 +94,76 @@ fun WatchRoomScreen(
         actions.onForeground()
         onStopOrDispose { actions.onBackground() }
     }
-    LaunchedEffect(Unit) { entryRequester.requestFocusSafely() }
-    // Keyed on the state's class: a room that moves, or a member arriving, must not pull focus
-    // back to Watch.
-    val onScreenFocus = rememberRefocusAfterSwap(state.details::class, spokenAccessibilityEnabled) {
-        entryRequester.requestFocusSafely()
-    }
-
-    Box(
-        modifier = modifier
-            .fillMaxSize()
-            .background(IglooTheme.colors.background)
-            .onFocusChanged { onScreenFocus(it.hasFocus) }
-            .semantics {
-                paneTitle = page?.title?.let { "$it watch room" } ?: "Watch room"
-                isTraversalGroup = true
-            }
-            .testTag("watch_room"),
-    ) {
+    DetailsScreenFrame(
+        state = state.details,
+        paneTitle = page?.title?.let { "$it watch room" } ?: "Watch room",
+        tag = "watch_room",
         // The confirmation is a modal: what it covers leaves the semantics tree (section 9.3).
-        Box(modifier = Modifier.clearedSemanticsIf(state.dialogOpen)) {
-            when (val details = state.details) {
-                is DetailsState.Loading -> DetailsHeroSkeleton(
-                    artworkAspect = IglooTheme.layout.posterAspect,
-                    artworkShape = RoundedCornerShape(IglooTheme.radius.lg),
-                    anchorWidth = 160.dp.scaled(),
-                    loadingLabel = "Loading watch room",
-                    anchorRequester = entryRequester,
-                    trailingStubWidths = emptyList(),
-                )
+        covered = state.dialogOpen,
+        retrySemanticLabel = "Retry loading watch room",
+        onRetry = actions.onRetry,
+        spokenAccessibilityEnabled = spokenAccessibilityEnabled,
+        modifier = modifier,
+        skeleton = { entryRequester ->
+            DetailsHeroSkeleton(
+                artworkAspect = IglooTheme.layout.posterAspect,
+                artworkShape = RoundedCornerShape(IglooTheme.radius.lg),
+                anchorWidth = 160.dp.scaled(),
+                loadingLabel = "Loading watch room",
+                anchorRequester = entryRequester,
+                trailingStubWidths = emptyList(),
+            )
+        },
+        overlays = {
+            // What another member did, for TalkBack wherever its focus is (section 12).
+            PoliteAnnouncement(state.sync.notice?.text)
 
-                is DetailsState.Error -> IglooPinnedError(
-                    message = details.message,
-                    actionText = "Retry",
-                    actionSemanticLabel = "Retry loading watch room",
-                    actionRequester = entryRequester,
-                    onAction = actions.onRetry,
-                )
-
-                is DetailsState.Loaded -> RoomContent(
-                    page = details.value,
-                    state = state,
-                    actions = actions,
-                    entryRequester = entryRequester,
-                    closeRequester = closeRequester,
-                    leaveRequester = leaveRequester,
-                    editRequester = editRequester,
-                    watchReturnRequester = watchReturnRequester,
-                    spokenAccessibilityEnabled = spokenAccessibilityEnabled,
+            if (state.confirmingClose && page != null) {
+                IglooConfirmDialog(
+                    title = "Close this watch room?",
+                    body = "This closes the room for ${page.title} and sends everyone out of it. " +
+                        "It can't be undone.",
+                    confirmText = "Close room",
+                    dismissText = "Cancel",
+                    onConfirm = actions.onConfirmClose,
+                    onDismiss = actions.onDismissClose,
+                    confirmVariant = IglooButtonVariant.Destructive,
+                    pending = state.closing,
+                    pendingText = "Closing room…",
                 )
             }
-        }
-        // What another member did, for TalkBack wherever its focus is (section 12).
-        PoliteAnnouncement(state.sync.notice?.text)
-
-        if (state.confirmingClose && page != null) {
-            IglooConfirmDialog(
-                title = "Close this watch room?",
-                body = "This closes the room for ${page.title} and sends everyone out of it. " +
-                    "It can't be undone.",
-                confirmText = "Close room",
-                dismissText = "Cancel",
-                onConfirm = actions.onConfirmClose,
-                onDismiss = actions.onDismissClose,
-                confirmVariant = IglooButtonVariant.Destructive,
-                pending = state.closing,
-                pendingText = "Closing room…",
-            )
-        }
-        if (state.confirmingLeave && page != null) {
-            IglooConfirmDialog(
-                title = "Leave this watch room?",
-                body = "You'll leave the room for ${page.title} and it drops off your list. " +
-                    "Only ${page.members.firstOrNull { it.id == page.ownerId }?.name ?: "the host"} " +
-                    "can invite you back.",
-                confirmText = "Leave room",
-                dismissText = "Cancel",
-                onConfirm = actions.onConfirmLeave,
-                onDismiss = actions.onDismissLeave,
-                confirmVariant = IglooButtonVariant.Destructive,
-                pending = state.leaving,
-                pendingText = "Leaving room…",
-            )
-        }
-        val editing = state.editing
-        if (editing != null && page != null) {
-            EditInviteesDialog(title = page.title, editing = editing, actions = actions)
-        }
+            if (state.confirmingLeave && page != null) {
+                IglooConfirmDialog(
+                    title = "Leave this watch room?",
+                    body = "You'll leave the room for ${page.title} and it drops off your list. " +
+                        "Only ${page.members.firstOrNull { it.id == page.ownerId }?.name ?: "the host"} " +
+                        "can invite you back.",
+                    confirmText = "Leave room",
+                    dismissText = "Cancel",
+                    onConfirm = actions.onConfirmLeave,
+                    onDismiss = actions.onDismissLeave,
+                    confirmVariant = IglooButtonVariant.Destructive,
+                    pending = state.leaving,
+                    pendingText = "Leaving room…",
+                )
+            }
+            val editing = state.editing
+            if (editing != null && page != null) {
+                EditInviteesDialog(title = page.title, editing = editing, actions = actions)
+            }
+        },
+    ) { loaded, entryRequester ->
+        RoomContent(
+            page = loaded,
+            state = state,
+            actions = actions,
+            entryRequester = entryRequester,
+            closeRequester = closeRequester,
+            leaveRequester = leaveRequester,
+            editRequester = editRequester,
+            watchReturnRequester = watchReturnRequester,
+            spokenAccessibilityEnabled = spokenAccessibilityEnabled,
+        )
     }
 }
 

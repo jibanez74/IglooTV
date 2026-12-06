@@ -63,9 +63,7 @@ fun MusicianDetailsScreen(
 ) {
     val loaded = (state as? DetailsState.Loaded)?.value
     MusicDetailsScaffold(
-        stateKey = state::class,
-        loaded = loaded,
-        errorMessage = (state as? DetailsState.Error)?.message,
+        state = state,
         paneTitle = loaded?.name ?: "Artist details",
         tag = "musician_details",
         trackRows = loaded?.tracks.orEmpty(),
@@ -73,6 +71,7 @@ fun MusicianDetailsScreen(
         onRetry = onRetry,
         onGoToAlbum = onOpenAlbum,
         onGoToArtist = null,
+        spokenAccessibilityEnabled = spokenAccessibilityEnabled,
         modifier = modifier,
         skeleton = { anchorRequester ->
             DetailsHeroSkeleton(

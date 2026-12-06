@@ -1,11 +1,8 @@
 package com.igloo.blindpenguincoder.feature.shows
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -20,20 +17,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.isTraversalGroup
-import androidx.compose.ui.semantics.paneTitle
-import androidx.compose.ui.semantics.semantics
 import com.igloo.blindpenguincoder.core.design.IglooTheme
 import com.igloo.blindpenguincoder.core.design.scaled
 import com.igloo.blindpenguincoder.core.ui.IglooMenu
 import com.igloo.blindpenguincoder.core.ui.IglooMenuItem
-import com.igloo.blindpenguincoder.core.ui.IglooPinnedError
 import com.igloo.blindpenguincoder.core.ui.IglooRailState
 import com.igloo.blindpenguincoder.core.ui.announcedSection
-import com.igloo.blindpenguincoder.core.ui.clearedSemanticsIf
 import com.igloo.blindpenguincoder.core.ui.rememberAnnouncedSectionColumn
 import com.igloo.blindpenguincoder.core.ui.rememberRefocusAfterSwap
 import com.igloo.blindpenguincoder.core.ui.rememberSpokenAccessibilityEnabled
@@ -42,6 +32,7 @@ import com.igloo.blindpenguincoder.feature.shared.AboutSection
 import com.igloo.blindpenguincoder.feature.shared.CastSection
 import com.igloo.blindpenguincoder.feature.shared.DetailsHero
 import com.igloo.blindpenguincoder.feature.shared.DetailsHeroSkeleton
+import com.igloo.blindpenguincoder.feature.shared.DetailsScreenFrame
 import com.igloo.blindpenguincoder.feature.shared.DetailsScrollColumn
 import com.igloo.blindpenguincoder.feature.shared.DetailsState
 import com.igloo.blindpenguincoder.feature.shared.ExtraVideosSection
@@ -110,96 +101,72 @@ fun ShowDetailsScreen(
     // and a test device with TalkBack running would otherwise pin the gate open.
     spokenAccessibilityEnabled: Boolean = rememberSpokenAccessibilityEnabled(),
 ) {
-    val colors = IglooTheme.colors
-    val entryRequester = remember { FocusRequester() }
-    // Requested safely: a page that is only prose has nothing to anchor without a screen reader.
-    LaunchedEffect(Unit) { entryRequester.requestFocusSafely() }
-    // Keyed on the state's class — a Loaded republish (a refresh) must not yank focus back.
-    val onScreenFocus = rememberRefocusAfterSwap(state.details::class, spokenAccessibilityEnabled) {
-        entryRequester.requestFocusSafely()
-    }
     var episodeMenu by remember { mutableStateOf<EpisodeMenuRequest?>(null) }
 
-    Box(
-        modifier = modifier
-            .fillMaxSize()
-            .background(colors.background)
-            .onFocusChanged { onScreenFocus(it.hasFocus) }
-            .semantics {
-                // The loaded pane announces the show itself (section 12's pane rule).
-                paneTitle = (state.details as? DetailsState.Loaded)?.value?.title ?: "Show details"
-                isTraversalGroup = true
-            }
-            .testTag("show_details"),
-    ) {
-        // The menu occludes nothing, so the body leaves the semantics tree while it is up (the
-        // movie details rule); the tag and the pane title stay outside, on the root.
-        Box(
-            modifier = Modifier.clearedSemanticsIf(episodeMenu != null),
-        ) {
-            when (val details = state.details) {
-                // Geometry-matched to the hero it stands in for: a poster and one action, so the
-                // anchor focus is sitting on is where Play/Resume lands.
-                is DetailsState.Loading -> DetailsHeroSkeleton(
-                    artworkAspect = IglooTheme.layout.posterAspect,
-                    artworkShape = RoundedCornerShape(IglooTheme.radius.lg),
-                    anchorWidth = PLAY_STUB_WIDTH.scaled(),
-                    loadingLabel = "Loading show details",
-                    anchorRequester = entryRequester,
-                    trailingStubWidths = emptyList(),
-                    belowAnchor = { ResumeProgress(progress = null, overMedia = false) },
-                )
-
-                is DetailsState.Error -> IglooPinnedError(
-                    message = details.message,
-                    actionText = "Retry",
-                    actionSemanticLabel = "Retry loading show details",
-                    actionRequester = entryRequester,
-                    onAction = actions.onRetry,
-                )
-
-                is DetailsState.Loaded -> ShowDetailsContent(
-                    show = details.value,
-                    state = state,
-                    actions = actions,
-                    onPlayEpisode = onPlayEpisode,
-                    onOpenEpisodeMenu = { episode, bounds -> episodeMenu = EpisodeMenuRequest(episode, bounds) },
-                    playReturnRequester = playReturnRequester,
-                    episodeReturnRequester = episodeReturnRequester,
-                    progressSyncError = progressSyncError,
-                    onRetryProgressSync = onRetryProgressSync,
-                    spokenAccessibilityEnabled = spokenAccessibilityEnabled,
-                    entryRequester = entryRequester,
-                )
-            }
-        }
-
-        // Last child, over the body. The row offers the opposite of what the card shows *now*,
-        // not when it was held; dismissal restores focus to that card, in the callback rather
-        // than an effect (section 9.3).
-        episodeMenu?.let { menu ->
-            val episode = (state.episodes as? IglooRailState.Loaded)?.items
-                ?.firstOrNull { it.id == menu.episode.id }
-                ?: menu.episode
-            val dismiss: () -> Unit = {
-                episodeMenu = null
-                episodeReturnRequester.requestFocusSafely()
-            }
-            IglooMenu(
-                title = "Episode options",
-                items = listOf(
-                    IglooMenuItem(
-                        label = episode.watchedToggleLabel,
-                        onSelect = {
-                            actions.onSetEpisodeWatched(episode.id, !episode.watched)
-                            dismiss()
-                        },
-                    ),
-                ),
-                anchorBounds = menu.anchorBounds,
-                onDismiss = dismiss,
+    DetailsScreenFrame(
+        state = state.details,
+        // The loaded pane announces the show itself (section 12's pane rule).
+        paneTitle = (state.details as? DetailsState.Loaded)?.value?.title ?: "Show details",
+        tag = "show_details",
+        covered = episodeMenu != null,
+        retrySemanticLabel = "Retry loading show details",
+        onRetry = actions.onRetry,
+        spokenAccessibilityEnabled = spokenAccessibilityEnabled,
+        modifier = modifier,
+        // Geometry-matched to the hero it stands in for: a poster and one action, so the anchor
+        // focus is sitting on is where Play/Resume lands.
+        skeleton = { entryRequester ->
+            DetailsHeroSkeleton(
+                artworkAspect = IglooTheme.layout.posterAspect,
+                artworkShape = RoundedCornerShape(IglooTheme.radius.lg),
+                anchorWidth = PLAY_STUB_WIDTH.scaled(),
+                loadingLabel = "Loading show details",
+                anchorRequester = entryRequester,
+                trailingStubWidths = emptyList(),
+                belowAnchor = { ResumeProgress(progress = null, overMedia = false) },
             )
-        }
+        },
+        // The row offers the opposite of what the card shows *now*, not when it was held;
+        // dismissal restores focus to that card, in the callback rather than an effect (section 9.3).
+        overlays = {
+            episodeMenu?.let { menu ->
+                val episode = (state.episodes as? IglooRailState.Loaded)?.items
+                    ?.firstOrNull { it.id == menu.episode.id }
+                    ?: menu.episode
+                val dismiss: () -> Unit = {
+                    episodeMenu = null
+                    episodeReturnRequester.requestFocusSafely()
+                }
+                IglooMenu(
+                    title = "Episode options",
+                    items = listOf(
+                        IglooMenuItem(
+                            label = episode.watchedToggleLabel,
+                            onSelect = {
+                                actions.onSetEpisodeWatched(episode.id, !episode.watched)
+                                dismiss()
+                            },
+                        ),
+                    ),
+                    anchorBounds = menu.anchorBounds,
+                    onDismiss = dismiss,
+                )
+            }
+        },
+    ) { show, entryRequester ->
+        ShowDetailsContent(
+            show = show,
+            state = state,
+            actions = actions,
+            onPlayEpisode = onPlayEpisode,
+            onOpenEpisodeMenu = { episode, bounds -> episodeMenu = EpisodeMenuRequest(episode, bounds) },
+            playReturnRequester = playReturnRequester,
+            episodeReturnRequester = episodeReturnRequester,
+            progressSyncError = progressSyncError,
+            onRetryProgressSync = onRetryProgressSync,
+            spokenAccessibilityEnabled = spokenAccessibilityEnabled,
+            entryRequester = entryRequester,
+        )
     }
 }
 

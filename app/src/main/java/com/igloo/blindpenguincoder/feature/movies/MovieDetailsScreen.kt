@@ -1,38 +1,28 @@
 package com.igloo.blindpenguincoder.feature.movies
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.isTraversalGroup
-import androidx.compose.ui.semantics.paneTitle
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.igloo.blindpenguincoder.core.design.IglooTheme
 import com.igloo.blindpenguincoder.core.design.scaled
 import com.igloo.blindpenguincoder.core.ui.IglooMenu
 import com.igloo.blindpenguincoder.core.ui.IglooMenuItem
-import com.igloo.blindpenguincoder.core.ui.IglooPinnedError
-import com.igloo.blindpenguincoder.core.ui.clearedSemanticsIf
 import com.igloo.blindpenguincoder.core.ui.rememberRefocusAfterSwap
 import com.igloo.blindpenguincoder.core.ui.rememberSpokenAccessibilityEnabled
 import com.igloo.blindpenguincoder.core.ui.requestFocusSafely
 import com.igloo.blindpenguincoder.data.model.PlaybackMode
 import com.igloo.blindpenguincoder.feature.shared.DetailsHero
 import com.igloo.blindpenguincoder.feature.shared.DetailsHeroSkeleton
+import com.igloo.blindpenguincoder.feature.shared.DetailsScreenFrame
 import com.igloo.blindpenguincoder.feature.shared.DetailsScrollColumn
 import com.igloo.blindpenguincoder.feature.shared.DetailsState
 import com.igloo.blindpenguincoder.feature.shared.ExtraVideoUi
@@ -150,123 +140,103 @@ fun MovieDetailsScreen(
     // and a test device with TalkBack running would otherwise pin the gate open.
     spokenAccessibilityEnabled: Boolean = rememberSpokenAccessibilityEnabled(),
 ) {
-    val colors = IglooTheme.colors
-    val entryRequester = remember { FocusRequester() }
     // Where the More trigger last landed, in root coordinates — the details overlay fills the
     // window, so root coordinates are also this screen's. The menu only exists once the trigger
     // has reported a position, and focus is trapped inside it while open, so the column cannot
     // scroll the anchor stale underneath it.
     var moreAnchor by remember { mutableStateOf<Rect?>(null) }
+    val library = actions is MovieDetailsActions.Library
 
-    // The hero's primary action is the first focused element on entry (section 11.4); while
-    // loading, the skeleton's action-slot stub holds the anchor so focus already sits where the
-    // real button will land. Requested safely because one state has nothing to anchor: an
-    // in-theaters movie with no trailer, no cast, no extras and no about is all prose.
-    LaunchedEffect(Unit) { entryRequester.requestFocusSafely() }
-
-    // Keyed on the state's class — a Loaded republish (a toggle, a badge arriving) must not yank
-    // focus back to the action row.
-    val onScreenFocus = rememberRefocusAfterSwap(state::class, spokenAccessibilityEnabled) {
-        entryRequester.requestFocusSafely()
-    }
-
-    Box(
-        modifier = modifier
-            .fillMaxSize()
-            .background(colors.background)
-            .onFocusChanged { onScreenFocus(it.hasFocus) }
-            .semantics {
-                // The loaded pane announces the movie itself; a pane-title change is spoken, so
-                // arriving on a loaded page (or the load completing) names the film rather than
-                // a generic frame (section 12's pane rule).
-                paneTitle = (state as? DetailsState.Loaded)?.value?.title ?: "Movie details"
-                isTraversalGroup = true
-            }
-            .testTag("movie_details"),
-    ) {
-        // clearAndSetSemantics, not hideFromAccessibility, unlike the full-screen overlays: this
-        // one has to take the covered controls *out of the semantics tree*, not merely flag them.
-        // A hidden node is still in the tree, and TalkBack for TV leaves accessibility focus
-        // parked on it — the More trigger it was sitting on when the menu opened. Nothing then
-        // moves it: the menu's first row is composed already focused, and Compose emits
-        // TYPE_VIEW_FOCUSED only for a node it has previously seen unfocused, so the reader goes
-        // silent and the remote appears dead until Back. The shell under the details overlay and
-        // the details screen under a player do not need this, because those overlays are
-        // full-screen semantics nodes: what they cover is already dropped as occluded. The menu
-        // is a small anchored card that occludes nothing.
-        //
-        // testTag stays outside the clear (the reading-stop ordering rule) so the tag survives.
-        Box(
-            modifier = Modifier
-                .testTag("details_body")
-                .clearedSemanticsIf(moreMenuOpen || playbackSettingsOpen || watchTogetherDialog != null),
-        ) {
-            DetailsBody(
-                state = state,
-                actions = actions,
-                mutationNotice = mutationNotice,
-                playbackNotice = playbackNotice,
-                progressSyncError = progressSyncError,
-                onRetryProgressSync = onRetryProgressSync,
-                spokenAccessibilityEnabled = spokenAccessibilityEnabled,
-                entryRequester = entryRequester,
-                onPlay = onPlay,
-                playReturnRequester = playReturnRequester,
-                onPlayVideo = onPlayVideo,
-                extrasReturnRequester = extrasReturnRequester,
-                heroTrailerReturnRequester = heroTrailerReturnRequester,
-                moreRequester = moreRequester,
-                onOpenMoreMenu = onOpenMoreMenu,
-                onMoreAnchorPositioned = { moreAnchor = it },
-            )
-        }
-
-        // Last child, over the body, like every overlay in the stack. Playback Settings opens
-        // the host-owned dialog below; the remaining items only close the menu until each
-        // feature lands.
-        val menuAnchor = moreAnchor
-        if (moreMenuOpen && actions is MovieDetailsActions.Library && menuAnchor != null) {
-            IglooMenu(
-                title = "More options",
-                items = buildList {
-                    add(menuItem("Playback Settings", onOpenPlaybackSettings, onDismissMoreMenu))
-                    add(menuItem("Watch Together", onOpenWatchTogether, onDismissMoreMenu))
-                    add(menuItem("Technical Details", {}, onDismissMoreMenu))
-                    if (isAdmin) {
-                        add(menuItem("Identify Movie", {}, onDismissMoreMenu))
-                        add(
-                            menuItem(
-                                "Delete Movie",
-                                {},
-                                onDismissMoreMenu,
-                            ).copy(destructive = true, separatorBefore = true),
-                        )
-                    }
+    DetailsScreenFrame(
+        state = state,
+        // The loaded pane names the film rather than a generic frame (section 12's pane rule).
+        paneTitle = (state as? DetailsState.Loaded)?.value?.title ?: "Movie details",
+        tag = "movie_details",
+        bodyTag = "details_body",
+        covered = moreMenuOpen || playbackSettingsOpen || watchTogetherDialog != null,
+        retrySemanticLabel = "Retry loading movie details",
+        onRetry = actions.onRetry,
+        spokenAccessibilityEnabled = spokenAccessibilityEnabled,
+        modifier = modifier,
+        // Geometry-matched to the row it stands in for, so the anchor focus sits on does not move
+        // when the real row lands: the in-theaters hero has one action and no resume strip.
+        skeleton = { entryRequester ->
+            val playStub = PLAY_STUB_WIDTH.scaled()
+            DetailsHeroSkeleton(
+                artworkAspect = IglooTheme.layout.posterAspect,
+                artworkShape = RoundedCornerShape(IglooTheme.radius.lg),
+                anchorWidth = playStub,
+                loadingLabel = "Loading movie details",
+                anchorRequester = entryRequester,
+                trailingStubWidths = if (library) {
+                    listOf(playStub, playStub, IglooTheme.sizes.controlHeight)
+                } else {
+                    emptyList()
                 },
-                anchorBounds = menuAnchor,
-                onDismiss = onDismissMoreMenu,
+                belowAnchor = { if (library) ResumeProgress(progress = null, overMedia = false) },
             )
-        }
-
-        // Loaded guard is belt-and-braces: the menu that opens this only exists on Loaded, and
-        // background refresh failures keep Loaded — but a state swap must decompose the dialog
-        // rather than crash a cast. The host flag then persists until details close, which is
-        // the same outcome every stale-overlay flag gets.
-        if (playbackSettingsOpen && actions is MovieDetailsActions.Library &&
-            state is DetailsState.Loaded
-        ) {
-            state.value.playbackSettings?.let { settings ->
-                PlaybackSettingsDialog(
-                    settings = settings,
-                    onSelectMode = actions.onSelectPlaybackMode,
-                    onSelectAudio = actions.onSelectAudioTrack,
-                    onSelectSubtitle = actions.onSelectSubtitle,
-                    onDismiss = onDismissPlaybackSettings,
+        },
+        overlays = {
+            val menuAnchor = moreAnchor
+            if (moreMenuOpen && actions is MovieDetailsActions.Library && menuAnchor != null) {
+                IglooMenu(
+                    title = "More options",
+                    items = buildList {
+                        add(menuItem("Playback Settings", onOpenPlaybackSettings, onDismissMoreMenu))
+                        add(menuItem("Watch Together", onOpenWatchTogether, onDismissMoreMenu))
+                        add(menuItem("Technical Details", {}, onDismissMoreMenu))
+                        if (isAdmin) {
+                            add(menuItem("Identify Movie", {}, onDismissMoreMenu))
+                            add(
+                                menuItem(
+                                    "Delete Movie",
+                                    {},
+                                    onDismissMoreMenu,
+                                ).copy(destructive = true, separatorBefore = true),
+                            )
+                        }
+                    },
+                    anchorBounds = menuAnchor,
+                    onDismiss = onDismissMoreMenu,
                 )
             }
-        }
 
-        watchTogetherDialog?.invoke()
+            // Loaded guard: a state swap must decompose the dialog rather than crash a cast.
+            if (playbackSettingsOpen && actions is MovieDetailsActions.Library &&
+                state is DetailsState.Loaded
+            ) {
+                state.value.playbackSettings?.let { settings ->
+                    PlaybackSettingsDialog(
+                        settings = settings,
+                        onSelectMode = actions.onSelectPlaybackMode,
+                        onSelectAudio = actions.onSelectAudioTrack,
+                        onSelectSubtitle = actions.onSelectSubtitle,
+                        onDismiss = onDismissPlaybackSettings,
+                    )
+                }
+            }
+
+            watchTogetherDialog?.invoke()
+        },
+    ) { movie, entryRequester ->
+        DetailsContent(
+            movie = movie,
+            mutationNotice = mutationNotice,
+            playbackNotice = playbackNotice,
+            progressSyncError = progressSyncError,
+            onRetryProgressSync = onRetryProgressSync,
+            spokenAccessibilityEnabled = spokenAccessibilityEnabled,
+            entryRequester = entryRequester,
+            actions = actions,
+            onPlay = onPlay,
+            playReturnRequester = playReturnRequester,
+            onPlayVideo = onPlayVideo,
+            extrasReturnRequester = extrasReturnRequester,
+            heroTrailerReturnRequester = heroTrailerReturnRequester,
+            moreRequester = moreRequester,
+            onOpenMoreMenu = onOpenMoreMenu,
+            onMoreAnchorPositioned = { moreAnchor = it },
+        )
     }
 }
 
@@ -284,77 +254,6 @@ private fun menuItem(
         dismiss()
     },
 )
-
-@Composable
-private fun DetailsBody(
-    state: DetailsState<MovieDetailsUi>,
-    actions: MovieDetailsActions,
-    mutationNotice: String?,
-    playbackNotice: String?,
-    progressSyncError: String?,
-    onRetryProgressSync: () -> Unit,
-    spokenAccessibilityEnabled: Boolean,
-    entryRequester: FocusRequester,
-    onPlay: () -> Unit,
-    playReturnRequester: FocusRequester,
-    onPlayVideo: (ExtraVideoUi, VideoLaunchSite) -> Unit,
-    extrasReturnRequester: FocusRequester,
-    heroTrailerReturnRequester: FocusRequester,
-    moreRequester: FocusRequester,
-    onOpenMoreMenu: () -> Unit,
-    onMoreAnchorPositioned: (Rect) -> Unit,
-) {
-    when (state) {
-        // Geometry-matched to the row it stands in for: the in-theaters hero carries one action
-        // and no resume strip; the library hero's Play sits over the resume strip, followed by
-        // Watched, Like and the square More trigger. A stand-in of the wrong shape would move
-        // the anchor focus is sitting on when the real row lands.
-        is DetailsState.Loading -> {
-            val library = actions is MovieDetailsActions.Library
-            val playStub = PLAY_STUB_WIDTH.scaled()
-            DetailsHeroSkeleton(
-                artworkAspect = IglooTheme.layout.posterAspect,
-                artworkShape = RoundedCornerShape(IglooTheme.radius.lg),
-                anchorWidth = playStub,
-                loadingLabel = "Loading movie details",
-                anchorRequester = entryRequester,
-                trailingStubWidths = if (library) {
-                    listOf(playStub, playStub, IglooTheme.sizes.controlHeight)
-                } else {
-                    emptyList()
-                },
-                belowAnchor = { if (library) ResumeProgress(progress = null, overMedia = false) },
-            )
-        }
-
-        is DetailsState.Error -> IglooPinnedError(
-            message = state.message,
-            actionText = "Retry",
-            actionSemanticLabel = "Retry loading movie details",
-            actionRequester = entryRequester,
-            onAction = actions.onRetry,
-        )
-
-        is DetailsState.Loaded -> DetailsContent(
-            movie = state.value,
-            mutationNotice = mutationNotice,
-            playbackNotice = playbackNotice,
-            progressSyncError = progressSyncError,
-            onRetryProgressSync = onRetryProgressSync,
-            spokenAccessibilityEnabled = spokenAccessibilityEnabled,
-            entryRequester = entryRequester,
-            actions = actions,
-            onPlay = onPlay,
-            playReturnRequester = playReturnRequester,
-            onPlayVideo = onPlayVideo,
-            extrasReturnRequester = extrasReturnRequester,
-            heroTrailerReturnRequester = heroTrailerReturnRequester,
-            moreRequester = moreRequester,
-            onOpenMoreMenu = onOpenMoreMenu,
-            onMoreAnchorPositioned = onMoreAnchorPositioned,
-        )
-    }
-}
 
 @Composable
 private fun DetailsContent(
