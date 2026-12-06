@@ -1,156 +1,143 @@
 # Igloo TV
 
-IglooTV is an Android TV and Fire TV client for [Igloo](https://github.com/jibanez74/Igloo),
-a self-hosted media center. Built with Kotlin and Jetpack Compose for TV, it connects to your
-Igloo server so you can browse and play your library using a TV remote.
+Igloo TV is a Kotlin and Jetpack Compose app for Android TV, Google TV, and Fire TV. Use your
+remote's D-pad to browse your library, search for something to watch, and pick up where you left
+off on your self-hosted [Igloo media server](https://github.com/jibanez74/Igloo).
 
-## Features and status
-
-- Browse Home, Movies, TV Shows, and Music, including movie, show, album, and musician details,
-  with a show's seasons and episodes.
-- Play movies from their page and episodes from a show's page or Home's Continue Watching
-  section, with Direct or server-produced HLS playback, audio/subtitle selection, and saved
-  watch progress.
-- Play music from albums, musicians, or the track library, including shuffle.
-- Watch together: create a room from a movie, join one, change who is invited, or leave.
-- Sign in with Quick Connect or email/password, save multiple household profiles, and unlock
-  PIN-protected profiles. Sign-out applies to the selected profile.
-- Navigate with a D-pad and remote, with focus treatments and TalkBack support.
-
-**Development is ongoing; the app is pre-production.** On the show details page the extra videos
-do not play yet. Settings is a
-placeholder destination. Playlists, music
-play-stat reporting, and background music playback are also unfinished. See
-[known issues](docs/known-issues.md) for more context.
-
-## Requirements
-
-- A running [Igloo server](https://github.com/jibanez74/Igloo) reachable from the TV, and an
-  account on that server. The server is set up separately.
-- An Android TV / Google TV device or emulator, or a compatible Fire TV device, running API 28
-  (Android 9) or later. Use a TV system image for an emulator.
-- Android Studio compatible with the Android Gradle Plugin in
-  [the version catalog](gradle/libs.versions.toml).
-- JDK 17 or a newer JDK compatible with the Gradle wrapper and Android Gradle Plugin. Java source
-  and target compatibility are 17; AGP's minimum is documented in its
-  [compatibility requirements](https://developer.android.com/build/releases/agp-9-5-0-release-notes#compatibility).
-- Android SDK Platform 37 and SDK Build-Tools, plus Android SDK Platform-Tools (`adb`). Install
-  Android Emulator and a TV system image if using an emulator.
-- Git to clone the repository.
-
-The build uses `compileSdk = 37`, `targetSdk = 37`, and `minSdk = 28`. Build settings live in
-[app/build.gradle.kts](app/build.gradle.kts); dependency versions live in the version catalog.
-Use the included Gradle 9.8.2 wrapper with AGP 9.5.0 and the built-in Kotlin compiler
-resolved to 2.4.21, matching the Compose and serialization plugins. JDK/JVM 17 remains supported.
-This toolchain is newer than Kotlin's [fully tested compatibility range](https://kotlinlang.org/docs/gradle-configure-project.html);
-run the full build and tests when changing it.
+**Igloo TV is in pre-production.**
 
 ## Build and run
 
+### Prerequisites
+
+- Git and JDK 17. Use JDK 17 for both Android Studio and command-line builds.
+  [Android Gradle Plugin compatibility](https://developer.android.com/build/releases/agp-9-5-0-release-notes#compatibility)
+- Android SDK Platform 37 to build the app, plus SDK Build-Tools and Platform-Tools (`adb`).
+- A TV target running API 28 or later. Use an Android TV or Google TV device, a compatible Fire TV
+  device, or a TV emulator. For an emulator, install Android Emulator and a TV system image.
+- A running Igloo server reachable from the TV and an account on that server.
+
+The [version catalog](gradle/libs.versions.toml) pins the Android Gradle Plugin and dependencies.
+The [Gradle wrapper configuration](gradle/wrapper/gradle-wrapper.properties) pins Gradle.
+
+Clone the repository and enter its root directory.
+
+```bash
+git clone https://github.com/jibanez74/IglooTV.git
+cd IglooTV
+```
+
 ### Android Studio
 
-1. Clone the repository:
-
-   ```bash
-   git clone https://github.com/jibanez74/IglooTV.git
-   cd IglooTV
-   ```
-
-2. In Android Studio, choose **Open** and select the `IglooTV` directory.
-3. Open **SDK Manager** and install Android SDK Platform 37, SDK Build-Tools, and Platform-Tools.
-   For an emulator, also install Android Emulator and create an Android TV / Google TV AVD in
-   **Device Manager**, using an API level of at least 28.
-4. In **Settings → Build, Execution, Deployment → Build Tools → Gradle**, select a compatible
-   **Gradle JDK** (see Requirements). Let Gradle sync finish and install any requested SDK components.
-5. Start the TV emulator, or enable debugging on your physical TV and connect it with `adb`.
-   Accept the debugging authorization prompt on the device.
-6. Select the **app** run configuration and your TV target, then click **Run**.
-
-Once the app opens, continue with [First launch](#first-launch).
+1. Open the `IglooTV` directory in Android Studio. Use a release that supports the project's Android
+   Gradle Plugin.
+2. Install the SDK components in **SDK Manager**, select JDK 17 as the **Gradle JDK**, and let
+   Gradle sync finish.
+3. Create and start a TV emulator in **Device Manager**, or enable debugging on your physical TV
+   and connect it with `adb`. Accept the debugging authorization prompt if one appears.
+4. Select the **app** run configuration and your TV target, then click **Run**.
 
 ### Command line
 
-After cloning and installing the prerequisites above, run these commands from the repository root.
-Set `JAVA_HOME` to your compatible JDK and put the SDK's `platform-tools` directory on `PATH`.
-Android Studio normally records your SDK location in the untracked `local.properties` file;
-without it, set `ANDROID_HOME` to your Android SDK directory.
+From the repository root, point `JAVA_HOME` at JDK 17 and add the SDK's `platform-tools` directory
+to `PATH`. If Android Studio hasn't set `sdk.dir` in `local.properties`, set `ANDROID_HOME` to your
+SDK directory. Start your TV emulator or connect your TV with debugging enabled.
 
 ```bash
 adb devices
-./gradlew :app:assembleDebug
-adb install -r -t app/build/outputs/apk/debug/app-debug.apk
-adb shell am start -n com.igloo.blindpenguincoder/.MainActivity
 ```
 
-Start the emulator or connect the TV before running `adb devices`; it should show a target with
-status `device`. If several targets are connected, use `adb -s <serial>` for each device command.
-On Windows, use `gradlew.bat` in place of `./gradlew`.
+Copy the serial of your TV target from the row marked `device` and replace `emulator-5554` below.
 
-The debug APK is written to `app/build/outputs/apk/debug/app-debug.apk`.
-The install command updates an existing installation while retaining its local data.
-
-## First launch
-
-1. Continue through the welcome screen and enter your Igloo server address, including its scheme
-   (`http://` or `https://`) and port if needed. The app checks the server before continuing.
-   On Android 17 / API 37 or later, allow **Nearby devices** when connecting to a LAN server.
-   Earlier Android versions do not request this permission.
-2. On **Quick Connect**, scan the QR code or open the displayed address in a browser. Sign in
-   to Igloo's Account settings if asked, then enter and approve the six-character TV code.
-   Alternatively, choose **Use email & password instead** to sign in on the TV.
-3. Enter your profile PIN if prompted, then browse your library.
-
-For an Android Emulator connecting to a server on your development computer, use `10.0.2.2` as
-the host address. For example, **if your server listens on port 8080**:
-
-```text
-http://10.0.2.2:8080
+```bash
+serial=emulator-5554
+./gradlew :app:assembleDebug &&
+  adb -s "$serial" install -r -t app/build/outputs/apk/debug/app-debug.apk &&
+  adb -s "$serial" shell am start -n com.igloo.blindpenguincoder/.MainActivity
 ```
 
-Port `8080` is only an example; use your server's actual port. `localhost` and `127.0.0.1` inside
-the emulator refer to the emulator itself.
+The `-r` flag keeps the app's local data when updating an existing install. These examples use
+Bash. For Gradle commands in Windows Command Prompt, use `gradlew.bat` in place of `./gradlew`.
 
-On a physical TV, use a LAN IP address or hostname reachable from that device, with the server's
-actual port. Check server binding and firewall rules if it only accepts connections from the
-development computer. Both HTTP and HTTPS are supported; HTTPS needs a certificate trusted by
-the device. The server address is saved in the app, with no build-time URL to configure.
+Once the app opens, [connect and sign in](#connect-and-sign-in).
 
-If local network permission is denied, Igloo keeps the server address and saved profiles.
-Choose **Retry** to ask again, **Open Settings** to allow Nearby devices (including after a
-permanent denial), or **Use another server** to enter a public internet server, which does not
-need LAN permission. Returning from Settings rechecks the permission and resumes pending
-connections once. Players retain their position and keep the existing pause-on-background
-behavior. This permission covers API requests, artwork, direct streams, HLS, and music.
+### Unit tests and lint
 
-## Troubleshooting
+```bash
+./gradlew :app:testDebugUnitTest
+./gradlew :app:lintDebug
+```
 
-- **SDK not found or Gradle fails on Java configuration:** Check the Gradle JDK in Android Studio
-  and `JAVA_HOME` in your terminal. Confirm SDK Platform 37 and the requested Build-Tools are
-  installed, and that `local.properties` (`sdk.dir`) or `ANDROID_HOME` points to the SDK.
-- **No target in Android Studio or `adb devices`:** Boot the TV AVD, or enable debugging on the
-  TV and connect it. Accept the device authorization prompt if the status is `unauthorized`.
-  Select the intended serial if multiple devices are listed.
-- **Installation or target compatibility problems:** Use a TV target running API 28 or later.
-  The manifest requires `android.software.leanback`; phones, tablets, and generic emulator images
-  are outside the supported targets.
-- **Local server blocked on Android 17 or later:** Allow Nearby devices in the app's permission
-  settings, then return to Igloo. Local IP addresses, `.local` names, and other hostnames resolving
-  to a LAN address need this permission for both HTTP and HTTPS. Public servers remain available.
-- **Server check or sign-in cannot connect:** Verify the URL and port, that the server is running,
-  and that the TV can reach it. Use `10.0.2.2` for the emulator's host computer and a reachable
-  LAN address or hostname for a physical TV. Check firewall, DNS/VPN access, and HTTPS trust.
+## Connect and sign in
 
-## Further reading
+1. Choose **Get started** and enter your **Server address**, including `http://` or `https://` and
+   the port if needed. Choose **Connect** to check and save the address.
 
-- [Design system](docs/design-system.md): visual and interaction specifications.
-- [Known issues](docs/known-issues.md).
+   - On a **TV emulator**, use `10.0.2.2` for a server on the development computer, for example
+     `http://10.0.2.2:8080` if the server listens on port 8080.
+   - On a **physical TV**, use a LAN IP address or hostname the TV can reach, with your server's port.
+
+2. On Android 17 (API 37) and later, allow **Nearby devices** when prompted for access to a server
+   on your local network. [Android 17 local network permission](https://developer.android.com/about/versions/17/behavior-changes-17#local-network-protection-permission)
+3. To sign in with **Quick Connect**, scan the QR code or open the displayed address in a browser.
+   Sign in if prompted, then enter the six-character TV code under **Quick Connect** in Igloo's
+   **Account** settings. Choose **Continue**, then **Approve device**. If the emulator displays a
+   `10.0.2.2` address, open `/settings/account` using the server address reachable from your browser,
+   such as `http://localhost:8080/settings/account` on the development computer.
+
+   To sign in directly on the TV, choose **Use email & password instead**.
+
+4. Enter your profile PIN if prompted.
+
+### Troubleshooting
+
+- **Gradle can't find or use Java.** Check that the IDE's **Gradle JDK** or the terminal's `JAVA_HOME`
+  points to JDK 17.
+- **SDK or platform missing.** Check the SDK path in `local.properties` or `ANDROID_HOME`, then
+  confirm SDK Platform 37 and the requested Build-Tools are installed there.
+- **TV missing or unauthorized in `adb devices`.** Start the TV emulator or enable debugging on the
+  physical TV, connect it, and accept the device authorization prompt.
+- **Target is incompatible.** Check that it runs API 28 or later and reports
+  `android.software.leanback`. Use a TV system image when creating an emulator.
+- **Local network permission denied.** Choose **Retry** to request permission again, or
+  **Open Settings** to allow **Nearby devices** and then return to Igloo TV.
+- **Server check or sign-in can't reach Igloo.** Check the scheme and port, confirm the server is
+  running and listening on a reachable address, and check firewall and DNS settings. For HTTPS,
+  use a certificate trusted by the TV.
+- **Quick Connect code expired.** Choose **Try again** on the TV and approve the new code.
+
+## What works today
+
+- Browse movies, shows, albums, musicians, and tracks. Search the library from the TV.
+- Play movies and episodes with saved watch progress. Resume from **Continue Watching** on Home.
+  Video supports Direct and HLS playback with audio and subtitle selection. Media3 handles playback
+  on the TV, and the Igloo server handles transcoding and remuxing.
+- Play and shuffle music from an album, a musician's page, or the track library.
+- Create a movie watch room with **Watch Together** or join a room you're invited to. Room owners
+  can edit invitees, and invitees can leave.
+- Save and switch between household profiles, including PIN-protected profiles. Signing out
+  removes the selected profile and keeps the others and the server address.
+
+**Current limitations.** Settings is a placeholder. Playback for TV show extras is pending.
+Playlists, music play-stat reporting, and background music playback are unfinished.
+[Known TalkBack navigation gaps](docs/known-issues.md#talkback-with-a-physical-remote-bypasses-the-apps-d-pad-wiring)
+
+## Project links
+
+- [Design system](docs/design-system.md)
+- [Known issues](docs/known-issues.md)
 
 ## License
 
-Copyright (C) 2026 Jose Ibañez. SPDX license identifier: `GPL-3.0-or-later`.
+Copyright (C) 2026 Jose Ibañez. Licensed under `GPL-3.0-or-later`.
 
-Igloo TV is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
+Igloo TV is free software. You can redistribute it, modify it, or both under the terms of the
+GNU General Public License as published by the Free Software Foundation, either version 3 of
+the License or, at your option, any later version.
 
-Igloo TV is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the [GNU General Public License](LICENSE) for more details.
+Igloo TV is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY, including
+the implied warranties of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+[GNU General Public License](LICENSE) for more details.
 
-Third-party libraries bundled in the app and their licenses are listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+Third-party libraries bundled in the app and their licenses are listed in
+[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
