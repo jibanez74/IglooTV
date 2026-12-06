@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -48,11 +47,10 @@ import com.igloo.blindpenguincoder.core.ui.SkeletonStub
 import com.igloo.blindpenguincoder.core.ui.focusRing
 import com.igloo.blindpenguincoder.core.ui.hiddenFromAccessibilityIf
 import com.igloo.blindpenguincoder.core.ui.iglooSurface
+import com.igloo.blindpenguincoder.core.ui.requestFocusSafely
 
-/** The three controls of a track row, left to right. */
 enum class TrackRowColumn { Play, Like, More }
 
-/** One requester per control, so a host can wire and restore focus to any of the three. */
 @Stable
 class TrackRowRequesters {
     val play = FocusRequester()
@@ -67,12 +65,8 @@ class TrackRowRequesters {
 }
 
 /**
- * How a row sits in its list's focus chain. [up] and [down] answer per column so a vertical
- * move keeps its column; a null answer leaves that direction to the spatial search, which is
- * what a lazy list wants (the next row's requester may not be attached yet), while a plain
- * column hands every edge explicitly. [left] is the spine on a pane and Cancel on an overlay.
- * [riders] are extra requesters a host parks on one control — the pane's entry anchor, the
- * node a player returns focus to — for the row that currently holds that role.
+ * A null [up] or [down] leaves that direction to the spatial search, which a lazy list wants:
+ * the next row's requester may not be attached yet.
  */
 @Stable
 class TrackRowFocus(
@@ -83,13 +77,7 @@ class TrackRowFocus(
     val riders: (TrackRowColumn) -> List<FocusRequester>,
 )
 
-/**
- * A row's [TrackRowFocus] in a plain column, where every row is composed and each edge is wired
- * outright rather than left to a spatial search that could reach the shell underneath: up and
- * down keep the column into the neighbouring row, or leave to [upRequester] / [downRequester]
- * past the ends; left is pinned; the Play control of [playReturnRow] carries the player's
- * return requester.
- */
+/** Every edge wired outright: a spatial search could reach the shell underneath. */
 @Composable
 fun rememberPlainColumnTrackRowFocus(
     requesters: List<TrackRowRequesters>,
@@ -111,21 +99,8 @@ fun rememberPlainColumnTrackRowFocus(
 }
 
 /**
- * One track with its three actions — play, like, more — all focusable and none hidden until
- * focus (docs/design-system.md section 11.5). The row itself is never a focus target: while
- * any control holds focus the row paints a `muted @ 0.50` ground at the control radius, which
- * at ten feet says which row the three controls belong to. Between Play and the title sits the
- * track's album cover, decorative and silent, except on an album's own rows, which lead with
- * their track number instead.
- *
- * TalkBack hears the row's information once. Play carries the whole sentence ([TrackRowUi
- * .spokenInfo]) plus "Liked" as its state; Like names itself with the like state and an action
- * that names the track; More names the track in its label. The text nodes are cleared.
- *
- * [liked] null means the like set is unknown: Like stays a focus target but announces no
- * action, the inert-control rule. More stays composed but inert for the same reason when it has
- * nowhere to go — neither [canOpenAlbum] nor [canOpenArtist] reaches this track — since dropping
- * it would break the column geometry every row shares.
+ * §11.5. [liked] null keeps Like a focus target with no action (the inert-control rule); More
+ * stays composed but inert when it has nowhere to go, since every row shares the column geometry.
  */
 @Composable
 fun TrackRow(
@@ -150,7 +125,6 @@ fun TrackRow(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .testTag("track_row_${track.id}")
             .onFocusChanged { rowHasFocus = it.hasFocus }
             .background(ground, RoundedCornerShape(IglooTheme.radius.lg))
             .padding(horizontal = IglooTheme.spacing.sm, vertical = IglooTheme.spacing.xs),
@@ -184,8 +158,6 @@ fun TrackRow(
                     onColumnFocused = onColumnFocused,
                 ),
         )
-        // A row has a cover or a track number, never both: an album's rows sit under their
-        // cover and lead with their number, every other list shows whose album a track is on.
         if (track.indexText == null) {
             Box(
                 modifier = Modifier
@@ -230,8 +202,8 @@ fun TrackRow(
             icon = if (liked == true) IglooIcons.HeartFilled else IglooIcons.Heart,
             semanticLabel = "Like",
             onClick = onToggleLike.takeIf { liked != null },
-            // The pending treatment sits on the control that started it (section 10): the
-            // glyph already shows the optimistic value, so only its weight changes.
+            // §10: the glyph already shows the optimistic value, so pending only changes its
+            // weight.
             iconTint = when {
                 likePending -> colors.mutedForeground
                 liked == true -> colors.primary
@@ -296,13 +268,7 @@ private fun Modifier.trackColumn(
         .onFocusChanged { if (it.isFocused) onColumnFocused(column) }
 }
 
-/**
- * A row-shaped loading stand-in of the real row's height and column layout (section 10), so
- * content arriving under focus moves nothing — the cover's tile included, since every list that
- * waits behind this skeleton draws rows with covers. The Play slot of one row can be the surface's
- * anchor — focusable, announcing "Loading tracks" politely — through [anchorModifier]; every
- * other skeleton row is texture, invisible to focus and TalkBack.
- */
+/** §10: the real row's geometry, cover included, so content arriving under focus moves nothing. */
 @Composable
 fun TrackRowSkeleton(
     modifier: Modifier = Modifier,
@@ -361,12 +327,8 @@ fun TrackRowSkeleton(
 }
 
 /**
- * The row's More menu — "Go to album", "Go to artist" — anchored to the More control's bounds
- * and hosted as the last child of the screen that owns the row (the [IglooMenu] contract). An
- * item first hands the destination to the host, then dismisses; a row offers More at all only
- * when one of the two can be opened from where it sits. The host's own
- * Back handlers are not gated on this menu: it is composed after them, so its handler is the
- * one the dispatcher reaches first for exactly as long as it is up.
+ * The host's Back handlers need no gating on this menu: it is composed after them, so its handler
+ * is the one the dispatcher reaches first while it is up.
  */
 @Composable
 fun TrackRowMenu(
@@ -394,7 +356,50 @@ fun TrackRowMenu(
     )
 }
 
-/** Whether More has anywhere to go from this row, given what the host can open. */
+/** [returnRequester] rides the opening row's More control, so dismissal lands back on it (§9.3). */
+@Stable
+class TrackMenuState internal constructor(val returnRequester: FocusRequester) {
+    internal var current by mutableStateOf<Pair<TrackRowUi, Rect>?>(null)
+        private set
+
+    val isOpen: Boolean get() = current != null
+
+    val openFor: Long? get() = current?.first?.id
+
+    fun open(track: TrackRowUi, bounds: Rect) {
+        current = track to bounds
+    }
+
+    internal fun dismiss() {
+        current = null
+        returnRequester.requestFocusSafely()
+    }
+}
+
+@Composable
+fun rememberTrackMenu(key: Any?): TrackMenuState {
+    val returnRequester = remember { FocusRequester() }
+    return remember(key) { TrackMenuState(returnRequester) }
+}
+
+/** Compose it as the pane's last child, over the body. */
+@Composable
+fun TrackMenuLayer(
+    menu: TrackMenuState,
+    onGoToAlbum: ((Long) -> Unit)?,
+    onGoToArtist: ((Long) -> Unit)?,
+) {
+    menu.current?.let { (track, bounds) ->
+        TrackRowMenu(
+            track = track,
+            anchorBounds = bounds,
+            onGoToAlbum = onGoToAlbum,
+            onGoToArtist = onGoToArtist,
+            onDismiss = menu::dismiss,
+        )
+    }
+}
+
 private fun TrackRowUi.hasMoreActions(canOpenAlbum: Boolean, canOpenArtist: Boolean): Boolean =
     (albumId != null && canOpenAlbum) || (musicianId != null && canOpenArtist)
 

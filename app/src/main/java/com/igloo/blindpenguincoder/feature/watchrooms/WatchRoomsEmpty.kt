@@ -32,22 +32,12 @@ internal const val NO_ROOMS_HEADING = "No watch rooms right now"
 internal const val NO_ROOMS_EXPLANATION = "Rooms you host or are invited to show up here."
 internal const val NO_ROOMS_HINT = "Start one from a movie with Watch Together."
 
-/**
- * The empty scene as the node that speaks in its place says it. No closing full stop: TalkBack
- * joins a state to its label with one of its own.
- */
+// No closing full stop: TalkBack joins a state to its label with one of its own.
 internal val NO_ROOMS_SPOKEN =
     "$NO_ROOMS_HEADING. $NO_ROOMS_EXPLANATION ${NO_ROOMS_HINT.removeSuffix(".")}"
 
-/**
- * The Watch Rooms pane with no rooms (docs/design-system.md sections 10 and 11.10): a screen
- * over a row of empty seats, the heading, and what would put a room here.
- *
- * Nothing in it takes focus and none of it reaches TalkBack. The pane's anchor in this state is
- * the header's Refresh, the one thing there is to do, and that button speaks [NO_ROOMS_SPOKEN]
- * as its state — a d-pad user's screen reader follows focus and would never visit text that has
- * none. Hidden rather than cleared, so the text stays in the tree the tests read.
- */
+// §10, §11.10. Refresh speaks [NO_ROOMS_SPOKEN] since focus never visits this text. Hidden rather
+// than cleared, so the text stays in the tree the tests read.
 @Composable
 internal fun WatchRoomsEmptyScene(contentInset: PaddingValues) {
     val colors = IglooTheme.colors
@@ -79,10 +69,7 @@ internal fun WatchRoomsEmptyScene(contentInset: PaddingValues) {
     }
 }
 
-/**
- * A lit screen with the play mark on it and nobody in the five seats in front. Flat token
- * fills in the icon set's manner, and still: nothing in the product loops (section 7.2).
- */
+// Still: nothing in the product loops (§7.2).
 @Composable
 private fun EmptyRoomIllustration(modifier: Modifier = Modifier) {
     val colors = IglooTheme.colors
@@ -95,7 +82,6 @@ private fun EmptyRoomIllustration(modifier: Modifier = Modifier) {
             offset = Offset(width * 0.14f, 0f),
             size = Size(width * 0.72f, height * 0.60f),
         )
-        // The screen's light, spilling a little past its frame.
         drawCircle(
             brush = Brush.radialGradient(
                 colors = listOf(colors.primary.copy(alpha = SCREEN_GLOW_ALPHA), Color.Transparent),
@@ -120,7 +106,6 @@ private fun EmptyRoomIllustration(modifier: Modifier = Modifier) {
             color = colors.primary,
         )
 
-        // Seat backs: rounded on top, cut off by the scene's bottom edge.
         val seatWidth = width * 0.13f
         val seatGap = width * 0.045f
         val seatTop = height * 0.74f

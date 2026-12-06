@@ -1,5 +1,3 @@
-// MediaSession's builder surface is marked unstable; like its siblings, this file keeps the
-// instability below the engine seam.
 @file:androidx.annotation.OptIn(UnstableApi::class)
 
 package com.igloo.blindpenguincoder.playback.media3
@@ -15,7 +13,6 @@ import androidx.media3.session.MediaSession
 import com.igloo.blindpenguincoder.playback.model.PlaybackMediaRef
 import com.igloo.blindpenguincoder.playback.model.VideoPlayRequest
 
-/** What the system's now-playing surface shows, carried by the engine's media item. */
 internal fun videoMediaMetadata(request: VideoPlayRequest): MediaMetadata =
     MediaMetadata.Builder()
         .setTitle(request.title)
@@ -29,11 +26,8 @@ internal fun videoMediaMetadata(request: VideoPlayRequest): MediaMetadata =
         .build()
 
 /**
- * The movie player's system face (section 11.8), on [buildIglooMediaSession]'s shared shape.
- * What is movie-specific is the bitmap loader: the poster proxy needs the bearer token, which
- * system surfaces can't attach, so loading through the player's own authenticated stack hands
- * them the bitmap instead. A failed load degrades to title-only metadata — artwork must never
- * surface an error.
+ * §11.8. The poster proxy needs a bearer system surfaces can't attach, so the player's stack loads
+ * it.
  */
 internal fun buildVideoMediaSession(
     context: Context,

@@ -121,9 +121,8 @@ class TrailerPlayerStateMachineTest {
     }
 
     /**
-     * The engine gets the same clamped value the bar does. An unclamped forward seek would run
-     * the embed past the end, which reports Ended — and the player auto-closes on Ended, so the
-     * miss would show up as the trailer quietly exiting under a Fast-Forward press.
+     * The player auto-closes on Ended, so an unclamped forward seek past the end would quietly
+     * exit.
      */
     @Test
     fun `a relative seek target never passes the end or goes below zero`() {

@@ -11,21 +11,8 @@ import com.igloo.blindpenguincoder.images.tmdbImageUrl
 import com.igloo.blindpenguincoder.images.youtubeThumbnailUrl
 import java.util.Locale
 
-/*
- * The render models and wire-to-render rules every video details page shares — the library and
- * in-theaters movie pages and the show page all draw a Key Crew band, a cast rail, an extras rail
- * and a hero reading stop, and each rule about what those show lives here once. Each source
- * bridges its own payload through the small intermediates below rather than a common wire model:
- * the payloads have nothing else in common.
- */
-
-/** One credit line in the Key Crew band: `"Director"` over `"Michael Mann"`. */
 data class CrewEntry(val job: String, val name: String)
 
-/**
- * A cast member ready for the rail card; [photoUrl] is the w185 profile through the proxy and
- * [episodeCountText] the show page's "228 episodes" line, absent for a movie.
- */
 data class CastMemberUi(
     val id: Long,
     val name: String,
@@ -34,10 +21,7 @@ data class CastMemberUi(
     val episodeCountText: String? = null,
 )
 
-/**
- * An extra video ready for the rail card; [thumbnailUrl] is the authenticated YouTube proxy and
- * [key] is the YouTube video id the trailer player plays.
- */
+/** [key] is the YouTube video id the trailer player plays. */
 data class ExtraVideoUi(
     val id: Long,
     val title: String,
@@ -47,9 +31,7 @@ data class ExtraVideoUi(
 )
 
 /**
- * The thin strip under a hero's Play — a movie's, or a show's Resume — present only while a
- * resume position is worth showing. [resumeStateDescription] is what the button carries as
- * state, because the caption under it is plain text a TV screen reader never reaches.
+ * [resumeStateDescription] rides Play's state: TV TalkBack never reaches the caption's plain text.
  */
 data class ProgressUi(
     val fraction: Float,
@@ -57,7 +39,6 @@ data class ProgressUi(
     val resumeStateDescription: String,
 )
 
-/** The strip for a saved position: "45m left" on screen, the exact point and remainder spoken. */
 internal fun resumeProgressUi(progressSec: Double, durationSec: Double): ProgressUi = ProgressUi(
     fraction = progressFraction(progressSec, durationSec),
     remainingTimeLabel = formatRemainingTime(progressSec, durationSec),
@@ -65,19 +46,15 @@ internal fun resumeProgressUi(progressSec: Double, durationSec: Double): Progres
         formatSpokenRemainingTime(progressSec, durationSec),
 )
 
-/** A cast credit as [castMembers] reads it, from any source's cast list. */
 internal data class CastCredit(
     val id: Long,
     val name: String,
     val character: String,
     val profilePath: String?,
-    /** The billing order; the rail shows the top of it. */
     val order: Long,
-    /** How many of a show's episodes the credit spans; a movie has no such count. */
     val episodeCount: Long? = null,
 )
 
-/** A video as [youTubeExtraVideos] reads it, from any source's video list. */
 internal data class VideoSource(
     val id: Long,
     val title: String,
@@ -86,11 +63,9 @@ internal data class VideoSource(
     val key: String,
 )
 
-/** The library's own extras; [ExtraVideo] carries exactly [VideoSource]'s fields. */
 internal fun List<ExtraVideo>.toVideoSources(): List<VideoSource> =
     map { VideoSource(id = it.id, title = it.title, type = it.type, site = it.site, key = it.key) }
 
-/** The top [CAST_LIMIT] of the billing, a blank character left out. */
 internal fun castMembers(cast: List<CastCredit>, apiBaseUrl: String): List<CastMemberUi> = cast
     .sortedBy { it.order }
     .take(CAST_LIMIT)
@@ -106,10 +81,8 @@ internal fun castMembers(cast: List<CastCredit>, apiBaseUrl: String): List<CastM
     }
 
 /**
- * YouTube extras only — the backend has no thumbnail proxy for other sites (web parity) —
- * re-sorted trailers first, then special features, then the rest, with a case-insensitive title
- * tie-break. The library API's `ORDER BY type, title` is alphabetical, which puts trailers last;
- * the rail wants them leading, and TMDB's order carries no meaning of its own either.
+ * YouTube only: the backend proxies no other site's thumbnails (web parity). The API's
+ * `ORDER BY type, title` puts trailers last, so the rail re-sorts them first.
  */
 internal fun youTubeExtraVideos(
     videos: List<VideoSource>,
@@ -130,11 +103,9 @@ internal fun youTubeExtraVideos(
         )
     }
 
-/** The sources spell their values differently around case and separators; this levels them. */
 internal fun normalizedVideoValue(value: String): String =
     value.trim().lowercase(Locale.US).replace('-', '_')
 
-/** Trailers, then special features, then the rest; unknown types sort last (web parity). */
 private fun extraVideoSortRank(type: String): Int = when (normalizedVideoValue(type)) {
     "trailer" -> 0
     "special_feature" -> 1
@@ -143,9 +114,8 @@ private fun extraVideoSortRank(type: String): Int = when (normalizedVideoValue(t
 }
 
 /**
- * The library DB constrains `type` to the three known values. Anything else is TMDB's own
- * free-form type ("Featurette", "Behind the Scenes"), which arrives already titled, so only the
- * snake_case values need splitting and nothing is lower-cased on the way through.
+ * The DB allows only the three known values; anything else is TMDB's free-form type, which arrives
+ * already titled, so nothing is lower-cased.
  */
 private fun extraVideoTypeLabel(type: String): String = when (normalizedVideoValue(type)) {
     "trailer" -> "Trailer"
@@ -158,10 +128,8 @@ private fun extraVideoTypeLabel(type: String): String = when (normalizedVideoVal
 }
 
 /**
- * Everything a details hero's text column says, as the one sentence its screen-reader reading
- * stop announces (TV TalkBack never traverses plain text). The genre separators become commas —
- * "·" is a pause the eye takes and a symbol a screen reader stumbles over — and each part sheds
- * its own trailing period so a tagline that ends in one doesn't double up in the join.
+ * "·" is a pause the eye takes and a symbol a screen reader stumbles over; each part sheds its
+ * trailing period so the join doesn't double it.
  */
 internal fun heroInfoDescription(
     title: String,

@@ -19,20 +19,7 @@ import androidx.compose.ui.unit.Dp
 import com.igloo.blindpenguincoder.core.design.IglooTheme
 import com.igloo.blindpenguincoder.core.design.focusFill
 
-/**
- * The body shared by [IglooFilterChip] and [IglooTab] (docs/design-system.md section 9.1): one
- * cleared node whose selection and focus **compose rather than compete** — selected is a
- * `primary` fill that holds while unfocused, and focus is the section 6.1 ring drawn around
- * whatever fill the control already has.
- *
- * Not an [IglooButton] variant, for the reason [IglooFilterChip] records: a selected-state fill
- * on an *unfocused* node is outside the button contract. Not public either — the two wrappers
- * name the two shapes the design system authorizes, and a third caller should get a third named
- * wrapper rather than reach for these parameters directly.
- *
- * [semantics] is the whole cleared node: the caller owns the role, the state, and the action
- * label, because those are the only places the two shapes genuinely differ.
- */
+/** §9.1. Internal on purpose: a third caller gets a third named wrapper, not these parameters. */
 @Composable
 internal fun SelectablePill(
     text: String,

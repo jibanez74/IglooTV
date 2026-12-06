@@ -4,29 +4,14 @@ import com.igloo.blindpenguincoder.data.model.PlaybackMode
 import java.util.Locale
 
 /**
- * The pre-flight decision made before the engine is even constructed: can this play request
- * start honestly on this device? Only Direct play can be refused. Its video must have a decoder:
- * Media3 does not fail on a video track nothing can decode, it quietly leaves it unselected and
- * plays the sound over a black screen. Its audio must be audible: standard Media3 cannot
- * software-decode TrueHD or DTS, so on a TV without passthrough for the selected track the
- * movie would start with silence, which is worse than a clear refusal naming the codec. HLS
- * modes always proceed — the backend guarantees the mux is playable, transcoding video it
- * cannot copy. Tracks covered by [isUnreliableHlsAudio] pass the audio rule: for those (and
- * only those) the engine substitutes a Remux session with server-side AC-3/E-AC-3 conversion
- * and surfaces the switch in the quality menu, so a refusal would block a request that can in
- * fact play well. Everything else keeps the rule that the gate never substitutes a different
- * mode: refusing with guidance keeps the user's choice theirs. Capability is injected so the
- * rules stay JVM-pure and testable.
+ * Only Direct can be refused: Media3 plays an undecodable video track as a black screen, and can't
+ * software-decode TrueHD/DTS without passthrough. [isUnreliableHlsAudio] tracks get Remux instead.
  */
 sealed interface PlaybackGateResult {
     data object Proceed : PlaybackGateResult
     data class Blocked(val message: String) : PlaybackGateResult
 }
 
-/**
- * The gate over a built request: its video, and [track] — the request's selected track unless
- * the caller (the engine, mid-session) is playing a different one — in [mode].
- */
 fun evaluatePlaybackGate(
     request: VideoPlayRequest,
     canPlayVideoMime: (mimeType: String) -> Boolean,
@@ -55,8 +40,7 @@ fun evaluatePlaybackGate(
     canPlayAudioMime: (String) -> Boolean,
 ): PlaybackGateResult {
     if (mode != PlaybackMode.Direct) return PlaybackGateResult.Proceed
-    // Unknown or unmapped codecs proceed: the gate refuses only what it can prove unplayable,
-    // and the player's own error surface catches whatever it could not foresee.
+    // Unknown codecs proceed: the gate refuses only what it can prove unplayable.
     val videoMimeType = videoCodec?.let(::videoCodecToMimeType)
     if (videoMimeType != null && !canPlayVideoMime(videoMimeType)) {
         return PlaybackGateResult.Blocked(
@@ -65,7 +49,6 @@ fun evaluatePlaybackGate(
                 "qualities.",
         )
     }
-    // Covered by the automatic Remux conversion — never refused, regardless of capability.
     if (isUnreliableHlsAudio(audioCodec, audioChannels)) return PlaybackGateResult.Proceed
     val mimeType = audioCodecToMimeType(audioCodec ?: return PlaybackGateResult.Proceed, audioCodecProfile)
         ?: return PlaybackGateResult.Proceed
@@ -79,17 +62,13 @@ fun evaluatePlaybackGate(
     )
 }
 
-/** An ffprobe codec name as the codec tables key it. */
 internal fun normalizedCodec(codec: String): String = codec.trim().lowercase(Locale.US)
 
-/** A codec's Media3 MIME type, and its name as a person would say it in a refusal. */
 private class CodecNames(val mimeType: String, val displayName: String)
 
 /**
- * ffprobe video codec names → Media3 video MIME types, as string constants so this file stays
- * JVM-pure. Only codecs whose support genuinely varies by device matter here — every TV decodes
- * H.264. The MS-MPEG-4 variants are what old DivX 3 AVI files carry: Media3 extracts them, yet
- * no Android device ships a decoder for them.
+ * The MS-MPEG-4 variants (old DivX 3 AVIs): Media3 extracts them, but no Android device decodes
+ * them.
  */
 private val VIDEO_CODECS = mapOf(
     "hevc" to CodecNames("video/hevc", "HEVC"),
@@ -105,17 +84,11 @@ private val VIDEO_CODECS = mapOf(
 internal fun videoCodecToMimeType(codec: String): String? =
     VIDEO_CODECS[normalizedCodec(codec)]?.mimeType
 
-/** The video codec as a person would name it, for the gate's refusal. */
 internal fun videoCodecDisplayName(codec: String): String {
     val name = normalizedCodec(codec)
     return VIDEO_CODECS[name]?.displayName ?: name.uppercase(Locale.US)
 }
 
-/**
- * ffprobe audio codec names → Media3 audio MIME types, as string constants so this file stays
- * JVM-pure. Only codecs whose support genuinely varies by device matter here; an unmapped
- * codec returns null and the gate lets it through.
- */
 private fun audioCodecNames(codec: String, profile: String?): CodecNames? {
     val profileName = profile?.lowercase(Locale.US).orEmpty()
     return when (val name = normalizedCodec(codec)) {
@@ -146,6 +119,5 @@ private fun audioCodecNames(codec: String, profile: String?): CodecNames? {
 internal fun audioCodecToMimeType(codec: String, profile: String?): String? =
     audioCodecNames(codec, profile)?.mimeType
 
-/** The codec as a person would name it — the gate's refusal must read, not decode. */
 internal fun audioCodecDisplayName(codec: String, profile: String?): String =
     audioCodecNames(codec, profile)?.displayName ?: normalizedCodec(codec).uppercase(Locale.US)

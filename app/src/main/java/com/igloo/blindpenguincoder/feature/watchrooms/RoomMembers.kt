@@ -26,11 +26,7 @@ import com.igloo.blindpenguincoder.core.ui.IglooText
 import com.igloo.blindpenguincoder.core.ui.formatCount
 import com.igloo.blindpenguincoder.feature.shared.DetailsState
 
-/**
- * A room's members as overlapping avatars, then how many more there are. Decorative: whatever it
- * sits on names them. Each avatar stands on a [rim] of the surface's own colour — the card's, or
- * black over the player's picture — so overlapping neighbours read apart.
- */
+// Decorative: whatever it sits on names them.
 @Composable
 internal fun MemberStack(
     members: List<RoomMemberUi>,
@@ -79,11 +75,7 @@ private fun MemberStackCell(rim: Color, content: @Composable () -> Unit) {
     }
 }
 
-/**
- * Who is watching, at the far end of the player's top bar (section 11.10.2): a dot, "3 watching"
- * and their faces, or "Reconnecting…" while the room's link is down. Hidden from TalkBack, which
- * hears each arrival and departure as it happens instead.
- */
+// §11.10.2. Hidden from TalkBack, which hears each arrival and departure as it happens instead.
 @Composable
 fun RoomPresenceBadge(state: WatchRoomUiState) {
     val connected = (state.details as? DetailsState.Loaded)?.value?.members.orEmpty()
@@ -114,7 +106,6 @@ fun RoomPresenceBadge(state: WatchRoomUiState) {
     }
 }
 
-/** A room member's face, or their initial. */
 @Composable
 internal fun RoomMemberAvatar(member: RoomMemberUi, size: Dp = IglooTheme.icons.lg) {
     IglooAvatar(
@@ -125,7 +116,6 @@ internal fun RoomMemberAvatar(member: RoomMemberUi, size: Dp = IglooTheme.icons.
     )
 }
 
-/** A presence dot: who is watching, or whether the room's link is up. */
 @Composable
 internal fun RoomDot(color: Color) {
     Box(
@@ -135,7 +125,6 @@ internal fun RoomDot(color: Color) {
     )
 }
 
-/** The room's link is down and coming back; said on the room screen and over the player alike. */
 internal const val RECONNECTING_LABEL = "Reconnecting…"
 
 private val MEMBER_RIM: Dp = 2.dp

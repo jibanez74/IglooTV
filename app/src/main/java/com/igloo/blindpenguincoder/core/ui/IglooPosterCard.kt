@@ -30,43 +30,15 @@ import androidx.compose.ui.unit.Dp
 import com.igloo.blindpenguincoder.core.design.IglooTheme
 import com.igloo.blindpenguincoder.core.design.OVER_MEDIA_TRACK
 
-/**
- * Watch progress shown on a poster card. The description joins the card's one TalkBack
- * announcement, so a bar can never render without being announced (design system section 12).
- */
+/** [description] joins the card's one TalkBack announcement, so a bar is never silent (§12). */
 data class PosterCardProgress(
     val fraction: Float,
     val description: String,
 )
 
 /**
- * Artwork with its title and one optional line of context below. The artwork carries the focus
- * treatment — ring, scale, and glow stay on it while the text keeps still — but the whole card
- * is one focus target and one TalkBack node.
- *
- * [aspect] defaults to the 2:3 movie poster; album art passes `albumAspect`, and wide video
- * cards pass `wideAspect` with `wideCardWidth` as [width] (section 8.2). A [width] of
- * [Dp.Unspecified] makes the card fill its parent instead, which is what a `LazyVerticalGrid`
- * cell wants — the cell is already sized and a fixed card width would leave ragged gutters. A
- * null or failed image falls back to [fallbackIcon] on the muted fill; the text below is
- * unchanged, so the card loses nothing but the artwork. An optional progress bar sits on the
- * artwork's bottom edge and is announced through [PosterCardProgress.description].
- *
- * A null [onClick] still renders a focusable card — the rails' focus model needs every card to
- * be a landing site — but it drops the button role and the "Open …" action, because announcing
- * an action that does nothing is worse for a screen reader than announcing none.
- *
- * [actionLabel] replaces the default "Open [title]" action label when pressing the card does
- * something other than open a page — a video card plays, so it says "Play …" (section 12: the
- * announced action must match what pressing actually does). [semanticLabel] replaces the default
- * "title, subtitle" announcement when the visible pair does not read well as a sentence.
- *
- * [detail] is an optional third line under [subtitle] — a cast card's "228 episodes" — in the
- * same quiet tier, and joins the spoken sentence after it.
- *
- * [artworkRadius] is the artwork's corner: `radius.lg` for posters and covers, `radius.pill` for
- * a musician thumbnail, which the focus ring resolves to a circle (section 8.2). A circle wants
- * its text centred beneath it, which is what [centerText] does.
+ * §8.2. A null [onClick] still renders a focusable card (every card is a landing site) but drops
+ * the button role and action: announcing an action that does nothing is worse than none (§12).
  */
 @Composable
 fun IglooPosterCard(
@@ -108,8 +80,7 @@ fun IglooPosterCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(aspect)
-                // focusRing owns the clip, so the muted fill doubles as the image backdrop and
-                // nothing here may clip over it.
+                // focusRing owns the clip, so nothing here may clip over the muted fill.
                 .focusRing(
                     focused = focused,
                     radius = artworkRadius,
@@ -119,7 +90,6 @@ fun IglooPosterCard(
         ) {
             ArtworkOrGlyph(imageUrl, fallbackIcon)
             if (progress != null) {
-                // focusRing clips the corners.
                 ProgressTrack(
                     fraction = progress.fraction,
                     ground = OVER_MEDIA_TRACK,
@@ -146,24 +116,15 @@ fun IglooPosterCard(
     }
 }
 
-/**
- * How a media card takes focus, a press and a screen reader, shared with the In Theaters card:
- * focus observed outside the clickable (section 6.3), a `clickable` with no indication because
- * the focus ring is the indication, and one cleared node reading [description]. A null [onClick]
- * leaves a plain focus target — the rails' focus model needs every card to be a landing site —
- * with no role and no action, because an action that does nothing is worse announced than
- * absent.
- */
+/** Focus observed outside the clickable (§6.3); the focus ring is the indication. */
 internal fun Modifier.mediaCardInteraction(
     onFocusChanged: (Boolean) -> Unit,
     onClick: (() -> Unit)?,
     description: String,
-    /** What a press does; unused with a null [onClick], which has nothing to name. */
     actionLabel: String,
     /**
-     * A held Center — foundation's key timer fires it after the system long-press timeout and
-     * swallows the release's click. TalkBack is not offered a long-click gesture TV has no idiom
-     * for; the same choice travels as a named entry of [customActions] instead.
+     * Fires after the system long-press timeout and swallows the release's click. TalkBack gets
+     * it as a [customActions] entry instead: TV has no long-click idiom.
      */
     onLongClick: (() -> Unit)? = null,
     customActions: List<CustomAccessibilityAction> = emptyList(),
@@ -194,10 +155,6 @@ internal fun Modifier.mediaCardInteraction(
         if (customActions.isNotEmpty()) this.customActions = customActions
     }
 
-/**
- * A grid cell already has a width; a rail's card does not. [Dp.Unspecified] fills the parent
- * instead — applying `width()` unconditionally would override a caller's `fillMaxWidth()`, which
- * comes second in the chain, and leave grid cards at the rail's size with ragged gutters.
- */
+/** Unconditional `width()` would override a grid cell's later `fillMaxWidth()` (ragged gutters). */
 internal fun Modifier.cardWidth(width: Dp): Modifier =
     then(if (width == Dp.Unspecified) Modifier.fillMaxWidth() else Modifier.width(width))

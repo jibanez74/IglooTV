@@ -9,7 +9,6 @@
     -->
     <style name="Theme.Igloo" parent="@android:style/Theme.Material.NoActionBar.Fullscreen">
         <item name="android:fontFamily">sans</item>
-        <item name="android:windowActionBar">false</item>
         <item name="android:windowBackground">@color/igloo_background</item>
         <!--
             Off, and load-bearing. The Material parent turns this on, which makes the platform
@@ -18,7 +17,6 @@
             happened to be background-coloured at the top; it is not invisible over art.
         -->
         <item name="android:windowDrawsSystemBarBackgrounds">false</item>
-        <item name="android:windowNoTitle">true</item>
     </style>
 
     <!--

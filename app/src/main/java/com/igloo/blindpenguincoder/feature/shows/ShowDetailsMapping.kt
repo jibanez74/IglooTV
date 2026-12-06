@@ -14,31 +14,26 @@ import com.igloo.blindpenguincoder.core.ui.progressFraction
 import com.igloo.blindpenguincoder.core.ui.ratingBadgeSpecOrNull
 import com.igloo.blindpenguincoder.core.ui.spoken
 import com.igloo.blindpenguincoder.core.ui.spokenSeason
+import com.igloo.blindpenguincoder.core.ui.yearOf
+import com.igloo.blindpenguincoder.core.ui.yearText
 import com.igloo.blindpenguincoder.data.model.ShowDetailsData
 import com.igloo.blindpenguincoder.data.model.ShowEpisode
-import com.igloo.blindpenguincoder.data.model.SqlNullFloat64
 import com.igloo.blindpenguincoder.data.model.ShowSeasonSummary
+import com.igloo.blindpenguincoder.data.model.SqlNullFloat64
 import com.igloo.blindpenguincoder.feature.movies.resumePositionSec
 import com.igloo.blindpenguincoder.feature.shared.CastCredit
 import com.igloo.blindpenguincoder.feature.shared.CrewEntry
 import com.igloo.blindpenguincoder.feature.shared.FactUi
-import com.igloo.blindpenguincoder.feature.shared.toVideoSources
 import com.igloo.blindpenguincoder.feature.shared.castMembers
 import com.igloo.blindpenguincoder.feature.shared.resumeProgressUi
+import com.igloo.blindpenguincoder.feature.shared.toVideoSources
 import com.igloo.blindpenguincoder.feature.shared.youTubeExtraVideos
 import com.igloo.blindpenguincoder.images.TmdbImageSize
 import com.igloo.blindpenguincoder.images.tmdbImageUrl
 import com.igloo.blindpenguincoder.playback.model.languageDisplayName
 
-/*
- * The wire-to-render rules of the show details page (docs/design-system.md section 11.4.3): what
- * each element shows and what TalkBack hears for it, composed here so the screen reads strings
- * and the two can never drift apart. Visual forms are terse ("10 Seasons", "23m", "S1 E3");
- * spoken forms spell out what a screen reader would stumble over ("10 seasons", "23 minutes",
- * "season 1, episode 3").
- */
+// §11.4.3. Spoken forms spell out what a screen reader would stumble over ("S1 E3").
 
-/** The page, render-ready; the selected season's episodes and play target ride the UI state. */
 internal fun ShowDetailsData.toUi(apiBaseUrl: String): ShowDetailsUi {
     // Zero-guarded: the scraper writes TMDB's "no data" as a valid 0.
     val ratingBadge = ratingBadgeSpecOrNull(show.voteAverage.orNull())
@@ -49,9 +44,8 @@ internal fun ShowDetailsData.toUi(apiBaseUrl: String): ShowDetailsUi {
     val episodeCount = numbered.sumOf { it.availableEpisodeCount }
     val tmdbSeasons = show.tmdbSeasonCount.orNull()?.takeIf { it > seasonCount }
     val tmdbEpisodes = show.tmdbEpisodeCount.orNull()?.takeIf { it > episodeCount }
-    val firstYear = show.firstAirDate.orNullIfBlank()?.take(4)?.takeIf { it.length == 4 }
-        ?: show.premiereYear.orNull()?.takeIf { it > 0 }?.toString()
-    val lastYear = show.lastAirDate.orNullIfBlank()?.take(4)?.takeIf { it.length == 4 }
+    val firstYear = yearOf(show.firstAirDate.orNullIfBlank()) ?: yearText(show.premiereYear.orNull())
+    val lastYear = yearOf(show.lastAirDate.orNullIfBlank())
     val years = when {
         firstYear == null -> null
         lastYear == null || lastYear == firstYear -> firstYear
@@ -90,8 +84,8 @@ internal fun ShowDetailsData.toUi(apiBaseUrl: String): ShowDetailsUi {
         overview = show.overview.orNullIfBlank(),
         seasons = seasons.map { it.toUi() },
         keyCrew = creators.map { CrewEntry(job = "Creator", name = it.name) }.distinct(),
-        // Positional ids, assigned before the billing sort: one artist can hold several roles,
-        // and a rail's keys must be unique.
+        // Positional ids before the billing sort: one artist can hold several roles, and keys must
+        // be unique.
         cast = castMembers(
             cast.mapIndexed { index, credit ->
                 CastCredit(
@@ -110,10 +104,6 @@ internal fun ShowDetailsData.toUi(apiBaseUrl: String): ShowDetailsUi {
     )
 }
 
-/**
- * The metadata row's one TalkBack sentence: "Rated 8.4 out of 10, TV-14, Ended, 10 seasons,
- * 236 episodes, aired 1994 to 2004". Each part is dropped when absent.
- */
 internal fun showMetadataDescription(
     ratingBadge: RatingBadgeSpec?,
     certification: String?,
@@ -130,15 +120,13 @@ internal fun showMetadataDescription(
     spokenYears,
 ).joinToString(", ")
 
-/** The seasons a show counts: specials (season 0) are not one, the way every catalogue counts. */
+// Specials (season 0) don't count, the way every catalogue counts.
 internal fun List<ShowSeasonSummary>.numberedSeasons(): List<ShowSeasonSummary> =
     filter { it.seasonNumber > 0 }
 
-/** "10 Seasons", or "2 of 3 Seasons" when TMDB knows of more than the library holds. */
 internal fun formatSeasonCount(count: Long, ofTotal: Long? = null): String =
     countLine(count, ofTotal, "Season")
 
-/** [formatSeasonCount] as TalkBack hears it: "10 seasons", "2 of 3 seasons". */
 internal fun formatSpokenSeasonCount(count: Long, ofTotal: Long? = null): String =
     countLine(count, ofTotal, "season")
 
@@ -151,7 +139,6 @@ private fun countLine(count: Long, ofTotal: Long?, singular: String): String {
     }
 }
 
-/** How the web client names a season: "Specials" for season 0, "Season N" for the rest. */
 internal fun seasonLabel(seasonNumber: Long): String =
     if (seasonNumber == 0L) "Specials" else "Season $seasonNumber"
 
@@ -166,7 +153,6 @@ private fun ShowSeasonSummary.toUi(): SeasonUi {
     )
 }
 
-/** The about panel's rows in the web client's order, each only when the show has a value. */
 private fun ShowDetailsData.aboutFacts(): List<FactUi> = listOfNotNull(
     show.originalName.orNullIfBlank()?.takeIf { it != show.name }
         ?.let { FactUi("Original name", it) },
@@ -181,11 +167,6 @@ private fun ShowDetailsData.aboutFacts(): List<FactUi> = listOfNotNull(
     show.lastAirDate.orNullIfBlank()?.let(::formatReleaseDate)?.let { FactUi("Last aired", it) },
 )
 
-/**
- * One episode card: "1. Pilot" over "23m · September 22, 1994 · 11m left", the overview, the
- * still, a progress bar while resumable and a check once watched — and the one sentence the
- * card speaks, which carries everything the drawing does.
- */
 internal fun ShowEpisode.toUi(apiBaseUrl: String): EpisodeUi {
     val runtimeMinutes = tmdbRuntime.orNull()?.takeIf { it > 0 }
     val airDate = airDate.orNullIfBlank()?.let(::formatReleaseDate)
@@ -225,10 +206,9 @@ internal fun ShowEpisode.toUi(apiBaseUrl: String): EpisodeUi {
     )
 }
 
-/** The saved position and the duration it is measured against. */
 private class ResumeSpan(val progressSec: Double, val durationSec: Double)
 
-/** A saved position worth resuming from (web parity), or null; a watched episode never has one. */
+// Web parity.
 private fun ShowEpisode.resumeSpan(): ResumeSpan? {
     if (watched) return null
     val progress = progressSec.orNull() ?: return null
@@ -236,29 +216,18 @@ private fun ShowEpisode.resumeSpan(): ResumeSpan? {
     return ResumeSpan(progress, duration).takeIf { resumePositionSec(progress, duration) != null }
 }
 
-/** Whether a control drawn from this episode says Resume: the hero's verb and the card's bar share the rule. */
 internal fun ShowEpisode.isResumable(): Boolean = resumeSpan() != null
 
-/**
- * The episode as the server will answer a watched write (web parity): marking watched clears the
- * saved position; marking unwatched leaves whatever position the row had.
- */
+// Web parity: the server clears the position on watched, keeps it on unwatched.
 internal fun ShowEpisode.markedWatched(watched: Boolean): ShowEpisode = copy(
     watched = watched,
     progressSec = if (watched) SqlNullFloat64(0.0, valid = false) else progressSec,
 )
 
-/** The one row of the card's menu, and its TalkBack action: the opposite of what the card shows. */
 internal val EpisodeUi.watchedToggleLabel: String
     get() = if (watched) "Mark unwatched" else "Mark watched"
 
-/**
- * The hero's action for the selected season (web parity): resume the first episode with a
- * position worth resuming, else play the first unwatched one, else the first. Null for a season
- * with no episodes. "Resume S1 E3" on screen; TalkBack hears "Resume season 1, episode 3, The One
- * with the Thumb" — "S1 E3" read aloud is letters and digits, not an episode — and is offered the
- * verb alone as the action, so "double-tap to" does not repeat the whole sentence.
- */
+// Web parity. TalkBack is offered the verb alone, so "double-tap to" doesn't repeat the sentence.
 internal fun seasonPlayTarget(seasonNumber: Long, episodes: List<ShowEpisode>): PlayTargetUi? {
     val resumable = episodes.firstOrNull { it.isResumable() }
     val target = resumable

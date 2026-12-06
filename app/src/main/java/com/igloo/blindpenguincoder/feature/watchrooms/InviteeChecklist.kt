@@ -18,12 +18,7 @@ import com.igloo.blindpenguincoder.core.ui.IglooCheckRow
 import com.igloo.blindpenguincoder.core.ui.IglooRailState
 import com.igloo.blindpenguincoder.core.ui.IglooText
 
-// The pieces Watch Together and Edit invitees share: both are an IglooListDialog over a checklist
-// of everyone the room can invite, with Cancel and one action under it (section 11.10).
-
-/**
- * Prose the user reads to decide: cardForeground, as the confirm dialog's body (section 9.3).
- */
+// §9.3
 @Composable
 internal fun DialogProse(text: String) {
     IglooText(
@@ -33,7 +28,6 @@ internal fun DialogProse(text: String) {
     )
 }
 
-/** What the checklist holds while it is not a list of people: loading, failed, or nobody. */
 @Composable
 internal fun PeopleListStatus(people: IglooRailState<RoomMemberUi>) {
     when (people) {
@@ -45,7 +39,6 @@ internal fun PeopleListStatus(people: IglooRailState<RoomMemberUi>) {
     }
 }
 
-/** One check row per person, each tagged [rowTag] of its id. */
 @Composable
 internal fun InviteeRows(
     people: List<RoomMemberUi>,
@@ -69,11 +62,7 @@ internal fun InviteeRows(
     }
 }
 
-/**
- * Cancel, then the dialog's own action — which is Retry while the people failed to load. Cancel
- * takes its own width: the action's label is the longer one and must not truncate. [entry] and
- * [up] are the list dialog's.
- */
+// Cancel takes its own width: the action's label is the longer one and must not truncate.
 @Composable
 internal fun InviteeButtons(
     entry: FocusRequester,
@@ -83,7 +72,6 @@ internal fun InviteeButtons(
     people: IglooRailState<RoomMemberUi>,
     onRetry: () -> Unit,
     actionText: String,
-    /** Null leaves the action inert. */
     onAction: (() -> Unit)?,
     actionState: String?,
     actionTag: String,

@@ -16,11 +16,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/**
- * The welcome screen is shown for a genuine first run only. [AnimationScaleRule] is not a nicety
- * here: the ambient backdrop loops forever, and an infinite animation never lets the Compose test
- * clock go idle, so every assertion below would otherwise spin until it timed out.
- */
+// [AnimationScaleRule]: the ambient backdrop loops forever and would keep the test clock busy.
 @RunWith(AndroidJUnit4::class)
 class WelcomeGateTest {
 
@@ -46,9 +42,7 @@ class WelcomeGateTest {
 
             composeRule.onNodeWithContentDescription("Get started").assertIsFocused()
 
-            // The server prompt has not been reached yet.
             composeRule.onAllNodesWithText("Server address").assertCountEquals(0)
-            // And the auth canvas never shows the shell.
             composeRule.onAllNodesWithTag("navigation_rail").assertCountEquals(0)
         }
     }
@@ -76,7 +70,6 @@ class WelcomeGateTest {
             composeRule.awaitScreen("Who's watching?")
             composeRule.onNodeWithContentDescription("Change server address").performClick()
 
-            // A user who already had a server is reconnecting, not arriving.
             composeRule.awaitScreen("Connect to your Igloo server")
             composeRule.onAllNodesWithText("Welcome to Igloo").assertCountEquals(0)
         }
@@ -97,7 +90,6 @@ class WelcomeGateTest {
         }
     }
 
-    /** Two profiles, so the picker appears and offers "Change server address". */
     private fun seedProfile() =
         seedInactiveProfiles("http://192.0.2.1:8080/api", testUser(1, "Jose"), testUser(2, "Ana"))
 }

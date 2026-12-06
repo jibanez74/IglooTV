@@ -14,8 +14,6 @@ class MusicPlayerStateMachineTest {
         .onEvent(MusicPlayerEvent.IsPlayingChanged(true))
         .onEvent(MusicPlayerEvent.Time(position, duration))
 
-    // --- ready / play / pause / buffering ---
-
     @Test
     fun `play intent starts armed - Play Album is itself the play press`() {
         assertTrue(loading.playWhenReady)
@@ -62,8 +60,6 @@ class MusicPlayerStateMachineTest {
         assertTrue(!ready.playWhenReady)
     }
 
-    // --- duration and time ---
-
     @Test
     fun `a known duration never shrinks back to zero within a track`() {
         val state = playing(duration = 240.0)
@@ -80,8 +76,6 @@ class MusicPlayerStateMachineTest {
             0.0,
         )
     }
-
-    // --- the queue ---
 
     @Test
     fun `track change resets time and duration for the new track`() {
@@ -110,9 +104,9 @@ class MusicPlayerStateMachineTest {
 
     @Test
     fun `a track change naming the current index keeps the playhead`() {
-        // Setting the playlist is itself an item transition, so the engine reports the queue's
-        // own start index before a frame plays. Treating that as an advance would zero the
-        // position a Retry and a background return both resume from.
+        // Setting the playlist reports the queue's start index before a frame plays; treating that
+        // as an
+        // advance would zero the position a Retry and a background return resume from.
         val state = playing(duration = 240.0, position = 42.0)
             .onEvent(MusicPlayerEvent.TrackChanged(0, 240.0))
         assertEquals(0, state.currentTrackIndex)
@@ -141,8 +135,6 @@ class MusicPlayerStateMachineTest {
         assertEquals(MusicPlayerPhase.Playing, state.phase)
     }
 
-    // --- ended ---
-
     @Test
     fun `ended pins the position to the duration and drops the play intent`() {
         val state = playing(duration = 240.0, position = 100.0)
@@ -160,8 +152,6 @@ class MusicPlayerStateMachineTest {
         assertEquals(ended, ended.onEvent(MusicPlayerEvent.TrackChanged(0, 240.0)))
     }
 
-    // --- errors ---
-
     @Test
     fun `the first error is sticky`() {
         val failed = playing().onEvent(MusicPlayerEvent.Error("Playback failed"))
@@ -178,8 +168,6 @@ class MusicPlayerStateMachineTest {
         assertEquals("Playback failed", after.errorMessage)
     }
 
-    // --- seeking ---
-
     @Test
     fun `seek target clamps into the playable range`() {
         val state = playing(duration = 240.0, position = 5.0)
@@ -193,8 +181,6 @@ class MusicPlayerStateMachineTest {
             .onSeekApplied(90.0)
         assertEquals(90.0, state.currentTimeSec, 0.0)
     }
-
-    // --- announcements ---
 
     @Test
     fun `announcements carry the track title so auto-advance re-announces`() {

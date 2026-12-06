@@ -20,14 +20,8 @@ import androidx.compose.ui.semantics.semantics
 import com.igloo.blindpenguincoder.core.design.IglooTheme
 
 /**
- * A strip of mutually exclusive sections (docs/design-system.md section 9.1): the web client's
- * tab list rendered as one bordered pill on a `muted` ground, holding [IglooTab]s. Sized to its
- * content, never scrolling — a screen with more tabs than fit the panel has too many tabs.
- *
- * Hand-rolled on Foundation rather than `androidx.tv.material3.TabRow` so the tabs wear the
- * same section 6.1 focus treatment as every other control in the app, and built without
- * [Modifier.iglooSurface] — which every other panel uses — because its `clip` would cut the
- * focused tab's glow at the row's bounds.
+ * §9.1. Not `androidx.tv.material3.TabRow`, so tabs wear the §6.1 focus treatment; not
+ * [Modifier.iglooSurface], whose `clip` would cut the focused tab's glow.
  */
 @Composable
 fun IglooTabRow(
@@ -49,19 +43,8 @@ fun IglooTabRow(
 }
 
 /**
- * One section in an [IglooTabRow]. **Selects on focus**: d-pad landing on a tab is the switch,
- * the Android TV convention, so flipping between sections is one press per tab with nothing to
- * confirm. [onPress] selects too — that is TalkBack's click action, and the way back after a
- * failed switch reverted the selection out from under a focused tab.
- *
- * Selection and focus compose as on [IglooFilterChip], via the shared [SelectablePill]: selected
- * is the `primary` fill that holds while unfocused, focus is the section 6.1 ring over whatever
- * fill the tab has. No focus scale — the tab sits inside the row's border, which a lifted tab
- * would overlap. The focused-but-unselected treatment exists for exactly one moment: a failed
- * switch that reverted the selection under a tab the user is still standing on.
- *
- * Semantics are one cleared node with [Role.Tab] and `selected` set only when true (never
- * false, which would make TalkBack append "not selected" to every other tab).
+ * Selects on focus (the Android TV convention). No focus scale: a lifted tab would overlap the
+ * row's border. `selected` is set only when true, or TalkBack says "not selected" on every tab.
  */
 @Composable
 fun IglooTab(
@@ -78,9 +61,8 @@ fun IglooTab(
         text = text,
         selected = selected,
         onPress = onPress,
-        // Concentric with the row: its `lg` corner minus the `xs` inset the tab sits in.
+        // Concentric with the row: its `lg` corner minus the `xs` inset.
         radius = IglooTheme.radius.sm,
-        // The row's padding on each side brings the strip to controlHeight.
         minHeight = IglooTheme.sizes.controlHeight - IglooTheme.spacing.xs * 2,
         restForeground = colors.mutedForeground,
         modifier = modifier,

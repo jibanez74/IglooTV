@@ -1,5 +1,3 @@
-// ExoPlayer's media-source and subtitle surfaces are marked unstable; the engine seam keeps the
-// instability from spreading above this package.
 @file:androidx.annotation.OptIn(UnstableApi::class)
 
 package com.igloo.blindpenguincoder.playback.media3
@@ -57,8 +55,10 @@ import com.igloo.blindpenguincoder.playback.model.TrackOption
 import com.igloo.blindpenguincoder.playback.model.TransportCommand
 import com.igloo.blindpenguincoder.playback.model.evaluatePlaybackGate
 import com.igloo.blindpenguincoder.playback.model.hlsAudioConversionFor
+import com.igloo.blindpenguincoder.playback.model.msToSec
 import com.igloo.blindpenguincoder.playback.model.noun
 import com.igloo.blindpenguincoder.playback.model.playbackModeLabel
+import com.igloo.blindpenguincoder.playback.model.secToMs
 import kotlin.math.floor
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -74,16 +74,10 @@ import kotlinx.coroutines.launch
 import java.io.IOException
 
 /**
- * The real engine: one ExoPlayer whose source is swapped in place between the direct
- * progressive stream and backend HLS sessions — one player instance means the surface, the
- * MediaSession, and audio focus all survive a quality or audio switch. The renderers keep
- * their default audio configuration — `DefaultAudioSink` negotiates passthrough with the
- * current output route on its own, which is how TrueHD/DTS-HD/Atmos reach a receiver
- * untouched under direct play; nothing here may narrow that.
- *
- * Every position that crosses the engine seam is in absolute movie seconds. An HLS session's
- * media starts at the server-reported actual start; [timelineOffsetSec] holds that offset and
- * this class is the only place it exists.
+ * Every position crossing the engine seam is in absolute movie seconds; [timelineOffsetSec] holds
+ * the
+ * HLS session's start. Keep the default audio config: DefaultAudioSink negotiates passthrough
+ * itself.
  */
 internal class ExoVideoPlayerEngine(
     context: Context,
@@ -104,30 +98,21 @@ internal class ExoVideoPlayerEngine(
         videoCodecs = services.hlsVideoCodecs,
     )
 
-    /**
-     * Last successfully committed user intent; every seek, audio swap, and recovery asks for it
-     * again. Resolved through [resolveModeForAudio] at construction: a Direct request whose track
-     * needs audio conversion starts (and reports itself upstream) as Remux from the first frame.
-     */
     private var committedRequestedMode = resolveModeForAudio(request.mode, request.audioTypeIndex)
     /** A switch whose manifest has not resolved yet; keeps repeated OK presses idempotent. */
     private var pendingMode: PlaybackMode? = null
-    /** What the prepared source actually uses; the Quality menu reports this truth. */
     private var effectiveMode = committedRequestedMode
     override var currentAudioTypeIndex: Int? = request.audioTypeIndex
         private set
     override var currentSubtitleTypeIndex: Int? = request.subtitleTypeIndex
         private set
-    /** The HLS session the prepared source plays; null under Direct. */
     private var preparedHlsStart: HlsSessionStart? = null
-    /** The subtitle ordinal the prepared HLS source streams; null when it streams none. */
     private var streamedSubtitleTypeIndex: Int? = null
     /**
-     * Counts subtitle streams, so a failure reported for a stream an earlier source carried —
-     * Media3 reports it off the main thread — cannot drop the track the current one streams.
+     * Media3 reports stream failures off the main thread; a stale one must not drop the current
+     * track.
      */
     private var subtitleStreamGeneration = 0L
-    /** The last failure a subtitle stream reported, matched against the player's error. */
     private var subtitleStreamFailure: IOException? = null
     /** A discarded source can report its terminal error after its replacement was prepared. */
     private var droppedSubtitleStreamFailure: IOException? = null
@@ -135,31 +120,21 @@ internal class ExoVideoPlayerEngine(
     private var timelineOffsetSec = 0.0
     private var restartJob: Job? = null
     private var restartGeneration = 0L
-    /** The HLS session being established, if any; cleared once its source is prepared. */
     private var pendingRestart: PendingRestart? = null
     /** Absolute movie second where playback last came to rest; seeks are measured from here. */
     private var settledAbsoluteSec = 0.0
-    /** A rebase waiting out [HLS_SEEK_SETTLE_MS]; the current source plays on meanwhile. */
     private var heldRebaseTargetSec: Double? = null
     private var heldRebaseJob: Job? = null
-    /**
-     * A system Forward or Back is on its way up to the screen, which adds it to its seek bar. A
-     * tick sampled meanwhile still shows where the player was and, collected after the step,
-     * would pull the bar back under it: a second quick press then lands where the first did.
-     * The screen's seek clears it; a step the screen drops costs the one tick it skips, and
-     * nothing carries into the next press.
-     */
+    // A system Forward/Back on its way up to the screen's seek bar: a tick sampled meanwhile would
+    // pull the bar back, and a quick second press would land where the first did.
     private var sessionStepInFlight = false
     private var sessionLostRecoveries = 0
     private var lastSessionLostRecoveryAtMs = 0L
     private var initialSelectionApplied = false
     private val playbackIntent = PlaybackIntent()
 
-    /**
-     * A watch room's shared session covers the whole movie from 0 and is everyone's, so this
-     * player never starts a session of its own elsewhere: no seek rebases and no resume rewinds.
-     * A far seek waits on the room's encoder instead (docs/known-issues.md).
-     */
+    // A watch room's shared session covers the whole movie and is everyone's: never rebase a seek
+    // or rewind a resume.
     private val roomSession = request.watchRoomId != null
 
     private val loadControl = heapBoundedLoadControl()
@@ -205,8 +180,7 @@ internal class ExoVideoPlayerEngine(
         }
 
         override fun onTracksChanged(tracks: Tracks) {
-            // The pre-swap choice can only be applied once real track groups exist; doing it
-            // here re-triggers this callback, which then reports the updated selected flags.
+            // Track overrides need real groups; applying one re-triggers this callback.
             if (!initialSelectionApplied && tracks.groups.isNotEmpty()) {
                 initialSelectionApplied = true
                 applySelectionAfterSourceSwap(tracks)
@@ -246,10 +220,8 @@ internal class ExoVideoPlayerEngine(
         if (!playbackIntent.acceptsCommands) {
             false
         } else {
-            // A pending switch leaves the outgoing source frozen, a held rebase leaves it
-            // playing, and a system step on its way up has not moved it yet: each is a position
-            // that is no longer where the viewer is going, and reporting it snaps the seek bar
-            // back and feeds the progress cadence a stale second.
+            // A pending switch, held rebase, or in-flight system step leaves a stale position;
+            // reporting it would snap the seek bar back.
             if (sessionStepInFlight) {
                 sessionStepInFlight = false
             } else if (pendingMode == null && heldRebaseTargetSec == null) {
@@ -302,9 +274,8 @@ internal class ExoVideoPlayerEngine(
         ticker.start()
         val targetSec = when {
             !isHls -> startPositionSec ?: 0.0
-            // Resuming over HLS rewinds a little; the session then starts right at the target.
-            // Only a genuine resume earns it — a reconstruction already knows this visit's own
-            // playhead, and rewinding again on every one walks the movie backwards.
+            // Only a genuine resume rewinds; rewinding on every reconstruction walks the movie
+            // back.
             startPositionSec != null && rewindOnResume && !roomSession ->
                 hlsResumeStartSec(startPositionSec).toDouble()
             startPositionSec != null -> startPositionSec
@@ -316,8 +287,7 @@ internal class ExoVideoPlayerEngine(
     override fun play() {
         if (!playbackIntent.play()) return
         emitDesiredPlayWhenReady()
-        // A pending switch deliberately holds the outgoing source frozen on screen; resuming it
-        // would play media the viewer is already leaving. `prepareSource` applies the intent.
+        // A pending switch holds the outgoing source frozen; prepareSource applies the intent.
         if (pendingMode != null) return
         player.play()
     }
@@ -333,29 +303,23 @@ internal class ExoVideoPlayerEngine(
         if (!playbackIntent.acceptsCommands) return
         val pending = pendingRestart
         when {
-            // The frozen source is about to be replaced, so it is no measure: a seek the new
-            // session covers only moves where its source will be prepared.
+            // The frozen source is about to be replaced; measure against the pending session.
             pending != null -> if (!roomSession && shouldRebasePendingHlsSeek(seconds, pending.startSec)) {
                 holdRebase(seconds)
             } else {
                 dropHeldRebase()
                 pendingRestart = pending.copy(targetSec = seconds)
             }
-            !isHls -> player.seekTo((seconds * 1000).toLong())
+            !isHls -> player.seekTo(seconds.secToMs())
             !roomSession && shouldRebaseHlsSeek(seconds, timelineOffsetSec, settledAbsoluteSec) ->
                 holdRebase(seconds)
             else -> {
-                // Back in range: a far target the same run passed through is dropped.
                 dropHeldRebase()
-                player.seekTo(((seconds - timelineOffsetSec) * 1000).toLong())
+                player.seekTo((seconds - timelineOffsetSec).secToMs())
             }
         }
     }
 
-    /**
-     * Rebases to [targetSec] once seeking has been quiet for [HLS_SEEK_SETTLE_MS]; a later seek
-     * re-arms it. A switch still pending when it fires keeps its mode.
-     */
     private fun holdRebase(targetSec: Double) {
         heldRebaseTargetSec = targetSec
         heldRebaseJob?.cancel()
@@ -377,7 +341,7 @@ internal class ExoVideoPlayerEngine(
         if (!playbackIntent.acceptsCommands) return
         val hlsOrdinal = parseHlsAudioOptionId(optionId)
         if (hlsOrdinal != null) {
-            // Only one audio track exists in an HLS mux; another track is another session.
+            // An HLS mux carries one audio track; another track is another session.
             if (hlsOrdinal == effectiveAudioOrdinal()) return
             restartInPlace(committedRequestedMode, hlsOrdinal, intendedAbsoluteSec())
             return
@@ -386,8 +350,7 @@ internal class ExoVideoPlayerEngine(
         // Remembered as the type ordinal so the choice survives a later switch into HLS.
         val typeIndex = typeIndexForOptionId(player.currentTracks, C.TRACK_TYPE_AUDIO, optionId)
         typeIndex?.let { currentAudioTypeIndex = it }
-        // A track that needs the audio conversion cannot stay under Direct — the restart
-        // resolves to Remux with the converted soundtrack instead of an in-place override.
+        // Needs server audio conversion: the restart resolves to Remux instead of an override.
         if (typeIndex != null && conversionFor(typeIndex) != null) {
             restartInPlace(committedRequestedMode, typeIndex, intendedAbsoluteSec())
             return
@@ -410,8 +373,7 @@ internal class ExoVideoPlayerEngine(
             builder.clearOverridesOfType(C.TRACK_TYPE_TEXT)
                 .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
         } else {
-            // Resolve the ordinal before committing anything: an id that maps to no wire
-            // ordinal must not half-apply, or the remembered choice gets corrupted to null
+            // Resolve the ordinal first: an unmapped id must not null the remembered choice
             // while a track still renders.
             val typeIndex =
                 typeIndexForOptionId(player.currentTracks, C.TRACK_TYPE_TEXT, optionId) ?: return
@@ -424,9 +386,7 @@ internal class ExoVideoPlayerEngine(
     }
 
     /**
-     * Under HLS a subtitle is a stream of its own next to the session. The track the source
-     * already streams is turned back on in place; another track means a source that streams it,
-     * rebuilt on the same session at the same position.
+     * Under HLS a subtitle is its own stream next to the session; another track means a new source.
      */
     private fun selectStreamedSubtitle(typeIndex: Int) {
         currentSubtitleTypeIndex = typeIndex
@@ -443,12 +403,7 @@ internal class ExoVideoPlayerEngine(
             .build()
     }
 
-    /**
-     * Prepares the current session's source again where the player is, for the subtitle choice
-     * as it is now. No new server session: the video keeps its copy or transcode, and a choice
-     * cannot fail for want of transcode capacity. A source still being established builds from
-     * the current choice already.
-     */
+    /** Same server session, so a subtitle change cannot fail for want of transcode capacity. */
     private fun rebuildHlsSourceInPlace() {
         if (pendingRestart != null || heldRebaseTargetSec != null || pendingMode != null) return
         val start = preparedHlsStart ?: return
@@ -459,8 +414,6 @@ internal class ExoVideoPlayerEngine(
     override fun selectPlaybackMode(optionId: String) {
         if (!playbackIntent.acceptsCommands) return
         val picked = PlaybackMode.entries.firstOrNull { it.name == optionId } ?: return
-        // Picking Direct with an unreliable track resolves straight to Remux — usually the
-        // active mode already, making the press a no-op instead of a wasted session restart.
         val mode = resolveModeForAudio(picked, currentAudioTypeIndex)
         if (mode == pendingMode) return
         if (mode == effectiveMode) {
@@ -475,11 +428,8 @@ internal class ExoVideoPlayerEngine(
     }
 
     /**
-     * Why this mode cannot start, or null to proceed. The same pre-play gate, over the video and
-     * the audio track this session would actually use: switching to Direct is the one in-player
-     * choice that can land on a video codec this TV cannot decode, or a track it has no decoder
-     * and no passthrough for, and a black screen or silent video is worse than the refusal that
-     * names the codec. The mode is never substituted.
+     * Direct is the one in-player choice that can land on a codec this TV cannot decode; refusing
+     * beats a black screen or silent video. The mode is never substituted.
      */
     private fun refusalFor(mode: PlaybackMode): String? {
         val gate = evaluatePlaybackGate(
@@ -516,10 +466,8 @@ internal class ExoVideoPlayerEngine(
     }
 
     /**
-     * The one path that swaps what the player is playing: initial start, quality switch, HLS
-     * audio switch, out-of-window seek, and lost-session recovery all land here. For HLS the
-     * swap happens only after the manifest preflight succeeds, so the old media keeps the
-     * screen (frozen) through capacity waits instead of going black.
+     * The one path that swaps the source. For HLS the swap waits on the manifest preflight, so the
+     * old frame stays on screen through capacity waits instead of going black.
      */
     private fun restartInPlace(
         requestedModeArg: PlaybackMode,
@@ -529,15 +477,12 @@ internal class ExoVideoPlayerEngine(
         onStart: (() -> Unit)? = null,
     ) {
         if (!playbackIntent.acceptsCommands) return
-        // Recovery, keepalive, and seeks re-enter here with the stored intent; resolving again
-        // means no entry point can regress into Direct with a track that needs conversion.
+        // Re-resolve so no entry point regresses into Direct with a track that needs conversion.
         val mode = resolveModeForAudio(requestedModeArg, audioTypeIndex)
-        // Every caller passes where the viewer is headed, so a held rebase is answered here.
         val generation = invalidateRestart()
         pendingMode = mode
         currentAudioTypeIndex = audioTypeIndex
-        // currentSubtitleTypeIndex is deliberately not reassigned: it is the cross-mode memory
-        // of the user's choice, and prepareSource decides per source whether it can render.
+        // currentSubtitleTypeIndex is the cross-mode memory of the choice; deliberately kept.
         initialSelectionApplied = false
         controller.cancelKeepalive()
         // Freeze the old source while preflight runs without changing transport intent.
@@ -550,7 +495,7 @@ internal class ExoVideoPlayerEngine(
             effectiveMode = PlaybackMode.Direct
             timelineOffsetSec = 0.0
             preparedHlsStart = null
-            prepareSource(directMediaSource(), (targetAbsoluteSec * 1000).toLong())
+            prepareSource(directMediaSource(), targetAbsoluteSec.secToMs())
             committedRequestedMode = mode
             pendingMode = null
             emitQualityOptions()
@@ -563,7 +508,6 @@ internal class ExoVideoPlayerEngine(
         controller.reserveGeneration()
         restartJob = scope.launch {
             try {
-                // A spaced-out recovery waits here, cancellable like the rest of the restart.
                 if (startDelayMs > 0) delay(startDelayMs)
                 onStart?.invoke()
                 val start = controller.start(
@@ -581,7 +525,7 @@ internal class ExoVideoPlayerEngine(
                 timelineOffsetSec = start.actualStartSec
                 // Seeks made during the preflight may have moved the target within the session.
                 val targetSec = pendingRestart?.targetSec ?: targetAbsoluteSec
-                val relativeMs = ((targetSec - start.actualStartSec).coerceAtLeast(0.0) * 1000).toLong()
+                val relativeMs = (targetSec - start.actualStartSec).coerceAtLeast(0.0).secToMs()
                 preparedHlsStart = start
                 prepareSource(hlsMediaSource(start), relativeMs)
                 committedRequestedMode = mode
@@ -593,9 +537,8 @@ internal class ExoVideoPlayerEngine(
             } catch (cancellation: CancellationException) {
                 throw cancellation
             } catch (failure: Exception) {
-                // The repository deliberately rethrows programming errors rather than dressing
-                // them as transport failures. They still belong on the error surface: this scope
-                // has no exception handler, so an escape would kill the app mid-movie.
+                // The repository rethrows programming errors; this scope has no exception
+                // handler, so an escape would kill the app mid-movie.
                 val detail = failure.message?.let { " ($it)" }.orEmpty()
                 failRestart(generation, "Playback failed$detail.")
             } finally {
@@ -610,8 +553,8 @@ internal class ExoVideoPlayerEngine(
 
     private fun prepareSource(source: MediaSource, positionMs: Long) {
         if (!playbackIntent.acceptsCommands) return
-        // With no subtitle chosen the text renderer goes off outright and any stale override is
-        // dropped, so Media3 never auto-selects a track the container flags.
+        // No subtitle: renderer off and stale overrides cleared, so Media3 never auto-selects
+        // a track the container flags.
         val subtitleOn = currentSubtitleTypeIndex != null
         player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
             .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, !subtitleOn)
@@ -620,12 +563,10 @@ internal class ExoVideoPlayerEngine(
         player.setMediaSource(source, positionMs)
         player.playWhenReady = playbackIntent.shouldPlay
         player.prepare()
-        settledAbsoluteSec = timelineOffsetSec + positionMs / 1000.0
+        settledAbsoluteSec = timelineOffsetSec + positionMs.msToSec()
     }
 
-    /** Selecting the active row is an explicit cancellation of a different pending switch. */
     private fun cancelPendingModeSwitch() {
-        // Seeks made during the switch went with it; playback stays where the old source is.
         invalidateRestart()
         val canceledWhileDirect = effectiveMode == PlaybackMode.Direct
         pendingMode = null
@@ -633,16 +574,14 @@ internal class ExoVideoPlayerEngine(
             // The unused HLS preflight may already have reached the backend; stop and rotate it.
             controller.releaseAndStop()
         } else {
-            // The abandoned preflight may also have started a new-profile session server-side.
-            // It cannot be stopped from here — stop is keyed by the shared session UUID, so it
-            // would take the live session with it; the server's idle TTL is what reaps it.
+            // A new-profile session the preflight started can't be stopped: stop is keyed by the
+            // shared session UUID and would end the live one. The server's idle TTL reaps it.
             controller.startKeepalive(::onKeepaliveSessionLost)
         }
         player.playWhenReady = playbackIntent.shouldPlay
         emit(VideoPlayerEvent.StatusMessage(null))
         emitQualityOptions()
-        // A track picked while the switch was pending waited for the new source. The old one
-        // stays, so it streams the pick now; None needed no wait, as it applies in place.
+        // A subtitle picked while the switch was pending waited for the new source; stream it now.
         val picked = currentSubtitleTypeIndex
         if (isHls && picked != null && picked != streamedSubtitleTypeIndex) rebuildHlsSourceInPlace()
     }
@@ -652,10 +591,6 @@ internal class ExoVideoPlayerEngine(
         emitQualityOptions()
     }
 
-    /**
-     * Abandons any in-flight restart along with the seek targets it carried, and returns the new
-     * generation every restart coroutine checks before it touches the player.
-     */
     private fun invalidateRestart(): Long {
         restartJob?.cancel()
         restartJob = null
@@ -683,11 +618,7 @@ internal class ExoVideoPlayerEngine(
                     .build(),
             )
 
-    /**
-     * The session's playlist, merged with the chosen subtitle track's stream when there is one.
-     * The playlist itself never carries subtitles, and only the chosen track is streamed, so a
-     * session without subtitles costs the server nothing for them.
-     */
+    /** The playlist never carries subtitles; only the chosen track is streamed alongside it. */
     private fun hlsMediaSource(start: HlsSessionStart): MediaSource {
         val session = hlsMediaSourceFactory.createMediaSource(
             MediaItem.Builder()
@@ -695,7 +626,7 @@ internal class ExoVideoPlayerEngine(
                 .setMimeType(MimeTypes.APPLICATION_M3U8)
                 .setMediaMetadata(videoMediaMetadata(request))
                 // A remux session is a live EVENT playlist until FFmpeg finishes; pinning the
-                // speed stops ExoPlayer's live catch-up from subtly fast-forwarding the movie.
+                // speed stops ExoPlayer's live catch-up from fast-forwarding the movie.
                 .setLiveConfiguration(
                     MediaItem.LiveConfiguration.Builder()
                         .setMinPlaybackSpeed(1f)
@@ -709,8 +640,7 @@ internal class ExoVideoPlayerEngine(
         subtitleStreamFailure = null
         val typeIndex = streamedSubtitleTypeIndex ?: return session
         val generation = subtitleStreamGeneration
-        // Its `start` is the session's actual start, which puts the stream's packets on the
-        // session's timeline.
+        // The session's actual start puts the stream's packets on the session's timeline.
         val subtitles = subtitleStreamSource(
             url = services.hlsSessionApi.subtitleStreamUrl(request.media, typeIndex, start.actualStartSec),
             dataSourceFactory = services.hlsDataSourceFactory,
@@ -727,10 +657,7 @@ internal class ExoVideoPlayerEngine(
         dropFailedSubtitleStream()
     }
 
-    /**
-     * A subtitle stream that fails costs the subtitles, never the movie: the track is dropped
-     * and the session's source prepared again without it, where the player is.
-     */
+    /** A failed subtitle stream costs the subtitles, never the movie. */
     private fun dropFailedSubtitleStream() {
         if (streamedSubtitleTypeIndex == null) return
         subtitleStreamFailure?.let { droppedSubtitleStreamFailure = it }
@@ -740,10 +667,8 @@ internal class ExoVideoPlayerEngine(
     }
 
     /**
-     * Whether [error] came from the subtitle stream: the failure its load policy reported, an
-     * HTTP failure on its URL, or the text renderer choking on what it delivered. A failed text
-     * load surfaces only when the player next rebuffers, so the policy's report is the first
-     * signal and this is the backstop.
+     * A failed text load surfaces only at the next rebuffer, so the load policy's report is the
+     * first signal and this is the backstop.
      */
     private fun isSubtitleStreamFailure(error: PlaybackException): Boolean {
         if (streamedSubtitleTypeIndex == null) return false
@@ -751,7 +676,7 @@ internal class ExoVideoPlayerEngine(
         val requestPath = error.causeChain()
             .filterIsInstance<HttpDataSource.HttpDataSourceException>()
             .firstOrNull()
-            ?.dataSpec?.uri?.path
+            ?.requestPath
         if (requestPath != null && SUBTITLE_STREAM_PATH.containsMatchIn(requestPath)) return true
         val rendererFormat = (error as? ExoPlaybackException)
             ?.takeIf { it.type == ExoPlaybackException.TYPE_RENDERER }
@@ -768,8 +693,7 @@ internal class ExoVideoPlayerEngine(
                 ?.let { overrideFor(it, tracks) }
                 ?.let(builder::setOverrideForType)
         }
-        // Under HLS the chosen track is the streamed group; under Direct the container's Nth
-        // text group. A null option id leaves prepareSource's choice in force.
+        // A null option id leaves prepareSource's choice in force.
         currentSubtitleTypeIndex
             ?.let { subtitleOptionIdFor(tracks, it) }
             ?.let { overrideFor(it, tracks) }
@@ -780,28 +704,18 @@ internal class ExoVideoPlayerEngine(
         player.trackSelectionParameters = builder.build()
     }
 
-    /** Direct exposes the container's Nth text group; HLS streams the chosen one alone. */
     private fun subtitleOptionIdFor(tracks: Tracks, typeIndex: Int): String? = when {
         isHls -> subtitleStreamOptionId(tracks)
         else -> trackOptionId(tracks, C.TRACK_TYPE_TEXT, typeIndex)
     }
 
-    /** The concrete audio ordinal an HLS session would use right now. */
     private fun effectiveAudioOrdinal(): Int? =
         currentAudioTypeIndex ?: request.effectiveAudioTypeIndex
 
-    /**
-     * The server-side conversion the track with this ordinal needs, or null for legacy audio
-     * handling or a video-only movie.
-     */
     private fun conversionFor(audioTypeIndex: Int?): HlsAudioProfile? = hlsAudioConversionFor(
         (audioTypeIndex ?: request.effectiveAudioTypeIndex)?.let(request.audioTracks::getOrNull),
     )
 
-    /**
-     * Direct with a track that needs conversion becomes Remux — the video plays as-is while
-     * the server converts the soundtrack; every other combination is the user's ask untouched.
-     */
     private fun resolveModeForAudio(mode: PlaybackMode, audioTypeIndex: Int?): PlaybackMode =
         if (mode == PlaybackMode.Direct && conversionFor(audioTypeIndex) != null) {
             PlaybackMode.Remux
@@ -809,7 +723,6 @@ internal class ExoVideoPlayerEngine(
             mode
         }
 
-    /** The in-player menu exposes the same normative seven-mode contract as pre-play settings. */
     private fun emitQualityOptions() {
         val options = PlaybackMode.entries
             .map { TrackOption(id = it.name, label = playbackModeLabel(it), selected = it == effectiveMode) }
@@ -828,24 +741,18 @@ internal class ExoVideoPlayerEngine(
     }
 
     /**
-     * The server's end-of-media 404 ends playback like STATE_ENDED would. Media3 raises a load
-     * error only once the buffer before it has played out, so nothing the viewer could still
-     * watch is cut off.
+     * The server 404s past the end of media. Media3 raises it only once the buffer before it has
+     * played out, so nothing watchable is cut off.
      */
     private fun endAtPastEndSegment(error: PlaybackException): Boolean {
         val http = httpErrorCause(error)
-        if (!isPastEndHlsSegment(http?.responseCode, http?.dataSpec?.uri?.path, http?.headerFields)) {
+        if (!isPastEndHlsSegment(http?.responseCode, http?.requestPath, http?.headerFields)) {
             return false
         }
         emit(VideoPlayerEvent.Ended)
         return true
     }
 
-    /**
-     * A recoverable load failure restarts the session in place at the current position via the
-     * manifest preflight in [restartInPlace]; the decision itself lives in
-     * [shouldRecoverLostHlsSession], and the budget per incident in [sessionLostRecoveriesAt].
-     */
     private fun recoverFromLostHlsSession(error: PlaybackException): Boolean {
         val http = httpErrorCause(error)
         val nowMs = SystemClock.elapsedRealtime()
@@ -854,15 +761,14 @@ internal class ExoVideoPlayerEngine(
         if (
             !shouldRecoverLostHlsSession(
                 responseCode = http?.responseCode,
-                requestPath = http?.dataSpec?.uri?.path,
+                requestPath = http?.requestPath,
                 recoveries = sessionLostRecoveries,
             )
         ) return false
         val delayMs = sessionLostRecoveryDelayMs(lastSessionLostRecoveryAtMs, nowMs)
         sessionLostRecoveries++
-        // The spacing to the next recovery counts from when this one actually runs: the
-        // planned start covers a failure during the wait, and the restart records the real
-        // one, since a delay can resume late but never early.
+        // Spacing counts from when this recovery actually runs: a delay can resume late, never
+        // early.
         lastSessionLostRecoveryAtMs = nowMs + delayMs
         controller.noteSessionLost()
         restartInPlace(
@@ -882,20 +788,14 @@ internal class ExoVideoPlayerEngine(
         ?.let { (group, trackIndex) -> TrackSelectionOverride(group.mediaTrackGroup, trackIndex) }
 
     private fun currentAbsoluteSec(): Double =
-        player.currentPosition / 1000.0 + timelineOffsetSec
+        player.currentPosition.msToSec() + timelineOffsetSec
 
-    /**
-     * Where the viewer is headed: a held rebase's target, then a pending session's, then the
-     * playhead. A switch or recovery made mid-seek, or a relative seek built on one, starts there
-     * rather than from a source that is about to be replaced.
-     */
+    /** A switch or recovery made mid-seek starts here, not from a source about to be replaced. */
     private fun intendedAbsoluteSec(): Double =
         heldRebaseTargetSec ?: pendingRestart?.targetSec ?: currentAbsoluteSec()
 
     /**
-     * Under HLS the player only ever sees one session's window, so the movie's real duration
-     * comes from the request; the playlist-derived value is a fallback for the rare movie row
-     * without one.
+     * Under HLS the player only sees one session's window, so the real duration is the request's.
      */
     private fun durationSec(): Double {
         val playerDuration = player.durationSecOrNull()
@@ -919,11 +819,7 @@ internal class ExoVideoPlayerEngine(
         emit(VideoPlayerEvent.PlayWhenReadyChanged(playbackIntent.shouldPlay))
     }
 
-    /**
-     * One terminal boundary for player and HLS-start failures. The surface and session object
-     * stay alive for the error screen, but all loading, transport, keepalive, and backend work
-     * stops until the screen creates a fresh engine for an explicit Retry.
-     */
+    /** Surface and session stay for the error screen; all other work stops until Retry. */
     private fun transitionToTerminal(error: VideoPlayerEvent.Error) {
         if (!playbackIntent.failTerminal()) return
         invalidateRestart()
@@ -937,12 +833,8 @@ internal class ExoVideoPlayerEngine(
     }
 
     /**
-     * [IntentRoutingPlayer] shifted onto the absolute movie timeline, so the system's
-     * now-playing surface and Assistant seeks agree with the on-screen seek bar. Its transport
-     * goes up to the screen as [VideoPlayerEvent.SessionTransport] and
-     * [VideoPlayerEvent.SessionSeekBy] instead of acting here: the screen runs it through the
-     * same controls a press does, which then come back down to [play], [pause] and [seekTo] and
-     * the rebase logic behind it.
+     * Shifted onto the absolute timeline so system now-playing and Assistant seeks match the seek
+     * bar. Transport goes up to the screen so it runs through the same controls a press does.
      */
     private inner class AbsoluteTimelinePlayer(player: Player) : IntentRoutingPlayer(
         player,
@@ -951,28 +843,28 @@ internal class ExoVideoPlayerEngine(
         onPause = { sessionTransport(TransportCommand.Pause) },
     ) {
         private val offsetMs: Long
-            get() = (timelineOffsetSec * 1000).toLong()
+            get() = timelineOffsetSec.secToMs()
 
         override fun getCurrentPosition(): Long = super.getCurrentPosition() + offsetMs
         override fun getContentPosition(): Long = super.getContentPosition() + offsetMs
         override fun getBufferedPosition(): Long = super.getBufferedPosition() + offsetMs
 
         override fun getDuration(): Long =
-            durationSec().takeIf { it > 0.0 }?.let { (it * 1000).toLong() } ?: super.getDuration()
+            durationSec().takeIf { it > 0.0 }?.secToMs() ?: super.getDuration()
 
         override fun getContentDuration(): Long = getDuration()
 
         override fun seekTo(positionMs: Long) {
-            sessionTransport(TransportCommand.SeekTo(positionMs / 1000.0))
+            sessionTransport(TransportCommand.SeekTo(positionMs.msToSec()))
         }
 
         override fun seekTo(mediaItemIndex: Int, positionMs: Long) {
-            sessionTransport(TransportCommand.SeekTo(positionMs / 1000.0))
+            sessionTransport(TransportCommand.SeekTo(positionMs.msToSec()))
         }
 
-        override fun seekBack() = sessionSeekBy(-seekBackIncrement / 1000.0)
+        override fun seekBack() = sessionSeekBy((-seekBackIncrement).msToSec())
 
-        override fun seekForward() = sessionSeekBy(seekForwardIncrement / 1000.0)
+        override fun seekForward() = sessionSeekBy(seekForwardIncrement.msToSec())
 
     }
 
@@ -983,16 +875,13 @@ internal class ExoVideoPlayerEngine(
         emit(VideoPlayerEvent.SessionSeekBy(deltaSec))
     }
 
-    /** Instrumentation seam: the player the system's media controls and Assistant drive. */
+    // Instrumentation seams.
     internal val sessionPlayer: Player get() = session.player
 
-    /** Instrumentation seam: the deterministic subtitle off/on contract is asserted on these. */
     internal val currentTrackSelectionParameters get() = player.trackSelectionParameters
 
-    /** Instrumentation seam: the tracks the prepared source exposes, and which are selected. */
     internal val currentTracks get() = player.currentTracks
 
-    /** Instrumentation seam: the cues on screen now. */
     internal var currentCues: List<androidx.media3.common.text.Cue> = emptyList()
         private set
 
@@ -1000,7 +889,6 @@ internal class ExoVideoPlayerEngine(
         val SUBTITLE_STREAM_PATH = Regex("/subtitles/[0-9]+/stream\\.mkv$")
     }
 
-    /** A session being established from [startSec] whose source will be prepared at [targetSec]. */
     private data class PendingRestart(val startSec: Int, val targetSec: Double)
 }
 

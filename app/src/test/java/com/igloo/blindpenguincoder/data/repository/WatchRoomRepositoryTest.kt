@@ -59,7 +59,6 @@ class WatchRoomRepositoryTest {
             jsonResponse(
                 watchRoomsJson(
                     watchRoomJson(id = 7, movieTitle = "Heat", owner = maria, members = listOf(maria, jorge)),
-                    // A movie the scanner never matched has no poster.
                     watchRoomJson(id = 8, movieTitle = "Unmatched", moviePoster = null, isOwner = false),
                 ),
             )
@@ -272,8 +271,6 @@ class WatchRoomRepositoryTest {
         )
     }
 
-    // --- the room's shared HLS session ---
-
     private val movieSessionSpec = HlsSessionSpec(
         media = PlaybackMediaRef.Movie(101),
         profileId = "remux",
@@ -294,7 +291,6 @@ class WatchRoomRepositoryTest {
         val start = session.fetchHlsManifest(movieSessionSpec, keepalive = false)
         val keepalive = session.fetchHlsManifest(movieSessionSpec, keepalive = true)
 
-        // Nothing of the player's spec is sent, the keepalive included: the room fixed it all.
         assertEquals(listOf("/api/watch-rooms/7/hls/playlist.m3u8"), requests.map { it.url.encodedPath }.distinct())
         assertTrue(requests.all { it.url.parameters.isEmpty() })
         assertEquals(HlsManifestResult.Ready(effectiveProfileId = "remux", actualStartSec = 0.0), start)
@@ -302,7 +298,6 @@ class WatchRoomRepositoryTest {
         assertEquals("$TEST_SERVER/watch-rooms/7/hls/playlist.m3u8", session.hlsPlaylistUrl(movieSessionSpec))
     }
 
-    // A full server's 503 is the shared manifest parser's, covered by VideoPlaybackRepositoryTest.
     @Test
     fun `the room's manifest reads a replaced file as its own state`() = runTest {
         val http = TestHttp { respond("", HttpStatusCode.Conflict) }

@@ -89,21 +89,14 @@ fun IglooRoot(container: IglooAppContainer) {
             AuthenticatedSessionViewModelStoreOwner(sessionManager.state)
         }
 
-        // Paired with MainActivity's beginLaunch(): a launch has already been dropped back to
-        // Loading, and this resolves the gate from storage. A no-op on an Activity recreation,
-        // which keeps the session it had rather than re-asking for the PIN mid-session.
+        // Paired with MainActivity's beginLaunch(); a no-op on recreation, so no PIN re-ask
+        // mid-session.
         LaunchedEffect(Unit) {
             sessionManager.restoreOnLaunch()
         }
 
-        // Gated on the boot rather than on `Loading`: once any other state has been seen the
-        // launch is over, so a flow that ever returns to `Loading` gets a pending screen instead
-        // of a full-screen brand moment. See docs/design-system.md section 11.1.-1.
-        // Plain `remember`, not `rememberSaveable`: SessionManager dies with the process, so a
-        // restore from the saved Bundle starts over at `Loading`. A saved `booted` would skip the
-        // splash and leave the empty `Loading` arm on screen for the whole of `restore()`. A new
-        // Activity therefore starts at `false`, which is what lets the splash cover a relaunch's
-        // whole re-gate — the process singleton's previous session is gone by the first frame.
+        // Plain `remember`: SessionManager dies with the process, so a restored Bundle starts at
+        // Loading and a saved `booted` would skip the splash over restore(). §11.1.
         var booted by remember { mutableStateOf(false) }
         var holdElapsed by remember { mutableStateOf(false) }
         LaunchedEffect(authState) {
@@ -124,17 +117,11 @@ fun IglooRoot(container: IglooAppContainer) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                // The screen below takes focus while the splash is still opaque, so an OK pressed
-                // during the brand moment would activate a control nobody can see. Only the
-                // confirm keys are swallowed: arrows merely move focus, and the user sees where
-                // it landed the moment the splash lifts, whereas blocking those too would leave
-                // the remote dead for the whole hold. Key events preview from the root down
-                // through the focused node's ancestors, so this needs no focusable of its own.
+                // The screen below takes focus under the opaque splash; swallow only confirm keys
+                // so an unseen control isn't activated while arrows still work.
                 .onPreviewKeyEvent { splashShown && it.key in CONFIRM_KEYS },
         ) {
             when (val state = authState) {
-                // Only ever the state before the first restore, which the splash covers. A
-                // later re-entry would need a pending screen of its own (design system section 10).
                 AppAuthState.Loading -> Unit
 
                 is AppAuthState.NeedsServer -> {
@@ -156,10 +143,9 @@ fun IglooRoot(container: IglooAppContainer) {
                     val pickerViewModel = viewModel(key = "profile-picker") {
                         ProfilePickerViewModel(sessionManager)
                     }
-                    // Both gates keep Activity-scoped ViewModels, so an attempt from an earlier
-                    // visit has to be cleared as the gate opens. Keyed on the ViewModel and not
-                    // on the state: a re-published gate carrying a notice must not wipe an error
-                    // the user has not read yet.
+                    // Activity-scoped gate ViewModels keep earlier attempts. Keyed on the
+                    // ViewModel, not the state, so a re-published gate's notice is not wiped
+                    // unread.
                     LaunchedEffect(pickerViewModel) { pickerViewModel.reset() }
                     ProfilePickerScreen(viewModel = pickerViewModel, state = state)
                 }
@@ -195,19 +181,15 @@ fun IglooRoot(container: IglooAppContainer) {
 
                 is AppAuthState.Authenticated -> {
                     val scope = rememberCoroutineScope()
-                    // A ViewModel, not this arm's scope: the revoke has to survive the arm being
-                    // disposed mid-request, or a cancelled logout leaves the credential on the TV.
+                    // A ViewModel so the revoke survives this arm's disposal mid-request.
                     val signOutViewModel = viewModel(key = "sign-out") {
                         SignOutViewModel(sessionManager)
                     }
                     val signOut by signOutViewModel.uiState.collectAsStateWithLifecycle()
                     val appContext = LocalContext.current.applicationContext
-                    // One capability check for every launch surface, so each judges a file alike.
                     val canPlayAudioMime: (String, Int?) -> Boolean = { mimeType, channels ->
                         deviceCanPlayAudioMime(appContext, mimeType, channels)
                     }
-                    // One way to prepare an episode for Home, the show page and the player's
-                    // hand-off to the next episode; stateless, so a plain remember suffices.
                     val episodePreparer = remember(canPlayAudioMime) {
                         EpisodePlayPreparer(
                             container.showRepository,
@@ -225,17 +207,13 @@ fun IglooRoot(container: IglooAppContainer) {
                             episodePreparer,
                         )
                     }
-                    // Session-scoped like the rest: that is what keeps the library grid's loaded
-                    // pages and scroll position alive across a Movies -> Home -> Movies trip.
-                    // Created before the details view model, which reports committed like
-                    // toggles into it so a shown Liked grid never goes stale.
+                    // Created before the details view model, which reports committed likes into it.
                     val moviesViewModel = sessionViewModel(authenticatedSessionOwner, "movies") {
                         LibraryViewModel(
                             movieLibrarySource(container.movieRepository),
                             container.serverUrlProvider,
                         )
                     }
-                    // The same pane over the show routes; session-scoped for the same reason.
                     val showsViewModel = sessionViewModel(authenticatedSessionOwner, "shows") {
                         LibraryViewModel(
                             showLibrarySource(container.showRepository),
@@ -269,9 +247,6 @@ fun IglooRoot(container: IglooAppContainer) {
                                     container.videoPlaybackRepository::updateWatchProgress,
                                 onWatchedStateCommitted = {
                                     homeViewModel.refreshContinueWatching()
-                                    // The movie's resume strip and watched pill, and the show
-                                    // page's episode rail and Play/Resume target, are current on
-                                    // return to the page underneath; no-ops while closed.
                                     detailsViewModel.refresh()
                                     showDetailsViewModel.refresh()
                                 },
@@ -288,8 +263,6 @@ fun IglooRoot(container: IglooAppContainer) {
                         sessionViewModel(authenticatedSessionOwner, "album-details") {
                             AlbumDetailsViewModel(container.musicRepository)
                         }
-                    // Session-scoped like the Movies grid: the three tabs' pages and scroll
-                    // positions survive a Music -> Home -> Music trip.
                     val musicViewModel = sessionViewModel(authenticatedSessionOwner, "music") {
                         MusicViewModel(container.musicRepository)
                     }
@@ -297,15 +270,10 @@ fun IglooRoot(container: IglooAppContainer) {
                         sessionViewModel(authenticatedSessionOwner, "musician-details") {
                             MusicianDetailsViewModel(container.musicRepository)
                         }
-                    // Session-scoped like the panes: the query, the tab and every loaded page
-                    // survive a Search -> Home -> Search trip. Nothing to refresh on start —
-                    // the results belong to a query, not to the library's current state.
                     val searchViewModel = sessionViewModel(authenticatedSessionOwner, "search") {
                         SearchViewModel(container.searchRepository, container.serverUrlProvider)
                     }
-                    // Session-scoped like the panes, so a Watch Rooms -> Home -> Watch Rooms trip
-                    // shows the list it had at once. Nothing to refresh on start — the pane
-                    // re-reads it itself whenever it comes on screen, the only time it matters.
+                    // No refresh on start: the pane re-reads itself whenever it comes on screen.
                     val watchRoomsViewModel =
                         sessionViewModel(authenticatedSessionOwner, "watch-rooms") {
                             WatchRoomsViewModel(
@@ -313,8 +281,6 @@ fun IglooRoot(container: IglooAppContainer) {
                                 container.serverUrlProvider,
                             )
                         }
-                    // The open room, single-slot like the details pages. A room that goes away on
-                    // its own is taken off the list at once, with the reason in its header.
                     val watchRoomViewModel =
                         sessionViewModel(authenticatedSessionOwner, "watch-room") {
                             WatchRoomViewModel(
@@ -326,8 +292,6 @@ fun IglooRoot(container: IglooAppContainer) {
                                 clock = SystemClock::elapsedRealtime,
                             )
                         }
-                    // A movie page's Watch Together. A creation that fails leaves its reason on the
-                    // page the dialog was over (section 9.3).
                     val watchTogetherViewModel =
                         sessionViewModel(authenticatedSessionOwner, "watch-together") {
                             WatchTogetherViewModel(
@@ -336,14 +300,10 @@ fun IglooRoot(container: IglooAppContainer) {
                                 onNotice = detailsViewModel::showNotice,
                             )
                         }
-                    // One liked-id set for every track row in the session, so no two surfaces
-                    // can disagree about a heart; cleared with the rest on sign-out.
                     val trackLikesViewModel =
                         sessionViewModel(authenticatedSessionOwner, "track-likes") {
                             TrackLikesViewModel(container.musicRepository)
                         }
-                    // The one details slot is single-path: opening any page closes the others
-                    // first, and each close is idempotent on an already-closed page.
                     val closeAllDetails: () -> Unit = {
                         detailsViewModel.close()
                         theaterDetailsViewModel.close()
@@ -357,36 +317,28 @@ fun IglooRoot(container: IglooAppContainer) {
                             open(id)
                         }
                     }
-                    // Device tokens are revoked server-side after long disuse, so a session
-                    // resumed from the background is re-checked before it is trusted — and the
-                    // library is re-read, because a TV can sit on this screen for days. The
-                    // first START is also the first load; the view models have no init fetch,
-                    // and the details refresh is a no-op unless the overlay is open.
-                    LifecycleStartEffect(
-                        homeViewModel,
-                        detailsViewModel,
-                        theaterDetailsViewModel,
-                        showDetailsViewModel,
-                        albumDetailsViewModel,
-                        musicianDetailsViewModel,
-                        trackLikesViewModel,
-                        moviesViewModel,
-                        showsViewModel,
-                        musicViewModel,
-                    ) {
+                    // Device tokens are revoked server-side after long disuse, so a resumed session
+                    // is re-checked. The first START is also the first load; the view models have
+                    // no init fetch.
+                    val refreshOnStart = listOf(
+                        homeViewModel::refresh,
+                        detailsViewModel::refresh,
+                        theaterDetailsViewModel::refresh,
+                        showDetailsViewModel::refresh,
+                        albumDetailsViewModel::refresh,
+                        musicianDetailsViewModel::refresh,
+                        trackLikesViewModel::refresh,
+                        // Page one only if the grid is empty: a TV woken from standby keeps its
+                        // scrolled pages.
+                        moviesViewModel::refresh,
+                        showsViewModel::refresh,
+                        musicViewModel::refresh,
+                    )
+                    // Bound references are equal for the same receiver, so these keys change only
+                    // with a view model.
+                    LifecycleStartEffect(*refreshOnStart.toTypedArray()) {
                         scope.launch { sessionManager.revalidateActive() }
-                        homeViewModel.refresh()
-                        detailsViewModel.refresh()
-                        theaterDetailsViewModel.refresh()
-                        showDetailsViewModel.refresh()
-                        albumDetailsViewModel.refresh()
-                        musicianDetailsViewModel.refresh()
-                        trackLikesViewModel.refresh()
-                        // Re-reads the count and, only if the grid has nothing yet, page one: a
-                        // TV woken from standby must keep the pages the user scrolled through.
-                        moviesViewModel.refresh()
-                        showsViewModel.refresh()
-                        musicViewModel.refresh()
+                        refreshOnStart.forEach { it() }
                         onStopOrDispose { }
                     }
                     val home by homeViewModel.uiState.collectAsStateWithLifecycle()
@@ -426,10 +378,7 @@ fun IglooRoot(container: IglooAppContainer) {
                         .collectAsStateWithLifecycle()
                     val musicianDetails by musicianDetailsViewModel.uiState.collectAsStateWithLifecycle()
                     val trackLikes by trackLikesViewModel.uiState.collectAsStateWithLifecycle()
-                    // One overlay slot, two sources: the shell hosts a single details screen, so
-                    // whichever view model is open feeds it and opening either closes the other.
-                    // A library id and a TMDB id are both plain numbers, which is exactly why the
-                    // two states cannot be merged into one view model.
+                    // Two view models because a library id and a TMDB id are both plain numbers.
                     val theaterOpen = theaterDetails.openMovieId != null
                     IglooApp(
                         user = state.user,
@@ -453,7 +402,6 @@ fun IglooRoot(container: IglooAppContainer) {
                         roomPlayRequests = watchRoomViewModel.playRequests,
                         watchTogether = watchTogether,
                         watchTogetherActions = watchTogetherActions,
-                        // The page's own settings, as its Playback Settings dialog last left them.
                         onOpenWatchTogether = {
                             val movie = (libraryDetails.details as? DetailsState.Loaded)?.value
                             val presets = movie?.watchRoomPresets
@@ -496,7 +444,6 @@ fun IglooRoot(container: IglooAppContainer) {
                                 services = VideoPlaybackServices(
                                     progressiveDataSourceFactory = container.streamDataSourceFactory,
                                     hlsDataSourceFactory = container.hlsStreamDataSourceFactory,
-                                    // A room plays its own stream or session, never the movie's.
                                     directStreamUrl = { media ->
                                         roomId?.let(rooms::streamUrl) ?: movies.streamUrl(media)
                                     },
@@ -512,8 +459,6 @@ fun IglooRoot(container: IglooAppContainer) {
                             ExoMusicPlayerEngine(
                                 context = context,
                                 request = request,
-                                // The same bearer-injecting factory the movie's direct stream
-                                // uses; /music/tracks/{id}/stream sits behind the same auth.
                                 dataSourceFactory = container.streamDataSourceFactory,
                                 artworkDataSourceFactory = container.artworkDataSourceFactory,
                                 trackStreamUrl = container.musicRepository::trackStreamUrl,
@@ -542,7 +487,6 @@ fun IglooRoot(container: IglooAppContainer) {
                         onPlayShowEpisode = showDetailsViewModel::playEpisode,
                         prepareUpNext = { next -> episodePreparer.prepare(next.id, promptForResume = false) },
                         onPlayerLandedOnEpisode = showDetailsViewModel::landOnEpisode,
-                        // Back does not ask which one was up: closing a closed page is a no-op.
                         onCloseDetails = closeAllDetails,
                         onSwitchProfile = { scope.launch { sessionManager.switchProfile() } },
                         onSignOut = signOutViewModel::request,
@@ -552,8 +496,8 @@ fun IglooRoot(container: IglooAppContainer) {
                 }
             }
 
-            // An overlay rather than a Crossfade: the screen beneath composes and requests focus
-            // on its own schedule, and only the pixels above it fade. Nothing here is focusable.
+            // An overlay rather than a Crossfade: the screen beneath requests focus on its own
+            // schedule.
             if (splashAlpha > 0f) {
                 SplashScreen(
                     modifier = Modifier.graphicsLayer { alpha = splashAlpha },
@@ -564,17 +508,10 @@ fun IglooRoot(container: IglooAppContainer) {
     }
 }
 
-/**
- * The splash covers the boot: until the session has resolved once, and never for less than
- * [IglooMotion.SPLASH_HOLD_MS]. Extracted so the gate is testable without a device.
- */
 internal fun splashVisible(booted: Boolean, holdElapsed: Boolean): Boolean =
     !booted || !holdElapsed
 
-/**
- * What `Modifier.clickable` treats as a press — the keys that would activate an unseen control,
- * and the keys a `focusable` that handles its own press must answer to.
- */
+// The keys `Modifier.clickable` treats as a press.
 internal val CONFIRM_KEYS = setOf(
     Key.DirectionCenter,
     Key.Enter,
@@ -583,7 +520,6 @@ internal val CONFIRM_KEYS = setOf(
     Key.ButtonA,
 )
 
-/** A view model scoped to the signed-in session: cleared with the rest on sign-out. */
 @Composable
 private inline fun <reified VM : ViewModel> sessionViewModel(
     owner: ViewModelStoreOwner,

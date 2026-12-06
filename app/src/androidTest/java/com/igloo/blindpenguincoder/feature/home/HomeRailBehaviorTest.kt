@@ -50,6 +50,7 @@ import com.igloo.blindpenguincoder.focusAndPress
 import com.igloo.blindpenguincoder.inertMusicActions
 import com.igloo.blindpenguincoder.openDestination
 import com.igloo.blindpenguincoder.pressBack
+import com.igloo.blindpenguincoder.setIglooContent
 import com.igloo.blindpenguincoder.testAlbums
 import com.igloo.blindpenguincoder.testContinueEpisode
 import com.igloo.blindpenguincoder.testContinueItems
@@ -62,11 +63,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/**
- * The home rails' focus contract: every state of the first rail anchors the content pane,
- * focus survives state swaps, each rail keeps its own focus memory, and the last-focused card
- * is restored on re-entry (design-system.md sections 6.3 and 11.3).
- */
+// §6.3, §11.3
 @RunWith(AndroidJUnit4::class)
 class HomeRailBehaviorTest {
 
@@ -130,39 +127,35 @@ class HomeRailBehaviorTest {
         showsOpened.clear()
         resumedEpisodes.clear()
         musicTabsPressed.clear()
-        composeRule.setContent {
-            IglooTheme {
-                expandedWidth = IglooTheme.layout.navRailExpandedWidth
-                TestIglooApp(
-                    // Hero hidden: this suite pins the rails' own focus contract, where the
-                    // first rail legitimately owns the pane's entry anchor (section 11.3.1).
-                    // The hero's focus behavior is HomeHeroFocusTest's subject.
-                    home = HomeUiState(
-                        hero = HomeHeroState.Hidden,
-                        continueWatching = continueState,
-                        latestMovies = latestState,
-                        latestShows = showsState,
-                        latestAlbums = albumsState,
-                        inTheaters = theatersState,
-                    ),
-                    onRetryRail = { rail ->
-                        when (rail) {
-                            HomeRail.ContinueWatching -> continueRetries += 1
-                            HomeRail.LatestMovies -> latestRetries += 1
-                            HomeRail.LatestShows -> showRetries += 1
-                            HomeRail.LatestAlbums -> albumRetries += 1
-                            HomeRail.InTheaters -> theaterRetries += 1
-                        }
-                    },
-                    onMovieSelected = { opened += it },
-                    onTheaterMovieSelected = onTheaterMovieSelected,
-                    onAlbumSelected = onAlbumSelected,
-                    onShowSelected = onShowSelected,
-                    onResumeEpisode = { resumedEpisodes += it },
-                    musicActions = inertMusicActions.copy(onPressTab = { musicTabsPressed += it }),
-                    spokenAccessibilityEnabled = spokenAccessibilityEnabled,
-                )
-            }
+        composeRule.setIglooContent {
+            expandedWidth = IglooTheme.layout.navRailExpandedWidth
+            TestIglooApp(
+                // Hero hidden so the first rail owns the pane's entry anchor (§11.3.1).
+                home = HomeUiState(
+                    hero = HomeHeroState.Hidden,
+                    continueWatching = continueState,
+                    latestMovies = latestState,
+                    latestShows = showsState,
+                    latestAlbums = albumsState,
+                    inTheaters = theatersState,
+                ),
+                onRetryRail = { rail ->
+                    when (rail) {
+                        HomeRail.ContinueWatching -> continueRetries += 1
+                        HomeRail.LatestMovies -> latestRetries += 1
+                        HomeRail.LatestShows -> showRetries += 1
+                        HomeRail.LatestAlbums -> albumRetries += 1
+                        HomeRail.InTheaters -> theaterRetries += 1
+                    }
+                },
+                onMovieSelected = { opened += it },
+                onTheaterMovieSelected = onTheaterMovieSelected,
+                onAlbumSelected = onAlbumSelected,
+                onShowSelected = onShowSelected,
+                onResumeEpisode = { resumedEpisodes += it },
+                musicActions = inertMusicActions.copy(onPressTab = { musicTabsPressed += it }),
+                spokenAccessibilityEnabled = spokenAccessibilityEnabled,
+            )
         }
         composeRule.waitForIdle()
         // Under a screen reader the shell's first focus request waits until it can be announced,
@@ -197,7 +190,6 @@ class HomeRailBehaviorTest {
         // change (section 6.3).
         skeleton.assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.LiveRegion))
 
-        // The skeleton anchor still opens the spine, so a slow network never traps the d-pad.
         skeleton.performKeyInput { pressKey(Key.DirectionLeft) }
         composeRule.onNodeWithContentDescription("Home").assertIsFocused()
         composeRule.onNodeWithTag("navigation_rail").assertWidthIsEqualTo(expandedWidth)
@@ -227,11 +219,7 @@ class HomeRailBehaviorTest {
         composeRule.onNodeWithContentDescription("Home").assertIsFocused()
     }
 
-    /**
-     * A rail of recent additions ends in the way into its whole shelf (section 11.3.2). The press
-     * goes where that shelf's rail row goes: the pane changes and focus lands inside it, not on
-     * the rail and not nowhere.
-     */
+    // §11.3.2
     @Test
     fun seeAllClosesTheRecentlyAddedMoviesRailAndOpensTheMoviesShelf() {
         setShellContent(IglooRailState.Loaded(continueMovies))
@@ -259,7 +247,6 @@ class HomeRailBehaviorTest {
         composeRule.onNode(isFocused()).assert(hasAnyAncestor(hasTestTag("content_pane")))
     }
 
-    /** Music has three shelves; the albums rail opens the one it was showing. */
     @Test
     fun seeAllOnRecentlyAddedAlbumsOpensMusicOnItsAlbums() {
         setShellContent(IglooRailState.Loaded(continueMovies))
@@ -275,7 +262,6 @@ class HomeRailBehaviorTest {
         composeRule.onNode(isFocused()).assert(hasAnyAncestor(hasTestTag("content_pane")))
     }
 
-    /** An empty rail has nothing to see more of, and what is in progress has no shelf. */
     @Test
     fun onlyARailWithCardsEndsInSeeAll() {
         setShellContent(
@@ -295,7 +281,6 @@ class HomeRailBehaviorTest {
         continueCard(2).performKeyInput { pressKey(Key.DirectionRight) }
         continueCard(3).assertIsFocused()
 
-        // Back opens the spine without walking focus through the earlier cards.
         composeRule.pressBack()
         composeRule.onNodeWithContentDescription("Home").assertIsFocused()
 
@@ -339,8 +324,6 @@ class HomeRailBehaviorTest {
         latestCard(2).performKeyInput { pressKey(Key.DirectionRight) }
         latestCard(3).assertIsFocused()
 
-        // Spine re-entry lands on the Continue Watching rail's remembered card, untouched by
-        // the excursion through the latest rail — the two rails keep separate memories.
         composeRule.pressBack()
         composeRule.onNodeWithContentDescription("Home").assertIsFocused()
         composeRule.onNodeWithContentDescription("Home")
@@ -391,11 +374,8 @@ class HomeRailBehaviorTest {
             .assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.LiveRegion))
     }
 
-    /**
-     * The card that replaces a focused skeleton is in its first frames, and TalkBack for TV
-     * drops a focus event that lands on it too soon (see requestFocusAnnounced): under a screen
-     * reader the handoff waits, and nothing has focus until then.
-     */
+    // TalkBack for TV drops a focus event on a node still in its first frames, so the handoff
+    // waits and nothing has focus until then.
     @Test
     fun underAScreenReaderTheSwapHandoffWaitsUntilItCanBeHeard() {
         setShellContent(IglooRailState.Loading, spokenAccessibilityEnabled = true)
@@ -416,9 +396,6 @@ class HomeRailBehaviorTest {
     fun cardsAnnounceTitleAndYearAsOneButton() {
         setShellContent(IglooRailState.Loaded(continueMovies))
 
-        // One cleared node per card: TalkBack hears the title and year once, and neither the
-        // poster image nor the caption texts exist as separate announceable nodes — in either
-        // rail, even though the same movie appears in both.
         latestCard(1)
             .assertContentDescriptionEquals("Recently Added Movies. Heat, 1995")
             .assert(hasClickAction())
@@ -429,8 +406,7 @@ class HomeRailBehaviorTest {
     fun continueCardsAnnounceTitleYearAndProgressAsOneButton() {
         setShellContent(IglooRailState.Loaded(continueMovies))
 
-        // Design-system section 12: a continue-watching card announces title, year, and
-        // progress in its one cleared node.
+        // §12
         continueCard(1)
             .assertContentDescriptionEquals("Continue Watching. Heat, 1995, 2 hours and 7 minutes remaining")
             .assert(hasClickAction())
@@ -441,8 +417,6 @@ class HomeRailBehaviorTest {
     fun episodeCardsAnnounceShowCodeNameAndProgressWithAResumeAction() {
         setShellContent(IglooRailState.Loaded(testContinueItems))
 
-        // The show's name leads, the episode is named in the subtitle, and the only action an
-        // episode has is to resume — there is no details page to open.
         continueEpisodeCard(900)
             .assertContentDescriptionEquals("Continue Watching. Severance, S1 E3 · In Perpetuity, 42 minutes remaining")
             .assert(hasClickAction())
@@ -491,17 +465,13 @@ class HomeRailBehaviorTest {
         albumCard(11).performKeyInput { pressKey(Key.DirectionRight) }
         albumCard(12).assertIsFocused()
 
-        // A reload swaps the focused rail's state twice; focus must come back to the albums
-        // rail's *own* remembered card. A memory cross-wired to another rail (whose ids these
-        // requesters don't know) would fall back to the first album instead.
+        // A memory cross-wired to another rail would fall back to the first album instead.
         albumsState = IglooRailState.Loading
         composeRule.waitForIdle()
         albumsState = IglooRailState.Loaded(albums)
         composeRule.waitForIdle()
         albumCard(12).assertIsFocused()
 
-        // Left walks back through the rail and only the first card opens the spine; re-entry then
-        // lands on the *first* rail's memory — the albums rail keeps its own, untouched by the trip.
         albumCard(12).performKeyInput { pressKey(Key.DirectionLeft) }
         albumCard(11).performKeyInput { pressKey(Key.DirectionLeft) }
         composeRule.onNodeWithContentDescription("Home").assertIsFocused()
@@ -521,7 +491,6 @@ class HomeRailBehaviorTest {
         albumCard(12).performKeyInput { pressKey(Key.DirectionRight) }
         albumCard(13).assertIsFocused()
 
-        // The rail ends in its See-all card, and that card is the edge.
         albumCard(13).performKeyInput { pressKey(Key.DirectionRight) }
         seeAll("albums").assertIsFocused()
         seeAll("albums").performKeyInput { pressKey(Key.DirectionRight) }
@@ -568,8 +537,6 @@ class HomeRailBehaviorTest {
     fun albumCardsAnnounceTitleAndMusicianAndOpenTheirPage() {
         setShellContent(IglooRailState.Loaded(continueMovies))
 
-        // One cleared node: the cover image and the two captions are not separate announceable
-        // nodes. The action is "Open", because pressing opens the album detail overlay.
         albumCard(11)
             .performScrollTo()
             .assertContentDescriptionEquals("Recently Added Albums. Help!, The Beatles")
@@ -596,8 +563,6 @@ class HomeRailBehaviorTest {
         theaterCard(21).performKeyInput { pressKey(Key.DirectionRight) }
         theaterCard(22).assertIsFocused()
 
-        // A reload swaps the focused rail's state twice; focus must come back to the theaters
-        // rail's *own* remembered card, not another rail's.
         theatersState = IglooRailState.Loading
         composeRule.waitForIdle()
         theatersState = IglooRailState.Loaded(theaterMovies)
@@ -647,7 +612,6 @@ class HomeRailBehaviorTest {
             initialTheaters = IglooRailState.Loaded(emptyList()),
         )
 
-        // The empty rail must still be a landing site, or d-pad down would stop at the rail above.
         continueCard(1).performKeyInput { pressKey(Key.DirectionDown) }
         latestCard(1).performKeyInput { pressKey(Key.DirectionDown) }
         showCard(40).assertIsFocused()
@@ -663,9 +627,7 @@ class HomeRailBehaviorTest {
     fun theaterCardsAnnounceTitleYearAndRatingAndOpenTheirPage() {
         setShellContent(IglooRailState.Loaded(continueMovies))
 
-        // One cleared node per card: poster, badge, and overlay texts are not separate
-        // announceable nodes. The action is "Open", because pressing opens the in-theaters
-        // detail page for that TMDB movie (section 11.4.2).
+        // §11.4.2
         theaterCard(21)
             .performScrollTo()
             .assertContentDescriptionEquals("Now Playing in Theaters. Heat 2, 2026, Rated 7.9 out of 10")
@@ -704,7 +666,6 @@ class HomeRailBehaviorTest {
         showCard(12).assertIsFocused()
         showCard(12).performKeyInput { pressKey(Key.DirectionRight) }
         showCard(7).performKeyInput { pressKey(Key.DirectionRight) }
-        // Past the last show is the rail's See-all card, which pins the edge.
         seeAll("shows").performKeyInput { pressKey(Key.DirectionRight) }
         seeAll("shows").assertIsFocused()
         seeAll("shows").performKeyInput { pressKey(Key.DirectionLeft) }
@@ -745,7 +706,6 @@ class HomeRailBehaviorTest {
         )
         empty.assertIsFocused().assertHasNoClickAction()
         empty.performKeyInput { pressKey(Key.DirectionDown) }
-        // The wide empty anchor lands on the nearest album column, like every empty rail.
         composeRule.onNode(
             isFocused() and hasAnyAncestor(hasTestTag("rail_scroll_Recently Added Albums")),
         ).performKeyInput { pressKey(Key.DirectionUp) }
@@ -780,16 +740,11 @@ class HomeRailBehaviorTest {
         showCard(7).assertContentDescriptionEquals("Untitled Show").assertHasClickAction()
     }
 
-    /** The exported Android tree must contain one focused, clickable card, without caption stops. */
     private fun assertShowCardInPlatformTree() = assertPlatformTreeHolds(
         expected = listOf(Triple("Recently Added Shows. Severance, 2022", true, true)),
     ) { spoken -> spoken.contains("Severance") || spoken == "2022" }
 
-    /**
-     * What TalkBack reads is the platform tree, not Compose's semantics: every node whose spoken
-     * text [matches] must be exactly [expected] (text, clickable, focused), within a short wait
-     * for the accessibility batch that exports a change.
-     */
+    /** TalkBack reads the platform tree, not Compose semantics; allows for the export batch. */
     private fun assertPlatformTreeHolds(
         expected: List<Triple<String, Boolean, Boolean>>,
         matches: (String) -> Boolean,
@@ -811,9 +766,7 @@ class HomeRailBehaviorTest {
     fun theSectionIsSpokenOnEntryAndNotOnSidewaysMoves() {
         setShellContent(IglooRailState.Loaded(continueMovies))
 
-        // Section 11.3.2: the card focus entered on carries the rail's title; its siblings never
-        // did, so a sideways move speaks the card alone — and the entry card sheds the title
-        // while nobody is listening to it.
+        // §11.3.2: only the card focus entered on carries the rail's title.
         continueCard(1).assertIsFocused()
             .assertContentDescriptionEquals("Continue Watching. Heat, 1995, 2 hours and 7 minutes remaining")
         continueCard(2).assertContentDescriptionEquals("Arrival, 2016, 58 minutes remaining")
@@ -836,8 +789,6 @@ class HomeRailBehaviorTest {
             .assertContentDescriptionEquals("Heat, 1995, 2 hours and 7 minutes remaining")
         settleLeftCard()
 
-        // Leaving the rail puts the title back on every card, so the next entry — wherever it
-        // lands — is announced; the rail entered next announces itself the same way.
         continueCard(1).performKeyInput { pressKey(Key.DirectionDown) }
         latestCard(1).assertIsFocused()
             .assertContentDescriptionEquals("Recently Added Movies. Heat, 1995")
@@ -854,11 +805,7 @@ class HomeRailBehaviorTest {
         latestCard(1).assertContentDescriptionEquals("Recently Added Movies. Heat, 1995")
     }
 
-    /**
-     * A rail below the fold is composed but not on screen, so Compose would focus its card
-     * unannounced (see AnnouncedSectionMove): under a screen reader the move reveals the rail,
-     * waits for a snapshot, and only then focuses into it.
-     */
+    // A rail below the fold is composed but off screen, so Compose would focus it unannounced.
     @Test
     fun underAScreenReaderAMoveIntoARailBelowTheFoldWaitsUntilItCanBeHeard() {
         setShellContent(IglooRailState.Loaded(continueMovies), spokenAccessibilityEnabled = true)
@@ -878,7 +825,6 @@ class HomeRailBehaviorTest {
             .assertContentDescriptionEquals("Recently Added Shows. Severance, 2022")
     }
 
-    /** Lets the card focus most recently left take the description the rule now gives it. */
     private fun settleLeftCard() {
         composeRule.mainClock.advanceTimeBy(ANNOUNCED_LINE_WAIT_MS + FRAME_MS)
         composeRule.waitForIdle()
@@ -897,7 +843,6 @@ class HomeRailBehaviorTest {
         composeRule.onNodeWithContentDescription("Home")
             .performKeyInput { pressKey(Key.DirectionRight) }
 
-        // Restored focus is an entry like any other: the remembered card names its section.
         continueCard(2).assertIsFocused()
             .assertContentDescriptionEquals("Continue Watching. Arrival, 2016, 58 minutes remaining")
     }
@@ -917,7 +862,6 @@ class HomeRailBehaviorTest {
 
         composeRule.openDestination(IglooDestination.Movies)
         composeRule.openDestination(IglooDestination.Home)
-        // A restored rail hands a subsequent state swap back to its saved show id.
         showCard(12).performScrollTo().requestFocus()
         showsState = IglooRailState.Loading
         composeRule.waitForIdle()

@@ -15,11 +15,6 @@ import androidx.compose.ui.unit.dp
 import com.igloo.blindpenguincoder.core.design.IglooTheme
 import com.igloo.blindpenguincoder.core.design.scaled
 
-/**
- * The one thin progress bar: a 4dp track of [ground] filled to [fraction] in [fill]. A track
- * flush against an edge — the poster card's, the seek bar's — stays square; a free-standing one
- * in the detail hero passes [rounded].
- */
 @Composable
 internal fun ProgressTrack(
     fraction: Float,

@@ -1,8 +1,7 @@
 package com.igloo.blindpenguincoder.playback.media3
 
 /**
- * Authoritative transport intent for one engine. ExoPlayer's temporary source-swap state never
- * enters this object, so a manifest suspension can only be resolved with the latest user/host
+ * ExoPlayer's source-swap state never enters this, so a manifest wait resolves with the latest
  * choice.
  */
 internal class PlaybackIntent {

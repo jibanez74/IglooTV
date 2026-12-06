@@ -4,8 +4,8 @@ import com.igloo.blindpenguincoder.data.model.Musician
 import com.igloo.blindpenguincoder.data.model.MusicianAlbum
 import com.igloo.blindpenguincoder.data.model.MusicianDetailsData
 import com.igloo.blindpenguincoder.data.model.MusicianTrack
-import com.igloo.blindpenguincoder.data.model.SqlNullInt64
-import com.igloo.blindpenguincoder.data.model.SqlNullString
+import com.igloo.blindpenguincoder.data.model.sqlInt
+import com.igloo.blindpenguincoder.data.model.sqlString
 import com.igloo.blindpenguincoder.playback.model.MusicQueueSource
 import com.igloo.blindpenguincoder.playback.queue.shuffled
 import org.junit.Assert.assertEquals
@@ -23,23 +23,23 @@ class MusicianDetailsMappingTest {
     ) = Musician(
         id = 4,
         name = name,
-        summary = SqlNullString(summary.orEmpty(), valid = summary != null),
-        thumb = SqlNullString(thumb.orEmpty(), valid = thumb != null),
+        summary = summary.sqlString(),
+        thumb = thumb.sqlString(),
     )
 
     private fun album(id: Long, title: String, year: Long?, cover: String? = null) = MusicianAlbum(
         id = id,
         title = title,
-        cover = SqlNullString(cover.orEmpty(), valid = cover != null),
-        year = SqlNullInt64(year ?: 0, valid = year != null),
+        cover = cover.sqlString(),
+        year = year.sqlInt(),
     )
 
     private fun track(id: Long, title: String, durationMs: Long, albumId: Long?, albumTitle: String?) = MusicianTrack(
         id = id,
         title = title,
         duration = durationMs,
-        albumId = SqlNullInt64(albumId ?: 0, valid = albumId != null),
-        albumTitle = SqlNullString(albumTitle.orEmpty(), valid = albumTitle != null),
+        albumId = albumId.sqlInt(),
+        albumTitle = albumTitle.sqlString(),
     )
 
     private fun data(

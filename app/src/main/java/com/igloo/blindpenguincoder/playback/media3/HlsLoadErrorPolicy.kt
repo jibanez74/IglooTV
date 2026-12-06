@@ -1,4 +1,3 @@
-// LoadErrorHandlingPolicy is part of Media3's unstable surface; kept below the engine seam.
 @file:androidx.annotation.OptIn(UnstableApi::class)
 
 package com.igloo.blindpenguincoder.playback.media3
@@ -13,17 +12,15 @@ import com.igloo.blindpenguincoder.playback.hls.isVideoHlsRequestPath
 import com.igloo.blindpenguincoder.playback.hls.retryAfterSecondsFrom
 
 /**
- * The default policy gives a 503 three quick retries — right for a broken server, wrong for
- * this one, where 503 is the documented "segment not encoded yet / no capacity" answer that
- * deserves patient retries honoring `Retry-After`. Everything else falls through to the
- * defaults. The delay rule itself lives in `HlsSessionPolicy` where it is unit-tested.
+ * The server's 503 means "not encoded yet / no capacity", not broken: retry patiently, honoring
+ * `Retry-After`.
  */
 internal class HlsLoadErrorPolicy : DefaultLoadErrorHandlingPolicy() {
 
     override fun getRetryDelayMsFor(loadErrorInfo: LoadErrorHandlingPolicy.LoadErrorInfo): Long {
         val http = httpErrorCause(loadErrorInfo.exception)
         val defaultDelayMs = super.getRetryDelayMsFor(loadErrorInfo)
-        val requestPath = http?.dataSpec?.uri?.path
+        val requestPath = http?.requestPath
         val videoHlsResponseCode = http?.responseCode?.takeIf {
             isVideoHlsRequestPath(requestPath)
         }

@@ -1,7 +1,5 @@
 package com.igloo.blindpenguincoder.core.network
 
-import com.igloo.blindpenguincoder.core.storage.InMemoryPreferencesDataStore
-import com.igloo.blindpenguincoder.core.storage.ServerSettingsStore
 import com.igloo.blindpenguincoder.data.repository.*
 import com.igloo.blindpenguincoder.feature.auth.AppAuthState
 import io.ktor.client.engine.mock.MockEngine
@@ -100,8 +98,7 @@ class LocalNetworkGatesTest {
         val http = TestHttp(engineDispatcher = dispatcher) { calls++; jsonResponse(authUserJson()) }
         http.seedVault(testStoredProfile())
         val originalVault = http.profileStore.vault
-        val settings = ServerSettingsStore(InMemoryPreferencesDataStore())
-        settings.save(TEST_SERVER)
+        val settings = savedServerSettings()
         http.serverUrl.set(null)
         val manager = http.sessionManager(backgroundScope, settings, networkAccess = permission)
         val pending = async { manager.restoreOnLaunch() }
@@ -131,8 +128,7 @@ class LocalNetworkGatesTest {
         val http = TestHttp(engineDispatcher = dispatcher) { error("no authenticated requests") }
         http.seedVault(testStoredProfile())
         val originalVault = http.profileStore.vault
-        val settings = ServerSettingsStore(InMemoryPreferencesDataStore())
-        settings.save(TEST_SERVER)
+        val settings = savedServerSettings()
         val repository = ServerRepository(
             testServerHealthProbe({ probes++; respond("") }, dispatcher = dispatcher),
             settings, http.serverUrl, http.profiles, permission,

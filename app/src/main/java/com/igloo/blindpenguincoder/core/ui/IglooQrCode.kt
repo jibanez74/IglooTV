@@ -17,7 +17,7 @@ import com.google.zxing.qrcode.decoder.ErrorCorrectionLevel
 private const val DEFAULT_QR_CODE_SIZE = 216
 private const val QR_CODE_QUIET_ZONE_MODULES = 4
 
-/** Renders a local, decorative QR image. Adjacent content must describe its purpose. */
+/** Decorative: adjacent content must describe its purpose. */
 @Composable
 fun IglooQrCode(
     value: String,

@@ -15,8 +15,8 @@ class SplashGateTest {
 
     @Test
     fun `a resolved session still waits out the hold`() {
-        // The whole point of the hold: restore is a DataStore read and often beats the first
-        // frames, which would reduce the brand moment to a flash.
+        // Restore is a DataStore read that often beats the first frames, reducing the brand moment
+        // to a flash.
         assertTrue(splashVisible(booted = true, holdElapsed = false))
     }
 

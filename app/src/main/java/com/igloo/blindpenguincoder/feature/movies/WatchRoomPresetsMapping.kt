@@ -6,12 +6,7 @@ import com.igloo.blindpenguincoder.data.model.PlaybackMode
 import com.igloo.blindpenguincoder.data.model.VideoStream
 import com.igloo.blindpenguincoder.playback.model.playbackModeLabel
 
-/**
- * What a room made from this movie's page fixes for everyone in it (design-system section
- * 11.10.3): the page's current Playback Settings, as the server will take them — the two tracks as
- * positions in the movie's lists, and a mode the server accepts. [settingsLine] says it in the
- * dialog's words.
- */
+/** §11.10.3. Tracks are positions in the movie's lists, as the server takes them. */
 data class WatchRoomPresets(
     val mode: PlaybackMode,
     val audioTrack: Long,
@@ -19,12 +14,7 @@ data class WatchRoomPresets(
     val settingsLine: String,
 )
 
-/**
- * The room's settings from the page's [settings], which already resolved the defaults. Direct is
- * kept only where the server allows a direct room ([roomDirectAllowed]); anywhere else it becomes
- * Remux, which keeps the original picture — the web client's same turn, so a room made on either
- * client from the same settings is the same room.
- */
+/** Direct becomes Remux where the server refuses a direct room, as the web client does. */
 internal fun watchRoomPresets(
     technical: MovieTechnicalDetailsData,
     settings: PlaybackSettingsUi,
@@ -49,12 +39,7 @@ internal fun watchRoomPresets(
     )
 }
 
-/**
- * The server's rule for a direct room, which every member's browser or TV plays as the original
- * file (`watch_room_handler.go`): an MP4, its first audio track, chosen unambiguously and in a
- * codec browsers decode, and 8-bit 4:2:0 progressive H.264. Mirrored so the TV never asks for a
- * room the server would refuse.
- */
+/** Mirrors the server's direct-room rule (`watch_room_handler.go`) so it is never refused. */
 internal fun roomDirectAllowed(
     mimeType: String,
     videoStreams: List<VideoStream>,
@@ -74,10 +59,6 @@ internal fun roomDirectAllowed(
         video.fieldOrder?.orNull()?.normalized() !in INTERLACED_FIELD_ORDERS
 }
 
-/**
- * The room's fixed choices in one line, the words the Playback Settings dialog uses. Shared by the
- * Watch Together dialog and the room's own screen, so a room reads the same before and after.
- */
 internal fun roomSettingsLine(mode: PlaybackMode?, audio: String?, subtitle: String?): String =
     listOfNotNull(
         mode?.let(::playbackModeLabel),
@@ -85,10 +66,7 @@ internal fun roomSettingsLine(mode: PlaybackMode?, audio: String?, subtitle: Str
         subtitle?.let { "Subtitles: $it" } ?: "Subtitles off",
     ).joinToString(" · ")
 
-/**
- * Whether a player can only mean the first track: no more than one, or no default flags (the
- * container's order decides), or exactly one flag and it is on the first.
- */
+/** No default flags means the container's order decides. */
 private fun audioChoiceUnambiguous(orderedAudio: List<AudioStream>): Boolean {
     if (orderedAudio.size <= 1) return true
     val defaults = orderedAudio.count { it.isDefault }

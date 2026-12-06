@@ -34,11 +34,11 @@ import com.igloo.blindpenguincoder.core.design.IglooMotion
 import com.igloo.blindpenguincoder.core.design.IglooTheme
 import com.igloo.blindpenguincoder.core.design.LocalIglooReducedMotion
 import com.igloo.blindpenguincoder.feature.home.HomeContinueItem
-import com.igloo.blindpenguincoder.feature.home.HomeHeroState
-import com.igloo.blindpenguincoder.feature.home.HomeUiState
 import com.igloo.blindpenguincoder.feature.home.SignOutUiState
 import com.igloo.blindpenguincoder.feature.shared.PosterItem
+import com.igloo.blindpenguincoder.setIglooContent
 import com.igloo.blindpenguincoder.testHomeMovies
+import com.igloo.blindpenguincoder.testHomeState
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import org.junit.Assert.assertTrue
@@ -46,7 +46,6 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/** Pixel assertions for the modal's authored alpha reveal and single-scrim contract. */
 @RunWith(AndroidJUnit4::class)
 class IglooConfirmDialogMotionTest {
 
@@ -56,10 +55,8 @@ class IglooConfirmDialogMotionTest {
     private val density = InstrumentationRegistry.getInstrumentation()
         .targetContext.resources.displayMetrics.density
 
-    // Five cards in the top (Continue Watching) rail, so the last one lies right of both the
-    // expanded rail's overlay and the centered 480dp dialog card — the one place a scrimmed
-    // content pixel stays visible through the modal's whole reveal. Small fractions keep the
-    // sampled left sliver above the poster's bottom edge on the muted placeholder fill.
+    // Five cards, so the last lies right of both the rail overlay and the 480dp dialog: the one
+    // content pixel visible through the whole reveal.
     private val continueMovies = (
         testHomeMovies + listOf(
             PosterItem(id = 4, title = "Solaris", year = 1972, posterUrl = null),
@@ -116,12 +113,10 @@ class IglooConfirmDialogMotionTest {
                 CompositionLocalProvider(LocalIglooReducedMotion provides false) {
                     TestIglooApp(
                         signOut = signOut,
-                        // Hero hidden — a legitimate 11.3.1 state — so the sampled rail-card
-                        // bounds stay on the 540dp viewport; this test's subject is the scrim.
-                        home = HomeUiState(
-                            hero = HomeHeroState.Hidden,
-                            continueWatching = IglooRailState.Loaded(continueMovies),
-                            latestMovies = IglooRailState.Loaded(testHomeMovies),
+                        // Hero hidden (§11.3.1) so the sampled card bounds stay on the viewport.
+                        home = testHomeState(
+                            continueWatching = continueMovies,
+                            latestMovies = testHomeMovies,
                         ),
                         onSignOut = { signOut = SignOutUiState(confirming = true) },
                         onSignOutConfirm = { signOut = SignOutUiState() },
@@ -141,9 +136,7 @@ class IglooConfirmDialogMotionTest {
         // row without making focus traversal geometry part of this pixel-only assertion.
         val signOut = composeRule.onNodeWithContentDescription("Sign out")
 
-        // The last card's poster is the placeholder's muted fill; its left sliver stays left
-        // of the centered film glyph and inside the screen even where the pane clips the
-        // peeking card.
+        // The poster's left sliver stays left of the film glyph and on screen.
         val cardBounds = composeRule.onNodeWithTag("continue_card_5").getUnclippedBoundsInRoot()
         val railDimmed = blend(
             background = IglooDarkColors.muted.toArgb(),
@@ -190,23 +183,21 @@ class IglooConfirmDialogMotionTest {
     }
 
     private fun setDialog(reducedMotion: Boolean) {
-        composeRule.setContent {
-            IglooTheme {
-                CompositionLocalProvider(LocalIglooReducedMotion provides reducedMotion) {
-                    Box(
-                        Modifier
-                            .fillMaxSize()
-                            .background(Color.White),
-                    ) {
-                        IglooConfirmDialog(
-                            title = "Sign out of Igloo?",
-                            body = "Jose will be removed from this TV.",
-                            confirmText = "Sign out",
-                            dismissText = "Cancel",
-                            onConfirm = {},
-                            onDismiss = {},
-                        )
-                    }
+        composeRule.setIglooContent {
+            CompositionLocalProvider(LocalIglooReducedMotion provides reducedMotion) {
+                Box(
+                    Modifier
+                        .fillMaxSize()
+                        .background(Color.White),
+                ) {
+                    IglooConfirmDialog(
+                        title = "Sign out of Igloo?",
+                        body = "Jose will be removed from this TV.",
+                        confirmText = "Sign out",
+                        dismissText = "Cancel",
+                        onConfirm = {},
+                        onDismiss = {},
+                    )
                 }
             }
         }

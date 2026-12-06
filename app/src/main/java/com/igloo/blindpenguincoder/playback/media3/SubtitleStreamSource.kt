@@ -1,5 +1,3 @@
-// Extractors, seek maps and load error policies are marked unstable; the engine seam keeps the
-// instability from spreading above this package.
 @file:androidx.annotation.OptIn(UnstableApi::class)
 
 package com.igloo.blindpenguincoder.playback.media3
@@ -28,10 +26,7 @@ import androidx.media3.extractor.text.DefaultSubtitleParserFactory
 import java.io.IOException
 
 /**
- * One subtitle track as the server streams it next to an HLS session: the original track — PGS,
- * VobSub, DVB, SSA or SubRip — alone in a Matroska stream, its packets already on the session's
- * timeline. ExoPlayer merges it with the session's source and renders it itself, so image-based
- * tracks need no burn-in and the video keeps its copy.
+ * The original track (PGS, VobSub, SSA...) alone in Matroska, already on the session's timeline.
  */
 internal fun subtitleStreamSource(
     url: String,
@@ -48,7 +43,6 @@ internal fun subtitleStreamSource(
         ),
 )
 
-/** Gives each period of the stream the loading behaviour [SubtitleStreamPeriod] describes. */
 private class SubtitleStreamMediaSource(stream: MediaSource) : WrappingMediaSource(stream) {
     override fun createPeriod(id: MediaSource.MediaPeriodId, allocator: Allocator, startPositionUs: Long): MediaPeriod =
         SubtitleStreamPeriod(mediaSource.createPeriod(id, allocator, startPositionUs))
@@ -59,13 +53,9 @@ private class SubtitleStreamMediaSource(stream: MediaSource) : WrappingMediaSour
 }
 
 /**
- * A merged source loads its children in step: only the child whose next load position is
- * furthest behind keeps loading, and the stream's position is its last cue's. Between a sparse
- * track's cues — a forced track's, or the credits after the last cue — the stream sends nothing
- * while the server reads on, which held the video's loading at that cue and stalled playback.
- * While the stream is loading on its own it reports no position, so the video loads by its own
- * buffer; once it stops — prepared, restarted, or paused for a continue — it reports its position
- * again and is continued as before.
+ * A merged source only loads its furthest-behind child, and a sparse track's position sticks at its
+ * last cue, stalling the video. Reporting no position while loading lets the video load by its
+ * buffer.
  */
 internal class SubtitleStreamPeriod(val stream: MediaPeriod) : MediaPeriod by stream {
     override fun prepare(callback: MediaPeriod.Callback, positionUs: Long) {
@@ -85,18 +75,10 @@ internal class SubtitleStreamPeriod(val stream: MediaPeriod) : MediaPeriod by st
 }
 
 /**
- * The stream has neither a length nor an index, so Matroska reports it unseekable — and a
- * merged source refuses a child that cannot follow its seeks, failing every start past zero and
- * every seek. Like Media3's own sideloaded-subtitle extractor, this reports one seek point, the
- * stream's first byte: a seek requests the stream again, which the server answers from its
- * cached copy, and the samples before the target are dropped. The server writes the same bytes
- * up to the Segment's payload on every request, which re-reading the header requires.
- *
- * The track is also marked default. Only the chosen track is streamed, so it is always the one
- * to show; but its own flags come from the source, and a track without the default flag or a
- * preferred language was left unselected by the first track selection. Its period then cancelled
- * the load it had started, and the engine's override restarted the stream from byte 0, so every
- * such start opened the stream twice on the server.
+ * Matroska reports an index-less stream unseekable and a merged source then fails every seek; one
+ * seek
+ * point at byte 0 makes a seek re-request the stream, which the server serves from its cached copy.
+ * Marked default because a track without the default flag was left unselected, opening it twice.
  */
 internal class SubtitleStreamExtractor(
     private val inner: Extractor = MatroskaExtractor(DefaultSubtitleParserFactory(), /* flags= */ 0),
@@ -125,7 +107,6 @@ internal class SubtitleStreamExtractor(
     }
 }
 
-/** Adds [C.SELECTION_FLAG_DEFAULT] to the format of the track it forwards. */
 internal class DefaultSelectedTrackOutput(private val inner: TrackOutput) : TrackOutput by inner {
     override fun format(format: Format) {
         inner.format(format.buildUpon().setSelectionFlags(format.selectionFlags or C.SELECTION_FLAG_DEFAULT).build())
@@ -133,10 +114,8 @@ internal class DefaultSelectedTrackOutput(private val inner: TrackOutput) : Trac
 }
 
 /**
- * A subtitle stream that fails is never retried: Media3's retry of a stream without a length or
- * a duration either restarts it at a jump or, once prepared, waits silently for the next seek.
- * The failure is reported instead, so the engine drops the track and keeps the movie playing.
- * Media3 calls this off the main thread.
+ * Never retried: Media3's retry of a length-less stream restarts it at a jump or waits silently for
+ * a seek. Media3 calls this off the main thread.
  */
 internal class SubtitleStreamLoadErrorPolicy(
     private val onLoadFailed: (IOException) -> Unit,

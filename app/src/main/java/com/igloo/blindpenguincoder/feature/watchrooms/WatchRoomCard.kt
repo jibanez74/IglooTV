@@ -27,14 +27,7 @@ import com.igloo.blindpenguincoder.core.ui.SkeletonStub
 import com.igloo.blindpenguincoder.core.ui.focusRing
 import com.igloo.blindpenguincoder.core.ui.mediaCardInteraction
 
-/**
- * One watch room (docs/design-system.md section 11.10): the movie's poster down the left edge,
- * then its title, who hosts the room, and who is in it — an avatar stack over the count.
- *
- * The whole card is one focus target and one node speaking [WatchRoomUi.description], which
- * carries everything drawn, and a press opens the room's screen ([onClick]), which TalkBack
- * offers as "Join room".
- */
+// §11.10
 @Composable
 internal fun WatchRoomCard(room: WatchRoomUi, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val colors = IglooTheme.colors
@@ -79,7 +72,6 @@ internal fun WatchRoomCard(room: WatchRoomUi, onClick: () -> Unit, modifier: Mod
     )
 }
 
-/** The room card's loading placeholder, on the card's own geometry. */
 @Composable
 internal fun WatchRoomCardSkeleton(focused: Boolean, modifier: Modifier = Modifier) {
     RoomCardFrame(
@@ -94,16 +86,8 @@ internal fun WatchRoomCardSkeleton(focused: Boolean, modifier: Modifier = Modifi
     )
 }
 
-/**
- * The geometry the card and its skeleton share: a `card` surface, the poster's box on the muted
- * fill down its left edge, and beside it the text column — [heading] at its top, [footing] at
- * its bottom.
- *
- * The poster's 2:3 height is the card's **minimum**, not its height (section 2.6): it holds a
- * two-line title at the default font scale, so every card in the grid is the same size there,
- * and at a larger system font scale the text makes the card taller instead of being clipped. The
- * text column is what sizes the card; the poster's box only matches whatever that comes to.
- */
+// The poster's 2:3 height is the card's minimum (§2.6), so a larger font scale grows the card
+// instead of clipping.
 @Composable
 private fun RoomCardFrame(
     focused: Boolean,
@@ -117,8 +101,8 @@ private fun RoomCardFrame(
     Box(
         modifier = modifier
             .fillMaxWidth()
-            // focusRing owns the clip, so the poster's box reaches the card's rounded corners
-            // without clipping anything itself.
+            // focusRing owns the clip, so the poster reaches the rounded corners without clipping
+            // itself.
             .focusRing(focused = focused, radius = IglooTheme.radius.lg, fill = IglooTheme.colors.card),
     ) {
         Box(modifier = Modifier.matchParentSize()) {
@@ -138,8 +122,6 @@ private fun RoomCardFrame(
                 .heightIn(min = posterWidth / IglooTheme.layout.posterAspect)
                 .padding(start = posterWidth)
                 .padding(IglooTheme.spacing.md),
-            // Whatever the minimum height leaves over goes between the two groups; a card that
-            // has outgrown it keeps one line gap there instead.
             verticalArrangement = Arrangement.SpaceBetween,
         ) {
             Column(verticalArrangement = lineGap, content = heading)

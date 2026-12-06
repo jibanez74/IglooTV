@@ -34,27 +34,11 @@ import com.igloo.blindpenguincoder.feature.shared.paneCardlessAnchor
 import com.igloo.blindpenguincoder.feature.shared.paneCountLine
 import com.igloo.blindpenguincoder.feature.shared.toPaneListContent
 
-/** The header button's resting text; the spoken label is [REFRESH_ROOMS_SPOKEN]. */
 internal const val REFRESH_ROOMS_LABEL = "Refresh Watch Rooms"
 internal const val REFRESH_ROOMS_SPOKEN = "Refresh watch rooms"
 
-/**
- * The Watch Rooms pane (docs/design-system.md section 11.10): a heading with the room count and
- * the Refresh action, over the rooms the signed-in profile hosts or was invited to — wide cards,
- * two to a row — or, with none, the empty scene.
- *
- * The list is re-read whenever the pane comes on screen: opening it, and the app returning to
- * the foreground on it. That is the start effect here rather than the host's, which would fetch
- * a list nobody is looking at on every foreground.
- *
- * Focus: [contentStartRequester] lands on the entry card — the remembered one if it is still in
- * the list, otherwise the first — with Refresh one press above it. While loading it is the
- * first skeleton cell, and after a failed first load the error card's Retry. With no rooms it
- * is **the Refresh button**: the empty scene offers nothing to do, so the anchor goes to the one
- * control that does. The left column and the header exit to the spine at [navigationRequester];
- * every other edge is pinned. A card's press opens its room over the pane ([onRoomSelected]), and
- * [returnRequester] rides the entry card so leaving the room lands back on it.
- */
+// §11.10. Re-read on this pane's start effect, not the host's, which would fetch on every
+// foreground. With no rooms the anchor is Refresh, the one control that does anything.
 @Composable
 fun WatchRoomsScreen(
     state: WatchRoomsUiState,
@@ -83,8 +67,7 @@ fun WatchRoomsScreen(
     }
 
     Column(
-        // No horizontal padding here: the grid carries the pane's gutter as contentPadding so
-        // the scroll surface spans the panel (section 8.3).
+        // The grid carries the gutter as contentPadding so the scroll spans the panel (§8.3).
         modifier = Modifier.fillMaxSize(),
         verticalArrangement = Arrangement.spacedBy(IglooTheme.spacing.md),
     ) {
@@ -116,8 +99,8 @@ fun WatchRoomsScreen(
                         left = navigationRequester
                         up = FocusRequester.Cancel
                         right = FocusRequester.Cancel
-                        // With no rooms nothing below takes focus, and an unpinned edge lets the
-                        // spatial search leave the pane for the navigation rail's footer.
+                        // With no rooms an unpinned edge lets spatial search leave for the rail's
+                        // footer.
                         down = if (empty) FocusRequester.Cancel else contentStartRequester
                     },
             )
@@ -197,10 +180,7 @@ fun WatchRoomsScreen(
     }
 }
 
-/**
- * The header's spoken line. The loading phrase is not the skeleton anchor's own "Loading watch
- * rooms": two nodes speaking the same words is the redundant announcement section 12 rules out.
- */
+// Not the skeleton's "Loading watch rooms": §12 rules out the redundant announcement.
 private fun spokenCount(rooms: IglooRailState<WatchRoomUi>): String = when (rooms) {
     IglooRailState.Loading -> "Loading your watch rooms"
     is IglooRailState.Error -> "Watch rooms unavailable"
@@ -210,5 +190,4 @@ private fun spokenCount(rooms: IglooRailState<WatchRoomUi>): String = when (room
     }
 }
 
-/** The key the Refresh button reports its focus under. */
 private const val REFRESH_FOCUS_KEY = "watch_rooms_refresh"

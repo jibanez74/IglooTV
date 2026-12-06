@@ -1,5 +1,3 @@
-// Media3's DataSource surface is marked unstable; this file is the one place the app builds on
-// it, and the player engine seams keep the instability from spreading.
 @file:androidx.annotation.OptIn(UnstableApi::class)
 
 package com.igloo.blindpenguincoder.playback.media3
@@ -18,12 +16,9 @@ import com.igloo.blindpenguincoder.core.network.isIglooServerUrl
 import kotlinx.coroutines.runBlocking
 
 /**
- * Media3 bypasses the app's Ktor client, so stream and artwork requests get their bearer here (section
- * 11.8). Same-origin only, like the image loader's interceptor: a credential sent to a foreign
- * host is a credential leaked. The credential sits behind a suspending source; [runBlocking] is
- * acceptable because [ResolvingDataSource.Resolver.resolveDataSpec] runs on Media3's stream or
- * bitmap loading thread — never main — which immediately blocks on network I/O anyway, and the
- * source's mutex is uncontended.
+ * Media3 bypasses Ktor, so streams get their bearer here (§11.8), same-origin only. [runBlocking]
+ * is
+ * fine: Media3 resolves on its loading thread, never main, and the credential mutex is uncontended.
  */
 private class BearerResolver(
     private val credentials: DeviceCredentialSource,
@@ -31,7 +26,6 @@ private class BearerResolver(
     private val networkAccess: NetworkAccess,
 ) : ResolvingDataSource.Resolver {
 
-    /** Who the last attached token belonged to, for the 401 bridge's signal. */
     @Volatile
     var attachedProfileId: Long? = null
 
@@ -50,9 +44,7 @@ private class BearerResolver(
 }
 
 /**
- * A stream 401 never reaches the Ktor pipeline, so it is bridged to the session state machine
- * here: signal, then rethrow — the player still surfaces its own error while the host begins
- * revalidating the profile.
+ * A stream 401 never reaches the Ktor pipeline, so it is bridged to the session state machine here.
  */
 private class UnauthorizedReportingDataSource(
     private val delegate: DataSource,
@@ -67,11 +59,8 @@ private class UnauthorizedReportingDataSource(
 }
 
 /**
- * The player's HTTP stack: [DefaultHttpDataSource] (Range/206 and redirects are all a single
- * progressive stream needs), the bearer resolver, and the 401 bridge. [onUnauthorized] receives
- * the profile the rejected token belonged to; it is thread-safe to call from the loader thread.
- * [readTimeoutMs] exists for HLS, whose segment requests long-poll server-side for up to 120
- * seconds while FFmpeg encodes — the read timeout must outlast that or every wait "fails".
+ * [onUnauthorized] is called from the loader thread. [readTimeoutMs] must outlast the server's 120s
+ * HLS segment long-poll or every wait "fails".
  */
 fun bearerStreamDataSourceFactory(
     credentials: DeviceCredentialSource,
@@ -92,11 +81,7 @@ fun bearerStreamDataSourceFactory(
     }
 }
 
-/**
- * Music artwork needs the same-origin bearer, but a failed cover must never report a revoked
- * stream session. Keep both the resolver and HTTP stack separate from the stream factory and
- * let the bitmap loader surface HTTP failures without an unauthorized callback.
- */
+/** Separate from the stream factory so a failed cover never reports a revoked session. */
 fun bearerArtworkDataSourceFactory(
     credentials: DeviceCredentialSource,
     serverUrl: ServerUrlProvider,

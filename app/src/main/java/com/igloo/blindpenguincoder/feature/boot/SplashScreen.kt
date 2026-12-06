@@ -30,21 +30,12 @@ internal const val SPLASH_WORDMARK_SUFFIX = "TV"
 internal const val SPLASH_LABEL = "Igloo TV. Starting."
 
 /**
- * What the system splash draws: 120dp of the 960dp reference viewport, dead centre. Matching it
- * is the whole point — the tile must not resize or move when Compose takes over.
- *
- * Deliberately **not** `.scaled()`, and the one dimension in the app that is exempt from the
- * section 2 scale model: the system layer is a static drawable that knows nothing about `UiScale`,
- * so scaling this one would put a 105dp or 138dp tile against a fixed system tile and re-open the
- * seam this screen exists to close.
+ * Matches the system splash tile. Deliberately not `.scaled()` (exempt from §2): the system
+ * drawable knows nothing of `UiScale`, so scaling would re-open the seam this screen closes.
  */
 private val MARK_SIZE = 120.dp
 
-/**
- * The launch screen, drawn while `SessionManager.restore()` reads storage and held for
- * `IglooMotion.SPLASH_HOLD_MS` so the brand moment cannot flash. See docs/design-system.md
- * section 11.1.-1.
- */
+/** §11.1.-1 */
 @Composable
 fun SplashScreen(modifier: Modifier = Modifier, announce: Boolean = true) {
     val colors = IglooTheme.colors
@@ -60,13 +51,11 @@ fun SplashScreen(modifier: Modifier = Modifier, announce: Boolean = true) {
         modifier = modifier
             .fillMaxSize()
             .iglooAuroraBackdrop(still)
-            // Silent while handing off: the screen underneath has already taken focus, and the
-            // splash must not talk over it for the length of the fade.
+            // Silent while handing off: the screen underneath has already taken focus.
             .clearAndSetSemantics { if (announce) contentDescription = SPLASH_LABEL },
     ) {
-        // Centred on the screen, not on the lockup, and with no entrance: the system splash
-        // already has this mark at exactly this size and place. Letting the wordmark push it
-        // upward, or fading it in, would re-open the seam the system layer exists to close.
+        // Centred on the screen, with no entrance: the system splash already has this mark at
+        // exactly this size and place, and moving it would re-open the seam.
         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             IglooBrandMark(size = MARK_SIZE, textStyle = IglooTheme.typography.display)
         }

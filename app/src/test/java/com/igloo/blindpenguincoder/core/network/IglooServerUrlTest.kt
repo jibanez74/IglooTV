@@ -4,7 +4,6 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** The bearer token may only ever accompany a request to the active Igloo server. */
 class IglooServerUrlTest {
 
     private val origin = "http://igloo.test:8080"
@@ -17,7 +16,6 @@ class IglooServerUrlTest {
     @Test
     fun `foreign hosts never get the token`() {
         assertFalse(isIglooServerUrl("https://avatars.example.com/jose.png", origin))
-        // A hostname that merely starts with the origin's text must not pass.
         assertFalse(isIglooServerUrl("http://igloo.test:8080.evil.com/x.jpg", origin))
     }
 

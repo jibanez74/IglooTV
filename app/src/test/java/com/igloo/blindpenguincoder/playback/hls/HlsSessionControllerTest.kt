@@ -26,7 +26,6 @@ class HlsSessionControllerTest {
     private class FakeHlsApi : HlsSessionApi {
         val queuedResults = ArrayDeque<HlsManifestResult>()
         val fetchedSpecs = mutableListOf<HlsSessionSpec>()
-        /** Parallel to [fetchedSpecs]: whether each fetch was a refresh-only keepalive ping. */
         val keepaliveFlags = mutableListOf<Boolean>()
         val stops = mutableListOf<Pair<PlaybackMediaRef, String>>()
         var fetchOverride: (suspend (HlsSessionSpec) -> HlsManifestResult)? = null
@@ -156,7 +155,6 @@ class HlsSessionControllerTest {
         runCurrent()
 
         assertTrue(result.await().exceptionOrNull() is CancellationException)
-        // Nothing was published: a keepalive started now has no spec to refresh.
         controller.startKeepalive { }
         advanceTimeBy(HLS_KEEPALIVE_INTERVAL_MS + 1)
         assertEquals(1, api.fetchedSpecs.size)
@@ -215,7 +213,6 @@ class HlsSessionControllerTest {
             }
 
             assertEquals(HLS_START_TOTAL_BUDGET_MS, currentTime - before)
-            // Far short of the six attempts the capacity budget alone would have allowed.
             assertTrue(api.fetchedSpecs.size < HLS_CAPACITY_RETRY_MAX_ATTEMPTS)
         }
 
@@ -279,7 +276,6 @@ class HlsSessionControllerTest {
 
         assertEquals(4, api.fetchedSpecs.size)
         assertTrue(api.fetchedSpecs.all { it.audioProfile == HlsAudioProfile.DolbyDigitalPlus })
-        // The lost retry still bumped reload alongside the profile.
         assertEquals(1, api.fetchedSpecs.last().reload)
     }
 
@@ -316,7 +312,6 @@ class HlsSessionControllerTest {
         assertNull(api.fetchedSpecs.single().videoCodecs)
     }
 
-    /** Only the audio pair is dropped on a rejection; the device's declaration still stands. */
     @Test
     fun `the legacy audio fallback keeps the video codec declaration`() = runTest {
         val api = FakeHlsApi()
@@ -358,7 +353,6 @@ class HlsSessionControllerTest {
         assertEquals(listOf(HLS_AUDIO_CONVERSION_UNAVAILABLE_MESSAGE, null), statuses)
     }
 
-    /** The fallback is one-shot: a second rejection is a genuine failure, not a loop. */
     @Test
     fun `a rejection after the legacy fallback throws`() = runTest {
         val api = FakeHlsApi()
@@ -449,7 +443,6 @@ class HlsSessionControllerTest {
         advanceTimeBy(HLS_KEEPALIVE_INTERVAL_MS + 1)
 
         assertEquals(0, lost)
-        // Both failed ticks fetched, and the loop is still alive for the next interval.
         assertEquals(3, api.fetchedSpecs.size)
         advanceTimeBy(HLS_KEEPALIVE_INTERVAL_MS + 1)
         assertEquals(4, api.fetchedSpecs.size)

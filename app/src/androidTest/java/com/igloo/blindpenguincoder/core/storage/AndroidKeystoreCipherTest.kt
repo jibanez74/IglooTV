@@ -11,10 +11,7 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/**
- * The only coverage that exercises a real AndroidKeyStore — JVM unit tests cannot.
- * Uses a dedicated alias so the app's own session key is never touched.
- */
+// A dedicated alias, so the app's own session key is never touched.
 @RunWith(AndroidJUnit4::class)
 class AndroidKeystoreCipherTest {
 
@@ -36,7 +33,6 @@ class AndroidKeystoreCipherTest {
         assertEquals(plaintext, cipher.decrypt(blob!!))
     }
 
-    /** The real guard on setRandomizedEncryptionRequired: a fresh IV every time. */
     @Test
     fun theSamePlaintextEncryptsToDifferentBlobs() {
         val plaintext = "abc123"

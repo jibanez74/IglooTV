@@ -3,7 +3,6 @@ package com.igloo.blindpenguincoder.data.repository
 import com.igloo.blindpenguincoder.core.config.DeviceIdentity
 import com.igloo.blindpenguincoder.core.error.ApiResult
 import com.igloo.blindpenguincoder.core.error.map
-import com.igloo.blindpenguincoder.core.network.safeApiCall
 import com.igloo.blindpenguincoder.data.api.AuthApi
 import com.igloo.blindpenguincoder.data.model.AuthUser
 import com.igloo.blindpenguincoder.data.model.AuthUserData
@@ -60,14 +59,8 @@ class AuthRepository(
         return result
     }
 
-    /**
-     * Revokes a device token server-side. [bearerOverride] targets a token a re-pairing
-     * already replaced; without it, the active profile's token is revoked.
-     */
-    suspend fun logout(bearerOverride: String? = null): ApiResult<Unit> = safeApiCall(
-        request = { api.logout(bearerOverride) },
-        decode = { },
-    )
+    suspend fun logout(bearerOverride: String? = null): ApiResult<Unit> =
+        emptyResponse { api.logout(bearerOverride) }
 
     /** A wrong PIN is a successful call returning false; only a dead token fails. */
     suspend fun verifyPin(pin: String): ApiResult<Boolean> =

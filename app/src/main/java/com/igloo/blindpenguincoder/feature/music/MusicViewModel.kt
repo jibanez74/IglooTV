@@ -14,14 +14,13 @@ import com.igloo.blindpenguincoder.feature.shared.FIRST_PAGE
 import com.igloo.blindpenguincoder.feature.shared.LoadedPage
 import com.igloo.blindpenguincoder.feature.shared.PagedLoader
 import com.igloo.blindpenguincoder.feature.shared.PagedState
-import com.igloo.blindpenguincoder.feature.shared.TAB_SWITCH_DEBOUNCE_MS
+import com.igloo.blindpenguincoder.feature.shared.TabbedPagers
 import com.igloo.blindpenguincoder.feature.shared.loadedItems
 import com.igloo.blindpenguincoder.feature.shared.pageNumberedPage
 import com.igloo.blindpenguincoder.playback.model.MusicPlayRequest
 import com.igloo.blindpenguincoder.playback.queue.MusicQueueController
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -30,25 +29,19 @@ import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
-/** The pane's three sections (docs/design-system.md section 11.5); Playlists waits for its own pass. */
+// §11.5
 enum class MusicTab { Musicians, Albums, Tracks }
 
-/** Everything the Music pane draws. */
 data class MusicUiState(
     val tab: MusicTab = MusicTab.Musicians,
     val musicians: PagedState<MusicianCardUi> = PagedState(),
     val albums: PagedState<AlbumCardUi> = PagedState(),
     val tracks: PagedState<TracksEntry> = PagedState(),
-    /** Library-wide counts, the header's number until a tab's own page says otherwise. */
     val stats: MusicStats? = null,
-    /** True from a Refresh press until the selected tab's page 1 resolves. */
     val refreshing: Boolean = false,
-    /** A refresh that failed with content still on screen — a notice, not an error card. */
     val notice: String? = null,
-    /** True while Shuffle all waits for its first batch; the button shows it. */
     val shufflePending: Boolean = false,
 ) {
-    /** The selected tab's count line: its own total once known, the library stat before. */
     val selectedTotal: Long?
         get() = when (tab) {
             MusicTab.Musicians -> musicians.total ?: stats?.totalMusicians
@@ -56,7 +49,7 @@ data class MusicUiState(
             MusicTab.Tracks -> tracks.total ?: stats?.totalTracks
         }
 
-    /** How many of the selected tab's items are on screen: rows only, never the letter headers. */
+    // Rows only, never the letter headers.
     val selectedLoadedCount: Int?
         get() = when (tab) {
             MusicTab.Musicians -> musicians.loadedItems()?.size
@@ -65,15 +58,6 @@ data class MusicUiState(
         }
 }
 
-/**
- * The Music pane's paging machine: one [PagedLoader] per tab, all retained for the session so a
- * Home → Music round trip and a tab round trip both land on the pages the user had. Musicians
- * and albums page by `page`/`per_page`, tracks by `limit`/`offset`; each loader's `fetch` is the
- * only place they differ.
- *
- * Playback launches go through [playRequests]: a row's Play and Play all map the loaded rows
- * synchronously, Shuffle all first fetches the server's random batch.
- */
 class MusicViewModel(
     private val music: MusicRepository,
 ) : ViewModel() {
@@ -84,7 +68,6 @@ class MusicViewModel(
     private val playRequestChannel = Channel<MusicPlayRequest>(Channel.CONFLATED)
     val playRequests: Flow<MusicPlayRequest> = playRequestChannel.receiveAsFlow()
 
-    /** The Music-only first-page flags every loader keeps in step; see [MusicUiState]. */
     private fun <T, R> pager(
         read: (MusicUiState) -> PagedState<R>,
         write: (MusicUiState, PagedState<R>) -> MusicUiState,
@@ -105,8 +88,7 @@ class MusicViewModel(
             if (userInitiated) state.copy(refreshing = true, notice = null) else state
         },
         onFirstPageLoaded = { it.copy(refreshing = false, notice = null) },
-        // With content still on screen the failure is over and Refresh is one press away: a
-        // notice, not a second Retry.
+        // With content still on screen, a failure is a notice, not a second Retry.
         onFirstPageFailed = { state, message, hadContent ->
             state.copy(refreshing = false, notice = message.takeIf { hadContent })
         },
@@ -150,101 +132,61 @@ class MusicViewModel(
                     rows = data.tracks,
                     total = data.total,
                     nextCursor = offset + data.tracks.size,
-                    // `has_more` is authoritative, but an empty page stops the list regardless:
-                    // a library shrinking between requests can return nothing for an offset
-                    // while still claiming more exist.
+                    // An empty page stops the list even if `has_more` says otherwise: a shrinking
+                    // library can do that.
                     append = if (!data.hasMore || data.tracks.isEmpty()) AppendState.End else AppendState.Idle,
                 )
             }
         },
     )
 
-    private val pagers: Map<MusicTab, PagedLoader<MusicUiState, *, *>> = mapOf(
-        MusicTab.Musicians to musiciansPager,
-        MusicTab.Albums to albumsPager,
-        MusicTab.Tracks to tracksPager,
+    private val tabs = TabbedPagers(
+        scope = viewModelScope,
+        state = _uiState,
+        tabOf = { it.tab },
+        withTab = { state, tab -> state.copy(tab = tab) },
+        loaders = mapOf(
+            MusicTab.Musicians to musiciansPager,
+            MusicTab.Albums to albumsPager,
+            MusicTab.Tracks to tracksPager,
+        ),
     )
 
-    private val selectedPager: PagedLoader<MusicUiState, *, *> get() = pagers.getValue(_uiState.value.tab)
-
     private var statsJob: Job? = null
-    private var debounceJob: Job? = null
     private var shuffleJob: Job? = null
 
-    /**
-     * The host's start effect. Keeps every loaded tab — a TV waking from standby must not throw
-     * away the pages the user scrolled through — and fills only the selected one if it has
-     * nothing yet; the others load when they are selected.
-     */
+    // Keeps every loaded tab: a TV waking from standby must not drop the pages the user scrolled.
     fun refresh() {
         loadStats()
-        selectedPager.ensureLoaded()
+        tabs.selected.ensureLoaded()
     }
 
-    /**
-     * The header's Refresh: page 1 of the selected tab, with its content staying on screen
-     * while the request is out (the Movies rule), and the stats.
-     */
     fun reload() {
         if (_uiState.value.refreshing) return
-        selectedPager.loadFirstPage(userInitiated = true)
+        tabs.selected.loadFirstPage(userInitiated = true)
         loadStats()
     }
 
-    /**
-     * A tab taking focus. The highlight moves at once — the tab's own state is what it shows —
-     * but a tab with nothing loaded waits [TAB_SWITCH_DEBOUNCE_MS] before requesting, so a slide
-     * across the strip puts no throwaway request on the wire.
-     */
-    fun selectTab(tab: MusicTab) {
-        debounceJob?.cancel()
-        _uiState.update { it.copy(tab = tab) }
-        val pager = pagers.getValue(tab)
-        if (pager.isLoaded) return
-        debounceJob = viewModelScope.launch {
-            delay(TAB_SWITCH_DEBOUNCE_MS)
-            pager.ensureLoaded()
-        }
-    }
+    fun selectTab(tab: MusicTab) = tabs.select(tab)
 
-    /** A press on a tab — TalkBack's click action: deliberate, so it loads at once. */
-    fun pressTab(tab: MusicTab) {
-        debounceJob?.cancel()
-        _uiState.update { it.copy(tab = tab) }
-        pagers.getValue(tab).ensureLoaded()
-    }
+    fun pressTab(tab: MusicTab) = tabs.press(tab)
 
-    /** The first-page error card's Retry on the selected tab. */
-    fun retryFirstPage() {
-        selectedPager.loadFirstPage(userInitiated = true)
-    }
+    fun retryFirstPage() = tabs.retryFirstPage()
 
-    /** The selected tab's prefetch. */
-    fun loadMore() {
-        selectedPager.loadMore()
-    }
+    fun loadMore() = tabs.loadMore()
 
-    /** The Retry on a failed tail of the selected tab. */
-    fun retryAppend() {
-        selectedPager.retryAppend()
-    }
+    fun retryAppend() = tabs.retryAppend()
 
-    /** A row's Play on the Tracks tab: the loaded list from that row (web parity). */
     fun playTrack(id: Long) {
         trackListPlayRequest(tracksPager.loaded, id)?.let { playRequestChannel.trySend(it) }
     }
 
-    /** Play all: the loaded rows now, the rest of the library as the queue plays. */
     fun playAll() {
         val loaded = tracksPager.loaded
         val total = _uiState.value.tracks.total ?: loaded.size.toLong()
         playAllRequest(loaded, total)?.let { playRequestChannel.trySend(it) }
     }
 
-    /**
-     * Shuffle all: the one asynchronous launch. The button shows the wait; a second press
-     * cancels the first; an empty batch or a failure is a notice, not a player.
-     */
     fun shuffleAll() {
         if (shuffleJob?.isActive == true) {
             shuffleJob?.cancel()
@@ -272,10 +214,7 @@ class MusicViewModel(
         }
     }
 
-    /**
-     * The header's numbers. A failed re-read leaves the shown ones alone — a moment of bad wifi
-     * as the TV wakes must not blank a count the grid below it still agrees with.
-     */
+    // A failed re-read keeps the shown counts rather than blanking them on a flaky wake.
     private fun loadStats() {
         statsJob?.cancel()
         statsJob = viewModelScope.launch {
@@ -289,10 +228,6 @@ class MusicViewModel(
     }
 }
 
-/**
- * The pane's actions bound to this view model, so the host wires the pane in one line. Likes
- * belong to the shared track-likes view model, which the host passes in.
- */
 fun MusicViewModel.actions(onToggleLike: (Long) -> Unit): MusicActions = MusicActions(
     onRefresh = ::reload,
     onRetryFirstPage = ::retryFirstPage,

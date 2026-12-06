@@ -3,9 +3,8 @@ package com.igloo.blindpenguincoder.feature.music
 import com.igloo.blindpenguincoder.core.ui.IglooRailState
 import com.igloo.blindpenguincoder.data.model.SimpleAlbum
 import com.igloo.blindpenguincoder.data.model.SimpleMusician
-import com.igloo.blindpenguincoder.data.model.SqlNullInt64
 import com.igloo.blindpenguincoder.data.model.SqlNullString
-import com.igloo.blindpenguincoder.data.model.TrackListItem
+import com.igloo.blindpenguincoder.data.model.trackListItem
 import com.igloo.blindpenguincoder.feature.shared.PagedState
 import com.igloo.blindpenguincoder.playback.model.MusicQueueSource
 import org.junit.Assert.assertEquals
@@ -14,22 +13,15 @@ import org.junit.Test
 
 class MusicMappingTest {
 
-    private fun track(id: Long, title: String, musician: String? = "The Beatles", album: String? = "Help!") =
-        TrackListItem(
-            id = id,
-            title = title,
-            duration = 125_000,
-            albumId = SqlNullInt64(11, valid = album != null),
-            albumTitle = SqlNullString(album.orEmpty(), valid = album != null),
-            albumCover = SqlNullString("https://i.scdn.co/image/help.jpg", valid = album != null),
-            musicianId = SqlNullInt64(4, valid = musician != null),
-            musicianName = SqlNullString(musician.orEmpty(), valid = musician != null),
-        )
-
     @Test
     fun `entries put a letter header before each bucket and fold it into that bucket's first row only`() {
         val entries = tracksEntries(
-            listOf(track(1, "1999"), track(2, "Abbey Road"), track(3, "All You Need"), track(4, "Blackbird")),
+            listOf(
+                trackListItem(1, "1999"),
+                trackListItem(2, "Abbey Road"),
+                trackListItem(3, "All You Need"),
+                trackListItem(4, "Blackbird"),
+            ),
         )
 
         assertEquals(
@@ -57,7 +49,8 @@ class MusicMappingTest {
 
     @Test
     fun `a row without joins has no subtitle and nowhere for More to go`() {
-        val row = (tracksEntries(listOf(track(1, "Solo", musician = null, album = null)))[1] as TracksEntry.Track).track
+        val entries = tracksEntries(listOf(trackListItem(1, "Solo", musician = null, album = null)))
+        val row = (entries[1] as TracksEntry.Track).track
 
         assertNull(row.subtitle)
         assertNull(row.albumId)
@@ -97,7 +90,7 @@ class MusicMappingTest {
 
     @Test
     fun `a row's play queues the loaded list from that row`() {
-        val loaded = listOf(track(1, "A"), track(2, "B"), track(3, "C"))
+        val loaded = listOf(trackListItem(1, "A"), trackListItem(2, "B"), trackListItem(3, "C"))
 
         val request = trackListPlayRequest(loaded, trackId = 2)!!
 
@@ -109,7 +102,7 @@ class MusicMappingTest {
 
     @Test
     fun `play all starts at the top and continues from the loaded count`() {
-        val loaded = listOf(track(1, "A"), track(2, "B"))
+        val loaded = listOf(trackListItem(1, "A"), trackListItem(2, "B"))
 
         val request = playAllRequest(loaded, total = 120)!!
 
@@ -120,7 +113,7 @@ class MusicMappingTest {
 
     @Test
     fun `shuffle all is the server's batch with duplicates dropped, or nothing for an empty batch`() {
-        val request = shuffleAllRequest(listOf(track(5, "E"), track(5, "E"), track(6, "F")))!!
+        val request = shuffleAllRequest(listOf(trackListItem(5, "E"), trackListItem(5, "E"), trackListItem(6, "F")))!!
 
         assertEquals(MusicQueueSource.LibraryShuffle, request.source)
         assertEquals(listOf(5L, 6L), request.tracks.map { it.id })
@@ -129,7 +122,9 @@ class MusicMappingTest {
 
     @Test
     fun `the selected loaded count is rows only, so the Tracks tab does not count its letter headers`() {
-        val entries = tracksEntries(listOf(track(1, "Abbey Road"), track(2, "Blackbird"), track(3, "Because")))
+        val entries = tracksEntries(
+            listOf(trackListItem(1, "Abbey Road"), trackListItem(2, "Blackbird"), trackListItem(3, "Because")),
+        )
         val tracks = PagedState(IglooRailState.Loaded(entries), total = 3)
 
         assertEquals(5, entries.size)

@@ -10,22 +10,16 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.encodeToString
 
-/** Persists the [ProfileVault]. Everything it holds is secret: never log or display it. */
+/** Everything it holds is secret: never log or display it. */
 interface ProfileStore {
     suspend fun read(): ProfileVault
 
-    /** Applies [transform] to the stored vault and returns the result. */
     suspend fun update(transform: (ProfileVault) -> ProfileVault): ProfileVault
 }
 
 /**
- * Stores the vault encrypted via [cipher]; the Keystore calls block, so every method
- * hops to [dispatcher]. Anything unreadable — a blob written under a replaced key, or
- * one that no longer parses — is erased and read as an empty vault, which sends the
- * user back to pairing.
- *
- * [update] is the only write path so decrypt, modify, and encrypt all happen inside a
- * single edit, keeping read-modify-write atomic.
+ * Unreadable blobs (a replaced key, a bad parse) are erased and read as empty. [update] is the only
+ * write path, so read-modify-write is atomic.
  */
 class DataStoreProfileStore(
     private val dataStore: DataStore<Preferences>,
@@ -42,8 +36,7 @@ class DataStoreProfileStore(
                 val blob = preferences[PROFILES]
                 val stored = blob?.let(::decodeVault)
                 result = transform(stored ?: ProfileVault())
-                // An unreadable blob is rewritten even when nothing changed, so corrupt
-                // ciphertext never survives a read.
+                // An unreadable blob is rewritten even when nothing changed.
                 if (stored != null && result == stored) return@edit
 
                 if (result == EMPTY) {

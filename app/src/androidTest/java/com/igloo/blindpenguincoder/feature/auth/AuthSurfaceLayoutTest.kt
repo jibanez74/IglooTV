@@ -1,7 +1,6 @@
 package com.igloo.blindpenguincoder.feature.auth
 
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -11,10 +10,8 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.unit.Dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.igloo.blindpenguincoder.AnimationScaleRule
-import com.igloo.blindpenguincoder.AssertReferenceViewport
-import com.igloo.blindpenguincoder.ReferenceViewport
+import com.igloo.blindpenguincoder.ReferenceTvPanel
 import com.igloo.blindpenguincoder.core.design.IglooTheme
-import com.igloo.blindpenguincoder.core.design.LocalIglooReducedMotion
 import com.igloo.blindpenguincoder.core.design.UiScale
 import com.igloo.blindpenguincoder.core.ui.IglooButton
 import com.igloo.blindpenguincoder.viewportBounds
@@ -23,14 +20,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/**
- * The auth canvas fills the panel.
- *
- * It used to be a 480dp card centred on a 960dp viewport — half the screen was the card and the
- * rest was empty background, which is what "it looks like a mobile app" meant concretely. Nothing
- * caught it, because `QuickConnectLayoutTest`'s `assertFullyOnscreen` checked top and bottom only.
- * These assertions are horizontal on purpose.
- */
+// Horizontal on purpose: `assertFullyOnscreen` checks only top and bottom.
 @RunWith(AndroidJUnit4::class)
 class AuthSurfaceLayoutTest {
 
@@ -42,30 +32,23 @@ class AuthSurfaceLayoutTest {
 
     private var safeAreaHorizontal: Dp = Dp.Unspecified
 
-    // Driven through state so one setContent covers all three scales — a compose rule accepts
-    // exactly one, the same shape WelcomeScreenLayoutTest uses.
+    // Driven through state: a compose rule accepts exactly one setContent.
     private var uiScale by mutableStateOf(UiScale.Standard)
 
     private fun setCanvas(canvas: AuthCanvas) {
         composeRule.setContent {
-            IglooTheme(uiScale = uiScale) {
-                AssertReferenceViewport()
+            ReferenceTvPanel(uiScale = uiScale) {
                 safeAreaHorizontal = IglooTheme.layout.safeAreaHorizontal
-                // The backdrop's ambient loop never lets the Compose clock go idle.
-                CompositionLocalProvider(LocalIglooReducedMotion provides true) {
-                    ReferenceViewport {
-                        AuthSurface(
-                            title = "Sign in to Igloo",
-                            subtitle = "https://igloo.test",
-                            canvas = canvas,
-                        ) {
-                            IglooButton(
-                                text = "A control",
-                                onClick = {},
-                                modifier = Modifier.fillMaxWidth(),
-                            )
-                        }
-                    }
+                AuthSurface(
+                    title = "Sign in to Igloo",
+                    subtitle = "https://igloo.test",
+                    canvas = canvas,
+                ) {
+                    IglooButton(
+                        text = "A control",
+                        onClick = {},
+                        modifier = Modifier.fillMaxWidth(),
+                    )
                 }
             }
         }

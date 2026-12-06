@@ -30,11 +30,11 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.compose.ui.text.TextLayoutResult
 import com.igloo.blindpenguincoder.AnimationScaleRule
 import com.igloo.blindpenguincoder.clickActionLabel
-import com.igloo.blindpenguincoder.core.design.IglooTheme
 import com.igloo.blindpenguincoder.core.ui.requestFocusSafely
 import com.igloo.blindpenguincoder.feature.shared.DetailsState
 import com.igloo.blindpenguincoder.isHeading
 import com.igloo.blindpenguincoder.isPoliteLiveRegion
+import com.igloo.blindpenguincoder.setIglooContent
 import com.igloo.blindpenguincoder.testMovieDetails
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -43,11 +43,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/**
- * What the details screen says to TalkBack (design-system.md section 12): the metadata chips
- * are one announcement rather than eight, the toggles carry state and an action label that
- * matches what pressing them does, and nothing announces an action it cannot perform.
- */
+// §12
 @RunWith(AndroidJUnit4::class)
 class MovieDetailsAccessibilityTest {
 
@@ -85,40 +81,36 @@ class MovieDetailsAccessibilityTest {
         plays = 0
         playedExtras.clear()
         menuSelections.clear()
-        composeRule.setContent {
-            IglooTheme {
-                MovieDetailsScreen(
-                    state = state,
-                    mutationNotice = mutationNotice,
-                    actions = MovieDetailsActions.Library(
-                        onToggleWatched = { watchedToggles += 1 },
-                        onToggleLike = { likeToggles += 1 },
-                        onSelectPlaybackMode = {},
-                        onSelectAudioTrack = {},
-                        onSelectSubtitle = {},
-                        onRetry = { retries += 1 },
-                    ),
-                    isAdmin = isAdmin,
-                    onPlay = { plays += 1 },
-                    playReturnRequester = remember { FocusRequester() },
-                    onPlayVideo = { video, _ -> playedExtras += video.id },
-                    extrasReturnRequester = remember { FocusRequester() },
-                    heroTrailerReturnRequester = remember { FocusRequester() },
-                    moreMenuOpen = moreMenuOpen,
-                    onOpenMoreMenu = { moreMenuOpen = true },
-                    onDismissMoreMenu = {
-                        moreMenuOpen = false
-                        moreRequester.requestFocusSafely()
-                    },
-                    moreRequester = moreRequester,
-                    // The dialog stays closed here — its open/dismiss behavior has its own
-                    // suite; this host only proves the menu item still announces and fires.
-                    playbackSettingsOpen = false,
-                    onOpenPlaybackSettings = { menuSelections += "Playback Settings" },
-                    onDismissPlaybackSettings = {},
-                    spokenAccessibilityEnabled = spokenAccessibilityEnabled,
-                )
-            }
+        composeRule.setIglooContent {
+            MovieDetailsScreen(
+                state = state,
+                mutationNotice = mutationNotice,
+                actions = MovieDetailsActions.Library(
+                    onToggleWatched = { watchedToggles += 1 },
+                    onToggleLike = { likeToggles += 1 },
+                    onSelectPlaybackMode = {},
+                    onSelectAudioTrack = {},
+                    onSelectSubtitle = {},
+                    onRetry = { retries += 1 },
+                ),
+                isAdmin = isAdmin,
+                onPlay = { plays += 1 },
+                playReturnRequester = remember { FocusRequester() },
+                onPlayVideo = { video, _ -> playedExtras += video.id },
+                extrasReturnRequester = remember { FocusRequester() },
+                heroTrailerReturnRequester = remember { FocusRequester() },
+                moreMenuOpen = moreMenuOpen,
+                onOpenMoreMenu = { moreMenuOpen = true },
+                onDismissMoreMenu = {
+                    moreMenuOpen = false
+                    moreRequester.requestFocusSafely()
+                },
+                moreRequester = moreRequester,
+                playbackSettingsOpen = false,
+                onOpenPlaybackSettings = { menuSelections += "Playback Settings" },
+                onDismissPlaybackSettings = {},
+                spokenAccessibilityEnabled = spokenAccessibilityEnabled,
+            )
         }
         composeRule.waitForIdle()
     }
@@ -132,15 +124,12 @@ class MovieDetailsAccessibilityTest {
     fun theMetadataChipsAreOneAnnouncement() {
         setContent()
 
-        // Eight consecutive two-character announcements would be noise; the row speaks the one
-        // sentence the view model composed, with the abbreviations spelled out.
         composeRule
             .onNodeWithContentDescription(
                 "Rated 8.2 out of 10, R, 4K, HDR10, 5.1 surround sound, subtitles available, " +
                     "2 hours and 50 minutes, released December 15, 1995",
             )
             .assertExists()
-        // The chips' own texts are not separate nodes.
         composeRule.onAllNodesWithText("4K").assertCountEquals(0)
     }
 
@@ -148,8 +137,7 @@ class MovieDetailsAccessibilityTest {
     fun theWatchedToggleCarriesItsStateAndTheActionItWouldPerform() {
         setContent()
 
-        // The announced label is the visible one — a constant "Watched" against a "Not watched"
-        // state read as a contradiction under TalkBack.
+        // The label is the visible one: a constant "Watched" on a "Not watched" state contradicts.
         val watched = composeRule.onNodeWithTag("details_watched")
         watched
             .assertContentDescriptionEquals("Watch")
@@ -229,11 +217,7 @@ class MovieDetailsAccessibilityTest {
             .assertHasNoClickAction()
     }
 
-    /**
-     * The card keeps its one merged announcement, and its action says what pressing does: it
-     * plays a video, so the label is "Play …" rather than the poster default "Open …" — and
-     * performing the announced action, not a synthetic click, proves label and behaviour agree.
-     */
+    // Performing the announced action, not a synthetic click, proves label and behaviour agree.
     @Test
     fun extraVideoCardsAnnouncePlayAndPerformIt() {
         setContent()
@@ -283,16 +267,11 @@ class MovieDetailsAccessibilityTest {
             DetailsState.Loaded(testMovieDetails().copy(overview = long)),
         )
 
-        // One text node carrying the whole string: the six-line clamp is a visual limit only
-        // (section 4.1), so a screen reader still reaches the last sentence.
+        // The six-line clamp is visual only (§4.1), so a screen reader reaches the last sentence.
         composeRule.onNodeWithText(long).assertExists()
     }
 
-    /**
-     * The clamp's fade draws off `hasVisualOverflow`, and drawing creates no semantics nodes —
-     * so the trigger is what a test can pin: armed by an overview six lines cannot hold, and
-     * not by one that fits (a fade over complete prose would claim text that is not there).
-     */
+    // Drawing creates no semantics nodes, so the fade's trigger is what a test can pin.
     @Test
     fun theOverviewFadeArmsOnlyWhenTheTextOverflows() {
         val long = "A ".repeat(400) + "end."
@@ -329,10 +308,6 @@ class MovieDetailsAccessibilityTest {
         assertEquals(1, retries)
     }
 
-    /**
-     * The actions TalkBack offers have to do what they say: performing each announced action —
-     * not a synthetic click on the node — is what proves the label and the behaviour agree.
-     */
     @Test
     fun theAnnouncedActionsPerformTheirWork() {
         setContent()
@@ -370,7 +345,6 @@ class MovieDetailsAccessibilityTest {
             .forEachIndexed { index, label ->
                 val item = composeRule.onNodeWithTag("more_menu_item_$index")
                 item.assertContentDescriptionEquals(label).assertHasClickAction()
-                // The announced action is the label itself: pressing does what it says.
                 assertEquals(label, item.clickActionLabel())
             }
     }
@@ -387,13 +361,8 @@ class MovieDetailsAccessibilityTest {
         composeRule.onNodeWithTag("more_menu").assertDoesNotExist()
     }
 
-    /**
-     * Not "hidden from traversal" — *gone*. A node an overlay merely flags stays in the semantics
-     * tree, and TalkBack for TV leaves accessibility focus parked on it: the More trigger the user
-     * pressed. Nothing moves it off, because the menu's first row is composed already focused and
-     * Compose emits no TYPE_VIEW_FOCUSED for a node it never saw unfocused. So the covered
-     * controls have to leave the tree, which is what the empty clearAndSetSemantics does.
-     */
+    // A merely flagged node keeps TalkBack's focus on the More trigger: the menu's first row is
+    // composed focused, so Compose emits no TYPE_VIEW_FOCUSED to move it.
     @Test
     fun theScreenBehindTheMenuLeavesTheSemanticsTree() {
         setContent()
@@ -401,12 +370,9 @@ class MovieDetailsAccessibilityTest {
 
         openMenu()
 
-        // The body keeps its own tag — it is outside the clear — but nothing under it survives,
-        // so no covered control can hold TalkBack's focus while the menu is up.
         composeRule.onNodeWithTag("details_body").assertExists()
         composeRule.onNodeWithTag("details_more").assertDoesNotExist()
         composeRule.onNodeWithTag("details_play").assertDoesNotExist()
-        // The menu itself is a sibling of the cleared body, so it is untouched.
         composeRule.onNodeWithTag("more_menu_item_0").assertExists()
     }
 
@@ -415,8 +381,7 @@ class MovieDetailsAccessibilityTest {
         setContent(isAdmin = true)
         openMenu()
 
-        // Five announcements and nothing else: the hairline before Delete has no semantics of
-        // its own, so TalkBack walks Technical Details straight into Identify Movie.
+        // The hairline before Delete has no semantics of its own.
         composeRule.onNodeWithTag("more_menu_item_4")
             .assertContentDescriptionEquals("Delete Movie")
         composeRule
@@ -427,11 +392,7 @@ class MovieDetailsAccessibilityTest {
             .assertCountEquals(5)
     }
 
-    /**
-     * TV TalkBack follows input focus and never traverses plain text, so with a spoken screen
-     * reader running the hero prose, the Overview, and Key Crew become reading stops — one
-     * cleared announcement each, with the section heading folded in, and no action to promise.
-     */
+    // TV TalkBack follows input focus and never traverses plain text, hence the reading stops.
     @Test
     fun theReadingStopsSpeakTheProseAScreenReaderCannotOtherwiseReach() {
         setContent(spokenAccessibilityEnabled = true)
@@ -462,11 +423,8 @@ class MovieDetailsAccessibilityTest {
         composeRule.onNodeWithTag("details_key_crew_stop").assertDoesNotExist()
     }
 
-    /**
-     * The resume caption under Play is plain text a TV screen reader can never reach, so Play's
-     * state carries the exact position and spoken remaining time while its name and action stay
-     * "Play". The compact visible caption does not ride the node and compete with that state.
-     */
+    // The caption under Play is plain text a TV screen reader never reaches, so Play's state
+    // carries the position and remaining time.
     @Test
     fun playCarriesItsExactResumeStateWhileThereIsProgress() {
         setContent()
@@ -510,7 +468,6 @@ class MovieDetailsAccessibilityTest {
         composeRule.onNodeWithText("2h 20m left").assertExists()
     }
 
-    /** A pane-title change is spoken, so the loaded page names the film, not a generic frame. */
     @Test
     fun thePaneAnnouncesTheMovieOnceLoaded() {
         setContent(DetailsState.Loading)

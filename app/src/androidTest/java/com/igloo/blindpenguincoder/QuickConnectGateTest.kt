@@ -25,16 +25,8 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/**
- * With a stored server but no device token, restore() lands on NeedsLogin without any network
- * call, so the default sign-in screen — Quick Connect — shows deterministically.
- *
- * The pairing phase, though, is the server's answer to `initiate`, so these run against
- * [LocalApiServer] with the outcome pinned per test rather than racing a real network failure.
- * A failed initiate is not cosmetic: its banner overflows the card and scrolls the title out of
- * the viewport (design system section 11.1.3), which is asserted below as behavior instead of
- * being left to sabotage the title waits.
- */
+// With a stored server but no token, restore() reaches NeedsLogin with no network call. A failed
+// initiate's banner scrolls the title out of view by design (§11.1.3).
 @RunWith(AndroidJUnit4::class)
 class QuickConnectGateTest {
 
@@ -118,9 +110,7 @@ class QuickConnectGateTest {
         seedServerWithUnreachableToken()
 
         ActivityScenario.launch(MainActivity::class.java).use {
-            // Not the title: the restore-error banner may already have scrolled it out of the
-            // viewport, which is this screen's designed degraded state. The switch button is
-            // focused, so the scroll keeps it onscreen.
+            // Not the title: the restore-error banner may have scrolled it out of view (§11.1.3).
             composeRule.awaitContentDescription("Use email and password instead")
             composeRule
                 .onNodeWithContentDescription("Use email and password instead")
@@ -150,12 +140,6 @@ class QuickConnectGateTest {
         }
     }
 
-    /**
-     * The failure banner is the state that used to break this class's waits: it overflows the
-     * card and the title leaves the viewport, by design. What must hold instead: the retry
-     * action is reachable, focus stays where the user left it, and retrying actually starts a
-     * fresh request.
-     */
     @Test
     fun failedInitiateOffersARetryThatRequestsANewCode() {
         server.quickConnectInitiate = QuickConnectInitiate.Fail
@@ -180,15 +164,8 @@ class QuickConnectGateTest {
         }
     }
 
-    /**
-     * An issued code renders as one of two different trees, and which one is the device's
-     * business, not the test's: with a screen reader listening the characters become
-     * individually focusable and the first deliberately takes focus, and without one the code
-     * is a single node that must not disturb the focused button. Asserting only the latter is
-     * what made this fail on the Shield, which runs with TalkBack on — the exact device
-     * AGENTS.md asks us to validate against. PairingCodeAccessibilityTest pins the spoken
-     * variant's character-by-character behaviour; here it is only the arrival that matters.
-     */
+    // The code is one of two trees depending on whether a screen reader listens (the Shield runs
+    // TalkBack); only its arrival matters here.
     @Test
     fun issuedPairingCodeIsPresentedForTheDevicesAccessibilityState() {
         server.quickConnectInitiate = QuickConnectInitiate.Code("WXYZ42")
@@ -211,7 +188,6 @@ class QuickConnectGateTest {
         }
     }
 
-    /** The whole pairing loop end-to-end: initiate, redeem approval, token exchange, home. */
     @Test
     fun approvedPairingSignsInToTheHomeShell() {
         server.quickConnectInitiate = QuickConnectInitiate.Code("ABC123")
@@ -233,13 +209,8 @@ class QuickConnectGateTest {
         profiles.setPending("igd_unreachable")
     }
 
-    /**
-     * The provider is set to the seeded address, not null: the session singleton still holds the
-     * previous test's state, so a relaunch can compose the sign-in screen — and start its pairing
-     * loop — before restore() has re-read the vault. With a null provider that early initiate
-     * fails on the spot and the loop dies in `Failed`, wedging the whole test behind a state no
-     * seeded server ever produced.
-     */
+    // A seeded address, not null: the session singleton may start pairing before restore()
+    // re-reads the vault, and a null provider wedges that loop in `Failed`.
     private fun seed(
         apiBaseUrl: String,
         also: suspend (ProfileRepository) -> Unit = {},

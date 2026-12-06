@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.grid.LazyGridState
-import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -20,7 +19,6 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.Dp
@@ -31,38 +29,37 @@ import com.igloo.blindpenguincoder.core.ui.IglooIcons
 import com.igloo.blindpenguincoder.core.ui.clearedSemanticsIf
 import com.igloo.blindpenguincoder.core.ui.countNoun
 import com.igloo.blindpenguincoder.core.ui.jsonSaver
-import com.igloo.blindpenguincoder.core.ui.requestFocusSafely
 import com.igloo.blindpenguincoder.feature.shared.AppendState
+import com.igloo.blindpenguincoder.feature.shared.PagedState
 import com.igloo.blindpenguincoder.feature.shared.PaneEmpty
 import com.igloo.blindpenguincoder.feature.shared.PaneFirstPageError
 import com.igloo.blindpenguincoder.feature.shared.PaneFocusHandoffCoordinator
 import com.igloo.blindpenguincoder.feature.shared.PaneFocusOwnership
 import com.igloo.blindpenguincoder.feature.shared.PaneGrid
 import com.igloo.blindpenguincoder.feature.shared.PaneGridSkeleton
+import com.igloo.blindpenguincoder.feature.shared.PaneGridWiring
 import com.igloo.blindpenguincoder.feature.shared.PaneHeader
 import com.igloo.blindpenguincoder.feature.shared.PaneListContent
 import com.igloo.blindpenguincoder.feature.shared.PaneRefreshButton
 import com.igloo.blindpenguincoder.feature.shared.PaneTabRow
 import com.igloo.blindpenguincoder.feature.shared.TabPresentation
 import com.igloo.blindpenguincoder.feature.shared.TrackRowColumn
-import com.igloo.blindpenguincoder.feature.shared.TrackRowMenu
-import com.igloo.blindpenguincoder.feature.shared.TrackRowUi
+import com.igloo.blindpenguincoder.feature.shared.TrackMenuLayer
 import com.igloo.blindpenguincoder.feature.shared.loadedItems
 import com.igloo.blindpenguincoder.feature.shared.paneCardlessAnchor
 import com.igloo.blindpenguincoder.feature.shared.paneCountLine
+import com.igloo.blindpenguincoder.feature.shared.rememberTrackMenu
 import com.igloo.blindpenguincoder.feature.shared.showingCountLine
 import com.igloo.blindpenguincoder.feature.shared.toPaneListContent
 import kotlinx.serialization.Serializable
 
-/** What the Music pane needs from its view model, bundled rather than threaded as ten lambdas. */
 data class MusicActions(
     val onRefresh: () -> Unit,
     val onRetryFirstPage: () -> Unit,
     val onRetryAppend: () -> Unit,
     val onLoadMore: () -> Unit,
-    /** A tab taking focus — debounced by the view model, because a slide crosses every tab. */
+    // Debounced by the view model, because a slide crosses every tab.
     val onSelectTab: (MusicTab) -> Unit,
-    /** A press on a tab: deliberate, so it loads at once. */
     val onPressTab: (MusicTab) -> Unit,
     val onPlayTrack: (Long) -> Unit,
     val onPlayAll: () -> Unit,
@@ -70,11 +67,6 @@ data class MusicActions(
     val onToggleLike: (Long) -> Unit,
 )
 
-/**
- * Which row and which of its three controls the Tracks tab last had focus on, so a return —
- * from the player, or from an album opened through More — lands on the exact control that led
- * away.
- */
 @Serializable
 data class TrackFocusMemory(val id: Long, val column: TrackRowColumn) {
     companion object {
@@ -82,21 +74,7 @@ data class TrackFocusMemory(val id: Long, val column: TrackRowColumn) {
     }
 }
 
-/**
- * The music library index (docs/design-system.md section 11.5): a heading with the selected
- * section's count and a Refresh action, a tab strip (Musicians · Albums · Tracks), and one
- * infinite-scrolling surface per section — circular cards, square cards, or the flat track list
- * with letter headers and Play all / Shuffle all above it. Every section keeps its own pages,
- * scroll position and focus memory, so a switch shows what the section already holds and can
- * never fail.
- *
- * The focus contract is the Movies pane's: [contentStartRequester] lands on the selected
- * section's entry item, the strip is one press above it and the header a press above that, the
- * left column exits to the spine, the right edge is pinned, and the cardless states move the
- * anchor to whatever the section draws instead. [returnRequester] rides the entry item — on the
- * Tracks tab, the remembered control of the entry row — so an overlay's Back lands exactly
- * where the user left.
- */
+// §11.5. Each section keeps its own pages, scroll and focus memory, so a switch can never fail.
 @Composable
 fun MusicScreen(
     state: MusicUiState,
@@ -133,25 +111,22 @@ fun MusicScreen(
     val shuffleAllRequester = remember { FocusRequester() }
     val firstItemRequester = remember { FocusRequester() }
     val cardlessHandoffRequester = remember { FocusRequester() }
-    val menuReturnRequester = remember { FocusRequester() }
     val focusOwnership = remember { PaneFocusOwnership(MUSIC_TAB_FOCUS_KEYS) }
-    // The Tracks tab's action row exists only over a populated list; the strip's way down and
-    // the first row's way up follow whether it is composed.
     val trackActionsShown = tab == MusicTab.Tracks && content is PaneListContent.Populated
     var lastFocusedTrackAction by remember { mutableStateOf(playAllRequester) }
     val contentUp = if (trackActionsShown) lastFocusedTrackAction else tabRowRequester
-    // The row whose More menu is open; the menu is the pane's last child, over everything.
-    var trackMenu by remember(tab) { mutableStateOf<Pair<TrackRowUi, Rect>?>(null) }
+    // The menu is the pane's last child, over everything.
+    val trackMenu = rememberTrackMenu(tab)
     val headerNotice = state.notice ?: likes.notice
 
     Box(modifier = Modifier.fillMaxSize()) {
         Column(
-            // No horizontal padding here: each surface carries the pane's gutter as content
-            // padding so the scroll surface spans the panel (section 8.3).
+            // Each surface carries the gutter as content padding so the scroll spans the panel
+            // (§8.3).
             modifier = Modifier
                 .fillMaxSize()
                 .testTag("music_body")
-                .clearedSemanticsIf(trackMenu != null),
+                .clearedSemanticsIf(trackMenu.isOpen),
             verticalArrangement = Arrangement.spacedBy(IglooTheme.spacing.md),
         ) {
             PaneHeader(
@@ -177,9 +152,8 @@ fun MusicScreen(
                         .onFocusChanged {
                             focusOwnership.onChromeFocusChanged(REFRESH_FOCUS_KEY, it.isFocused)
                         }
-                        // Down is wired to the *selected* tab: tabs select on focus, and a spatial
-                        // search would land on whichever tab happens to sit beneath and switch
-                        // to it.
+                        // Down goes to the *selected* tab: tabs select on focus, so a spatial
+                        // search would switch tabs.
                         .focusProperties {
                             left = navigationRequester
                             down = tabRowRequester
@@ -276,114 +250,135 @@ fun MusicScreen(
                     contentInset = contentInset,
                 )
 
-                is PaneListContent.Populated -> when (tab) {
-                    MusicTab.Musicians -> PaneGrid(
-                        items = state.musicians.loadedItems().orEmpty(),
-                        itemId = { it.id },
-                        testTag = "musicians_grid",
-                        cardTag = { "musician_card_${it.id}" },
-                        paged = state.musicians,
-                        refreshing = state.refreshing,
-                        columns = columns,
-                        gridState = musiciansGridState,
+                is PaneListContent.Populated -> {
+                    val grid = PaneGridWiring(
+                        contentInset = contentInset,
+                        contentStartRequester = contentStartRequester,
+                        navigationRequester = navigationRequester,
+                        returnRequester = returnRequester,
+                        firstItemRequester = firstItemRequester,
+                        upRequester = contentUp,
+                        focusOwnership = focusOwnership,
                         screenReader = spokenAccessibilityEnabled,
-                        contentInset = contentInset,
-                        contentStartRequester = contentStartRequester,
-                        navigationRequester = navigationRequester,
-                        returnRequester = returnRequester,
-                        firstItemRequester = firstItemRequester,
-                        upRequester = contentUp,
-                        lastFocusedId = lastFocusedMusicianId,
-                        onItemFocused = onMusicianFocused,
-                        focusOwnership = focusOwnership,
                         onLoadMore = actions.onLoadMore,
                         onRetryAppend = actions.onRetryAppend,
-                        retryLabel = "Retry loading more musicians",
-                        cardAspect = IglooTheme.layout.albumAspect,
-                        artworkRadius = IglooTheme.radius.pill,
-                    ) { musician, modifier ->
-                        MusicianCard(
-                            musician = musician,
-                            onClick = { onMusicianSelected(musician.id) },
-                            width = Dp.Unspecified,
-                            modifier = modifier,
-                        )
-                    }
-
-                    MusicTab.Albums -> PaneGrid(
-                        items = state.albums.loadedItems().orEmpty(),
-                        itemId = { it.id },
-                        testTag = "albums_grid",
-                        cardTag = { "album_card_${it.id}" },
-                        paged = state.albums,
-                        refreshing = state.refreshing,
-                        columns = columns,
-                        gridState = albumsGridState,
-                        screenReader = spokenAccessibilityEnabled,
-                        contentInset = contentInset,
-                        contentStartRequester = contentStartRequester,
-                        navigationRequester = navigationRequester,
-                        returnRequester = returnRequester,
-                        firstItemRequester = firstItemRequester,
-                        upRequester = contentUp,
-                        lastFocusedId = lastFocusedAlbumId,
-                        onItemFocused = onAlbumFocused,
-                        focusOwnership = focusOwnership,
-                        onLoadMore = actions.onLoadMore,
-                        onRetryAppend = actions.onRetryAppend,
-                        retryLabel = "Retry loading more albums",
-                        cardAspect = IglooTheme.layout.albumAspect,
-                    ) { album, modifier ->
-                        AlbumCard(
-                            album = album,
-                            onClick = { onAlbumSelected(album.id) },
-                            width = Dp.Unspecified,
-                            modifier = modifier,
-                        )
-                    }
-
-                    MusicTab.Tracks -> TracksList(
-                        entries = state.tracks.loadedItems().orEmpty(),
-                        likes = likes,
-                        paged = state.tracks,
-                        refreshing = state.refreshing,
-                        listState = tracksListState,
-                        contentInset = contentInset,
-                        contentStartRequester = contentStartRequester,
-                        navigationRequester = navigationRequester,
-                        returnRequester = returnRequester,
-                        firstItemRequester = firstItemRequester,
-                        menuReturnRequester = menuReturnRequester,
-                        menuOpenFor = trackMenu?.first?.id,
-                        upRequester = contentUp,
-                        lastFocusedTrack = lastFocusedTrack,
-                        onTrackFocused = onTrackFocused,
-                        focusOwnership = focusOwnership,
-                        onLoadMore = actions.onLoadMore,
-                        onRetryAppend = actions.onRetryAppend,
-                        onPlayTrack = actions.onPlayTrack,
-                        onToggleLike = actions.onToggleLike,
-                        onOpenMore = { track, bounds -> trackMenu = track to bounds },
                     )
+                    when (tab) {
+                        MusicTab.Musicians -> MusicCardGrid(
+                            tab = tab,
+                            paged = state.musicians,
+                            refreshing = state.refreshing,
+                            gridState = musiciansGridState,
+                            lastFocusedId = lastFocusedMusicianId,
+                            onItemFocused = onMusicianFocused,
+                            wiring = grid,
+                            testTag = "musicians_grid",
+                            cardTag = { "musician_card_${it.id}" },
+                            retryLabel = "Retry loading more musicians",
+                            itemId = { it.id },
+                        ) { musician, modifier ->
+                            MusicianCard(
+                                musician = musician,
+                                onClick = { onMusicianSelected(musician.id) },
+                                width = Dp.Unspecified,
+                                modifier = modifier,
+                            )
+                        }
+
+                        MusicTab.Albums -> MusicCardGrid(
+                            tab = tab,
+                            paged = state.albums,
+                            refreshing = state.refreshing,
+                            gridState = albumsGridState,
+                            lastFocusedId = lastFocusedAlbumId,
+                            onItemFocused = onAlbumFocused,
+                            wiring = grid,
+                            testTag = "albums_grid",
+                            cardTag = { "album_card_${it.id}" },
+                            retryLabel = "Retry loading more albums",
+                            itemId = { it.id },
+                        ) { album, modifier ->
+                            AlbumCard(
+                                album = album,
+                                onClick = { onAlbumSelected(album.id) },
+                                width = Dp.Unspecified,
+                                modifier = modifier,
+                            )
+                        }
+
+                        MusicTab.Tracks -> TracksList(
+                            entries = state.tracks.loadedItems().orEmpty(),
+                            likes = likes,
+                            paged = state.tracks,
+                            refreshing = state.refreshing,
+                            listState = tracksListState,
+                            contentInset = contentInset,
+                            contentStartRequester = contentStartRequester,
+                            navigationRequester = navigationRequester,
+                            returnRequester = returnRequester,
+                            firstItemRequester = firstItemRequester,
+                            menuReturnRequester = trackMenu.returnRequester,
+                            menuOpenFor = trackMenu.openFor,
+                            upRequester = contentUp,
+                            lastFocusedTrack = lastFocusedTrack,
+                            onTrackFocused = onTrackFocused,
+                            focusOwnership = focusOwnership,
+                            onLoadMore = actions.onLoadMore,
+                            onRetryAppend = actions.onRetryAppend,
+                            onPlayTrack = actions.onPlayTrack,
+                            onToggleLike = actions.onToggleLike,
+                            onOpenMore = trackMenu::open,
+                        )
+                    }
                 }
             }
         }
 
-        // Last child, over the body, like every anchored menu. Dismissal restores focus to
-        // the More control that opened it, in the callback rather than an effect (section 9.3).
-        trackMenu?.let { (track, bounds) ->
-            TrackRowMenu(
-                track = track,
-                anchorBounds = bounds,
-                onGoToAlbum = onAlbumSelected,
-                onGoToArtist = onMusicianSelected,
-                onDismiss = {
-                    trackMenu = null
-                    menuReturnRequester.requestFocusSafely()
-                },
-            )
-        }
+        TrackMenuLayer(trackMenu, onGoToAlbum = onAlbumSelected, onGoToArtist = onMusicianSelected)
     }
+}
+
+@Composable
+private fun <T> MusicCardGrid(
+    tab: MusicTab,
+    paged: PagedState<T>,
+    refreshing: Boolean,
+    gridState: LazyGridState,
+    lastFocusedId: Long?,
+    onItemFocused: (Long) -> Unit,
+    wiring: PaneGridWiring,
+    testTag: String,
+    cardTag: (T) -> String,
+    retryLabel: String,
+    itemId: (T) -> Long,
+    card: @Composable (item: T, modifier: Modifier) -> Unit,
+) {
+    PaneGrid(
+        items = paged.loadedItems().orEmpty(),
+        itemId = itemId,
+        testTag = testTag,
+        cardTag = cardTag,
+        paged = paged,
+        refreshing = refreshing,
+        columns = IglooTheme.layout.gridColumns,
+        gridState = gridState,
+        screenReader = wiring.screenReader,
+        contentInset = wiring.contentInset,
+        contentStartRequester = wiring.contentStartRequester,
+        navigationRequester = wiring.navigationRequester,
+        returnRequester = wiring.returnRequester,
+        firstItemRequester = wiring.firstItemRequester,
+        upRequester = wiring.upRequester,
+        lastFocusedId = lastFocusedId,
+        onItemFocused = onItemFocused,
+        focusOwnership = wiring.focusOwnership,
+        onLoadMore = wiring.onLoadMore,
+        onRetryAppend = wiring.onRetryAppend,
+        retryLabel = retryLabel,
+        cardAspect = IglooTheme.layout.albumAspect,
+        artworkRadius = tab.artworkRadius(),
+        card = card,
+    )
 }
 
 internal val MusicTab.presentation: TabPresentation
@@ -393,15 +388,10 @@ internal val MusicTab.presentation: TabPresentation
         MusicTab.Tracks -> TabPresentation("Tracks", "Tracks", "music_tab_tracks")
     }
 
-/** The chrome keys the tab strip reports under; see [PaneFocusOwnership.tabFocused]. */
 private val MUSIC_TAB_FOCUS_KEYS: Set<String> =
     MusicTab.entries.mapTo(mutableSetOf()) { it.presentation.key }
 
-/**
- * Play all and Shuffle all over a populated track list. Play all steps back while Shuffle all
- * holds focus (the action-row recess rule). Shuffle all shows its wait on itself — a label
- * swap, never a spinner — and stays enabled so the focused node survives the request.
- */
+// Shuffle all stays enabled while waiting so the focused node survives the request.
 @Composable
 private fun TrackActionsRow(
     shufflePending: Boolean,

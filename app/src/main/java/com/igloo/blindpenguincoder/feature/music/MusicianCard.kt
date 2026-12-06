@@ -7,11 +7,7 @@ import com.igloo.blindpenguincoder.core.design.IglooTheme
 import com.igloo.blindpenguincoder.core.ui.IglooIcons
 import com.igloo.blindpenguincoder.core.ui.IglooPosterCard
 
-/**
- * The one way a [MusicianCardUi] becomes a card (docs/design-system.md section 11.5): the
- * circular thumbnail with the name and counts centred beneath it, speaking the card's one
- * sentence. The Music pane's grid and a search result share it, so the two cannot drift.
- */
+// §11.5
 @Composable
 fun MusicianCard(
     musician: MusicianCardUi,

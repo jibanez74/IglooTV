@@ -22,7 +22,6 @@ import com.igloo.blindpenguincoder.data.model.WatchProgress
 class ShowRepository(
     private val api: ShowApi,
 ) {
-    /** One page of the browsable show library; the envelope's paging counts are in the result. */
     suspend fun showsLibrary(
         page: Long,
         perPage: Long,
@@ -33,7 +32,6 @@ class ShowRepository(
     suspend fun showGenres(): ApiResult<List<ShowGenreWithCount>> =
         envelopeData<ShowGenresData>("show genres") { api.showGenres() }.map { it.genres }
 
-    /** One page of one genre's shows; same result shape as [showsLibrary]. */
     suspend fun genreShows(
         genreId: Long,
         page: Long,

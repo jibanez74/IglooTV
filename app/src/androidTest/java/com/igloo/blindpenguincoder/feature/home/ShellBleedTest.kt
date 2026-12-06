@@ -1,47 +1,32 @@
 package com.igloo.blindpenguincoder.feature.home
 
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
-import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.unit.Dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.igloo.blindpenguincoder.AnimationScaleRule
-import com.igloo.blindpenguincoder.AssertReferenceViewport
-import com.igloo.blindpenguincoder.ReferenceViewport
+import com.igloo.blindpenguincoder.ReferenceTvPanel
 import com.igloo.blindpenguincoder.TestIglooApp
 import com.igloo.blindpenguincoder.core.design.IglooTheme
-import com.igloo.blindpenguincoder.core.design.LocalIglooReducedMotion
 import com.igloo.blindpenguincoder.core.navigation.IglooDestination
-import com.igloo.blindpenguincoder.core.ui.IglooRailState
 import com.igloo.blindpenguincoder.openDestination
 import com.igloo.blindpenguincoder.testHomeShows
-import com.igloo.blindpenguincoder.testContinueMovies
 import com.igloo.blindpenguincoder.testHero
 import com.igloo.blindpenguincoder.testHomeMovies
+import com.igloo.blindpenguincoder.testHomeState
 import com.igloo.blindpenguincoder.viewportBounds
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/**
- * The shell reaches the panel's edges.
- *
- * This is the test the original defect got past: every shell test asserted focus, semantics and
- * rail widths, and none of them asserted where anything *was*. The content pane boxed itself into
- * 752x486dp of a 960x540dp panel and nothing noticed, because "boxed" is invisible to a semantics
- * query and obvious to a person sitting in front of a television.
- *
- * Measured against a literal 960x540dp box, not `onRoot()`: the root is the whole test-activity
- * window, which on a device taller than a TV panel would leave room for content that overflows a
- * real one. The same pattern `WelcomeScreenLayoutTest` uses.
- */
+// Asserts where things are, which semantics cannot show. Measured against a literal 960x540dp
+// box: `onRoot()` is the whole window, taller than a TV panel on some devices.
 @RunWith(AndroidJUnit4::class)
 class ShellBleedTest {
 
@@ -56,24 +41,16 @@ class ShellBleedTest {
 
     private fun setShellContent() {
         composeRule.setContent {
-            IglooTheme {
-                AssertReferenceViewport()
+            ReferenceTvPanel {
                 railWidth = IglooTheme.layout.navRailCollapsedWidth
                 gutter = IglooTheme.spacing.xl
-                // The ambient backdrop loops forever, so with motion on the Compose clock never
-                // goes idle and every assertion below would spin until it timed out.
-                CompositionLocalProvider(LocalIglooReducedMotion provides true) {
-                    ReferenceViewport {
-                        TestIglooApp(
-                            home = HomeUiState(
-                                hero = HomeHeroState.Loaded(listOf(testHero)),
-                                continueWatching = IglooRailState.Loaded(testContinueMovies),
-                                latestMovies = IglooRailState.Loaded(testHomeMovies),
-                                latestShows = IglooRailState.Loaded(testHomeShows),
-                            ),
-                        )
-                    }
-                }
+                TestIglooApp(
+                    home = testHomeState(
+                        hero = HomeHeroState.Loaded(listOf(testHero)),
+                        latestMovies = testHomeMovies,
+                        latestShows = testHomeShows,
+                    ),
+                )
             }
         }
         composeRule.waitForIdle()
@@ -92,11 +69,8 @@ class ShellBleedTest {
         assertTrue("hero right ${hero.right} should sit on the panel edge ${panel.right}", hero.right == panel.right)
     }
 
-    /**
-     * The art bleeds; the node TalkBack sees does not. With a physical remote, TalkBack for TV
-     * moves the arrows itself, by geometry: a hero node starting at the panel edge left nothing to
-     * its left, so Left never reached the nav rail.
-     */
+    // The art bleeds, the node does not: TalkBack moves by geometry, so a node at the panel edge
+    // left nothing to its left and Left never reached the rail.
     @Test
     fun theHerosOneNodeStartsAtTheContentInsetPastTheRail() {
         setShellContent()
@@ -118,11 +92,9 @@ class ShellBleedTest {
         val rail = composeRule.onNodeWithTag("rail_scroll_Continue Watching")
             .fetchSemanticsNode().boundsInRoot
 
-        // The surface bleeds: a card scrolled to the end runs off the physical edge rather than
-        // stopping 48dp short of it, which is the affordance section 8.3 asks for.
+        // §8.3: the surface bleeds to the physical edge.
         assertTrue("rail right ${rail.right} should reach the panel edge ${panel.right}", rail.right == panel.right)
 
-        // The content inside it does not: the first card still rests at the rail + gutter.
         val firstCard = composeRule.onNodeWithTag("continue_card_${testHomeMovies.first().id}")
             .fetchSemanticsNode().boundsInRoot
         val expected = with(density) { (railWidth + gutter).toPx() }
@@ -140,11 +112,7 @@ class ShellBleedTest {
         composeRule.onAllNodesWithText("Base app").assertCountEquals(0)
     }
 
-    /**
-     * The header's title used to be the only live region telling TalkBack the destination had
-     * changed. It is gone, so the pane title has to carry that or activating a nav row becomes
-     * silent — a regression no layout assertion would catch.
-     */
+    // With the header gone, the pane title is the only thing announcing a destination change.
     @Test
     fun theDestinationChangeIsStillAnnouncedWithoutAHeader() {
         setShellContent()

@@ -20,7 +20,6 @@ sealed interface QuickConnectPhase {
     data object RequestingCode : QuickConnectPhase
     data class CodeReady(val code: String) : QuickConnectPhase
 
-    /** Approved on the other device; exchanging the stored token for the user. */
     data object SigningIn : QuickConnectPhase
     data class Failed(val message: String) : QuickConnectPhase
 }
@@ -29,11 +28,7 @@ data class QuickConnectUiState(
     val phase: QuickConnectPhase = QuickConnectPhase.RequestingCode,
 )
 
-/**
- * Runs the pairing loop: initiate a code, poll redeem until approved, and
- * silently re-initiate when the code expires. The secret only ever lives in
- * the loop coroutine's locals.
- */
+/** The secret only ever lives in the pairing loop coroutine's locals. */
 class QuickConnectViewModel(
     private val authRepository: AuthRepository,
     private val profileRepository: ProfileRepository,
@@ -49,9 +44,7 @@ class QuickConnectViewModel(
         if (pairingJob?.isActive == true) return
         _uiState.value = QuickConnectUiState(QuickConnectPhase.RequestingCode)
         pairingJob = viewModelScope.launch {
-            // A pending token outlives a failed restore or a half-finished pairing. Finishing
-            // that sign-in is always right; pairing again would mint a second device for one
-            // user.
+            // Pairing again would mint a second device for one user.
             if (profileRepository.activatePending()) finishApproved() else runPairing()
         }
     }
@@ -72,7 +65,6 @@ class QuickConnectViewModel(
             val initiated = initiateWithBackoff() ?: return
             _uiState.value = QuickConnectUiState(QuickConnectPhase.CodeReady(initiated.code))
             if (pollUntilResolved(initiated)) return
-            // Code expired or became invalid: request a fresh one.
             _uiState.value = QuickConnectUiState(QuickConnectPhase.RequestingCode)
         }
     }
@@ -85,7 +77,6 @@ class QuickConnectViewModel(
                 is ApiResult.Failure -> {
                     val error = result.error
                     val retryable = error is AppError.Api && error.status in RETRYABLE_STATUSES
-                    // A busy server is worth waiting out, but not silently and not forever.
                     if (retryable && retries + 1 < MAX_INITIATE_ATTEMPTS) {
                         delay(
                             backoffMillis(
@@ -139,24 +130,19 @@ class QuickConnectViewModel(
         return false
     }
 
-    /**
-     * The token is already persisted, so a transient failure here is retried rather than
-     * re-paired. Always returns true: pairing itself is done either way.
-     */
+    /** The token is already persisted, so a transient failure is retried rather than re-paired. */
     private suspend fun finishApproved(): Boolean {
         _uiState.value = QuickConnectUiState(QuickConnectPhase.SigningIn)
         var attemptsLeft = MAX_USER_FETCH_ATTEMPTS
         while (true) {
             when (val result = sessionManager.completeSignIn()) {
-                // A fresh pairing proves who you are, so completeSignIn does not gate on the
-                // PIN and PinRequired cannot actually arrive here; both mean pairing is done.
+                // completeSignIn does not gate on the PIN after a fresh pairing.
                 SignInResult.Authenticated, SignInResult.PinRequired -> return true
                 SignInResult.Revoked -> {
                     fail(AppError.Unauthorized)
                     return true
                 }
                 is SignInResult.Failed -> {
-                    // Give up eventually: an unreachable server must not look like a hung screen.
                     if (--attemptsLeft <= 0) {
                         fail(result.error)
                         return true

@@ -38,33 +38,8 @@ import com.igloo.blindpenguincoder.core.design.recessedPrimaryContent
 enum class IglooButtonVariant { Primary, Ghost, Destructive, OutlineDestructive }
 
 /**
- * `OutlineDestructive` is a removal that is not its surface's confirming action — a watch room's
- * Leave room: a Ghost button whose label and resting hairline are `destructive`. The filled
- * `Destructive` is the confirming press, inside the dialog (section 9.1).
- *
- * [overMedia] is for chrome sitting over media (the details hero, the player controls): a Ghost
- * button's transparent ground and token text are licensed only on a token canvas, so over a
- * backdrop it takes the section 3.2 black ground and white content. That ground holds through
- * focus — the ring, glow, and scale carry the signal — because the standard `card @ 0.72` focus
- * fill tracks the theme, which over media is exactly what section 3.2 forbids.
- *
- * [stateDescription] and [actionLabel] make a toggle announce properly: "Watched, button,
- * marked as watched — double tap to remove from watched" instead of a bare label.
- *
- * [recessed] steps a `Primary` fill back while a sibling in the same row holds focus, so the
- * focused control is the strongest thing on screen rather than the resting one. It is presentation
- * only — a recessed button is still enabled and still announces nothing about being recessed.
- *
- * [labelVariants] reserves width for every label a toggle can show, so flipping between them is
- * a repaint rather than a relayout shoving the row's siblings. The variants are laid out
- * invisibly in the button's own style — a fixed width would drift the moment the labels are
- * localised — and never reach the semantics tree.
- *
- * A null [onClick] draws the button in its final place with nothing behind it yet: it stays a
- * focus target, so the screen's focus chain is already the finished one, but it drops the button
- * role and the action — the inert contract of [IglooIconButton] and an inert poster card. That
- * is not [enabled] = false, which leaves the focus tree and announces "disabled": a control that
- * will work is not a disabled one.
+ * [overMedia] keeps the §3.2 ground through focus: the theme-tracking focus fill is what §3.2
+ * forbids over media. A null [onClick] stays focusable but inert; [enabled] = false is "disabled".
  */
 @Composable
 fun IglooButton(
@@ -92,8 +67,7 @@ fun IglooButton(
             else -> colors.primary
         }
         IglooButtonVariant.Ghost, IglooButtonVariant.OutlineDestructive -> when {
-            // The destructive label needs the heavier ground to hold its contrast where a hero
-            // fades into a light canvas; white holds on the standard one.
+            // The destructive label needs the heavier ground where a hero fades into light.
             overMedia && variant == IglooButtonVariant.OutlineDestructive ->
                 OVER_MEDIA_DESTRUCTIVE_FILL
             overMedia -> OVER_MEDIA_CONTROL_FILL
@@ -123,8 +97,7 @@ fun IglooButton(
                 focused = focused,
                 radius = IglooTheme.radius.lg,
                 fill = background,
-                // The outline the variant is named for: the hairline wears the label's colour,
-                // so over media it is as fixed as the label is.
+                // The outline the variant is named for wears the label's colour.
                 restColor = foreground.takeIf { variant == IglooButtonVariant.OutlineDestructive },
             )
             .focusRequester(trackFocus.requester)
@@ -187,16 +160,7 @@ fun IglooButton(
     }
 }
 
-/**
- * A square icon-only control for row ends (the details screen's More trigger, a track row's
- * three actions). The glyph alone says nothing to TalkBack, so the label is mandatory; when
- * [onClick] is null the control stays a focus target but announces no action, the same contract
- * as an inert poster card.
- *
- * [stateDescription] and [actionLabel] make a toggle announce properly, and [overMedia] takes the
- * section 3.2 ground, exactly as on [IglooButton]; [iconTint] colours the glyph alone, for a
- * heart that fills red while the control keeps its ghost ground.
- */
+/** The glyph alone says nothing to TalkBack, so [semanticLabel] is mandatory. */
 @Composable
 fun IglooIconButton(
     icon: ImageVector,
@@ -260,24 +224,19 @@ fun IglooIconButton(
     }
 }
 
-/** What [rememberFocusAcrossLiveSwap] puts on a control. */
 internal class LiveSwapFocus(
     val requester: FocusRequester,
     val onFocusChanged: (Boolean) -> Unit,
 )
 
 /**
- * Keeps focus on a control whose action comes and goes. An inert control is `focusable()` and a
- * live one `clickable`, and those are two different focus nodes: swapping one for the other
- * drops focus from a control that holds it, and nothing would put it back. A watch room's Watch
- * did exactly that when the room's state arrived after the page — focus on Watch, then on
- * nothing. The control is refocused right after the swap if it held focus just before.
+ * Inert `focusable()` and live `clickable` are different focus nodes; swapping drops focus from a
+ * control that holds it (a watch room's Watch did), so it is refocused after the swap.
  */
 @Composable
 internal fun rememberFocusAcrossLiveSwap(live: Boolean): LiveSwapFocus {
     val requester = remember { FocusRequester() }
-    // The swap is a new focus node; under TalkBack the request waits for the accessibility
-    // snapshot like any other swapped anchor, or TV TalkBack can drop it (§9 swap rule).
+    // Under TalkBack the request waits for the snapshot, or TV TalkBack can drop it (§9 swap rule).
     val track = rememberRefocusAfterSwap(live) { requester.requestFocusSafely() }
     return remember(requester, track) { LiveSwapFocus(requester, track) }
 }

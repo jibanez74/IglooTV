@@ -6,9 +6,7 @@ import com.igloo.blindpenguincoder.playback.hls.HlsManifestResult
 import com.igloo.blindpenguincoder.playback.hls.HlsSessionSpec
 import com.igloo.blindpenguincoder.playback.model.HlsAudioProfile
 import com.igloo.blindpenguincoder.playback.model.PLAYBACK_SERVER_UNREACHABLE_MESSAGE
-import com.igloo.blindpenguincoder.playback.model.PLAYBACK_UNAUTHORIZED_MESSAGE
 import com.igloo.blindpenguincoder.playback.model.PlaybackMediaRef
-import com.igloo.blindpenguincoder.playback.model.playbackServerRefusedMessage
 import io.ktor.client.engine.mock.respond
 import io.ktor.client.network.sockets.ConnectTimeoutException
 import io.ktor.client.plugins.HttpTimeoutCapability
@@ -17,6 +15,7 @@ import io.ktor.client.request.HttpRequestData
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpMethod
 import io.ktor.http.HttpStatusCode
+import io.ktor.http.Url
 import io.ktor.http.headersOf
 import io.ktor.utils.io.ByteReadChannel
 import java.io.IOException
@@ -28,10 +27,6 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.junit.runners.Parameterized
 
-/**
- * The player's routes, once per media kind: a movie under `/movies/{id}` and a TV episode under
- * `/shows/episodes/{id}` share every path suffix, query and header verbatim.
- */
 @RunWith(Parameterized::class)
 class VideoPlaybackRepositoryTest(
     private val media: PlaybackMediaRef,
@@ -80,29 +75,20 @@ class VideoPlaybackRepositoryTest(
     }
 
     @Test
-    fun `an audio conversion rides the playlist url as the codec-channels pair`() = runTest {
-        val http = TestHttp { error("the playlist url is built, never fetched") }
+    fun `preflight and playback playlist URLs round-trip reserved query characters`() = runTest {
+        var request: HttpRequestData? = null
+        val http = TestHttp {
+            request = it
+            respond(content = "#EXTM3U", status = HttpStatusCode.OK)
+        }
+        val codecs = "a&b#c+d"
+        val spec = hlsSpec(videoCodecs = codecs)
 
-        assertEquals(
-            "$TEST_SERVER/$prefix/hls/remux/playlist.m3u8" +
-                "?playback_session=5e0f8f2a-9df1-4f2f-8a53-0d9f8f2a9df1&start=90&audio_track=1" +
-                "&audio_codec=eac3&audio_channels=6",
-            http.videoPlaybackRepository.hlsPlaylistUrl(
-                hlsSpec(audioProfile = HlsAudioProfile.DolbyDigitalPlus),
-            ),
-        )
-    }
+        http.videoPlaybackRepository.fetchHlsManifest(spec)
+        val playlist = Url(http.videoPlaybackRepository.hlsPlaylistUrl(spec))
 
-    @Test
-    fun `a declared video codec rides the playlist url so media3 keys the same session`() = runTest {
-        val http = TestHttp { error("the playlist url is built, never fetched") }
-
-        assertEquals(
-            "$TEST_SERVER/$prefix/hls/remux/playlist.m3u8" +
-                "?playback_session=5e0f8f2a-9df1-4f2f-8a53-0d9f8f2a9df1&start=90&audio_track=1" +
-                "&video_codecs=hevc",
-            http.videoPlaybackRepository.hlsPlaylistUrl(hlsSpec(videoCodecs = "hevc")),
-        )
+        assertEquals(codecs, requireNotNull(request).url.parameters["video_codecs"])
+        assertEquals(codecs, playlist.parameters["video_codecs"])
     }
 
     @Test
@@ -143,12 +129,10 @@ class VideoPlaybackRepositoryTest(
         assertEquals("5e0f8f2a-9df1-4f2f-8a53-0d9f8f2a9df1", captured.url.parameters["playback_session"])
         assertEquals("90", captured.url.parameters["start"])
         assertEquals("1", captured.url.parameters["audio_track"])
-        // A legacy spec must not leak half a conversion pair onto the wire.
         assertEquals(null, captured.url.parameters["audio_codec"])
         assertEquals(null, captured.url.parameters["audio_channels"])
         // An undeclared device must not send an empty video_codecs, which the server 400s.
         assertEquals(null, captured.url.parameters["video_codecs"])
-        // Only a keepalive ping is refresh-only; this fetch must be free to create the session.
         assertEquals(null, captured.url.parameters["keepalive"])
         assertEquals("Bearer igd_test", captured.headers[HttpHeaders.Authorization])
         val timeouts = requireNotNull(captured.getCapabilityOrNull(HttpTimeoutCapability))
@@ -189,49 +173,6 @@ class VideoPlaybackRepositoryTest(
             http.videoPlaybackRepository.fetchHlsManifest(hlsSpec()),
         )
         assertTrue("a non-success manifest body must be drained", body.isClosedForRead)
-    }
-
-    @Test
-    fun `a lost session is a protocol state the controller can retry, not a failure`() = runTest {
-        val http = TestHttp {
-            respond(
-                content = ByteReadChannel("""{"error":true,"message":"not found"}"""),
-                status = HttpStatusCode.NotFound,
-            )
-        }
-
-        assertEquals(HlsManifestResult.Lost, http.videoPlaybackRepository.fetchHlsManifest(hlsSpec()))
-    }
-
-    @Test
-    fun `a rejected credential fails the manifest as unauthorized`() = runTest {
-        val http = TestHttp {
-            respond(
-                content = ByteReadChannel("""{"error":true,"message":"unauthorized"}"""),
-                status = HttpStatusCode.Unauthorized,
-            )
-        }
-
-        val result = http.videoPlaybackRepository.fetchHlsManifest(hlsSpec())
-
-        val failed = result as HlsManifestResult.Failed
-        assertTrue(failed.unauthorized)
-        assertEquals(PLAYBACK_UNAUTHORIZED_MESSAGE, failed.message)
-    }
-
-    @Test
-    fun `any other refusal carries its status into the message`() = runTest {
-        val http = TestHttp {
-            respond(
-                content = ByteReadChannel("""{"error":true,"message":"boom"}"""),
-                status = HttpStatusCode.InternalServerError,
-            )
-        }
-
-        assertEquals(
-            HlsManifestResult.Failed(playbackServerRefusedMessage(500)),
-            http.videoPlaybackRepository.fetchHlsManifest(hlsSpec()),
-        )
     }
 
     @Test

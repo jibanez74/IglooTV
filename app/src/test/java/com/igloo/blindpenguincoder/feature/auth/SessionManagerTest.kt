@@ -9,6 +9,8 @@ import com.igloo.blindpenguincoder.data.repository.TEST_SERVER
 import com.igloo.blindpenguincoder.data.repository.TestHttp
 import com.igloo.blindpenguincoder.data.repository.authUserJson
 import com.igloo.blindpenguincoder.data.repository.jsonResponse
+import com.igloo.blindpenguincoder.data.repository.picker
+import com.igloo.blindpenguincoder.data.repository.signInAsStored
 import com.igloo.blindpenguincoder.data.repository.testStoredProfile
 import io.ktor.client.engine.mock.MockRequestHandleScope
 import io.ktor.client.engine.mock.MockRequestHandler
@@ -36,6 +38,7 @@ class SessionManagerTest {
     private class Fixture(val manager: SessionManager, val http: TestHttp) {
         var requestCount = 0
         var elapsed = 0L
+        val picker get() = manager.picker
     }
 
     private suspend fun fixture(
@@ -108,17 +111,9 @@ class SessionManagerTest {
         assertEquals("Jose", state.user.name)
         assertEquals(1, fixture.requestCount)
         assertEquals(TEST_SERVER, fixture.http.serverUrl.current.value?.apiBaseUrl)
-        // Carried on the state itself: the rail resolves avatars against it rather than
-        // reaching for a provider from composition.
         assertEquals(TEST_SERVER, state.serverAddress.apiBaseUrl)
     }
 
-    /**
-     * Without an address there is no session, and the http client refuses to build the request
-     * before `completeSignIn` ever gets to look — so the address-missing branch inside it is
-     * defence in depth rather than a reachable path. What matters either way is asserted here:
-     * a sign-in that cannot name its server publishes no session.
-     */
     @Test
     fun `a sign-in with no server address publishes no session`() = runTest {
         val fixture = fixture(null, backgroundScope) { jsonResponse(authUserJson()) }
@@ -145,9 +140,8 @@ class SessionManagerTest {
     }
 
     /**
-     * The launch bug: this class is a process singleton, so backing out of Igloo leaves the
-     * session published while the Activity dies. The next launcher press used to compose the
-     * signed-in shell — and fire its user-scoped fetches — before the gate came back.
+     * A process singleton outlives the Activity, so a relaunch composed the signed-in shell before
+     * the gate.
      */
     @Test
     fun `a relaunch over a live process drops the session before re-asking for the PIN`() =
@@ -157,14 +151,13 @@ class SessionManagerTest {
             }
             fixture.http.seedVault(testStoredProfile(hasPin = true))
             fixture.manager.restore()
-            // The PIN this launch asked for, now verified.
             fixture.manager.completeSignIn()
             assertTrue(fixture.manager.state.value is AppAuthState.Authenticated)
 
             fixture.manager.beginLaunch()
 
-            // Synchronously, before anything suspends: this is the whole point of the call, since
-            // MainActivity makes it before setContent and the shell must not compose over it.
+            // Synchronously: MainActivity calls this before setContent, and the shell must not
+            // compose over it.
             assertEquals(AppAuthState.Loading, fixture.manager.state.value)
 
             fixture.manager.restoreOnLaunch()
@@ -173,9 +166,7 @@ class SessionManagerTest {
         }
 
     /**
-     * A font scale, ui mode or locale change recreates the Activity — the manifest leaves those
-     * out of `configChanges` on purpose. That is not a resumed token, so it must not eject
-     * whoever is watching onto the keypad.
+     * Font scale, ui mode and locale changes recreate the Activity (left out of `configChanges`).
      */
     @Test
     fun `an Activity recreation keeps the session instead of re-asking for the PIN`() = runTest {
@@ -195,11 +186,6 @@ class SessionManagerTest {
         assertEquals(requestsSoFar, fixture.requestCount)
     }
 
-    /**
-     * [SessionManager.restore] is the gate screens' Retry, so it runs from a settled gate rather
-     * than from `Loading`. Guards it against [SessionManager.restoreOnLaunch]'s guard being pushed
-     * down into the shared body, which would make Retry a no-op.
-     */
     @Test
     fun `restore still re-resolves the gate for the retry paths`() = runTest {
         var offline = true
@@ -208,10 +194,7 @@ class SessionManagerTest {
         }
         fixture.http.seedVault(testStoredProfile())
         fixture.manager.restore()
-        assertEquals(
-            AppError.Network,
-            (fixture.manager.state.value as AppAuthState.ChooseProfile).restoreError,
-        )
+        assertEquals(AppError.Network, fixture.picker.restoreError)
 
         offline = false
         fixture.manager.restore()
@@ -221,7 +204,6 @@ class SessionManagerTest {
 
     @Test
     fun `a PIN set elsewhere since the last sign-in is still asked for`() = runTest {
-        // The vault says no PIN because that was true when this TV last signed Jose in.
         val fixture = fixture(TEST_SERVER, backgroundScope) {
             jsonResponse(authUserJson(hasPin = true))
         }
@@ -230,9 +212,8 @@ class SessionManagerTest {
             testStoredProfile(userId = 2, name = "Ana"),
         )
         fixture.manager.restore()
-        val picker = fixture.manager.state.value as AppAuthState.ChooseProfile
 
-        val result = fixture.manager.signInAs(picker.profiles.first { it.userId == 1L })
+        val result = fixture.manager.signInAsStored(1)
 
         assertEquals(SignInResult.PinRequired, result)
         val state = fixture.manager.state.value as AppAuthState.NeedsPin
@@ -250,32 +231,28 @@ class SessionManagerTest {
             activeUserId = 2,
         )
         fixture.manager.restore()
-        val picker = fixture.manager.state.value as AppAuthState.ChooseProfile
 
-        fixture.manager.signInAs(picker.profiles.first { it.userId == 1L })
+        fixture.manager.signInAsStored(1)
 
-        // A kill at the keypad must come back to the gate, not into Jose's library.
         assertEquals(2L, fixture.http.profileStore.vault.activeUserId)
         assertFalse(fixture.http.profileStore.vault.profiles.single { it.userId == 1L }.hasPin)
     }
 
     @Test
     fun `a PIN removed elsewhere is not asked for`() = runTest {
-        // The mirror case: the keypad would be a dead end, since the server answers a verify
-        // against a user with no PIN with 400 rather than letting anyone through.
+        // The server answers a verify for a user with no PIN with 400, so the keypad would be a
+        // dead end.
         val fixture = fixture(TEST_SERVER, backgroundScope) { jsonResponse(authUserJson()) }
         fixture.http.seedVault(
             testStoredProfile(userId = 1, name = "Jose", hasPin = true),
             testStoredProfile(userId = 2, name = "Ana"),
         )
         fixture.manager.restore()
-        val picker = fixture.manager.state.value as AppAuthState.ChooseProfile
 
-        val result = fixture.manager.signInAs(picker.profiles.first { it.userId == 1L })
+        val result = fixture.manager.signInAsStored(1)
 
         assertEquals(SignInResult.Authenticated, result)
         assertTrue(fixture.manager.state.value is AppAuthState.Authenticated)
-        // The stale badge heals on the way through.
         assertFalse(fixture.http.profileStore.vault.profiles.single { it.userId == 1L }.hasPin)
     }
 
@@ -288,7 +265,6 @@ class SessionManagerTest {
         fixture.manager.restore()
         assertTrue(fixture.manager.state.value is AppAuthState.NeedsPin)
 
-        // What PinEntryViewModel calls once the server has accepted the digits.
         val result = fixture.manager.completeSignIn()
 
         assertEquals(SignInResult.Authenticated, result)
@@ -323,7 +299,7 @@ class SessionManagerTest {
 
         fixture.manager.restore()
 
-        val state = fixture.manager.state.value as AppAuthState.ChooseProfile
+        val state = fixture.picker
         assertEquals(listOf("Ana", "Jose"), state.profiles.map { it.name })
         assertEquals(2L, state.initialFocusUserId)
         assertEquals(0, fixture.requestCount)
@@ -353,8 +329,6 @@ class SessionManagerTest {
         val state = fixture.manager.state.value as AppAuthState.NeedsLogin
         assertEquals("http://igloo.test:8080", state.serverAddress.origin)
         assertTrue(fixture.http.profileStore.vault.profiles.isEmpty())
-        // The notice reaches this arm too. Before NeedsLogin carried one, a revoked *last*
-        // profile lost its explanation entirely.
         assertEquals("Jose's session has expired. Sign in again.", state.notice)
     }
 
@@ -365,9 +339,8 @@ class SessionManagerTest {
 
         fixture.manager.restore()
 
-        // The picker, not sign-in: the profile is still valid, so offering to pair again
-        // would mint a second device for the same person.
-        val state = fixture.manager.state.value as AppAuthState.ChooseProfile
+        // The picker, not sign-in: pairing again would mint a second device for the same person.
+        val state = fixture.picker
         assertEquals(AppError.Network, state.restoreError)
         assertEquals(1, fixture.http.profileStore.vault.profiles.size)
     }
@@ -383,12 +356,10 @@ class SessionManagerTest {
         )
         fixture.manager.restore()
 
-        val result = fixture.manager.signInAs(
-            (fixture.manager.state.value as AppAuthState.ChooseProfile).profiles.first { it.userId == 1L },
-        )
+        val result = fixture.manager.signInAsStored(1)
 
         assertEquals(SignInResult.Revoked, result)
-        val state = fixture.manager.state.value as AppAuthState.ChooseProfile
+        val state = fixture.picker
         assertEquals(listOf("Ana"), state.profiles.map { it.name })
         assertNotNull(state.notice)
     }
@@ -401,7 +372,7 @@ class SessionManagerTest {
             testStoredProfile(userId = 2, name = "Ana"),
         )
         fixture.manager.restore()
-        val picker = fixture.manager.state.value as AppAuthState.ChooseProfile
+        val picker = fixture.picker
 
         val result = fixture.manager.signInAs(picker.profiles.first())
 
@@ -418,13 +389,11 @@ class SessionManagerTest {
             testStoredProfile(userId = 2, name = "Ana"),
         )
         fixture.manager.restore()
-        fixture.manager.signInAs(
-            (fixture.manager.state.value as AppAuthState.ChooseProfile).profiles.first { it.userId == 1L },
-        )
+        fixture.manager.signInAsStored(1)
 
         fixture.manager.onActiveSessionRevoked()
 
-        val state = fixture.manager.state.value as AppAuthState.ChooseProfile
+        val state = fixture.picker
         assertEquals(listOf("Ana"), state.profiles.map { it.name })
     }
 
@@ -437,7 +406,6 @@ class SessionManagerTest {
         )
         fixture.manager.restore()
 
-        // The picker is showing: nobody is signed in, so there is nothing to revoke.
         fixture.manager.onActiveSessionRevoked()
 
         assertEquals(2, fixture.http.profileStore.vault.profiles.size)
@@ -459,8 +427,7 @@ class SessionManagerTest {
 
     @Test
     fun `switching profile focuses the profile handing the remote over`() = runTest {
-        // The last-used tile, per docs/design-system.md section 11.1.1 — which right after a
-        // switch is whoever just stepped away, so picking someone else is one press either way.
+        // The last-used tile (§11.1.1), which right after a switch is whoever just stepped away.
         val fixture = fixture(TEST_SERVER, backgroundScope) {
             jsonResponse(authUserJson(id = 1, name = "Jose"))
         }
@@ -470,23 +437,19 @@ class SessionManagerTest {
             activeUserId = 2,
         )
         fixture.manager.restore()
-        fixture.manager.signInAs(
-            (fixture.manager.state.value as AppAuthState.ChooseProfile)
-                .profiles.first { it.userId == 1L },
-        )
+        fixture.manager.signInAsStored(1)
 
         fixture.manager.switchProfile()
 
-        val state = fixture.manager.state.value as AppAuthState.ChooseProfile
+        val state = fixture.picker
         assertEquals(1L, state.initialFocusUserId)
         assertEquals(setOf("Jose", "Ana"), state.profiles.map { it.name }.toSet())
     }
 
     @Test
     fun `cancelling a switch waiter cannot strand the session without a credential`() = runTest {
-        // The credential is dropped before the gate is published. An Activity recreated in
-        // between must not leave the app authenticated with nothing to authenticate with — the
-        // next 401 would take the profile off this TV, which a switch must never do.
+        // A recreation between dropping the credential and publishing the gate must not leave the
+        // app authenticated with nothing to authenticate with.
         val revalidateStarted = CompletableDeferred<Unit>()
         val releaseRevalidate = CompletableDeferred<Unit>()
         var holdTheMutex = false
@@ -506,13 +469,10 @@ class SessionManagerTest {
             testStoredProfile(userId = 2, name = "Ana"),
         )
         fixture.manager.restore()
-        fixture.manager.signInAs(
-            (fixture.manager.state.value as AppAuthState.ChooseProfile)
-                .profiles.first { it.userId == 1L },
-        )
+        fixture.manager.signInAsStored(1)
 
-        // Revalidation holds the transition mutex, so the switch behind it is genuinely parked
-        // at the moment its caller goes away.
+        // Revalidation holds the transition mutex, so the switch is parked when its caller goes
+        // away.
         holdTheMutex = true
         fixture.elapsed += 10 * 60 * 1000L
         val revalidate = launch { fixture.manager.revalidateActive() }
@@ -525,14 +485,13 @@ class SessionManagerTest {
         revalidate.join()
         yield()
 
-        val state = fixture.manager.state.value as AppAuthState.ChooseProfile
+        val state = fixture.picker
         assertEquals(setOf("Jose", "Ana"), state.profiles.map { it.name }.toSet())
         assertNull(fixture.http.credentials.current())
     }
 
     /**
-     * Signs in as Jose with Ana also stored, so every sign-out test below is really asking
-     * "did this disturb the other profile?" — see docs/design-system.md section 11.2.
+     * Ana stays stored, so every sign-out test is really asking whether she was disturbed (§11.2).
      */
     private suspend fun signedInWithASecondProfile(
         scope: CoroutineScope,
@@ -558,9 +517,7 @@ class SessionManagerTest {
             testStoredProfile(userId = 2, name = "Ana"),
         )
         fixture.manager.restore()
-        fixture.manager.signInAs(
-            (fixture.manager.state.value as AppAuthState.ChooseProfile).profiles.first { it.userId == 1L },
-        )
+        fixture.manager.signInAsStored(1)
         return fixture
     }
 
@@ -573,17 +530,15 @@ class SessionManagerTest {
 
         fixture.manager.logout()
 
-        val state = fixture.manager.state.value as AppAuthState.ChooseProfile
+        val state = fixture.picker
         assertEquals(listOf("Ana"), state.profiles.map { it.name })
-        // A delivered revoke says nothing: reaching the picker is the announcement.
         assertNull(state.notice)
     }
 
     @Test
     fun `signing out leaves the other profile's token usable`() = runTest {
         val bearers = mutableListOf<String?>()
-        // Answers as whoever the bearer belongs to, so a token mix-up shows up as a wrong user
-        // rather than being papered over by a fixed response.
+        // Answers as the bearer's owner, so a token mix-up shows up as a wrong user.
         val fixture = fixture(TEST_SERVER, backgroundScope) { request ->
             val bearer = request.headers[HttpHeaders.Authorization]
             bearers += bearer
@@ -599,19 +554,14 @@ class SessionManagerTest {
             testStoredProfile(userId = 2, name = "Ana", token = "igd_ana"),
         )
         fixture.manager.restore()
-        val picker = fixture.manager.state.value as AppAuthState.ChooseProfile
-        fixture.manager.signInAs(picker.profiles.first { it.userId == 1L })
+        fixture.manager.signInAsStored(1)
         fixture.manager.logout()
 
-        // Ana was never signed out, so this must not need a re-pair.
-        val result = fixture.manager.signInAs(
-            (fixture.manager.state.value as AppAuthState.ChooseProfile).profiles.single(),
-        )
+        val result = fixture.manager.signInAs(fixture.picker.profiles.single())
 
         assertEquals(SignInResult.Authenticated, result)
         assertEquals("Ana", (fixture.manager.state.value as AppAuthState.Authenticated).user.name)
         assertEquals("Bearer igd_ana", bearers.last())
-        // And her token was never the one the revoke carried.
         assertFalse(bearers.dropLast(1).contains("Bearer igd_ana"))
     }
 
@@ -646,8 +596,6 @@ class SessionManagerTest {
         assertEquals(listOf("Ana"), fixture.http.profileStore.vault.profiles.map { it.name })
         assertNull(fixture.http.credentials.current())
         assertNull(fixture.http.profiles.activeProfileId)
-        // The request is still pending, so the modal may keep reporting progress even though the
-        // security boundary has already completed locally.
         assertTrue(fixture.manager.state.value is AppAuthState.Authenticated)
 
         releaseRevoke.complete(Unit)
@@ -677,8 +625,8 @@ class SessionManagerTest {
         val waiter = launch { fixture.manager.logout() }
         revokeStarted.await()
 
-        // Same NonCancellable block as the vault write: the signed-out profile's avatar is gone
-        // from disk before the network gets a chance to take the full timeout.
+        // Cleared in the vault write's NonCancellable block, before the network can take its
+        // timeout.
         assertEquals(1, cleared)
 
         releaseRevoke.complete(Unit)
@@ -700,7 +648,6 @@ class SessionManagerTest {
 
         fixture.manager.switchProfile()
 
-        // Handing the TV over keeps every profile paired, so their avatars stay worth keeping.
         assertEquals(0, cleared)
     }
 
@@ -726,7 +673,7 @@ class SessionManagerTest {
 
         releaseRevoke.complete(Unit)
         yield()
-        val state = fixture.manager.state.value as AppAuthState.ChooseProfile
+        val state = fixture.picker
         assertEquals(listOf("Ana"), state.profiles.map { it.name })
     }
 
@@ -756,7 +703,7 @@ class SessionManagerTest {
             testStoredProfile(userId = 2, name = "Ana", token = "igd_2"),
         )
         fixture.manager.restore()
-        val picker = fixture.manager.state.value as AppAuthState.ChooseProfile
+        val picker = fixture.picker
         val jose = picker.profiles.first { it.userId == 1L }
         val ana = picker.profiles.first { it.userId == 2L }
         fixture.manager.signInAs(jose)
@@ -793,7 +740,7 @@ class SessionManagerTest {
 
         assertEquals(beforeLogout, fixture.requestCount)
         assertNull(fixture.http.credentials.current())
-        val state = fixture.manager.state.value as AppAuthState.ChooseProfile
+        val state = fixture.picker
         assertEquals(listOf("Ana"), state.profiles.map { it.name })
         assertNull(state.notice)
     }
@@ -802,11 +749,8 @@ class SessionManagerTest {
     fun `a late rejection of the signed-out profile does not end the next session`() = runTest {
         val fixture = signedInWithASecondProfile(backgroundScope) { logoutAccepted() }
         fixture.manager.logout()
-        fixture.manager.signInAs(
-            (fixture.manager.state.value as AppAuthState.ChooseProfile).profiles.single(),
-        )
+        fixture.manager.signInAs(fixture.picker.profiles.single())
 
-        // A slow request belonging to Jose lands after Ana is watching.
         fixture.http.authEvents.signalUnauthorized(1L)
         yield()
 
@@ -822,9 +766,8 @@ class SessionManagerTest {
 
         fixture.manager.logout()
 
-        val state = fixture.manager.state.value as AppAuthState.ChooseProfile
+        val state = fixture.picker
         assertEquals(listOf("Ana"), state.profiles.map { it.name })
-        // A 401 is what this request wanted. Not "Jose's session has expired. Sign in again."
         assertNull(state.notice)
     }
 
@@ -834,8 +777,7 @@ class SessionManagerTest {
 
         fixture.manager.logout()
 
-        val state = fixture.manager.state.value as AppAuthState.ChooseProfile
-        // Local state is clean either way: a credential must never be stranded on a shared TV.
+        val state = fixture.picker
         assertEquals(listOf("Ana"), state.profiles.map { it.name })
         assertEquals(SessionManager.UNDELIVERED_REVOKE_NOTICE, state.notice)
     }
@@ -854,7 +796,6 @@ class SessionManagerTest {
 
         fixture.manager.logout()
 
-        // No profile left to pick, so the notice has to reach this arm too.
         val state = fixture.manager.state.value as AppAuthState.NeedsLogin
         assertEquals(SessionManager.UNDELIVERED_REVOKE_NOTICE, state.notice)
     }
@@ -897,7 +838,6 @@ class SessionManagerTest {
             testStoredProfile(userId = 2, name = "Ana"),
         )
         fixture.manager.restore()
-        // An earlier attempt at adding a user left a token nobody claimed.
         fixture.http.profileStore.vault =
             fixture.http.profileStore.vault.copy(pendingToken = "igd_abandoned")
 
@@ -920,7 +860,7 @@ class SessionManagerTest {
 
         fixture.manager.cancelAddProfile()
 
-        val state = fixture.manager.state.value as AppAuthState.ChooseProfile
+        val state = fixture.picker
         assertEquals(2, state.profiles.size)
     }
 
@@ -997,8 +937,6 @@ class SessionManagerTest {
 
         fixture.manager.restore()
 
-        // firstRun stays false: this user had a server and deserves the reconnect prompt, not
-        // the first-run welcome.
         assertEquals(AppAuthState.NeedsServer(firstRun = false), fixture.manager.state.value)
         assertTrue(fixture.http.profileStore.vault.profiles.isEmpty())
         assertNull(fixture.http.serverUrl.current.value)

@@ -35,17 +35,12 @@ object IglooMotion {
     const val STANDARD_MS = 200
     const val PAGE_MS = 300
 
-    /** Delay between items of one staggered section enter. */
     const val STAGGER_MS = 60
 
-    /** One full cycle of a decorative ambient loop. See docs/design-system.md section 7.2. */
+    /** §7.2. */
     const val AMBIENT_MS = 24_000
 
-    /**
-     * How long the launch splash stays up before it may hand off. A hold, not an animation —
-     * reduced motion stills the screen but does not shorten it, or the brand moment becomes a
-     * flash. See docs/design-system.md section 11.1.-1.
-     */
+    /** §11.1.-1. A hold, not an animation: reduced motion does not shorten it. */
     const val SPLASH_HOLD_MS = 900
 }
 
@@ -56,11 +51,7 @@ object IglooEasing {
 
 val LocalIglooReducedMotion = staticCompositionLocalOf { false }
 
-/**
- * The only animation spec feature code should use. Snaps instead of animating when the system
- * asks for reduced motion, so no call site can forget the check. [snap] discards the delay, which
- * is what collapses a whole stagger to a single frame.
- */
+/** The only animation spec feature code uses: snaps (dropping the delay) under reduced motion. */
 @Composable
 fun <T> iglooTween(
     durationMillis: Int,
@@ -73,11 +64,7 @@ fun <T> iglooTween(
         tween(durationMillis = durationMillis, delayMillis = delayMillis, easing = easing)
     }
 
-/**
- * An overlay's one reveal at `standard` (section 7.2), running from 0 to 1 once it is composed.
- * There is no exit animation, so the focus ring the host restores is never drawn under a fading
- * overlay.
- */
+/** §7.2. No exit animation, so the restored focus ring is never drawn under a fading overlay. */
 @Composable
 fun rememberOverlayReveal(label: String): State<Float> {
     var visible by remember { mutableStateOf(false) }
@@ -90,12 +77,8 @@ fun rememberOverlayReveal(label: String): State<Float> {
 }
 
 /**
- * Progress of a decorative ambient loop, in [0, 1). The only way feature code may loop, and only
- * for a backdrop that meets all four conditions in docs/design-system.md section 7.2.
- *
- * Holds at 0 under reduced motion, so the still frame is the authored composition rather than an
- * arbitrary phase. The branch matters: a transition that is built and then ignored still requests
- * a frame callback sixty times a second for as long as the screen is composed.
+ * §7.2: the only way feature code may loop. Branches under reduced motion because an ignored
+ * transition still requests a frame callback sixty times a second.
  */
 @Composable
 fun rememberAmbientProgress(): State<Float> =
@@ -113,14 +96,10 @@ fun rememberAmbientProgress(): State<Float> =
         )
     }
 
-/**
- * Offset of an ambient element at [progress], staggered by [phase] and bounded by [amplitude].
- * Periodic by construction, so [RepeatMode.Restart] never jumps at the wrap.
- */
+/** Periodic by construction, so [RepeatMode.Restart] never jumps at the wrap. */
 internal fun ambientOffset(progress: Float, phase: Float, amplitude: Float): Float =
     amplitude * sin((progress + phase) * 2f * PI.toFloat())
 
-/** Observes the system animator scale live, so toggling it takes effect without a restart. */
 @Composable
 internal fun rememberReducedMotion(): Boolean {
     val context = LocalContext.current

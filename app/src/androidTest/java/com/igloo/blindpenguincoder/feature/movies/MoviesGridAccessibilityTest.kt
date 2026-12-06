@@ -30,17 +30,14 @@ import com.igloo.blindpenguincoder.feature.library.LibraryTab
 import com.igloo.blindpenguincoder.feature.library.LibraryUiState
 import com.igloo.blindpenguincoder.isPoliteLiveRegion
 import com.igloo.blindpenguincoder.openDestination
+import com.igloo.blindpenguincoder.setIglooContent
 import com.igloo.blindpenguincoder.testLibraryState
 import com.igloo.blindpenguincoder.testMovieGridItems
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/**
- * What the library grid says out loud (design-system.md section 12): one stop per card, a count
- * that reports scale without reading the grid back, and a tail that is texture rather than
- * something to traverse.
- */
+// §12
 @RunWith(AndroidJUnit4::class)
 class MoviesGridAccessibilityTest {
 
@@ -55,23 +52,18 @@ class MoviesGridAccessibilityTest {
 
     private fun setContent(initial: LibraryUiState = testLibraryState()) {
         moviesState = initial
-        composeRule.setContent {
-            IglooTheme {
-                columns = IglooTheme.layout.gridColumns
-                TestIglooApp(
-                    movies = moviesState,
-                    onMovieSelected = {},
-                )
-            }
+        composeRule.setIglooContent {
+            columns = IglooTheme.layout.gridColumns
+            TestIglooApp(
+                movies = moviesState,
+                onMovieSelected = {},
+            )
         }
         composeRule.waitForIdle()
         composeRule.openDestination(IglooDestination.Movies)
     }
 
-    /**
-     * Swaps the state after composition. `gridColumns` is a theme value, so it is only known
-     * once something has composed — a state built before `setContent` cannot size itself in rows.
-     */
+    // `gridColumns` is a theme value, known only once something has composed.
     private fun showOneRow(append: AppendState) {
         moviesState = testLibraryState(
             grid = IglooRailState.Loaded(testMovieGridItems.take(columns)),
@@ -155,8 +147,6 @@ class MoviesGridAccessibilityTest {
         setContent()
         showOneRow(AppendState.Error("Something went wrong"))
 
-        // The message is readable and the Retry is actionable; the card carries the Polite
-        // live region so the report never cuts across whatever else is speaking.
         composeRule.onNodeWithText("Something went wrong").assertIsDisplayed()
         composeRule.onNodeWithContentDescription("Retry loading more movies").assertHasClickAction()
     }
@@ -174,9 +164,6 @@ class MoviesGridAccessibilityTest {
             )
     }
 
-    // --- the tab strip, the genre row, and the header ----------------------------------------
-
-    /** One cleared node per tab, a Tab role, and `selected` only on the one that is. */
     @Test
     fun eachTabAnnouncesItsNameRoleAndSelection() {
         setContent()
@@ -201,7 +188,7 @@ class MoviesGridAccessibilityTest {
             .assertHasClickAction()
     }
 
-    /** The press names what it does, not just what it is (section 12). */
+    // §12
     @Test
     fun eachTabNamesTheActionAPressPerforms() {
         setContent()
@@ -209,7 +196,6 @@ class MoviesGridAccessibilityTest {
         composeRule.onNodeWithTag("movies_tab_liked").assert(clickActionLabelled("Show liked movies"))
     }
 
-    /** One cleared node per tile: the drawn name and count must not leak past the spoken form. */
     @Test
     fun eachGenreChipAnnouncesItsNameCountAndSelection() {
         setContent(
@@ -226,7 +212,6 @@ class MoviesGridAccessibilityTest {
                 SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Selected"),
             )
 
-        // Only the selected chip carries the state; every other chip stays silent about it.
         composeRule.onNodeWithTag("movies_genre_9")
             .assertContentDescriptionEquals("Drama, 14 movies")
             .assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.StateDescription))
@@ -241,7 +226,6 @@ class MoviesGridAccessibilityTest {
             .assertContentDescriptionEquals("Genres unavailable")
     }
 
-    /** A list still in flight is a wait, and must not be spoken as a list that is unavailable. */
     @Test
     fun theGenresTabWaitingOnItsListAnnouncesTheWait() {
         setContent(
@@ -258,7 +242,6 @@ class MoviesGridAccessibilityTest {
             .assertContentDescriptionEquals("Loading the genre list")
     }
 
-    /** The spoken count names the active view; on Genres that is the genre, not "movies". */
     @Test
     fun theCountSpeaksTheSelectedGenre() {
         setContent(
@@ -274,10 +257,6 @@ class MoviesGridAccessibilityTest {
             .assertContentDescriptionEquals("Showing 3 of 26 Action movies")
     }
 
-    /**
-     * A switch in flight has blanked the count: the line names the list being fetched, not the
-     * one still on screen, so the spoken form never pairs the new noun with the old number.
-     */
     @Test
     fun theCountNamesTheListBeingFetchedWhileASwitchIsOut() {
         setContent(
@@ -295,10 +274,7 @@ class MoviesGridAccessibilityTest {
         composeRule.onNodeWithText("—").assertExists()
     }
 
-    /**
-     * A refresh that failed with cards still on screen reports rather than interrupting: the
-     * notice is a polite live region, not an alert over a grid that still works (section 12).
-     */
+    // §12
     @Test
     fun aRefreshNoticeReportsPolitely() {
         setContent(testLibraryState(notice = "The server is unreachable."))
@@ -317,7 +293,6 @@ class MoviesGridAccessibilityTest {
             .assertHasClickAction()
     }
 
-    /** The count region is what announces a filter change, so it must name the active view. */
     @Test
     fun theCountSpeaksTheActiveFilter() {
         setContent(

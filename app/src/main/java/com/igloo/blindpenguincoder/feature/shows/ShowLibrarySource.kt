@@ -13,11 +13,7 @@ import com.igloo.blindpenguincoder.feature.library.LibrarySource
 import com.igloo.blindpenguincoder.feature.library.toPosterItem
 import com.igloo.blindpenguincoder.feature.shared.PosterItem
 
-/**
- * The show library's routes as a [LibrarySource]: library and genre pages, the count, the
- * genres. No liked list — the backend keeps no likes for shows — so the pane offers no Liked
- * tab.
- */
+// No Liked tab: the backend keeps no likes for shows.
 fun showLibrarySource(shows: ShowRepository): LibrarySource = LibrarySource(
     kind = LibraryKind.Shows,
     all = { page, perPage, sort ->
@@ -48,10 +44,8 @@ private fun ShowsLibraryData.toLibraryPage(): LibraryPage = LibraryPage(
     totalPages = totalPages,
 )
 
-/** A show as the library grid's row; search results map through here too. */
 fun ShowLibraryItem.toLibraryRow(): LibraryRow =
     LibraryRow(id = id, title = name, posterPath = posterPath, year = premiereYear)
 
-/** A show as a poster card, wherever it is listed: a search result or a Home rail. */
 internal fun ShowLibraryItem.toPosterItem(apiBaseUrl: String): PosterItem =
     toLibraryRow().toPosterItem(apiBaseUrl)

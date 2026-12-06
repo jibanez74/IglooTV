@@ -54,7 +54,7 @@ class HomeViewModelTest {
     @get:Rule
     val main = MainDispatcherRule()
 
-    /** The host's start effect is what fires the first load; there is no fetch in `init`. */
+    /** The host's start effect fires the first load; `init` fetches nothing. */
     private fun viewModel(
         http: TestHttp,
         canPlayAudioMime: Boolean = true,
@@ -82,13 +82,9 @@ class HomeViewModelTest {
         map { (it as HomeContinueItem.Movie).movie.title }
 
     /**
-     * A refresh fires all five rails' requests, enriching the movie and show heroes from their lists.
-     * The show library is empty unless a test says otherwise, so the movie-page cases see the
-     * hero they always did: one page, or none.
-     *
-     * The engine answers on the test's scheduler. On its own threads, the rails a test does not
-     * wait for would resume the view model on `Dispatchers.Main` while `tearDown` resets it.
-     */
+     * The engine answers on the test's scheduler: on its own threads, an unawaited rail would
+     * resume
+     * on `Dispatchers.Main` after `tearDown` resets it. */
     private fun TestScope.routedHttp(
         continueWatching: MockRequestHandler = { jsonResponse(continueWatchingJson()) },
         latest: MockRequestHandler = { jsonResponse(latestMoviesJson()) },
@@ -139,7 +135,6 @@ class HomeViewModelTest {
     private suspend fun HomeViewModel.awaitHeroPages(): List<HomeHero> =
         (uiState.first { it.hero is HomeHeroState.Loaded }.hero as HomeHeroState.Loaded).pages
 
-    /** The movie page, for the cases where the show library is empty and it is the only one. */
     private suspend fun HomeViewModel.awaitHero(): HomeHero = awaitHeroPages().single()
 
     private suspend fun HomeViewModel.awaitHiddenHero() {
@@ -206,7 +201,7 @@ class HomeViewModelTest {
 
         val state = viewModel(http).awaitLatest()
 
-        // Both wire shapes — with and without the leading slash — build the same proxy URL form.
+        // With and without the leading slash, both wire shapes build the same proxy URL.
         assertEquals(
             listOf(
                 PosterItem(
@@ -273,7 +268,6 @@ class HomeViewModelTest {
 
         val state = viewModel(http).awaitLatestError()
 
-        // The sign-in copy for Unauthorized makes no sense on a screen with no password field.
         assertEquals(
             "Your session has expired. Sign in again to see your library.",
             state.message,
@@ -300,7 +294,6 @@ class HomeViewModelTest {
 
         viewModel.retry(HomeRail.LatestMovies)
 
-        // The gated second request holds the rail in Loading so the skeleton renders again.
         assertEquals(IglooRailState.Loading, viewModel.uiState.value.latestMovies)
         gate.complete(Unit)
         assertEquals(listOf("Ran"), viewModel.awaitLatest().items.map { it.title })
@@ -420,11 +413,9 @@ class HomeViewModelTest {
 
         viewModel.refresh()
 
-        // A moment of bad wifi as the TV wakes must not replace a working Home with an error.
         assertEquals(2, requests)
         assertEquals(listOf("Heat"), viewModel.awaitLatest().items.map { it.title })
 
-        // A Retry the user asked for still tells the truth.
         viewModel.retry(HomeRail.LatestMovies)
         assertEquals("scan in progress", viewModel.awaitLatestError().message)
     }
@@ -513,7 +504,6 @@ class HomeViewModelTest {
 
             val state = viewModel(http).awaitContinue()
 
-            // Server order: the episode was watched most recently, so it leads.
             val (episode, movie) = state.items
             assertEquals(
                 HomeContinueItem.Episode(
@@ -531,7 +521,6 @@ class HomeViewModelTest {
             assertEquals("Heat", (movie as HomeContinueItem.Movie).movie.title)
         }
 
-    /** A movie and an episode can share an id; the rail's keys must still be distinct. */
     @Test
     fun `a movie and an episode with the same id get different rail keys`() = runTest {
         val http = routedHttp(
@@ -575,9 +564,7 @@ class HomeViewModelTest {
         assertEquals("video/x-matroska", request.mimeType)
         assertEquals(PlaybackMode.Direct, request.mode)
         assertEquals(600.0, request.resumeAtSec)
-        // The saved duration wins over the probed one, as it does for a movie.
         assertEquals(3200.0, request.durationSec)
-        // A Continue Watching card already says Resume: the player does not ask again.
         assertEquals(false, request.promptForResume)
         assertEquals(
             setOf(
@@ -626,7 +613,6 @@ class HomeViewModelTest {
         assertFalse(launched)
         watcher.cancel()
 
-        // A refresh — the host's start effect — starts clean.
         viewModel.refresh()
         assertNull(viewModel.uiState.value.playbackNotice)
     }
@@ -704,7 +690,6 @@ class HomeViewModelTest {
         val http = routedHttp()
         val viewModel = viewModel(http)
 
-        // No collector: the host was not composed when the preparation finished.
         viewModel.resumeEpisode(900)
         advanceUntilIdle()
         viewModel.refresh()
@@ -736,8 +721,8 @@ class HomeViewModelTest {
         }
 
     /**
-     * Home has no Playback Settings to point the user at, so a Direct request the device cannot
-     * decode is relaunched as Remux instead of being refused with unreachable guidance.
+     * Home has no Playback Settings to point at, so an undecodable Direct request relaunches as
+     * Remux.
      */
     @Test
     fun `an undecodable default track falls back to remux instead of blocking`() = runTest {
@@ -763,8 +748,7 @@ class HomeViewModelTest {
     }
 
     /**
-     * Media3 extracts a DivX 3 AVI's video yet nothing decodes it, and it then plays the sound
-     * over a black screen. Remux is the way out: the server transcodes video it cannot copy.
+     * Media3 extracts a DivX 3 AVI's video but nothing decodes it, so it plays sound over black.
      */
     @Test
     fun `an undecodable video falls back to remux instead of playing sound alone`() = runTest {
@@ -898,10 +882,6 @@ class HomeViewModelTest {
         viewModel(http).awaitHiddenHero()
     }
 
-    /**
-     * The session keeps the address set while Home is composed; a sign-out that clears it between
-     * a response and its mapping must fail the load, not throw out of the coroutine.
-     */
     @Test
     fun `an address cleared before a response is mapped fails the rail and hides the hero`() =
         runTest {
@@ -986,11 +966,9 @@ class HomeViewModelTest {
 
         viewModel.refresh()
 
-        // The same bad-wifi rule as the rails: a background failure must not blank the hero.
         assertEquals(2, detailsRequests)
         assertEquals("Heat", viewModel.awaitHero().title)
 
-        // A Retry the user asked for still tells the truth.
         viewModel.retry(HomeRail.LatestMovies)
         viewModel.awaitHiddenHero()
     }
@@ -1055,7 +1033,6 @@ class HomeViewModelTest {
                 ratingBadge = null,
                 extent = null,
                 metadataDescription = null,
-                // The poster is still there, which is what stands in for the missing backdrop.
                 posterUrl = "http://igloo.test:8080/api/tmdb/images/w500/heat.jpg",
             ),
             hero,
@@ -1251,8 +1228,6 @@ class HomeViewModelTest {
             listOf(HomeHeroKind.Continue, HomeHeroKind.Movie, HomeHeroKind.Show),
             pages.map { it.kind },
         )
-        // The lead page is the rail's first card, filled from the same response: 45 of the
-        // episode's 55 minutes are left.
         val card = viewModel.awaitContinue().items.first() as HomeContinueItem.Episode
         assertEquals(
             HomeHero(
@@ -1295,14 +1270,12 @@ class HomeViewModelTest {
 
         val pages = viewModel(http).awaitHeroPages()
 
-        // The newest movie is the one in progress: one page for it, not two.
         assertEquals(listOf(HomeHeroKind.Continue, HomeHeroKind.Show), pages.map { it.kind })
         val lead = pages.first()
         assertEquals(7L, lead.id)
         assertEquals("1995", lead.year)
         assertEquals("2h 20m left", lead.extent)
         assertEquals("1995, 2 hours and 20 minutes remaining", lead.metadataDescription)
-        // A movie's page opens the movie; only an episode resumes from the hero.
         assertNull(lead.resumeLabel)
     }
 
@@ -1335,7 +1308,6 @@ class HomeViewModelTest {
         )
         val viewModel = viewModel(http)
 
-        // The movie page is ready, but the lead page would arrive in front of it under focus.
         viewModel.awaitLatest()
         assertEquals(HomeHeroState.Loading, viewModel.uiState.value.hero)
 
@@ -1363,7 +1335,6 @@ class HomeViewModelTest {
         val viewModel = viewModel(http)
         assertEquals(HomeHeroKind.Continue, viewModel.awaitHeroPages().first().kind)
 
-        // A moment of bad wifi must not take the page the user is on.
         viewModel.refreshContinueWatching()
         advanceUntilIdle()
         assertEquals(
@@ -1371,7 +1342,6 @@ class HomeViewModelTest {
             viewModel.awaitHeroPages().map { it.kind },
         )
 
-        // Nothing in progress any more: the newest movie leads again.
         viewModel.refreshContinueWatching()
         advanceUntilIdle()
         assertEquals(listOf(HomeHeroKind.Movie), viewModel.awaitHeroPages().map { it.kind })
@@ -1421,7 +1391,6 @@ class HomeViewModelTest {
             serverError()
         }
 
-        // An empty show library, a failed latest fetch, and a failed details fetch.
         assertEquals(
             listOf(HomeHeroKind.Movie),
             pagesWhen({ jsonResponse(latestShowsJson()) }, { jsonResponse(showDetailsJson()) }),
@@ -1494,7 +1463,6 @@ class HomeViewModelTest {
         assertEquals(HomeHeroState.Loading, viewModel.uiState.value.hero)
         gate.complete(Unit)
         assertEquals(listOf("Heat", "Severance"), viewModel.awaitHeroPages().map { it.title })
-        // Movie Retry leaves both the show rail and its hero untouched.
         assertEquals(1, showRequests)
     }
 

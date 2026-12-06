@@ -26,16 +26,12 @@ class WatchRoomsViewModelTest {
     @get:Rule
     val main = MainDispatcherRule()
 
-    /** Counts the list requests, so "one request, not two" can be asserted. */
     private class RoomsHttp {
         var requests = 0
         lateinit var test: TestHttp
     }
 
-    /**
-     * The mock engine is put on the test scheduler so a response and the view model share one
-     * clock; any route but the list fails the test.
-     */
+    /** The mock engine runs on the test scheduler, so a response shares the view model's clock. */
     private fun TestScope.roomsHttp(rooms: MockRequestHandler): RoomsHttp {
         val http = RoomsHttp()
         http.test = TestHttp(UnconfinedTestDispatcher(testScheduler)) { request ->
@@ -60,8 +56,6 @@ class WatchRoomsViewModelTest {
     private val failure: MockRequestHandler =
         { serverError() }
 
-    // --- first load -------------------------------------------------------------------------
-
     @Test
     fun `nothing is requested until the pane comes on screen`() = runTest {
         val http = roomsHttp { jsonResponse(rooms(1)) }
@@ -82,7 +76,6 @@ class WatchRoomsViewModelTest {
         val state = model.uiState.value
         assertEquals(listOf(1L, 2L), state.roomIds())
         assertEquals("http://igloo.test:8080/api/tmdb/images/w500/heat.jpg", loadedRooms(model).first().posterUrl)
-        // The skeleton's anchor hands focus to the first card off this.
         assertEquals(1, state.contentGeneration)
         assertEquals(0, state.reconcileGeneration)
         assertFalse(state.refreshing)
@@ -132,8 +125,6 @@ class WatchRoomsViewModelTest {
         assertFalse(model.uiState.value.refreshing)
     }
 
-    // --- Refresh ----------------------------------------------------------------------------
-
     @Test
     fun `the list stays on screen while a Refresh is out, then is replaced`() = runTest {
         val gate = CompletableDeferred<Unit>()
@@ -155,7 +146,6 @@ class WatchRoomsViewModelTest {
         val state = model.uiState.value
         assertEquals(listOf(2L, 1L), state.roomIds())
         assertFalse(state.refreshing)
-        // The screen returns to the top and focus goes to the newest room off this.
         assertEquals(2, state.contentGeneration)
         assertEquals(0, state.reconcileGeneration)
     }
@@ -195,7 +185,6 @@ class WatchRoomsViewModelTest {
         assertEquals(listOf(1L), failed.roomIds())
         assertEquals("nope", failed.notice)
         assertFalse(failed.refreshing)
-        // Nothing was replaced, so focus has no reason to move.
         assertEquals(1, failed.contentGeneration)
 
         fail = false
@@ -203,8 +192,6 @@ class WatchRoomsViewModelTest {
 
         assertNull(model.uiState.value.notice)
     }
-
-    // --- the pane coming back on screen -----------------------------------------------------
 
     @Test
     fun `coming back on screen reconciles a loaded list without replacing it`() = runTest {
@@ -218,7 +205,6 @@ class WatchRoomsViewModelTest {
 
         val state = model.uiState.value
         assertEquals(listOf(1L, 2L), state.roomIds())
-        // The user is left where they are: focus moves only if its room is gone.
         assertEquals(1, state.contentGeneration)
         assertEquals(1, state.reconcileGeneration)
     }
@@ -275,7 +261,6 @@ class WatchRoomsViewModelTest {
         model.refresh()
         background.complete(Unit)
 
-        // The stale answer never lands, and the press gets the replacement it is owed.
         assertEquals(listOf(1L), model.uiState.value.roomIds())
         assertEquals(1, model.uiState.value.contentGeneration)
         assertFalse(model.uiState.value.refreshing)
@@ -292,7 +277,6 @@ class WatchRoomsViewModelTest {
         val state = model.uiState.value
         assertEquals(listOf(1L, 3L), state.roomIds())
         assertEquals("The watch room for Movie 2 was closed.", state.notice)
-        // A reconcile, so focus stays put unless it was on that card.
         assertEquals(1, state.contentGeneration)
         assertEquals(1, state.reconcileGeneration)
         assertEquals("no re-read for it", 1, http.requests)
@@ -317,8 +301,6 @@ class WatchRoomsViewModelTest {
     private fun loadedRooms(model: WatchRoomsViewModel): List<WatchRoomUi> =
         (model.uiState.value.rooms as IglooRailState.Loaded).items
 
-    // A read already out when a room goes predates its removal: its answer must not put the card
-    // back, nor clear the reason the header gives.
     @Test
     fun `a read out when a room went away does not bring it back`() = runTest {
         val answer = CompletableDeferred<Unit>()

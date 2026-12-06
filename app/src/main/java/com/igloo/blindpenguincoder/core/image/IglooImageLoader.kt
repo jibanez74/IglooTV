@@ -14,13 +14,8 @@ import com.igloo.blindpenguincoder.core.network.isIglooServerUrl
 import com.igloo.blindpenguincoder.images.serverImageUrl
 
 /**
- * Attaches the active profile's bearer token to image requests, because the backend's image
- * proxy is authenticated like every other endpoint. A Coil interceptor rather than an OkHttp
- * one: the credential sits behind a suspending source, which an OkHttp interceptor could only
- * reach by blocking a dispatcher thread.
- *
- * A failed poster stays a failed poster — these requests bypass the Ktor client, so an image
- * 401 renders a placeholder and can never sign a profile out.
+ * A Coil interceptor, not OkHttp: the credential source suspends. These requests bypass Ktor, so
+ * an image 401 renders a placeholder and never signs a profile out.
  */
 private class BearerImageInterceptor(
     private val credentials: DeviceCredentialSource,
@@ -37,13 +32,7 @@ private class BearerImageInterceptor(
     }
 }
 
-/**
- * Resolves a server path against the active server's origin, the way a browser resolves a
- * relative URL. Album covers and musician photos reach the UI as the API returns them, which
- * with the server's Download images setting on is its own `/api/static/...` copy rather than an
- * absolute Spotify or Apple URL. Ahead of [BearerImageInterceptor], so that one sees a
- * same-origin URL and attaches the token; absolute URLs pass through untouched.
- */
+/** Album covers can be the server's own `/api/static/...` copy; runs before the token is added. */
 private class ServerPathInterceptor(
     private val serverUrl: ServerUrlProvider,
 ) : Interceptor {
@@ -54,7 +43,6 @@ private class ServerPathInterceptor(
     }
 }
 
-/** What [ServerPathInterceptor] loads instead of [data]; null leaves the request as it is. */
 internal fun resolveServerPath(data: Any?, origin: String?): String? {
     val path = data as? String ?: return null
     if (origin == null || !path.startsWith("/")) return null

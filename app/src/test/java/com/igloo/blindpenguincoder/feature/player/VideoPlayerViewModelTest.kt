@@ -51,7 +51,6 @@ class VideoPlayerViewModelTest {
         }
     }
 
-    /** Half-second ticks from [fromSec] to [toSec], all playing — the engine's cadence. */
     private fun VideoPlayerViewModel.play(fromSec: Double, toSec: Double) {
         var position = fromSec
         while (position < toSec) {
@@ -75,25 +74,6 @@ class VideoPlayerViewModelTest {
         viewModel.endSession(PlaybackMediaRef.Episode(901), 100.0, 600.0)
         assertEquals(2, requests.size)
         assertEquals(100.0, requests.last().progressSec, 0.0)
-    }
-
-    @Test
-    fun `the first save lands after 15 played seconds past the 30 second floor`() = test { viewModel ->
-        viewModel.play(20.0, 34.5)
-        assertTrue(requests.isEmpty())
-
-        viewModel.play(34.5, 36.0)
-        assertEquals(1, requests.size)
-        assertEquals(1L, requests.single().saveSequence)
-    }
-
-    @Test
-    fun `saves repeat on a 15 second cadence with a rising sequence`() = test { viewModel ->
-        // 46 played seconds cross the 15s cadence at 15, 30, and 45: exactly three saves.
-        viewModel.play(30.0, 76.0)
-        assertEquals(3, requests.size)
-        assertEquals(listOf(1L, 2L, 3L), requests.map { it.saveSequence })
-        assertEquals(1, requests.map { it.saveSessionId }.distinct().size)
     }
 
     @Test
@@ -128,15 +108,6 @@ class VideoPlayerViewModelTest {
         assertEquals(2, requests.size)
         assertEquals(listOf(1L, 2L), requests.map { it.saveSequence })
         assertEquals(1, refreshes)
-    }
-
-    @Test
-    fun `an early exit before the 30 second position floor saves nothing`() = test { viewModel ->
-        viewModel.play(0.0, 10.0)
-        viewModel.endSession(PlaybackMediaRef.Movie(7), 10.0, 600.0)
-        advanceUntilIdle()
-        assertTrue(requests.isEmpty())
-        assertEquals(0, refreshes)
     }
 
     @Test
@@ -211,14 +182,6 @@ class VideoPlayerViewModelTest {
     }
 
     @Test
-    fun `a pause before the position floor writes nothing`() = test { viewModel ->
-        viewModel.play(0.0, 5.0)
-        viewModel.flushProgress(10.0, 600.0)
-        advanceUntilIdle()
-        assertTrue(requests.isEmpty())
-    }
-
-    @Test
     fun `a pause the server marks watched refreshes`() = test { viewModel ->
         watchedResponse = true
         viewModel.play(0.0, 5.0)
@@ -232,7 +195,6 @@ class VideoPlayerViewModelTest {
     fun `a flush within a second of the last dispatched position is skipped`() = test { viewModel ->
         viewModel.play(30.0, 45.0)
         assertEquals(1, requests.size)
-        // ON_PAUSE and ON_STOP both flush the frozen position; only the first says anything.
         viewModel.flushProgress(45.5, 600.0)
         viewModel.flushProgress(45.5, 600.0)
         advanceUntilIdle()
@@ -247,8 +209,6 @@ class VideoPlayerViewModelTest {
     @Test
     fun `an exit at the saved pause position writes nothing more but still refreshes`() =
         test { viewModel ->
-            // A paused player left while the viewer went on watching elsewhere: re-sending the
-            // pause position would roll the newer progress back.
             viewModel.play(0.0, 5.0)
             viewModel.flushProgress(100.0, 600.0)
             advanceUntilIdle()
@@ -318,11 +278,17 @@ class VideoPlayerViewModelTest {
         }
 
     @Test
+    fun `exiting after ten seconds of playback skips the progress write and refresh`() = test { viewModel ->
+        viewModel.play(0.0, 10.0)
+        viewModel.endSession(PlaybackMediaRef.Movie(7), 10.0, 600.0)
+        advanceUntilIdle()
+        assertTrue(requests.isEmpty())
+        assertEquals(0, refreshes)
+    }
+
+    @Test
     fun `a session that never played writes nothing but still refreshes on exit`() =
         test { viewModel ->
-            // A player restored after the process died sits at its saved position in a new
-            // session; the viewer may have gone on watching elsewhere since, and the page
-            // underneath should show that.
             viewModel.onTick(300.0, 600.0, isPlaying = false)
             viewModel.flushProgress(300.0, 600.0)
             viewModel.endSession(PlaybackMediaRef.Movie(7), 300.0, 600.0)

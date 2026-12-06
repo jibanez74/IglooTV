@@ -13,12 +13,10 @@ import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** The remembered cards and scroll positions belong to the query they were left under. */
 class SearchPaneMemoryTest {
 
     private val gridTabs = SearchTab.entries - SearchTab.All - SearchTab.Tracks
 
-    /** Every surface starts scrolled deep, as an earlier query's results left them. */
     private fun memory() = SearchPaneMemory(
         allScrollState = ScrollState(500),
         gridStates = gridTabs.associateWith { LazyGridState(firstVisibleItemIndex = 31) },

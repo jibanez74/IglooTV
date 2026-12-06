@@ -8,11 +8,7 @@ import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/**
- * Guards the recessed `Primary` fill a details-hero action row uses while a sibling holds focus.
- * Two things are easy to break here and neither shows up in a screenshot: drifting far enough to
- * read as a disabled button, and losing the label.
- */
+/** Neither failure shows in a screenshot: drifting into the disabled look, and losing the label. */
 class RecessedPrimaryTest {
 
     private fun contrast(a: Color, b: Color): Float {
@@ -29,16 +25,13 @@ class RecessedPrimaryTest {
 
     @Test
     fun `the recessed fill is opaque`() {
-        // An alpha fill would let the backdrop through the one control on the screen that must
-        // stay solid.
         assertEquals(1f, IglooDarkColors.recessedPrimary().alpha, 0f)
         assertEquals(1f, IglooLightColors.recessedPrimary().alpha, 0f)
     }
 
     @Test
     fun `recession never reaches the disabled control`() {
-        // `primary @ 0.40` is section 3.1's disabled alpha and composites over the canvas to
-        // #1C5778 in dark. Recessing that far would say "you cannot press this".
+        // `primary @ 0.40` is §3.1's disabled alpha; recessing that far would read as unpressable.
         listOf(IglooDarkColors, IglooLightColors).forEach { colors ->
             val disabled = colors.primary.copy(alpha = 0.4f).compositeOverOpaque(colors.background)
             assertNotEquals(disabled.toArgb(), colors.recessedPrimary().toArgb())
@@ -52,9 +45,9 @@ class RecessedPrimaryTest {
 
     @Test
     fun `the recessed label clears the control-label contrast bar in both themes`() {
-        // Section 12 sets 4.5:1 for a non-body pair. Recession moves the fill toward the canvas,
-        // which in light lightens it under a white primaryForeground — hence picking by contrast
-        // rather than always using the paired token.
+        // §12: 4.5:1 for a non-body pair. In light, recession lightens the fill under a white
+        // label,
+        // hence picking the label by contrast.
         listOf(IglooDarkColors, IglooLightColors).forEach { colors ->
             val ratio = contrast(colors.recessedPrimaryContent(), colors.recessedPrimary())
             assertTrue("label contrast was $ratio", ratio >= 4.5f)
@@ -63,8 +56,6 @@ class RecessedPrimaryTest {
 
     @Test
     fun `over a player's black ground recession darkens in both themes`() {
-        // Toward the light canvas the fill would get brighter against the picture: the receded
-        // Play/Pause would then outweigh the ring on the control the remote is actually on.
         listOf(IglooDarkColors, IglooLightColors).forEach { colors ->
             val recessed = colors.recessedPrimary(ground = Color.Black)
             assertTrue(recessed.luminance() < colors.primary.luminance())
@@ -83,8 +74,6 @@ class RecessedPrimaryTest {
 
     @Test
     fun `recession is visible against the resting fill`() {
-        // The whole point is handing the eye to the focused sibling; an imperceptible step would
-        // leave the row exactly as confusing as before.
         listOf(IglooDarkColors, IglooLightColors).forEach { colors ->
             assertTrue(contrast(colors.recessedPrimary(), colors.primary) >= 1.5f)
         }

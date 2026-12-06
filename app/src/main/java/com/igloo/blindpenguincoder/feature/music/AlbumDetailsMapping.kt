@@ -13,22 +13,13 @@ import com.igloo.blindpenguincoder.playback.model.MusicQueueSource
 import java.util.Locale
 import kotlin.math.roundToInt
 
-/**
- * Wire-to-[AlbumDetailsUi] rules for the album detail screen (docs/design-system.md section
- * 11.5.1), kept as pure functions so every formatting and grouping decision is JVM-testable.
- * Web parity throughout: the reference implementation is the web client's
- * `routes/_auth/music/album.$id.tsx`.
- *
- * All wire durations on this endpoint are **milliseconds**; everything here divides by 1000
- * before reusing the seconds-based formatters.
- */
+// §11.5.1, web parity with `routes/_auth/music/album.$id.tsx`.
 
-/** The one render model the album detail screen draws. */
 data class AlbumDetailsUi(
     val id: Long,
     val title: String,
     val artistName: String?,
-    /** Verbatim: the scanner stores an absolute Spotify URL or nothing; there is no proxy. */
+    // The scanner stores an absolute Spotify URL or nothing; there is no proxy.
     val coverUrl: String?,
     val releaseDateText: String?,
     val trackCountText: String,
@@ -38,13 +29,11 @@ data class AlbumDetailsUi(
     val discs: List<AlbumDiscUi>,
     val hasMultipleDiscs: Boolean,
     val facts: List<FactUi>,
-    /** The facts panel's one cleared announcement, heading folded in (section 11.4.1 rule). */
+    // §11.4.1
     val factsDescription: String,
-    /** The hero reading stop's one sentence (web `pageAnnouncement` parity). */
     val heroInfoDescription: String,
 )
 
-/** A credited artist; [id] is what the chip opens, null when the name has no musician row. */
 data class AlbumArtistUi(
     val id: Long?,
     val name: String,
@@ -64,15 +53,13 @@ internal fun toAlbumDetailsUi(data: AlbumDetailsData): AlbumDetailsUi {
     val trackCountText = countLine(data.tracks.size.toLong(), "track")
     val totalDurationText = formatAlbumDuration(data.totalDuration)
     val artists = data.artists.filter { it.name.isNotBlank() }.map { AlbumArtistUi(it.id, it.name) }
-    // With no credited rows the album's own musician is the one name, and it has no id to open.
     val artistNames = artists.map { it.name }.ifEmpty { listOfNotNull(artistName) }
     val artistNamesLine = joinedLine(artistNames, ", ")
     val discs = discs(data.tracks, trackGenres = data.trackGenres.groupBy({ it.trackId }, { it.tag }))
     val hasMultipleDiscs = discs.size > 1
     val audioQuality = audioQualitySummary(data.tracks)
     val facts = buildList {
-        // Web parity: the facts row wants the full date and shows nothing for a bare year;
-        // the hero's date-or-year fallback is the year's one home.
+        // Web parity: the facts row shows nothing for a bare year.
         album.releaseDate.orNullIfBlank()?.let(::formatReleaseDate)
             ?.let { add(FactUi("Release date", it)) }
         add(FactUi("Total tracks", "${data.tracks.size}"))
@@ -107,11 +94,6 @@ internal fun toAlbumDetailsUi(data: AlbumDetailsData): AlbumDetailsUi {
     )
 }
 
-/**
- * A Play press mapped onto the player's queue: every disc's tracks flattened in the order the
- * page lists them (disc, then track index), starting at [startIndex] — 0 for Play Album, the
- * row's flat position for a row's own Play. The album's artist and cover ride on every entry.
- */
 internal fun toMusicPlayRequest(album: AlbumDetailsUi, startIndex: Int = 0): MusicPlayRequest =
     MusicPlayRequest(
         source = MusicQueueSource.Album(albumId = album.id, title = album.title),
@@ -130,10 +112,7 @@ internal fun toMusicPlayRequest(album: AlbumDetailsUi, startIndex: Int = 0): Mus
         },
     )
 
-/**
- * Tracks grouped and ordered by disc, then track index. A disc of 0 or below is disc 1 — the
- * web's `track.disc || 1` for an untagged rip.
- */
+// A disc of 0 or below is disc 1, the web's `track.disc || 1`.
 private fun discs(
     tracks: List<AlbumTrack>,
     trackGenres: Map<Long, List<String>>,
@@ -149,8 +128,8 @@ private fun discs(
                     toTrackUi(
                         track = track,
                         genres = trackGenres[track.id].orEmpty(),
-                        // The header is plain text a TV screen reader never reaches, so the
-                        // disc is folded into its first row's sentence (section 11.5.1).
+                        // The header is never reached by a TV screen reader, so the disc is spoken
+                        // in its first row.
                         discSpoken = disc.takeIf { hasMultipleDiscs && indexInDisc == 0 },
                     )
                 },
@@ -166,7 +145,6 @@ private fun toTrackUi(track: AlbumTrack, genres: List<String>, discSpoken: Long?
         title = track.title,
         subtitle = joinedLine(genres, ", "),
         durationMs = track.duration,
-        // The row already sits on its album; More can only go to the artist.
         albumId = null,
         musicianId = track.musicianId.orNull(),
         indexText = "${track.trackIndex}",
@@ -174,14 +152,8 @@ private fun toTrackUi(track: AlbumTrack, genres: List<String>, discSpoken: Long?
             .joinToString(". "),
     )
 
-/**
- * The audio-quality summary, ported from the web page: the dominant codec by track count
- * (first past the post, in track order), the peak bitrate, and the channel layout only when
- * it is uniform across the album — `"FLAC · 900 kbps · stereo"`, each part dropped when
- * absent, null with no codec at all.
- */
 internal fun audioQualitySummary(tracks: List<AlbumTrack>): String? {
-    // eachCount keeps first-seen order and maxByOrNull keeps the first maximum: first past the post.
+    // eachCount keeps first-seen order and maxByOrNull keeps the first maximum.
     val dominantCodec = tracks.map { it.codec }.filter { it.isNotBlank() }
         .groupingBy { it }.eachCount()
         .maxByOrNull { it.value }?.key ?: return null

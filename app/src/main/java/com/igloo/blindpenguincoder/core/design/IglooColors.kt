@@ -63,28 +63,12 @@ val IglooLightColors = IglooColors(
     destructiveForeground = Color(0xFFFFFFFF),
 )
 
-/**
- * How much canvas is mixed into a `Primary` fill that has stepped back for a focused sibling.
- * Not an alpha: `primary @ 0.40` is section 3.1's *disabled* control and composites to #1C5778,
- * so recession has to stay well clear of it. 0.30 lands on #2A8AB8 in dark — 1.81:1 against the
- * full fill, enough to hand the eye to the focused control, and nowhere near disabled.
- */
+/** Not an alpha: `primary @ 0.40` is §3.1's disabled control, which recession must avoid. */
 private const val RECESSED_PRIMARY_MIX = 0.30f
 
 /**
- * A `Primary` fill recessed because a sibling control holds focus.
- *
- * `ring` and `primary` are the same value in dark, so a resting Play button carries several times
- * more glacier than the 3dp ring on whatever is actually focused, and the eye lands on the wrong
- * control. Mixing the canvas in drops that without touching the focus treatment itself.
- *
- * Opaque, and mixed component-wise in sRGB rather than through `androidx.compose.ui.graphics.lerp`
- * — that interpolates in Oklab, while the contrast figures this was chosen against are sRGB. An
- * alpha would also let a backdrop show through the fill.
- *
- * [ground] is what the control stands on, and what it recedes toward: the canvas by default, and
- * black for a player's transport, which sits over video in both themes. Receding toward the
- * light canvas there would make the control brighter against the picture, not quieter.
+ * Mixed in sRGB, not via `lerp` (Oklab): the contrast figures are sRGB. [ground] is black under a
+ * player's transport, where receding toward the light canvas would brighten the control.
  */
 fun IglooColors.recessedPrimary(ground: Color = background): Color = Color(
     red = primary.red + (ground.red - primary.red) * RECESSED_PRIMARY_MIX,
@@ -92,12 +76,7 @@ fun IglooColors.recessedPrimary(ground: Color = background): Color = Color(
     blue = primary.blue + (ground.blue - primary.blue) * RECESSED_PRIMARY_MIX,
 )
 
-/**
- * The label on [recessedPrimary]. Recession moves the fill toward the canvas, which in light
- * lightens it under a white `primaryForeground` and drops that pair to 3.35:1. Picking by measured
- * contrast keeps both themes past section 12's 4.5:1 bar for a control label: `primaryForeground`
- * still wins in dark at 4.83:1, `foreground` takes over in light at 5.55:1.
- */
+/** Picked by measured contrast to hold §12's 4.5:1 in both themes. */
 fun IglooColors.recessedPrimaryContent(ground: Color = background): Color {
     val fill = recessedPrimary(ground)
     return if (contrastRatio(primaryForeground, fill) >= contrastRatio(foreground, fill)) {
@@ -115,20 +94,12 @@ internal fun contrastRatio(a: Color, b: Color): Float {
     return (lighter + 0.05f) / (darker + 0.05f)
 }
 
-/** Alpha of the section 6.1 focused fill: `card` over whatever ground the control rests on. */
+/** §6.1: `card @ 0.72`. */
 private const val FOCUS_FILL_ALPHA = 0.72f
 
 /**
- * The section 6.1 focused fill — `card @ 0.72` — already composited over [ground], the surface
- * the control rests on: the canvas by default, `sidebar` for the nav spine's rows.
- *
- * Composited here rather than handed to the painter translucent on purpose. The focus glow is a
- * `shadowElevation` on the same layer, and the platform draws that shadow *under* the layer, so
- * through a translucent fill it shows as a lighter band across the control and a dark bar along
- * its bottom edge (seen at 4K on the season chips and the nav rows, 2026-10-19). Over a token
- * ground the composite is the colour the alpha produced anyway; only the leak goes. The §3.2
- * over-media ground is a different fill and stays translucent, because there the ground *is*
- * the artwork.
+ * Composited rather than translucent: the glow's shadow draws under the layer and shows through a
+ * translucent fill as bands (§6.1). The §3.2 over-media ground stays translucent.
  */
 fun IglooColors.focusFill(ground: Color = background): Color =
     card.copy(alpha = FOCUS_FILL_ALPHA).compositeOver(ground)

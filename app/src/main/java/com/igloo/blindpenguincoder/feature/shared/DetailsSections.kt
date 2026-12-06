@@ -35,18 +35,8 @@ import com.igloo.blindpenguincoder.core.ui.IglooText
 import com.igloo.blindpenguincoder.core.ui.SectionHeading
 import com.igloo.blindpenguincoder.core.ui.rememberSpokenAccessibilityEnabled
 
-/*
- * The sections below a details hero that the movie and show pages share: overview, key crew, the
- * cast and extra-videos rails and the about panel. All of it sits past the backdrop's fade, on the
- * token canvas, so nothing here carries the section 3.2 over-media treatment. Each page keeps its
- * own section order and hand-wired vertical chain; these take their neighbours as requesters.
- *
- * Overview and Key Crew are prose, not targets, for a sighted d-pad user: moving down past them
- * scrolls them into view on the way. But TV TalkBack follows input focus and never reaches plain
- * text, so while a screen reader runs they join the chain as reading stops — the About panel's
- * pattern, which *is* always a focus target because content a d-pad can never scroll to may as
- * well not be on the page (the same reason section 10's empty rail is focusable).
- */
+// Past the backdrop's fade, on the token canvas: no §3.2 treatment. TV TalkBack never reaches plain
+// text, so under a screen reader the prose sections join the focus chain as reading stops.
 
 @Composable
 internal fun OverviewSection(
@@ -58,8 +48,7 @@ internal fun OverviewSection(
     modifier: Modifier = Modifier,
 ) {
     val colors = IglooTheme.colors
-    // Rendered even with nothing to say (web parity): a title without an overview reads as
-    // "none available", not as a page with a piece missing — and the reading stop says the same.
+    // Rendered even with nothing to say (web parity).
     val text = overview ?: "No overview available."
     ReadingStopColumn(
         enabled = readingStop,
@@ -73,9 +62,8 @@ internal fun OverviewSection(
         SectionHeading("Overview")
         FadeClampedText(
             text = text,
-            // foreground, not mutedForeground: prose the user came to read has to clear the
-            // section 12 body contrast target. The visual clamp is not an accessibility clamp —
-            // the semantics tree carries the whole string.
+            // foreground: prose must clear the §12 body contrast target. The visual clamp is not
+            // an accessibility clamp; the semantics tree carries the whole string.
             color = if (overview != null) colors.foreground else colors.mutedForeground,
             maxLines = OVERVIEW_MAX_LINES,
             modifier = Modifier.widthIn(max = SECTION_PROSE_MAX_WIDTH.scaled()),
@@ -84,11 +72,8 @@ internal fun OverviewSection(
 }
 
 /**
- * Prose clamped to [maxLines] that fades out instead of ellipsizing: an ellipsis mid-sentence
- * pretends the cut is deliberate punctuation, while the fade says plainly that the prose continues
- * past what fits. The fade dissolves into the `background` token, so the text must sit on the
- * plain canvas. The alpha-zero stop comes from the color itself — Color.Transparent is black at
- * zero and would gray the token fade.
+ * Fades into the `background` token, so the text must sit on the plain canvas. The alpha-zero stop
+ * comes from the color: Color.Transparent is black at zero and would gray the fade.
  */
 @Composable
 internal fun FadeClampedText(
@@ -126,7 +111,6 @@ internal fun FadeClampedText(
     )
 }
 
-/** Credits in rows of three label-over-name pairs: a movie's director and writers, or creators. */
 @Composable
 internal fun KeyCrewSection(
     crew: List<CrewEntry>,
@@ -149,8 +133,7 @@ internal fun KeyCrewSection(
         SectionHeading("Key Crew")
         crew.chunked(CREW_COLUMNS).forEach { rowEntries ->
             Row(
-                // The overview's measure, so adjacent prose sections share one right edge
-                // instead of the crew columns stretching a name across the whole pane.
+                // The overview's measure, so adjacent prose sections share one right edge.
                 modifier = Modifier
                     .widthIn(max = SECTION_PROSE_MAX_WIDTH.scaled())
                     .fillMaxWidth(),
@@ -182,16 +165,8 @@ internal fun KeyCrewSection(
 }
 
 /**
- * A details-page rail: the rail primitive with per-rail focus memory, the one-anchor invariant
- * and the entry requester for free. The cast and extras rails are always [IglooRailState.Loaded];
- * the show page's episode rail passes whatever state its season is in, so the loading, error and
- * empty passthroughs only matter there. Each caller decides whether its cards act.
- *
- * Every direction out of the rail is pinned, in every state — on the cards and on the skeleton,
- * Retry or empty anchor alike. The shell is still composed underneath the overlay, so an unpinned
- * edge would let a spatial focus search land on a card the user cannot see (the same reason
- * section 9.3's dialog pins all four directions). Up and down go to the neighbouring sections
- * rather than whichever target wins a beam heuristic.
+ * Every direction out is pinned, in every state: the shell is still composed under the overlay,
+ * so an unpinned edge lets a spatial search land on a card the user cannot see.
  */
 @Composable
 internal fun <T> DetailsRailSection(
@@ -213,10 +188,8 @@ internal fun <T> DetailsRailSection(
     emptyText: String = "Nothing to show",
     onRetry: () -> Unit = {},
     /**
-     * Seeds a fresh rail's focus memory: the card it enters on, parks [returnRequester] on, and
-     * is created scrolled to — for a caller that rebuilds the rail around one card, as the show
-     * page does when the player lands on an episode. An id the list does not hold falls back to
-     * the first card, as an empty memory does.
+     * Seeds a fresh rail's focus memory, scroll and return card; an unknown id falls back to the
+     * first.
      */
     initialFocusedId: Long? = null,
     card: @Composable (item: T, itemModifier: Modifier, cardAspect: Float) -> Unit,
@@ -227,7 +200,6 @@ internal fun <T> DetailsRailSection(
         state = state,
         itemKey = itemKey,
         entryRequester = entryRequester,
-        // The overlay owns the whole screen; there is no spine to exit to on the left.
         leftFocusRequester = Cancel,
         upFocusRequester = upRequester ?: Cancel,
         downFocusRequester = downRequester ?: Cancel,
@@ -248,7 +220,6 @@ internal fun <T> DetailsRailSection(
     )
 }
 
-/** The billing's top ten; the cards have no destination yet and stay inert. */
 @Composable
 internal fun CastSection(
     cast: List<CastMemberUi>,
@@ -281,14 +252,7 @@ internal fun CastSection(
     }
 }
 
-/**
- * The §8.2 wide-card rail: 16:9 thumbnails through the YouTube proxy, the video's type as the
- * card's one context line. Where activating a card opens the trailer player overlay (section
- * 11.8.1), each announces "Play {title}" — the honest verb, where the default "Open" promises a
- * page — and [returnRequester] rides the rail's last-focused card, so closing the player restores
- * focus to the exact card that launched it. A null [onPlayExtra] draws the cards inert: focusable,
- * announcing their title and type, and no action.
- */
+/** §8.2, §11.8.1: "Play {title}" is the honest verb where the default "Open" promises a page. */
 @Composable
 internal fun ExtraVideosSection(
     videos: List<ExtraVideoUi>,
@@ -326,7 +290,6 @@ internal fun ExtraVideosSection(
     }
 }
 
-/** The fine print, "About {title}", on the [FactsSection] treatment every details page shares. */
 @Composable
 internal fun AboutSection(
     title: String,

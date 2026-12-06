@@ -23,18 +23,13 @@ import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.requestFocus
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.igloo.blindpenguincoder.clickActionLabelled
-import com.igloo.blindpenguincoder.core.design.IglooTheme
+import com.igloo.blindpenguincoder.setIglooContent
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/**
- * The button's three semantics contracts (design-system section 9.1): an actionable button is
- * one Button node whose action label is what it says; a button drawn before its action exists
- * stays a focus target that announces neither role nor action (the inert poster-card contract);
- * a disabled one announces "disabled" and leaves the focus tree.
- */
+// §9.1
 @RunWith(AndroidJUnit4::class)
 class IglooButtonSemanticsTest {
 
@@ -44,15 +39,13 @@ class IglooButtonSemanticsTest {
     @Test
     fun anActionableButtonIsOneButtonNodeWithItsAction() {
         var presses = 0
-        composeRule.setContent {
-            IglooTheme {
-                IglooButton(
-                    text = "Play",
-                    onClick = { presses += 1 },
-                    semanticLabel = "Play Heat",
-                    modifier = Modifier.testTag("button"),
-                )
-            }
+        composeRule.setIglooContent {
+            IglooButton(
+                text = "Play",
+                onClick = { presses += 1 },
+                semanticLabel = "Play Heat",
+                modifier = Modifier.testTag("button"),
+            )
         }
 
         val button = composeRule.onNodeWithTag("button")
@@ -66,15 +59,13 @@ class IglooButtonSemanticsTest {
 
     @Test
     fun aButtonWithNoActionStaysFocusableAndAnnouncesNoRoleOrAction() {
-        composeRule.setContent {
-            IglooTheme {
-                IglooButton(
-                    text = "Play S1 E1",
-                    onClick = null,
-                    semanticLabel = "Play season 1, episode 1, Pilot",
-                    modifier = Modifier.testTag("button"),
-                )
-            }
+        composeRule.setIglooContent {
+            IglooButton(
+                text = "Play S1 E1",
+                onClick = null,
+                semanticLabel = "Play season 1, episode 1, Pilot",
+                modifier = Modifier.testTag("button"),
+            )
         }
 
         val button = composeRule.onNodeWithTag("button")
@@ -88,15 +79,13 @@ class IglooButtonSemanticsTest {
 
     @Test
     fun aDisabledButtonLeavesTheFocusTree() {
-        composeRule.setContent {
-            IglooTheme {
-                IglooButton(
-                    text = "Play",
-                    onClick = {},
-                    enabled = false,
-                    modifier = Modifier.testTag("button"),
-                )
-            }
+        composeRule.setIglooContent {
+            IglooButton(
+                text = "Play",
+                onClick = {},
+                enabled = false,
+                modifier = Modifier.testTag("button"),
+            )
         }
 
         composeRule.onNodeWithTag("button")
@@ -106,26 +95,23 @@ class IglooButtonSemanticsTest {
             .assert(SemanticsMatcher.keyNotDefined(SemanticsActions.RequestFocus))
     }
 
-    // A watch room's Watch is inert until the room's state arrives. When that came after the page,
-    // focus sat on the inert button, and the swap to a live one dropped it: focus on nothing.
+    // Swapping a focused inert button for a live one dropped focus onto nothing.
     @Test
     fun aFocusedButtonKeepsFocusWhenItsActionArrivesOrGoes() {
         var live by mutableStateOf(false)
-        composeRule.setContent {
-            IglooTheme {
-                Row {
-                    IglooButton(
-                        text = "Watch",
-                        onClick = if (live) ({}) else null,
-                        modifier = Modifier.testTag("button"),
-                    )
-                    IglooIconButton(
-                        icon = IglooIcons.Play,
-                        semanticLabel = "Play",
-                        onClick = if (live) ({}) else null,
-                        modifier = Modifier.testTag("icon"),
-                    )
-                }
+        composeRule.setIglooContent {
+            Row {
+                IglooButton(
+                    text = "Watch",
+                    onClick = if (live) ({}) else null,
+                    modifier = Modifier.testTag("button"),
+                )
+                IglooIconButton(
+                    icon = IglooIcons.Play,
+                    semanticLabel = "Play",
+                    onClick = if (live) ({}) else null,
+                    modifier = Modifier.testTag("icon"),
+                )
             }
         }
 

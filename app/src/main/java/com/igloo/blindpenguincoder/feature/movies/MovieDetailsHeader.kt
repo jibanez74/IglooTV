@@ -12,7 +12,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.FocusRequester.Companion.Cancel
@@ -33,16 +32,11 @@ import com.igloo.blindpenguincoder.core.ui.IglooNotice
 import com.igloo.blindpenguincoder.core.ui.joinedLine
 import com.igloo.blindpenguincoder.feature.shared.DetailsHeroInfo
 import com.igloo.blindpenguincoder.feature.shared.DetailsProgressSyncRetry
-import com.igloo.blindpenguincoder.feature.shared.HeroArtwork
+import com.igloo.blindpenguincoder.feature.shared.HeroArtworkRow
 import com.igloo.blindpenguincoder.feature.shared.HeroSingleActionRow
 import com.igloo.blindpenguincoder.feature.shared.ResumeProgress
 
-/**
- * The hero's content block (docs/design-system.md section 11.4): poster left; title, tagline,
- * metadata chips, genres, actions, and the resume strip right. The section 3.2 over-media
- * treatment — white text with shadows, black chip grounds — is gated on [overMedia], exactly
- * like the home hero: with no backdrop behind it everything falls back to token colors.
- */
+/** §11.4. The §3.2 over-media treatment is gated on [overMedia], like the home hero. */
 @Composable
 internal fun MovieDetailsHeader(
     movie: MovieDetailsUi,
@@ -72,103 +66,88 @@ internal fun MovieDetailsHeader(
     onProgressRetryFocusChanged: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    // Up from the action row reaches the hero's reading stop only while a screen reader runs;
-    // otherwise the row keeps its pinned top edge and the stop is never composed as a target.
     val actionUpRequester = if (spokenAccessibilityEnabled) heroInfoRequester else Cancel
     val hasActionRow = actions is MovieDetailsActions.Library || onPlayTrailer != null
 
-    Row(
+    HeroArtworkRow(
+        imageUrl = movie.posterUrl,
+        aspect = IglooTheme.layout.posterAspect,
+        radius = IglooTheme.radius.lg,
+        fallbackIcon = IglooIcons.Movies,
         modifier = modifier,
-        horizontalArrangement = Arrangement.spacedBy(IglooTheme.spacing.xl),
-        verticalAlignment = Alignment.Bottom,
     ) {
-        HeroArtwork(
-            imageUrl = movie.posterUrl,
-            aspect = IglooTheme.layout.posterAspect,
-            radius = IglooTheme.radius.lg,
-            fallbackIcon = IglooIcons.Movies,
+        DetailsHeroInfo(
+            title = movie.title,
+            tagline = movie.tagline,
+            ratingBadge = movie.ratingBadge,
+            chips = listOfNotNull(movie.certification) + movie.mediaBadges,
+            plainLine = joinedLine(listOfNotNull(movie.runtimeText, movie.releaseDateText), " · "),
+            metadataDescription = movie.metadataDescription,
+            genresLine = movie.genresLine,
+            readingStopDescription = movie.heroInfoDescription,
+            overMedia = overMedia,
+            readingStop = spokenAccessibilityEnabled,
+            requester = heroInfoRequester,
+            downRequester = if (hasActionRow) primaryRequester else downRequester ?: Cancel,
         )
-
-        Column(
-            modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(IglooTheme.spacing.sm),
-        ) {
-            DetailsHeroInfo(
-                title = movie.title,
-                tagline = movie.tagline,
-                ratingBadge = movie.ratingBadge,
-                chips = listOfNotNull(movie.certification) + movie.mediaBadges,
-                plainLine = joinedLine(listOfNotNull(movie.runtimeText, movie.releaseDateText), " · "),
-                metadataDescription = movie.metadataDescription,
-                genresLine = movie.genresLine,
-                readingStopDescription = movie.heroInfoDescription,
+        val actionRowModifier = Modifier.padding(top = IglooTheme.spacing.sm)
+        when (actions) {
+            is MovieDetailsActions.Library -> LibraryActionRow(
+                movie = movie,
                 overMedia = overMedia,
-                readingStop = spokenAccessibilityEnabled,
-                requester = heroInfoRequester,
-                // Down from the summary is the primary action, or with no action row (an
-                // in-theaters movie without a trailer) the first section below.
-                downRequester = if (hasActionRow) primaryRequester else downRequester ?: Cancel,
+                actions = actions,
+                onPlay = onPlay,
+                playReturnRequester = playReturnRequester,
+                playRequester = primaryRequester,
+                watchedRequester = watchedRequester,
+                likeRequester = likeRequester,
+                moreRequester = moreRequester,
+                upRequester = actionUpRequester,
+                downRequester = downRequester,
+                onActionFocused = onActionFocused,
+                onOpenMoreMenu = onOpenMoreMenu,
+                onMoreAnchorPositioned = onMoreAnchorPositioned,
+                modifier = actionRowModifier,
             )
-            val actionRowModifier = Modifier.padding(top = IglooTheme.spacing.sm)
-            when (actions) {
-                is MovieDetailsActions.Library -> LibraryActionRow(
-                    movie = movie,
-                    overMedia = overMedia,
-                    actions = actions,
-                    onPlay = onPlay,
-                    playReturnRequester = playReturnRequester,
-                    playRequester = primaryRequester,
-                    watchedRequester = watchedRequester,
-                    likeRequester = likeRequester,
-                    moreRequester = moreRequester,
+
+            // Composed only when TMDB lists a trailer (§11.4.2). "Play", not "Open": the
+            // announced action has to say what pressing does (§12).
+            is MovieDetailsActions.Theater -> if (onPlayTrailer != null) {
+                HeroSingleActionRow(
+                    text = "Play Trailer",
+                    semanticLabel = "Play Trailer",
+                    onClick = onPlayTrailer,
+                    tag = "details_play_trailer",
+                    requester = primaryRequester,
+                    returnRequester = heroTrailerReturnRequester,
                     upRequester = actionUpRequester,
                     downRequester = downRequester,
-                    onActionFocused = onActionFocused,
-                    onOpenMoreMenu = onOpenMoreMenu,
-                    onMoreAnchorPositioned = onMoreAnchorPositioned,
+                    onFocused = { onActionFocused(primaryRequester) },
                     modifier = actionRowModifier,
                 )
-
-                // The in-theaters row is Play Trailer alone, composed only when TMDB lists a
-                // trailer (section 11.4.2). "Play", not the poster default's "Open": the
-                // announced action has to say what pressing does (section 12).
-                is MovieDetailsActions.Theater -> if (onPlayTrailer != null) {
-                    HeroSingleActionRow(
-                        text = "Play Trailer",
-                        semanticLabel = "Play Trailer",
-                        onClick = onPlayTrailer,
-                        tag = "details_play_trailer",
-                        requester = primaryRequester,
-                        returnRequester = heroTrailerReturnRequester,
-                        upRequester = actionUpRequester,
-                        downRequester = downRequester,
-                        onFocused = { onActionFocused(primaryRequester) },
-                        modifier = actionRowModifier,
-                    )
-                }
             }
-            if (mutationNotice != null) {
-                IglooNotice(
-                    text = mutationNotice,
-                    modifier = Modifier.testTag("details_mutation_notice"),
-                )
-            }
-            if (playbackNotice != null) {
-                IglooNotice(
-                    text = playbackNotice,
-                    modifier = Modifier.testTag("details_playback_notice"),
-                )
-            }
-            if (progressSyncError != null) {
-                DetailsProgressSyncRetry(
-                    message = progressSyncError,
-                    onRetry = onRetryProgressSync,
-                    requester = progressRetryRequester,
-                    upRequester = progressRetryUpRequester,
-                    downRequester = progressRetryDownRequester,
-                    onFocusChanged = onProgressRetryFocusChanged,
-                )
-            }
+        }
+        if (mutationNotice != null) {
+            IglooNotice(
+                text = mutationNotice,
+                modifier = Modifier.testTag("details_mutation_notice"),
+            )
+        }
+        if (playbackNotice != null) {
+            IglooNotice(
+                text = playbackNotice,
+                modifier = Modifier.testTag("details_playback_notice"),
+            )
+        }
+        if (progressSyncError != null) {
+            DetailsProgressSyncRetry(
+                message = progressSyncError,
+                onRetry = onRetryProgressSync,
+                requester = progressRetryRequester,
+                upRequester = progressRetryUpRequester,
+                downRequester = progressRetryDownRequester,
+                onFocusChanged = onProgressRetryFocusChanged,
+            )
         }
     }
 }
@@ -195,19 +174,16 @@ private fun LibraryActionRow(
     val watched = movie.watched == true
     val liked = movie.liked == true
     // Its POST toggles whatever the server holds, so without a known base state there is no
-    // press to make — unlike Watched, whose PUT carries the value it wants (section 11.4.1).
+    // press to make (§11.4.1).
     val likeEnabled = movie.liked != null
-    // Every direction out of the row is pinned: the shell is still composed under this overlay,
-    // so an unpinned edge lets a spatial search land on a card the user cannot see. Down is
-    // hand-wired to the first section below rather than left to a beam heuristic.
+    // Every edge is pinned: the shell is still composed under this overlay, so an unpinned edge
+    // lets a spatial search land on a card the user cannot see.
     val rowFocus = Modifier.focusProperties {
         up = upRequester
         down = downRequester ?: Cancel
     }
-    // `ring` and `primary` are the same value, so a resting Play carries several times more
-    // glacier than the ring on whatever is actually focused — the eye lands on Play even when
-    // the remote press will activate a sibling. Play steps back while a sibling holds focus so
-    // the focused control is the strongest thing in the row.
+    // `ring` and `primary` are the same value, so a resting Play outshines the focused sibling;
+    // Play steps back while a sibling holds focus.
     var rowHasFocus by remember { mutableStateOf(false) }
     var playFocused by remember { mutableStateOf(false) }
 
@@ -215,17 +191,15 @@ private fun LibraryActionRow(
         modifier = modifier.onFocusChanged { rowHasFocus = it.hasFocus },
         horizontalArrangement = Arrangement.spacedBy(IglooTheme.spacing.md),
     ) {
-        // Play, its strip, and the reserved longest caption share one intrinsic-width column,
-        // so progress reads as Play's and a late response cannot resize the row. The button and
-        // strip fill that typography-derived width; a fixed value would drift under localisation.
+        // One intrinsic-width column so a late progress response cannot resize the row; a fixed
+        // width would drift under localisation.
         Column(modifier = Modifier.width(IntrinsicSize.Max)) {
             IglooButton(
                 text = "Play",
                 onClick = onPlay,
                 icon = IglooIcons.Play,
-                // The resume caption below is plain text a TV screen reader can never reach, so
-                // Play carries the exact resume point and spoken remaining time as state while
-                // its label stays the action.
+                // The resume caption is plain text a TV screen reader can never reach, so Play
+                // carries the resume point as state.
                 semanticLabel = if (movie.progress != null) "Play" else "Play ${movie.title}",
                 stateDescription = movie.progress?.resumeStateDescription,
                 actionLabel = "Play",
@@ -233,8 +207,7 @@ private fun LibraryActionRow(
                 modifier = Modifier
                     .testTag("details_play")
                     .focusRequester(playRequester)
-                    // The node the movie player restores focus to on close — two requesters on
-                    // one button, the same pairing the trailer's action row carries.
+                    // The node the movie player restores focus to on close.
                     .focusRequester(playReturnRequester)
                     .fillMaxWidth()
                     .then(rowFocus)
@@ -254,21 +227,15 @@ private fun LibraryActionRow(
             icon = IglooIcons.Check,
             iconTint = if (watched) colors.primary else null,
             overMedia = overMedia,
-            // The announced label is the visible one — "Watch" until watched — because a constant
-            // "Watched" against a "Not watched" state read as a contradiction under TalkBack.
-            // Null until the status request lands: the button has to look like something in the
-            // meantime, but announcing "Not watched" for a movie that is watched states as fact
-            // something the app does not know yet.
+            // "Watch" until watched: a constant "Watched" against "Not watched" read as a
+            // contradiction under TalkBack. Null until the status lands: nothing unknown is said.
             stateDescription = movie.watched?.let { if (it) "Marked as watched" else "Not watched" },
             actionLabel = if (watched) "Remove from watched" else "Mark as watched",
             modifier = Modifier
                 .testTag("details_watched")
                 .focusRequester(watchedRequester)
                 .then(rowFocus)
-                // A disabled Like is not focusable, so while its status is unknown it leaves
-                // the focus tree, and a rightward search from here would have to guess past the
-                // hole. Right is hand-wired for the same reason down is: it skips straight to
-                // More, the always-present control that now pins the row's right edge.
+                // A disabled Like is not focusable, so Right is hand-wired past the hole to More.
                 .focusProperties { right = if (likeEnabled) likeRequester else moreRequester }
                 .onFocusChanged { if (it.isFocused) onActionFocused(watchedRequester) },
         )
@@ -307,8 +274,7 @@ private fun LibraryActionRow(
     }
 }
 
-// Both labels of each toggle, so the button reserves the wider one and the flip is a repaint
-// rather than a relayout shoving the controls to its right (Like, and the More trigger).
+// The button reserves the wider label, so the flip is a repaint rather than a relayout.
 private val TOGGLE_WATCHED_LABELS = listOf("Watch", "Watched")
 private val TOGGLE_LIKE_LABELS = listOf("Like", "Liked")
 

@@ -23,10 +23,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/**
- * The show page's wire-to-render rules (design-system section 11.4.3), fed through the production
- * decoder from the contract's full shapes so a payload that maps here is one the app can read.
- */
+/** §11.4.3's rules, decoded through the production decoder from the contract's full shapes. */
 class ShowDetailsMappingTest {
 
     private val apiBaseUrl = "http://igloo.test:8080/api"
@@ -384,8 +381,6 @@ class ShowDetailsMappingTest {
         assertEquals(listOf(3L, 1L), show.extraVideos.map { it.id })
         assertEquals(listOf("Trailer", "Other"), show.extraVideos.map { it.typeLabel })
     }
-
-    // --- watched toggle ---
 
     @Test
     fun `marking watched clears the saved position and unwatched keeps it`() {

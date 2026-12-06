@@ -68,11 +68,8 @@ class IglooAppContainer(
     private val identity by lazy { deviceIdentity(appContext) }
     val httpClient by lazy { createIglooHttpClient(credentials, authEvents, networkAccess = localNetworkPermission) }
 
-    /**
-     * Media3's HTTP stack for the direct stream, with the bearer resolver and the 401 bridge.
-     * Built here because [authEvents] is private on purpose: the signal is non-suspending and
-     * safe from ExoPlayer's loader thread, and [SessionManager] already collects it.
-     */
+    // Built here because [authEvents] stays private; its signal is safe from ExoPlayer's loader
+    // thread.
     val streamDataSourceFactory by lazy {
         bearerStreamDataSourceFactory(
             credentials,
@@ -82,12 +79,11 @@ class IglooAppContainer(
         )
     }
 
-    /** Music covers authenticate when needed, without reporting stream session revocation. */
     val artworkDataSourceFactory by lazy {
         bearerArtworkDataSourceFactory(credentials, serverUrlProvider, localNetworkPermission)
     }
 
-    /** The same stack with the patience HLS needs: segment requests long-poll up to 120s. */
+    // HLS segment requests long-poll up to 120s.
     val hlsStreamDataSourceFactory by lazy {
         bearerStreamDataSourceFactory(
             credentials,
@@ -120,10 +116,7 @@ class IglooAppContainer(
         ServerRepository(serverHealthProbe, serverSettingsStore, serverUrlProvider, profileRepository, localNetworkPermission)
     }
 
-    /**
-     * Outlives any screen, so a rejected credential is still noticed mid-navigation and a
-     * released player's HLS stop request still reaches the server.
-     */
+    // Outlives any screen, so a 401 mid-navigation and a released player's HLS stop still land.
     val applicationScope by lazy { CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate) }
 
     val sessionManager by lazy {

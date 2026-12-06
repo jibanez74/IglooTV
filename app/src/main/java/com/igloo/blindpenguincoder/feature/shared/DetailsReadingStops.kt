@@ -31,11 +31,8 @@ import com.igloo.blindpenguincoder.core.ui.focusRing
 import com.igloo.blindpenguincoder.core.ui.pinnedSideways
 
 /**
- * The reading-stop treatment for a prose section while a screen reader runs: the About panel's
- * focus-target-only look (ring and fill, no scale — there is no action to promise), pinned
- * horizontal edges, and one cleared announcement that folds the section's heading in, because a
- * heading text node is as unreachable to TV TalkBack as the prose under it. [overMedia] swaps the
- * focused fill for the section 3.2 black ground, which a backdrop behind the stop requires.
+ * No focus scale: there is no action to promise. [description] folds the heading in, since TV
+ * TalkBack can't reach a heading text node either. [overMedia] uses the §3.2 black ground.
  */
 @Composable
 internal fun Modifier.readingStopTarget(
@@ -46,7 +43,6 @@ internal fun Modifier.readingStopTarget(
     downRequester: FocusRequester?,
     onFocusChanged: (Boolean) -> Unit,
     description: String,
-    // The panel step by default; a row-shaped target passes the control radius instead.
     radius: Dp = IglooTheme.radius.xl,
     overMedia: Boolean = false,
 ): Modifier {
@@ -70,10 +66,6 @@ internal fun Modifier.readingStopTarget(
         .clearAndSetSemantics { contentDescription = description }
 }
 
-/**
- * A column of prose that is one reading stop while [enabled] (see [readingStopTarget]) and
- * plain text the d-pad passes by otherwise.
- */
 @Composable
 internal fun ReadingStopColumn(
     enabled: Boolean,
@@ -111,19 +103,14 @@ internal fun ReadingStopColumn(
     )
 }
 
-/** One facts-panel row; absent values never become rows, so the panel renders what it holds. */
 data class FactUi(
     val label: String,
     val value: String,
 )
 
 /**
- * The fine print: heading outside the focusable panel, so it lines up with the other section
- * headings despite the panel's inner padding, and the rows as one focus stop and one TalkBack
- * node — five two-word rows would be five announcements of nothing much, and the block carries
- * no action to gate. [description] folds the heading in: TV TalkBack follows input focus, so the
- * heading's own text node above is never reached. Reachable but not actionable — content a
- * d-pad can never scroll to may as well not be on the page.
+ * The heading sits outside the panel so it aligns with the other section headings; the rows are
+ * one focus stop and one node, since five two-word announcements would be noise.
  */
 @Composable
 internal fun FactsSection(

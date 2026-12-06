@@ -1,5 +1,3 @@
-// DefaultMediaSourceFactory is part of ExoPlayer's unstable surface; the engine seam keeps the
-// instability from spreading above this package.
 @file:androidx.annotation.OptIn(UnstableApi::class)
 
 package com.igloo.blindpenguincoder.playback.media3
@@ -17,17 +15,15 @@ import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import com.igloo.blindpenguincoder.playback.model.MusicPlayRequest
 import com.igloo.blindpenguincoder.playback.model.MusicPlayTrack
 import com.igloo.blindpenguincoder.playback.model.MusicPlayerEvent
+import com.igloo.blindpenguincoder.playback.model.msToSec
+import com.igloo.blindpenguincoder.playback.model.secToMs
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
 
 /**
- * The real engine: one ExoPlayer holding the whole queue as its playlist, so auto-advance is
- * the player's own item transition and skip is [Player.seekToNext]/[Player.seekToPrevious]'s
- * standard semantics. Direct progressive streams only — the backend serves audio files as-is —
- * so none of the movie engine's HLS machinery exists here. The container is never told its
- * MIME type; Media3's extractors sniff FLAC/MP3/M4A/OGG reliably, and the wire doesn't carry
- * one for tracks anyway.
+ * The MIME type is never set: the wire doesn't carry one, and Media3's extractors sniff audio
+ * reliably.
  */
 internal class ExoMusicPlayerEngine(
     context: Context,
@@ -57,7 +53,6 @@ internal class ExoMusicPlayerEngine(
         artworkDataSourceFactory = artworkDataSourceFactory,
     )
 
-    /** The queue as the player holds it; [appendTracks] grows it, nothing reorders it. */
     private val tracks = request.tracks.toMutableList()
     private var playlistSet = false
 
@@ -105,7 +100,7 @@ internal class ExoMusicPlayerEngine(
             false
         } else {
             if (player.isReadyOrBuffering) {
-                emit(MusicPlayerEvent.Time(player.currentPosition / 1000.0, durationSec()))
+                emit(MusicPlayerEvent.Time(player.currentPosition.msToSec(), durationSec()))
             }
             true
         }
@@ -121,9 +116,7 @@ internal class ExoMusicPlayerEngine(
         initialPlayWhenReady: Boolean,
     ) {
         if (!playbackIntent.start(initialPlayWhenReady)) return
-        // No launch site offers Play over zero tracks, so this is unreachable through the UI;
-        // preparing an empty playlist anyway would report a silent Ended, which reads to the
-        // host as "the queue finished". Fail where the cause is legible instead.
+        // An empty playlist would report a silent Ended, which the host reads as "queue finished".
         if (tracks.isEmpty()) {
             transitionToTerminal(MusicPlayerEvent.Error("There are no playable tracks."))
             return
@@ -133,7 +126,7 @@ internal class ExoMusicPlayerEngine(
         player.setMediaItems(
             tracks.map(::mediaItem),
             startTrackIndex.coerceIn(0, tracks.size - 1),
-            (startPositionSec * 1000).toLong().coerceAtLeast(0L),
+            startPositionSec.secToMs().coerceAtLeast(0L),
         )
         playlistSet = true
         player.playWhenReady = playbackIntent.shouldPlay
@@ -143,7 +136,6 @@ internal class ExoMusicPlayerEngine(
     override fun appendTracks(tracks: List<MusicPlayTrack>) {
         if (!playbackIntent.acceptsCommands) return
         this.tracks += tracks
-        // Before the playlist is set the grown list is what startPlayback will set.
         if (playlistSet) player.addMediaItems(tracks.map(::mediaItem))
     }
 
@@ -161,7 +153,7 @@ internal class ExoMusicPlayerEngine(
 
     override fun seekTo(seconds: Double) {
         if (!playbackIntent.acceptsCommands) return
-        player.seekTo((seconds * 1000).toLong())
+        player.seekTo(seconds.secToMs())
     }
 
     override fun skipToNext() {
@@ -194,9 +186,8 @@ internal class ExoMusicPlayerEngine(
     }
 
     /**
-     * The current track's length. ExoPlayer reports TIME_UNSET until the new item's container
-     * is parsed — through every transition — so the wire duration bridges the gap and the seek
-     * bar never collapses between tracks.
+     * ExoPlayer reports TIME_UNSET until each new item's container is parsed; the wire duration
+     * bridges it.
      */
     private fun durationSec(): Double =
         player.durationSecOrNull()
@@ -217,10 +208,6 @@ internal class ExoMusicPlayerEngine(
         emit(MusicPlayerEvent.PlayWhenReadyChanged(playbackIntent.shouldPlay))
     }
 
-    /**
-     * One terminal boundary. The session object stays alive for the error screen, but loading
-     * and transport stop until the screen creates a fresh engine for an explicit Retry.
-     */
     private fun transitionToTerminal(error: MusicPlayerEvent.Error) {
         if (!playbackIntent.failTerminal()) return
         player.removeListener(listener)

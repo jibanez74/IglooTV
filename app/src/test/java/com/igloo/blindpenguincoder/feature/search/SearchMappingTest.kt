@@ -9,6 +9,7 @@ import com.igloo.blindpenguincoder.data.model.SimpleAlbum
 import com.igloo.blindpenguincoder.data.model.SqlNullInt64
 import com.igloo.blindpenguincoder.data.model.SqlNullString
 import com.igloo.blindpenguincoder.data.model.TrackListItem
+import com.igloo.blindpenguincoder.data.model.trackListItem
 import com.igloo.blindpenguincoder.feature.music.TracksEntry
 import com.igloo.blindpenguincoder.feature.shared.PagedState
 import org.junit.Assert.assertEquals
@@ -37,21 +38,10 @@ class SearchMappingTest {
         cover = SqlNullString("https://i.scdn.co/image/help.jpg", valid = true),
         musician = SqlNullString("The Beatles", valid = true),
     )
-    private fun track(id: Long, title: String) = TrackListItem(
-        id = id,
-        title = title,
-        duration = 125_000,
-        albumId = SqlNullInt64(5, valid = true),
-        albumTitle = SqlNullString("Help!", valid = true),
-        albumCover = SqlNullString("", valid = false),
-        musicianId = SqlNullInt64(4, valid = true),
-        musicianName = SqlNullString("The Beatles", valid = true),
-    )
-
     private fun allData(
         movies: List<MovieLibraryItem> = listOf(movie),
         moviesTotal: Long = movies.size.toLong(),
-        tracks: List<TrackListItem> = listOf(track(1, "Help!"), track(2, "Yesterday")),
+        tracks: List<TrackListItem> = listOf(trackListItem(1, "Help!"), trackListItem(2, "Yesterday")),
         tracksTotal: Long = tracks.size.toLong(),
     ) = SearchAllData(
         movies = SearchSection(movies, moviesTotal),
@@ -110,7 +100,7 @@ class SearchMappingTest {
 
     @Test
     fun `a track on its own tab has no header to fold`() {
-        val entry = track(9, "Help!").toSearchEntry()
+        val entry = trackListItem(9, "Help!").toSearchEntry()
 
         assertEquals("Help!. The Beatles · Help!. 2 minutes and 5 seconds.", (entry as TracksEntry.Track).track.spokenInfo)
     }

@@ -15,23 +15,19 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.igloo.blindpenguincoder.AnimationScaleRule
 import com.igloo.blindpenguincoder.TestLifecycleOwner
-import com.igloo.blindpenguincoder.core.design.IglooTheme
+import com.igloo.blindpenguincoder.backgroundAndReturn
 import com.igloo.blindpenguincoder.letChromeHide
 import com.igloo.blindpenguincoder.playback.youtube.FakeTrailerPlayerEngine
 import com.igloo.blindpenguincoder.playback.youtube.TrailerPlayerEvent
 import com.igloo.blindpenguincoder.pressBack
+import com.igloo.blindpenguincoder.setIglooContent
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/**
- * The trailer player's own contract (design-system.md section 11.8.1), driven entirely through
- * the fake engine: what the chrome sends across the engine seam, how the global key map behaves
- * with the chrome hidden versus visible, and how the player resolves — Ended and Back both close
- * it, an error pins its one Retry.
- */
+// §11.8.1
 @RunWith(AndroidJUnit4::class)
 class TrailerPlayerScreenTest {
 
@@ -44,11 +40,7 @@ class TrailerPlayerScreenTest {
     private lateinit var engine: FakeTrailerPlayerEngine
     private var closes = 0
 
-    /**
-     * A lifecycle the test drives directly. The screen observes [LocalLifecycleOwner] to silence
-     * playback in standby, and the host activity's own lifecycle cannot be moved from a test
-     * without tearing the composition down with it.
-     */
+    // The host activity's lifecycle cannot be moved without tearing the composition down.
     private lateinit var lifecycleOwner: TestLifecycleOwner
 
     private fun setContent() {
@@ -56,28 +48,20 @@ class TrailerPlayerScreenTest {
         closes = 0
         lifecycleOwner = TestLifecycleOwner()
         lifecycleOwner.registry.currentState = Lifecycle.State.RESUMED
-        composeRule.setContent {
-            IglooTheme {
-                CompositionLocalProvider(LocalLifecycleOwner provides lifecycleOwner) {
-                    TrailerPlayerScreen(
-                        videoKey = "0xbkYZbdIVw",
-                        title = "Official Trailer",
-                        typeLabel = "Trailer",
-                        onClose = { closes += 1 },
-                        engineFactory = { _, _ -> engine },
-                    )
-                }
+        composeRule.setIglooContent {
+            CompositionLocalProvider(LocalLifecycleOwner provides lifecycleOwner) {
+                TrailerPlayerScreen(
+                    videoKey = "0xbkYZbdIVw",
+                    title = "Official Trailer",
+                    typeLabel = "Trailer",
+                    onClose = { closes += 1 },
+                    engineFactory = { _, _ -> engine },
+                )
             }
         }
         composeRule.waitForIdle()
     }
 
-    private fun moveLifecycleTo(state: Lifecycle.State) {
-        composeRule.runOnUiThread { lifecycleOwner.registry.currentState = state }
-        composeRule.waitForIdle()
-    }
-
-    /** Just the standby traffic, in order — the transport assertions use `playbackCommands`. */
     private fun lifecycleCommands(): List<String> =
         engine.commands.filter { it == "hostPaused" || it == "hostResumed" }
 
@@ -87,7 +71,6 @@ class TrailerPlayerScreenTest {
         composeRule.waitForIdle()
     }
 
-    /** Past the screen's 12s ready watchdog, with room to spare. */
     private fun advancePastTheReadyWatchdog() {
         composeRule.mainClock.autoAdvance = false
         composeRule.mainClock.advanceTimeBy(12_500)
@@ -168,7 +151,6 @@ class TrailerPlayerScreenTest {
         playPause.performKeyInput { pressKey(Key.MediaFastForward) }
 
         assertEquals(listOf("seek:20.0", "seek:30.0"), engine.playbackCommands)
-        // The optimistic seek moved the bar without waiting for the next engine tick.
         composeRule.onNodeWithContentDescription("30 seconds of 2 minutes and 23 seconds")
             .assertExists()
     }
@@ -184,11 +166,9 @@ class TrailerPlayerScreenTest {
         val playPause = composeRule.onNodeWithTag("trailer_play_pause")
         playPause.performKeyInput { pressKey(Key.DirectionLeft) }
 
-        // Hidden chrome: the key was swallowed as a seek and focus never walked to Rewind.
         assertEquals(listOf("seek:50.0"), engine.playbackCommands)
         playPause.assertIsFocused()
 
-        // That key also revealed the chrome, so the same key now moves focus and seeks nothing.
         playPause.performKeyInput { pressKey(Key.DirectionLeft) }
         composeRule.onNodeWithTag("trailer_rewind").assertIsFocused()
         assertEquals(listOf("seek:50.0"), engine.playbackCommands)
@@ -275,30 +255,19 @@ class TrailerPlayerScreenTest {
         assertEquals(1, closes)
     }
 
-    /**
-     * A TV that goes to standby must be silent, and coming back must not restart the video on its
-     * own — the user resumes deliberately (the engine's own contract, and section 11.8.1).
-     */
+    // §11.8.1
     @Test
     fun standbySilencesPlaybackAndReturningDoesNotResumeIt() {
         setContent()
         startPlaying()
         val transportBeforeStandby = engine.playbackCommands
 
-        moveLifecycleTo(Lifecycle.State.CREATED)
-        moveLifecycleTo(Lifecycle.State.RESUMED)
+        lifecycleOwner.backgroundAndReturn(composeRule)
 
-        // The mount replays a resume, then standby and the return each land exactly once.
         assertEquals(listOf("hostResumed", "hostPaused", "hostResumed"), lifecycleCommands())
-        // Silencing is the engine's job on standby; the chrome sends no transport of its own,
-        // and nothing auto-plays on the way back.
         assertEquals(transportBeforeStandby, engine.playbackCommands)
     }
 
-    /**
-     * The ready watchdog: a player that never reaches ready must resolve into an error the user
-     * can act on rather than an indefinite spinner — and must leave a ready player alone.
-     */
     @Test
     fun aPlayerThatNeverBecomesReadyFailsIntoAnActionableError() {
         setContent()

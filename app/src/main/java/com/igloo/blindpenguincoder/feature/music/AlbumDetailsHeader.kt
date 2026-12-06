@@ -10,10 +10,6 @@ import com.igloo.blindpenguincoder.feature.shared.HeroGenresLine
 import com.igloo.blindpenguincoder.feature.shared.HeroReadingStop
 import com.igloo.blindpenguincoder.feature.shared.HeroTitle
 
-/**
- * The hero's prose: title, artist, metadata chips and genres — one reading stop
- * under a screen reader ([HeroReadingStop]).
- */
 @Composable
 internal fun AlbumHeroInfo(
     album: AlbumDetailsUi,

@@ -26,11 +26,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/**
- * The tab strip's own contract, independent of any screen that uses it (docs/design-system.md
- * section 9.1): selection follows focus, a press is its own signal, and one cleared node per tab
- * carries [Role.Tab] with `selected` set only when it is true.
- */
+// §9.1
 @RunWith(AndroidJUnit4::class)
 class IglooTabRowTest {
 
@@ -80,7 +76,6 @@ class IglooTabRowTest {
             .assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.Selected))
     }
 
-    /** The d-pad move is the switch — the strip is traversed, not confirmed. */
     @Test
     fun focusLandingOnAnUnselectedTabSelectsIt() {
         composeRule.setContent { Strip(current = "All") }
@@ -103,7 +98,6 @@ class IglooTabRowTest {
         assertEquals(emptyList<String>(), selected)
     }
 
-    /** TalkBack's click action, and the retry after a failed switch reverted the selection. */
     @Test
     fun theClickActionReportsAPressRatherThanASelection() {
         composeRule.setContent { Strip(current = "All") }

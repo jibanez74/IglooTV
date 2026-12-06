@@ -3,11 +3,6 @@ package com.igloo.blindpenguincoder.data.model
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
-/**
- * One entry of a movie listing: a page of the library, or `GET /movies/latest` for Home's rail
- * and newest-movie hero. The library route also sends `certification`, left to
- * `ignoreUnknownKeys` — the card renders title and year only.
- */
 @Serializable
 data class MovieLibraryItem(
     val id: Long,
@@ -16,10 +11,6 @@ data class MovieLibraryItem(
     val year: SqlNullInt64,
 )
 
-/**
- * Payload of `MoviesLibraryEnvelope.data`. The envelope echoes `page`, `per_page`, and `sort`
- * too; the client tracks its own cursor, so those are left to `ignoreUnknownKeys`.
- */
 @Serializable
 data class MoviesLibraryData(
     val movies: List<MovieLibraryItem>,
@@ -27,19 +18,14 @@ data class MoviesLibraryData(
     @SerialName("total_pages") val totalPages: Long,
 )
 
-/** Payload of `LatestMoviesEnvelope.data`. */
 @Serializable
 data class LatestMoviesData(
     val movies: List<MovieLibraryItem>,
 )
 
 /**
- * One entry of `GET /continue-watching`, a movie or a TV episode told apart by [kind]. The spec
- * models it as a discriminated `oneOf`; it is decoded flat here because a polymorphic decoder
- * would need an experimental serializer for no gain. On an episode [id] is the episode's,
- * [title], [posterPath] and [year] describe the show, and the three episode-only keys read here
- * are required by the contract; they are nullable only because the movie variant omits them.
- * `show_id` is left to `ignoreUnknownKeys`.
+ * Decoded flat, not as the spec's `oneOf` (that needs an experimental serializer). On an episode
+ * [id] is the episode's while [title], [posterPath] and [year] describe the show.
  */
 @Serializable
 data class ContinueWatchingItem(
@@ -47,9 +33,7 @@ data class ContinueWatchingItem(
     val id: Long,
     val title: String,
     @SerialName("poster_path") val posterPath: SqlNullString,
-    /** The movie's backdrop, or the show's on an episode: the Home hero's picture. */
     @SerialName("backdrop_path") val backdropPath: SqlNullString,
-    /** The movie's overview, or the episode's (the show's when the episode has none). */
     val overview: SqlNullString,
     val year: SqlNullInt64,
     @SerialName("progress_sec") val progressSec: Double,
@@ -67,13 +51,11 @@ data class ContinueWatchingItem(
     }
 }
 
-/** Payload of `ContinueWatchingEnvelope.data`. */
 @Serializable
 data class ContinueWatchingData(
     val items: List<ContinueWatchingItem>,
 )
 
-/** Payload of `MoviesStatsEnvelope.data`. */
 @Serializable
 data class MoviesStatsData(
     @SerialName("total_movies") val totalMovies: Long,
@@ -84,11 +66,9 @@ data class MovieGenreWithCount(
     @SerialName("genre_id") val genreId: Long,
     @SerialName("genre_tag") val genreTag: String,
     @SerialName("movie_count") val movieCount: Long,
-    /** A backdrop from one of the genre's movies, picked so that genres show different titles. */
     @SerialName("backdrop_path") val backdropPath: SqlNullString,
 )
 
-/** Payload of `MovieGenresEnvelope.data`. */
 @Serializable
 data class MovieGenresData(
     val genres: List<MovieGenreWithCount>,
@@ -113,7 +93,6 @@ data class Movie(
     val duration: SqlNullFloat64? = null,
 )
 
-/** Payload of `MovieDetailsEnvelope.data`. */
 @Serializable
 data class MovieDetailsData(
     val movie: Movie,
@@ -140,7 +119,6 @@ data class MovieCrewMember(
     @SerialName("artist_name") val artistName: String,
 )
 
-/** Payload of `MovieTechnicalDetailsEnvelope.data`. */
 @Serializable
 data class MovieTechnicalDetailsData(
     val movie: MovieTechnicalFile,
@@ -150,21 +128,11 @@ data class MovieTechnicalDetailsData(
     val chapters: List<Chapter>,
 )
 
-/**
- * The playback-relevant subset of the movie file (`MovieTechnicalFile`). Only the container media
- * type is read — the direct-play `MediaItem` hint; `file_name`, `size`, `container`, `run_time`
- * and `duration` are left to `ignoreUnknownKeys` because nothing renders them.
- */
 @Serializable
 data class MovieTechnicalFile(
     @SerialName("mime_type") val mimeType: String,
 )
 
-/**
- * The stream, subtitle and chapter rows are shared by the movie and episode technical-details
- * routes, which differ only in the owner key (`movie_id` or `file_id`); the caller already knows
- * what it asked about, so that key is left to `ignoreUnknownKeys` on all four.
- */
 @Serializable
 data class VideoStream(
     val codec: String,
@@ -218,13 +186,11 @@ data class UpdateWatchProgressRequest(
     @SerialName("save_sequence") val saveSequence: Long,
 )
 
-/** Body of both watched routes, a movie's and an episode's (`SetWatchedRequest` in the spec). */
 @Serializable
 data class SetWatchedRequest(
     val watched: Boolean,
 )
 
-/** Payload of `WatchProgressEnvelope.data`; movies and TV episodes share the shape. */
 @Serializable
 data class WatchProgress(
     @SerialName("progress_sec") val progressSec: Double?,

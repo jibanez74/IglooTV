@@ -34,8 +34,6 @@ class LibraryViewModelTest {
     @get:Rule
     val main = MainDispatcherRule()
 
-    // --- first load -------------------------------------------------------------------------
-
     @Test
     fun `the first load requests page one and exposes the library count`() = runTest {
         val http = routedHttp(
@@ -88,7 +86,6 @@ class LibraryViewModelTest {
         )
         val model = loaded(http)
         assertTrue(model.uiState.value.paged.content is IglooRailState.Error)
-        // Nothing was on screen to protect, so there is no notice — the card owns the message.
         assertNull(model.uiState.value.notice)
 
         fail = false
@@ -96,8 +93,6 @@ class LibraryViewModelTest {
 
         assertEquals(listOf(1L, 2L, 3L), model.uiState.value.gridIds())
     }
-
-    // --- appending --------------------------------------------------------------------------
 
     @Test
     fun `load more appends the next page after the first`() = runTest {
@@ -146,8 +141,7 @@ class LibraryViewModelTest {
         )
         val model = loaded(http)
 
-        // The prefetch trigger is a scroll threshold: a focus change, a recomposition and a
-        // resize can each re-fire it for the same page before the first response lands.
+        // The prefetch threshold can re-fire for the same page before the first response lands.
         model.loadMore()
         model.loadMore()
         model.loadMore()
@@ -170,7 +164,6 @@ class LibraryViewModelTest {
         assertEquals(listOf("1", "2"), http.libraryPages)
     }
 
-    /** A library shrinking mid-scroll can return nothing for page N while still claiming more. */
     @Test
     fun `an empty page ends the tail even when total pages disagrees`() = runTest {
         val http = routedHttp(
@@ -190,8 +183,7 @@ class LibraryViewModelTest {
     }
 
     /**
-     * A–Z paging over a library being scanned shifts rows between pages. A repeated id is a
-     * duplicate key, which is a crash in LazyVerticalGrid rather than a visual glitch.
+     * A–Z paging over a library being scanned shifts rows; a repeated id crashes LazyVerticalGrid.
      */
     @Test
     fun `a movie repeated across pages is appended only once`() = runTest {
@@ -228,8 +220,8 @@ class LibraryViewModelTest {
 
         model.loadMore()
 
-        // The page landed all-duplicates, so the walk holds: an immediate generation bump
-        // would re-arm the prefetch effect and chase every remaining page at line rate.
+        // All duplicates: a generation bump now would re-arm the prefetch and chase every page at
+        // line rate.
         assertEquals(generationBefore, model.uiState.value.paged.appendGeneration)
         assertEquals(AppendState.Loading, model.uiState.value.paged.append)
 
@@ -274,7 +266,6 @@ class LibraryViewModelTest {
         assertEquals(AppendState.End, model.uiState.value.paged.append)
     }
 
-    /** Only retryAppend clears an error tail; the scroll trigger must not hammer a down server. */
     @Test
     fun `load more does nothing while the tail is in its error state`() = runTest {
         val http = routedHttp(library = failingAfterFirstPage())
@@ -287,8 +278,6 @@ class LibraryViewModelTest {
         assertEquals(listOf("1", "2"), http.libraryPages)
     }
 
-    // --- refresh ----------------------------------------------------------------------------
-
     @Test
     fun `refresh does not reload a grid that is already loaded`() = runTest {
         val http = routedHttp(
@@ -297,7 +286,6 @@ class LibraryViewModelTest {
         val model = loaded(http)
         model.loadMore()
 
-        // A TV waking from standby must keep the pages the user scrolled through.
         model.refresh()
 
         assertEquals(listOf("1", "2"), http.libraryPages)
@@ -322,7 +310,6 @@ class LibraryViewModelTest {
 
         assertEquals(listOf(1L, 2L, 3L), model.uiState.value.gridIds())
         assertEquals(listOf("1", "2", "1"), http.libraryPages)
-        // The screen scrolls to top and re-anchors focus off this change.
         assertTrue(model.uiState.value.paged.contentGeneration > generationBefore)
     }
 
@@ -383,7 +370,6 @@ class LibraryViewModelTest {
         model.reload()
 
         assertEquals(listOf(1L, 2L, 3L), model.uiState.value.gridIds())
-        // A notice beside the Refresh button, not an error card offering a redundant Retry.
         assertTrue(model.uiState.value.notice != null)
         assertTrue(!model.uiState.value.refreshing)
     }
@@ -442,7 +428,6 @@ class LibraryViewModelTest {
         assertNull(model.uiState.value.notice)
     }
 
-    /** The address clears only mid-teardown; a page caught in that window must not crash. */
     @Test
     fun `a page landing after the server address clears is dropped without crashing`() = runTest {
         val gate = CompletableDeferred<Unit>()
@@ -462,8 +447,6 @@ class LibraryViewModelTest {
 
         assertEquals(listOf(1L, 2L, 3L), model.uiState.value.gridIds())
     }
-
-    // --- stats ------------------------------------------------------------------------------
 
     @Test
     fun `a stats failure uses the library page count`() = runTest {
@@ -496,8 +479,7 @@ class LibraryViewModelTest {
             },
             library = { jsonResponse(page(number = 1, totalPages = 1, ids = 1L..3L)) },
         )
-        // The start effect re-fires on every return to the foreground, so two stats reads can
-        // overlap; the older response resuming last must not win.
+        // The start effect re-fires on every foreground, so two stats reads can overlap.
         val model = loaded(http)
 
         model.refresh()
@@ -566,8 +548,6 @@ class LibraryViewModelTest {
 
         assertEquals(96L, model.uiState.value.paged.total)
     }
-
-    // --- filters and sort -------------------------------------------------------------------
 
     @Test
     fun `selecting the liked tab requests page one of the liked endpoint`() = runTest {
@@ -778,7 +758,6 @@ class LibraryViewModelTest {
             assertEquals(LibraryTab.Genres, model.uiState.value.tab)
             assertNull(model.uiState.value.filter)
             assertTrue(!model.uiState.value.refreshing)
-            // The committed list is untouched underneath the placeholder.
             assertEquals(listOf(1L, 2L, 3L), model.uiState.value.gridIds())
         }
 
@@ -806,10 +785,6 @@ class LibraryViewModelTest {
         assertTrue(!model.uiState.value.refreshing)
     }
 
-    /**
-     * An empty genre list cannot tell a request still in flight from a library with no genres,
-     * and only one of those is a failure the user should be told about.
-     */
     @Test
     fun `the genres tab waits on the list rather than calling it unavailable`() = runTest {
         val gate = CompletableDeferred<Unit>()
@@ -835,7 +810,6 @@ class LibraryViewModelTest {
         assertEquals(LibraryFilter.Genre(id = 7, tag = "Action"), model.uiState.value.filter)
     }
 
-    /** A failed read settles it too: the wait is over, whatever the answer turned out to be. */
     @Test
     fun `a failed genres read settles the tab into the placeholder`() = runTest {
         val http = routedHttp(
@@ -850,7 +824,6 @@ class LibraryViewModelTest {
         assertEquals(LibraryContent.NoGenres, model.uiState.value.toLibraryContent())
     }
 
-    /** The placeholder tells the user to refresh, so the press has to visibly do something. */
     @Test
     fun `a refresh from the genres placeholder reports that it is working`() = runTest {
         var genreListCalls = 0
@@ -874,7 +847,6 @@ class LibraryViewModelTest {
 
         model.reload()
 
-        // Page one has nothing to request here, so the genres round trip carries the label.
         assertTrue(model.uiState.value.refreshing)
 
         gate.complete(Unit)
@@ -900,7 +872,6 @@ class LibraryViewModelTest {
         assertEquals(LibraryContent.NoGenres, model.uiState.value.toLibraryContent())
     }
 
-    /** Flipping the label with no list to sort would leave the header claiming a hidden order. */
     @Test
     fun `sorting from the genres placeholder changes nothing`() = runTest {
         val http = routedHttp(
@@ -917,10 +888,6 @@ class LibraryViewModelTest {
         assertEquals(requestsBefore, http.libraryPages.size)
     }
 
-    /**
-     * The endpoint-less tab still supersedes: a page already on the wire belongs to the list the
-     * user just left, and letting its failure land would snap the tab back out from under them.
-     */
     @Test
     fun `a page in flight cannot revert the tab that left it behind`() = runTest {
         var libraryCalls = 0
@@ -953,8 +920,8 @@ class LibraryViewModelTest {
     }
 
     /**
-     * The screen leaves focus on a tab whose switch failed *because* no generation moved. A
-     * regression that bumped one here would pass every other test and yank focus on device.
+     * The screen keeps focus on a failed tab *because* no generation moved; a bump yanks it on
+     * device.
      */
     @Test
     fun `a failed tab switch leaves the focus generations untouched`() = runTest {
@@ -1000,7 +967,6 @@ class LibraryViewModelTest {
         assertEquals(LibraryTab.All, model.uiState.value.tab)
     }
 
-    /** Every lifecycle START re-reads the genres; an unchanged list must not re-page the grid. */
     @Test
     fun `a genres list landing unchanged does not re-request the page`() = runTest {
         val http = routedHttp(
@@ -1019,10 +985,6 @@ class LibraryViewModelTest {
         assertEquals(listOf("7:1"), http.genrePages)
     }
 
-    /**
-     * The revert restores the list the grid is still in — but not a genre the refreshed list has
-     * since dropped, which would strand the tab on a genre with no chip left to change it.
-     */
     @Test
     fun `a failed page whose genre the list has dropped falls back to the placeholder`() = runTest {
         var listsAction = true
@@ -1049,8 +1011,7 @@ class LibraryViewModelTest {
         landOn(model, LibraryTab.Genres)
         assertEquals(LibraryFilter.Genre(id = 7, tag = "Action"), model.uiState.value.filter)
 
-        // The refreshed list is authoritatively empty, and it lands first — the page request it
-        // went out with fails afterwards.
+        // The empty list lands first; the page request it went out with fails afterwards.
         listsAction = false
         failTheGenrePage = true
         model.reload()
@@ -1071,8 +1032,8 @@ class LibraryViewModelTest {
         val model = loaded(http)
         landOn(model, LibraryTab.Liked)
 
-        // D-pad from Liked back to All passes over Genres, which selects on focus. The highlight
-        // moves through it; the request never does, because All arrives inside the debounce.
+        // D-pad from Liked to All passes over Genres, which selects on focus; All lands inside the
+        // debounce.
         model.selectTab(LibraryTab.Genres)
         model.selectTab(LibraryTab.All)
         advanceUntilIdle()
@@ -1083,7 +1044,6 @@ class LibraryViewModelTest {
         assertTrue(!model.uiState.value.refreshing)
     }
 
-    /** The pass-over's chrome must stay put too: the label belongs to the request, not the focus. */
     @Test
     fun `a tab passed over never raises the refreshing label`() = runTest {
         val http = routedHttp(
@@ -1133,7 +1093,6 @@ class LibraryViewModelTest {
         assertEquals(listOf("1"), http.likedPages)
     }
 
-    /** A press is deliberate, so it skips the wait — and still supersedes what was in flight. */
     @Test
     fun `pressing a tab fetches at once and cancels the switch it interrupts`() = runTest {
         val gate = CompletableDeferred<Unit>()
@@ -1171,7 +1130,6 @@ class LibraryViewModelTest {
 
         model.toggleSort()
 
-        // The flip stays on the genre endpoint; the library is not re-read.
         assertEquals(listOf("7:1", "7:1"), http.genrePages)
         assertEquals(listOf("1"), http.libraryPages)
         assertEquals(listOf("asc", "asc", "desc"), http.sorts)
@@ -1297,7 +1255,6 @@ class LibraryViewModelTest {
         val model = loaded(http)
         model.selectGenre(LibraryFilter.Genre(id = 7, tag = "Action"))
 
-        // The start effect re-fires on every return to the foreground and re-reads stats.
         model.refresh()
 
         assertEquals(26L, model.uiState.value.paged.total)
@@ -1323,15 +1280,12 @@ class LibraryViewModelTest {
         model.selectGenre(LibraryFilter.Genre(id = 7, tag = "Action"))
         assertEquals(26L, model.uiState.value.paged.total)
 
-        // The TV wakes (stats out), and the user presses All while the genre grid is committed.
         gated = true
         model.refresh()
         model.pressTab(LibraryTab.All)
         assertNull(model.uiState.value.paged.total)
 
         statsGate.complete(Unit)
-        // The requested tab is All, but the grid still shows Action: the stat has no list to
-        // count yet. The page brings its own total.
         assertNull(model.uiState.value.paged.total)
         pageGate.complete(Unit)
         assertEquals(150L, model.uiState.value.paged.total)
@@ -1351,7 +1305,6 @@ class LibraryViewModelTest {
         val model = loaded(http)
         assertEquals(96L, model.uiState.value.paged.total)
 
-        // A tab the d-pad is only passing over keeps the count it had.
         model.selectTab(LibraryTab.Liked)
         advanceTimeBy(TAB_SWITCH_DEBOUNCE_MS - 1)
         assertEquals(96L, model.uiState.value.paged.total)
@@ -1397,8 +1350,6 @@ class LibraryViewModelTest {
             dropped = true
             model.refresh()
 
-            // Drama is requested in the background: no label, but Action's count must not sit
-            // beside it while the page is out.
             assertEquals(LibraryFilter.Genre(id = 9, tag = "Drama"), model.uiState.value.filter)
             assertNull(model.uiState.value.paged.total)
             assertTrue(!model.uiState.value.refreshing)
@@ -1423,8 +1374,6 @@ class LibraryViewModelTest {
         val model = loaded(http)
         landOn(model, LibraryTab.Genres)
 
-        // The grid is loaded, so this refresh re-reads only the genres: the tag changes, the
-        // list does not.
         renamed = true
         model.refresh()
         assertEquals(LibraryFilter.Genre(id = 7, tag = "Action & Adventure"), model.uiState.value.genre)
@@ -1513,8 +1462,6 @@ class LibraryViewModelTest {
         assertEquals("Action", model.uiState.value.genres.single().tag)
     }
 
-    // --- liked reconcile --------------------------------------------------------------------
-
     @Test
     fun `a like commit on the liked tab re-reads page one silently`() = runTest {
         var unliked = false
@@ -1534,8 +1481,7 @@ class LibraryViewModelTest {
 
         assertEquals(listOf("1", "1"), http.likedPages)
         assertEquals(listOf(1L, 2L), model.uiState.value.gridIds())
-        // Silent: the reconcile happens under the open details overlay, where a refreshing
-        // label or a generation bump would scroll and steal focus from it.
+        // Silent: under the open details overlay, a label or generation bump would steal its focus.
         assertTrue(!model.uiState.value.refreshing)
         assertEquals(generationBefore, model.uiState.value.paged.contentGeneration)
         assertEquals(
@@ -1718,8 +1664,6 @@ class LibraryViewModelTest {
         assertEquals(emptyList<String>(), http.likedPages)
     }
 
-    // --- harness ----------------------------------------------------------------------------
-
     private fun TestScope.assertReplacementCancelsAppend(
         expectedPendingTotal: Long?,
         replace: (LibraryViewModel) -> Unit,
@@ -1760,8 +1704,6 @@ class LibraryViewModelTest {
         assertEquals(listOf(1L, 2L, 3L), pending.gridIds())
         assertTrue(pending.refreshing)
         assertEquals(expectedPendingTotal, pending.paged.total)
-        // A switch's blank count reads as Loading on screen, which the accessibility suite owns;
-        // a re-read of the same list keeps its count line.
         if (expectedPendingTotal != null) assertEquals(
             "Showing 3 of $expectedPendingTotal movies",
             showingCountLine(
@@ -1781,7 +1723,7 @@ class LibraryViewModelTest {
         assertTrue(!model.uiState.value.refreshing)
     }
 
-    /** The host's start effect is what fires the first load; there is no fetch in `init`. */
+    /** The host's start effect fires the first load; `init` fetches nothing. */
     private fun loaded(http: RoutedHttp) =
         LibraryViewModel(movieLibrarySource(http.test.movieRepository), http.test.serverUrl)
             .also { it.refresh() }

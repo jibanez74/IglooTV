@@ -8,33 +8,23 @@ import com.igloo.blindpenguincoder.feature.shared.TrackRowUi
 import com.igloo.blindpenguincoder.feature.shared.trackSpokenInfo
 import com.igloo.blindpenguincoder.playback.model.millisToSeconds
 
-/**
- * The formatting rules every music mapping shares. Wire durations on the music routes are
- * **milliseconds**; everything here converts before reusing the seconds-based formatters.
- */
+// Wire durations on the music routes are milliseconds.
 
-/** Web `formatDuration` parity: `"1h 2m"` past an hour, `"42m 10s"` under one. */
+// Web `formatDuration` parity.
 internal fun formatAlbumDuration(ms: Long): String {
     val (hours, minutes, seconds) = hms(ms / 1000.0)
     return if (hours > 0) "${hours}h ${minutes}m" else "${minutes}m ${seconds}s"
 }
 
-/** Web `formatTrackDuration` parity: `"3:34"`, empty for a missing or invalid duration. */
+// Web `formatTrackDuration` parity.
 internal fun formatTrackDuration(ms: Long): String =
     if (ms > 0) formatTimecode(ms / 1000.0) else ""
 
-/**
- * What a nameless row shows: the contract requires a title or name but not a non-blank one, and
- * an untagged rip must not render an empty line or a nameless announcement.
- */
+// The contract requires a title but not a non-blank one.
 internal const val UNTITLED_ALBUM = "Untitled album"
 internal const val UNKNOWN_ARTIST = "Unknown artist"
 
-/**
- * A track row from any music route: [durationMs] is the wire's milliseconds, and the Play
- * control's sentence reads the same title, subtitle and duration the row shows, after
- * [spokenPrefix] when there is one.
- */
+// [durationMs] is the wire's milliseconds.
 internal fun musicTrackRow(
     id: Long,
     title: String,
@@ -61,9 +51,8 @@ internal fun musicTrackRow(
     )
 }
 
-/** `"3 albums"`, `"1 track"`: a count and its noun, as every music surface spells one. */
 internal fun countLine(count: Long, singular: String): String = "$count ${countNoun(count, singular)}"
 
-/** The facts panel's one cleared announcement, heading folded in (section 11.4.1 rule). */
+// §11.4.1
 internal fun factsDescription(heading: String, facts: List<FactUi>): String =
     "$heading. " + facts.joinToString(". ") { "${it.label}: ${it.value}" } + "."

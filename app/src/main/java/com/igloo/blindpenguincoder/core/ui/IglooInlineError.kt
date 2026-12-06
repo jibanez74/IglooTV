@@ -19,17 +19,8 @@ import androidx.compose.ui.semantics.semantics
 import com.igloo.blindpenguincoder.core.design.IglooTheme
 
 /**
- * Inline error card. Placed above the fields it refers to, so an open on-screen
- * keyboard cannot cover it.
- *
- * The live region sits on the message text rather than on a merged container:
- * merging would swallow the action button's own semantics node and make it
- * unreachable to TalkBack.
- *
- * [liveRegionMode] is `Assertive` for a form, where the error is the only thing
- * that changed and the user is waiting on it. Hosts that can show several of these
- * at once — the home rails fail independently — pass `Polite` instead, so the
- * announcements queue rather than cutting each other off.
+ * Above the fields it refers to, so an open keyboard can't cover it. The live region is on the
+ * text: a merged container would swallow the action's node. Polite where several can show at once.
  */
 @Composable
 fun IglooInlineError(
@@ -68,7 +59,7 @@ fun IglooInlineError(
                 text = actionText,
                 onClick = onAction,
                 variant = IglooButtonVariant.Ghost,
-                // Caller's modifier first: a width it sets has to bound the fill, not lose to it.
+                // Caller's modifier first: a width it sets has to bound the fill.
                 modifier = actionModifier.fillMaxWidth(),
                 semanticLabel = actionSemanticLabel,
             )
@@ -77,11 +68,8 @@ fun IglooInlineError(
 }
 
 /**
- * A screen's full-screen error: the card centred in the safe area, its one action pinned in every
- * direction. It is the only thing on screen, so Assertive is safe and right — the user just asked
- * for this page and is waiting on it (section 10) — and the pinning matters because the host is
- * still composed underneath: a spatial search that escaped would strand focus on something nobody
- * can see, with no way back to the action. Back belongs to the host.
+ * Assertive: the user is waiting on this page (§10). Pinned because the host is still composed
+ * underneath, and an escaped spatial search would strand focus where nobody can see.
  */
 @Composable
 internal fun IglooPinnedError(

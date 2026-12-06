@@ -10,11 +10,7 @@ import androidx.compose.ui.unit.dp
 import kotlin.math.cos
 import kotlin.math.sin
 
-/**
- * Hand-authored glyphs on a 24x24 grid — the app deliberately carries no icon dependency.
- * Every icon is a white fill; call sites size them with [com.igloo.blindpenguincoder.core.design.IglooTheme.icons]
- * and tint them with a ColorFilter, so the vectors stay theme-agnostic.
- */
+/** Hand-authored 24x24 white fills (no icon dependency); call sites size and tint them. */
 object IglooIcons {
 
     val Search: ImageVector by lazy {
@@ -375,7 +371,6 @@ object IglooIcons {
         icon("Shuffle") {
             // Two crossing strokes, each with a solid arrowhead at its right end.
             path(fill = SolidColor(Color.White)) {
-                // Lower-left to upper-right.
                 moveTo(3f, 16f)
                 lineTo(6.2f, 16f)
                 lineTo(15.8f, 6.4f)
@@ -391,7 +386,6 @@ object IglooIcons {
                 close()
             }
             path(fill = SolidColor(Color.White)) {
-                // Upper-left to lower-right.
                 moveTo(3f, 8f)
                 lineTo(6.2f, 8f)
                 lineTo(15.8f, 17.6f)
@@ -433,7 +427,6 @@ object IglooIcons {
             viewportHeight = 24f,
         ).apply(block).build()
 
-    /** One head and shoulders seen from behind, centred on [cx] along the glyph's bottom edge. */
     private fun PathBuilder.viewer(cx: Float) {
         circle(cx, 17.3f, 1.9f)
         moveTo(cx - 3.6f, 22f)
@@ -449,11 +442,7 @@ object IglooIcons {
         close()
     }
 
-    /**
-     * Symmetric two-lobe heart about x = 12: bottom point, up the left side to the lobes,
-     * a center dip at [dipY], and back down the right. Both Heart variants share it so the
-     * outline's cutout stays concentric with the filled silhouette.
-     */
+    /** Shared by both Hearts so the outline's cutout stays concentric with the silhouette. */
     private fun PathBuilder.heart(bottomY: Float, topY: Float, sideX: Float, dipY: Float, lobeR: Float) {
         val lobeCx = (12f + sideX) / 2f
         moveTo(12f, bottomY)

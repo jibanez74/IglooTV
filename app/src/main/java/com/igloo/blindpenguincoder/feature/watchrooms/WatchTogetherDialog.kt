@@ -14,13 +14,8 @@ import com.igloo.blindpenguincoder.core.ui.IglooPendingRow
 import com.igloo.blindpenguincoder.core.ui.IglooRailState
 import com.igloo.blindpenguincoder.core.ui.IglooText
 
-/**
- * The Watch Together dialog (docs/design-system.md section 11.10.3), over a movie's page: what the
- * room will fix, then who to invite as a checklist, then Cancel and "Create and join room". The
- * [IglooListDialog] shell, so Back and Cancel dismiss, focus is trapped, and the host restores it
- * to the More trigger. The settings line is plain text a TV screen reader never reaches, so Create
- * carries it as its state.
- */
+// §11.10.3. The settings line is plain text a TV screen reader never reaches, so Create carries it
+// as its state.
 @Composable
 fun WatchTogetherDialog(state: WatchTogetherUiState, actions: WatchTogetherActions) {
     val people = (state.people as? IglooRailState.Loaded)?.items.orEmpty()
@@ -77,7 +72,6 @@ fun WatchTogetherDialog(state: WatchTogetherUiState, actions: WatchTogetherActio
                     people = state.people,
                     onRetry = actions.onRetry,
                     actionText = "Create and join room",
-                    // Inert until there is anyone to invite; the hint covers nobody chosen.
                     onAction = actions.onCreate.takeUnless { people.isEmpty() },
                     actionState = state.presets?.settingsLine,
                     actionTag = "watch_together_create",

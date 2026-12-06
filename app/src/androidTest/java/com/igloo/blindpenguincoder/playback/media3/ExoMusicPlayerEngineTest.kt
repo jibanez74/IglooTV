@@ -9,6 +9,7 @@ import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.DataSpec
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import com.igloo.blindpenguincoder.ReleaseOnMainRule
 import com.igloo.blindpenguincoder.core.config.ServerAddress
 import com.igloo.blindpenguincoder.core.network.ActiveCredential
 import com.igloo.blindpenguincoder.core.network.DeviceCredentialSource
@@ -17,46 +18,31 @@ import com.igloo.blindpenguincoder.playback.model.MusicPlayRequest
 import com.igloo.blindpenguincoder.playback.model.MusicPlayTrack
 import com.igloo.blindpenguincoder.playback.model.MusicQueueSource
 import com.igloo.blindpenguincoder.playback.model.MusicPlayerEvent
+import com.igloo.blindpenguincoder.testAlbumPlayRequest
 import java.io.FileNotFoundException
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
-import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/** Playlist failures and session artwork routing exercised through a real ExoPlayer. */
 @RunWith(AndroidJUnit4::class)
 class ExoMusicPlayerEngineTest {
 
-    private val instrumentation = InstrumentationRegistry.getInstrumentation()
-    private val context = instrumentation.targetContext
-    private var engine: MusicPlayerEngine? = null
+    private val context = InstrumentationRegistry.getInstrumentation().targetContext
 
-    @After
-    fun releaseEngine() {
-        instrumentation.runOnMainSync {
-            engine?.release()
-            engine = null
-        }
-    }
+    @get:Rule
+    val releases = ReleaseOnMainRule()
 
     @Test
     fun terminalFailureOnALaterTrackDoesNotPublishAQueueReset() {
-        val request = MusicPlayRequest(
-            source = MusicQueueSource.Album(albumId = 11, title = "Help!"),
-            startIndex = 0,
-            tracks = listOf(
-                MusicPlayTrack(id = 901, title = "Yesterday", durationSec = 125.0),
-                MusicPlayTrack(id = 902, title = "Ticket to Ride", durationSec = 190.0),
-                MusicPlayTrack(id = 903, title = "Act Naturally", durationSec = 110.0),
-            ),
-        )
+        val request = testAlbumPlayRequest(artistName = null, albumTitle = null)
 
-        instrumentation.runOnMainSync {
-            engine = ExoMusicPlayerEngine(
+        val engine = releases.track({ it.release() }) {
+            ExoMusicPlayerEngine(
                 context = context,
                 request = request,
                 dataSourceFactory = DataSource.Factory { MissingTrackDataSource() },
@@ -73,10 +59,10 @@ class ExoMusicPlayerEngineTest {
         }
 
         waitFor("the non-retryable source failure") {
-            engine?.events?.replayCache?.any { it is MusicPlayerEvent.Error } == true
+            engine.events.replayCache.any { it is MusicPlayerEvent.Error }
         }
 
-        val events = checkNotNull(engine).events.replayCache
+        val events = engine.events.replayCache
         val trackChanges = events.filterIsInstance<MusicPlayerEvent.TrackChanged>()
         assertTrue("the selected later item must be announced", trackChanges.isNotEmpty())
         assertEquals(1, trackChanges.last().index)
@@ -127,8 +113,8 @@ class ExoMusicPlayerEngineTest {
                 ),
             )
 
-            instrumentation.runOnMainSync {
-                engine = ExoMusicPlayerEngine(
+            val engine = releases.track({ it.release() }) {
+                ExoMusicPlayerEngine(
                     context = context,
                     request = request,
                     dataSourceFactory = streams,
@@ -140,14 +126,14 @@ class ExoMusicPlayerEngineTest {
 
             waitFor("the artwork failure and a ready audio stream") {
                 artworkFinished.count == 0L &&
-                    engine?.events?.replayCache?.any { it is MusicPlayerEvent.Ready } == true
+                    engine.events.replayCache.any { it is MusicPlayerEvent.Ready }
             }
 
             assertEquals(listOf(Uri.parse("${server.origin}/cover")), artworkRequests.toList())
             assertTrue(streamRequests.isNotEmpty())
             assertTrue(streamRequests.all { it.toString() == "${server.origin}/stream" })
             assertTrue("a cover failure must not revoke the profile", revoked.isEmpty())
-            assertFalse(checkNotNull(engine).events.replayCache.any { it is MusicPlayerEvent.Error })
+            assertFalse(engine.events.replayCache.any { it is MusicPlayerEvent.Error })
         }
     }
 

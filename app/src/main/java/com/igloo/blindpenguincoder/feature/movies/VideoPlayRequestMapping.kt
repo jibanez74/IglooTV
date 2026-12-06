@@ -13,12 +13,7 @@ import com.igloo.blindpenguincoder.playback.model.VideoPlayRequest
 import com.igloo.blindpenguincoder.playback.progress.COMPLETION_RATIO
 import com.igloo.blindpenguincoder.playback.progress.MIN_POSITION_SEC
 
-/**
- * Assembles the player's start request from a launching screen's fragments — a movie's from the
- * details page, an episode's from the Continue Watching rail. The effective track choice comes
- * from [playbackSettingsUi] — the same resolution the Playback Settings dialog renders — so what
- * the user was shown and what plays can never disagree.
- */
+/** Tracks resolve through [playbackSettingsUi], so what the dialog showed and what plays agree. */
 internal fun buildVideoPlayRequest(
     media: PlaybackMediaRef,
     title: String,
@@ -29,7 +24,6 @@ internal fun buildVideoPlayRequest(
     subtitles: List<Subtitle>,
     chapters: List<Chapter>,
     progress: WatchProgress?,
-    /** The file's own runtime, used only when no progress duration was saved. */
     fileDurationSec: Double?,
     selection: PlaybackSelection,
 ): VideoPlayRequest {
@@ -39,8 +33,7 @@ internal fun buildVideoPlayRequest(
         selection = selection,
     )
 
-    // Sorted here for the same reason the type indexes are: `stream_index` order is the one
-    // ordering every consumer shares, and the wire lists are not trusted to arrive sorted.
+    // `stream_index` is the one ordering every consumer shares; the wire lists may be unsorted.
     val orderedAudio = audioStreams.sortedBy { it.streamIndex }
     val orderedSubtitles = subtitles.sortedBy { it.streamIndex }
 
@@ -67,8 +60,7 @@ internal fun buildVideoPlayRequest(
         },
         resumeAtSec = resumePositionSec(progress),
         durationSec = progress?.durationSec ?: fileDurationSec,
-        // Sorted here: the player's active-chapter scan and "Chapter N" numbering assume
-        // ascending start times, and the wire list is not trusted to arrive sorted.
+        // The player's chapter scan and "Chapter N" numbering assume ascending start times.
         chapters = chapters
             .sortedBy { it.startTime }
             .map { PlaybackChapter(title = it.title, startTimeSec = it.startTime.toDouble()) },
@@ -76,31 +68,20 @@ internal fun buildVideoPlayRequest(
 }
 
 /**
- * The wire id of an effective choice, as the type-relative index [VideoPlayRequest] carries:
- * its position among [orderedIds], the streams of that type in `stream_index` order — the
- * ordering that survives demuxing, where ExoPlayer exposes the same streams as the Nth track
- * group of the type. Null in, null out: no explicit track, or subtitles off.
+ * Position among [orderedIds] in `stream_index` order, which survives demuxing: ExoPlayer exposes
+ * the same streams as the Nth track group of the type.
  */
 internal fun typeIndexOf(selectedId: Long?, orderedIds: List<Long>): Int? =
     selectedId?.let { orderedIds.indexOf(it) }?.takeIf { it >= 0 }
 
-/**
- * The file's main picture: the widest video stream, so an embedded cover-art thumbnail never
- * stands in for it.
- */
+/** The widest video stream, so an embedded cover-art thumbnail never stands in for it. */
 internal fun primaryVideoStream(videoStreams: List<VideoStream>): VideoStream? =
     videoStreams.maxByOrNull { it.width }
 
-/**
- * The saved position, when it is worth resuming from: at least [MIN_POSITION_SEC] in and short of
- * [COMPLETION_RATIO] of the runtime, the two bounds the progress writer itself saves by. Null means
- * "start from the beginning without asking". One definition serves both the details screen's
- * progress strip and the player's resume prompt.
- */
+/** Null below [MIN_POSITION_SEC] or past [COMPLETION_RATIO], the progress writer's own bounds. */
 internal fun resumePositionSec(progress: WatchProgress?): Double? =
     resumePositionSec(progress?.progressSec, progress?.durationSec)
 
-/** [resumePositionSec] over a bare position and duration, as a season's episode list carries them. */
 internal fun resumePositionSec(progressSec: Double?, durationSec: Double?): Double? {
     if (progressSec == null || durationSec == null) return null
     if (!progressSec.isFinite() || !durationSec.isFinite()) return null

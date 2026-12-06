@@ -2,8 +2,9 @@ package com.igloo.blindpenguincoder.feature.movies
 
 import com.igloo.blindpenguincoder.data.model.AudioStream
 import com.igloo.blindpenguincoder.data.model.PlaybackMode
-import com.igloo.blindpenguincoder.data.model.SqlNullString
 import com.igloo.blindpenguincoder.data.model.Subtitle
+import com.igloo.blindpenguincoder.data.model.audioStream
+import com.igloo.blindpenguincoder.data.model.subtitle
 import com.igloo.blindpenguincoder.playback.model.playbackModeLabel
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -12,47 +13,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class PlaybackSettingsMappingTest {
-
-    private fun audioStream(
-        id: Long = 1,
-        streamIndex: Long = 1,
-        channels: Long = 6,
-        channelLayout: String? = "5.1(side)",
-        language: String? = "eng",
-        isDefault: Boolean = false,
-        codec: String = "dts",
-    ) = AudioStream(
-        id = id,
-        streamIndex = streamIndex,
-        codec = codec,
-        channels = channels,
-        channelLayout = sqlString(channelLayout),
-        language = sqlString(language),
-        isDefault = isDefault,
-    )
-
-    private fun subtitle(
-        id: Long = 1,
-        streamIndex: Long = 2,
-        codec: String = "subrip",
-        language: String? = "eng",
-        title: String? = null,
-        isForced: Boolean = false,
-        isDefault: Boolean = false,
-    ) = Subtitle(
-        id = id,
-        streamIndex = streamIndex,
-        codec = codec,
-        language = sqlString(language),
-        title = sqlString(title),
-        isForced = isForced,
-        isDefault = isDefault,
-    )
-
-    private fun sqlString(value: String?) =
-        SqlNullString(value = value.orEmpty(), valid = value != null)
-
-    // --- mode labels ---
 
     @Test
     fun `mode labels name every mode`() {
@@ -69,8 +29,6 @@ class PlaybackSettingsMappingTest {
             PlaybackMode.entries.map(::playbackModeLabel),
         )
     }
-
-    // --- track labels ---
 
     @Test
     fun `audio label prefers language and falls back to track number`() {
@@ -90,8 +48,6 @@ class PlaybackSettingsMappingTest {
         assertEquals("English", subtitleTrackLabel(subtitle(title = "English"), 0))
         assertEquals("Track 3", subtitleTrackLabel(subtitle(language = null), 2))
     }
-
-    // --- playbackSettingsUi ---
 
     @Test
     fun `defaults are direct, the default audio stream, and subtitles off`() {
@@ -213,8 +169,6 @@ class PlaybackSettingsMappingTest {
         assertEquals(PlaybackMode.P1080Mbps8, ui.selectedMode)
     }
 
-    // --- explanation ---
-
     @Test
     fun `explanation describes each mode family`() {
         assertTrue(
@@ -249,8 +203,6 @@ class PlaybackSettingsMappingTest {
         assertTrue(text.contains("Subtitles are off."))
     }
 
-    // --- seven-mode contract ---
-
     @Test
     fun `mode rows always contain the normative seven modes`() {
         val ui = playbackSettingsUi(
@@ -261,8 +213,6 @@ class PlaybackSettingsMappingTest {
         assertEquals(PlaybackMode.entries.toList(), ui.modes.map { it.mode })
     }
 
-    // --- direct honored, never substituted ---
-
     @Test
     fun `an unplayable direct pick stays selected and the explanation says why`() {
         val ui = playbackSettingsUi(
@@ -271,7 +221,6 @@ class PlaybackSettingsMappingTest {
             selection = PlaybackSelection(mode = PlaybackMode.Direct),
             canPlayAudioMime = { _, _ -> false },
         )
-        // The choice is honored — no silent fallback to Remux.
         assertEquals(PlaybackMode.Direct, ui.selectedMode)
         assertTrue(ui.modes.any { it.mode == PlaybackMode.Direct })
         assertTrue(ui.explanation.contains("Dolby TrueHD"))
@@ -325,9 +274,6 @@ class PlaybackSettingsMappingTest {
         assertTrue(!ui.explanation.contains("can't play"))
     }
 
-    // --- the automatic audio conversion ---
-
-    /** Tracks the engine converts get an announcement instead of the capability caution. */
     @Test
     fun `a direct pick over a convertible track announces the automatic adjustment`() {
         for (stream in listOf(audioStream(codec = "dts"), audioStream(codec = "aac"))) {
@@ -366,8 +312,6 @@ class PlaybackSettingsMappingTest {
         )
         assertTrue(!stereoAac.explanation.contains("adjusted automatically"))
     }
-
-    // --- the default subtitle rule ---
 
     private fun defaultFor(
         subtitles: List<Subtitle>,

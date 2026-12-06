@@ -18,13 +18,8 @@ import androidx.lifecycle.compose.LifecycleStartEffect
 import java.util.Locale
 
 /**
- * The platform's recogniser behind [VoiceSearch]: a `SpeechRecognizer` bound from the app's own
- * process, the way Leanback's search did. Not `ACTION_RECOGNIZE_SPEECH`'s overlay: on the
- * Shield's Android 11 build that overlay refuses to record for anyone who launches it (its
- * service logs "without RECORD_AUDIO permissions" even for the shell), while a recogniser bound
- * from the app is checked against the app's own grant and listens (2026-10-26). So the app
- * declares `RECORD_AUDIO` and asks for it on the first press; the pane draws the listening
- * state itself.
+ * Not `ACTION_RECOGNIZE_SPEECH`'s overlay: on the Shield's Android 11 build it refuses to record
+ * for any caller, while a recogniser bound in-process uses the app's own RECORD_AUDIO grant.
  */
 class AndroidVoiceSearch(context: Context) : VoiceSearch {
     private val appContext: Context = context.applicationContext
@@ -35,11 +30,9 @@ class AndroidVoiceSearch(context: Context) : VoiceSearch {
     override fun rememberSession(onEvent: (VoiceSearchEvent) -> Unit): VoiceSearchSession {
         val current = rememberUpdatedState(onEvent)
         val recognizer = remember { RecognizerSession(appContext) { current.value(it) } }
-        // Leaving the composition ends the attempt, a microphone prompt still up included.
         DisposableEffect(recognizer) { onDispose { recognizer.cancel() } }
-        // Home or another app stops the activity without disposing the pane: a phrase heard
-        // then would rewrite the query, and pull focus, behind the user's back. The prompt is
-        // spared: it may stop the activity itself, and its answer arrives once the app is back.
+        // Home or another app stops the activity without disposing the pane: a phrase heard then
+        // would act behind the user's back. A prompt is spared: its answer arrives once back.
         LifecycleStartEffect(recognizer) { onStopOrDispose { recognizer.stopListening() } }
         val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission(), recognizer::onPermissionResult)
         return remember(recognizer, permission) {
@@ -56,16 +49,8 @@ class AndroidVoiceSearch(context: Context) : VoiceSearch {
 }
 
 /**
- * One recogniser per attempt, destroyed when the attempt ends however it ends. A reused
- * recogniser hands callbacks it had already queued for a cancelled attempt to whatever listener
- * is current when they dispatch, so a quick cancel-and-press-again could end the new attempt
- * with the old one's result or error; a destroyed recogniser drops them. Starting is reported
- * from [start], before any microphone prompt, so the pane owns Back, refuses another start and
- * cancels the attempt when something covers it, prompt or not. Only the active attempt's
- * `onReadyForSpeech` reports Listening, when the user can begin speaking. A cancel reports
- * [VoiceSearchOutcome.Cancelled] itself — `SpeechRecognizer.cancel` calls nothing back; leaving
- * the composition, or the app going to the background with the microphone open, is a cancel too,
- * so the pane never keeps an active phase no recogniser or prompt backs.
+ * One recogniser per attempt: a reused one hands callbacks queued for a cancelled attempt to the
+ * new listener. `SpeechRecognizer.cancel` calls nothing back, so [cancel] reports Cancelled itself.
  */
 private class RecognizerSession(
     private val context: Context,
@@ -73,7 +58,6 @@ private class RecognizerSession(
 ) {
     private var active: Attempt? = null
 
-    /** Starting was reported and the microphone prompt is up: its answer decides what follows. */
     private var awaitingPermission = false
 
     fun start(granted: Boolean, askPermission: () -> Unit) {
@@ -87,7 +71,6 @@ private class RecognizerSession(
         }
     }
 
-    /** The prompt's answer, dropped when the attempt was cancelled while it was up. */
     fun onPermissionResult(granted: Boolean) {
         if (!awaitingPermission) return
         awaitingPermission = false
@@ -107,7 +90,6 @@ private class RecognizerSession(
         onEvent(VoiceSearchEvent.Done(VoiceSearchOutcome.Cancelled))
     }
 
-    /** The app went to the background: an open microphone closes; a prompt keeps its answer coming. */
     fun stopListening() {
         if (active != null) cancel()
     }
@@ -117,7 +99,6 @@ private class RecognizerSession(
         attempt.recognizer.destroy()
     }
 
-    /** One press's recogniser and its listener; reports only while it is still the [active] one. */
     private inner class Attempt(val recognizer: SpeechRecognizer) : RecognitionListener {
         init {
             recognizer.setRecognitionListener(this)
@@ -152,7 +133,6 @@ private class RecognizerSession(
     }
 }
 
-/** Free-form speech in the device's language, partials as they come, one final hypothesis. */
 internal fun listenIntent(callingPackage: String): Intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
     .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
     .putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.getDefault().toLanguageTag())

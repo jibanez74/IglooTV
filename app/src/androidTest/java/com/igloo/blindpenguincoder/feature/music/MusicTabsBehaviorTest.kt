@@ -19,17 +19,14 @@ import com.igloo.blindpenguincoder.core.navigation.IglooDestination
 import com.igloo.blindpenguincoder.core.ui.IglooRailState
 import com.igloo.blindpenguincoder.feature.shared.PagedState
 import com.igloo.blindpenguincoder.openDestination
+import com.igloo.blindpenguincoder.setIglooContent
 import com.igloo.blindpenguincoder.testMusicState
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/**
- * The Music pane's tab and anchoring contract (design-system.md sections 6.3 and 11.5): every
- * tab state anchors the pane, landing on a tab selects it without stealing focus, the left
- * column exits to the spine, and each tab remembers its own card across a round trip.
- */
+// §6.3, §11.5
 @RunWith(AndroidJUnit4::class)
 class MusicTabsBehaviorTest {
 
@@ -50,26 +47,24 @@ class MusicTabsBehaviorTest {
         selectedTabs.clear()
         pressedTabs.clear()
         retries = 0
-        composeRule.setContent {
-            IglooTheme {
-                columns = IglooTheme.layout.gridColumns
-                TestIglooApp(
-                    music = musicState,
-                    musicActions = MusicActions(
-                        onRefresh = {},
-                        onRetryFirstPage = { retries += 1 },
-                        onRetryAppend = {},
-                        onLoadMore = {},
-                        onSelectTab = { selectedTabs += it },
-                        onPressTab = { pressedTabs += it },
-                        onPlayTrack = {},
-                        onPlayAll = {},
-                        onShuffleAll = {},
-                        onToggleLike = {},
-                    ),
-                    onAlbumSelected = {},
-                )
-            }
+        composeRule.setIglooContent {
+            columns = IglooTheme.layout.gridColumns
+            TestIglooApp(
+                music = musicState,
+                musicActions = MusicActions(
+                    onRefresh = {},
+                    onRetryFirstPage = { retries += 1 },
+                    onRetryAppend = {},
+                    onLoadMore = {},
+                    onSelectTab = { selectedTabs += it },
+                    onPressTab = { pressedTabs += it },
+                    onPlayTrack = {},
+                    onPlayAll = {},
+                    onShuffleAll = {},
+                    onToggleLike = {},
+                ),
+                onAlbumSelected = {},
+            )
         }
         composeRule.waitForIdle()
         composeRule.openDestination(IglooDestination.Music)
@@ -91,7 +86,6 @@ class MusicTabsBehaviorTest {
         albums.assertIsFocused()
         assertEquals(listOf(MusicTab.Albums), selectedTabs)
 
-        // The host answers the selection: the Albums tab's own pages appear underneath.
         musicState = testMusicState(tab = MusicTab.Albums)
         composeRule.waitForIdle()
 

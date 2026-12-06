@@ -55,6 +55,7 @@ import com.igloo.blindpenguincoder.feature.auth.toFailureNotice
 import com.igloo.blindpenguincoder.findActivity
 import com.igloo.blindpenguincoder.isPoliteLiveRegion
 import com.igloo.blindpenguincoder.letChromeHide
+import com.igloo.blindpenguincoder.moveTo
 import com.igloo.blindpenguincoder.playback.media3.FakeVideoPlayerEngine
 import com.igloo.blindpenguincoder.playback.media3.VideoPlayerEngine
 import com.igloo.blindpenguincoder.playback.model.EpisodeContext
@@ -70,6 +71,7 @@ import com.igloo.blindpenguincoder.playback.model.VideoPlayRequest
 import com.igloo.blindpenguincoder.playback.model.VideoPlayerEvent
 import com.igloo.blindpenguincoder.playback.model.playbackModeLabel
 import com.igloo.blindpenguincoder.pressBack
+import com.igloo.blindpenguincoder.testVideoPlayRequest
 import kotlinx.coroutines.CompletableDeferred
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -77,12 +79,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/**
- * The movie player's contract (design-system.md section 11.8), driven entirely through the fake
- * engine: the resume decision, what the chrome sends across the engine seam, the track menus,
- * and how the player resolves — Ended and Back close it through the host and the exit save
- * lands, an error pins Retry, a revoked session pins Close.
- */
+// §11.8
 @RunWith(AndroidJUnit4::class)
 class VideoPlayerScreenTest {
 
@@ -104,17 +101,15 @@ class VideoPlayerScreenTest {
     private val requestedModes = mutableListOf<PlaybackMode>()
     private var currentRequest by mutableStateOf<VideoPlayRequest?>(null)
 
-    /** The host contract: closing unmounts the screen, which is what fires the exit save. */
+    // Closing unmounts the screen, which is what fires the exit save.
     private var open by mutableStateOf(true)
 
-    /** A watch room the screen shows, the host rebuilding it as the room moves; null for a solo showing. */
     private var room by mutableStateOf<PlayerRoom?>(null)
     private var roomClockMs = 0L
     private val roomReports = mutableListOf<Pair<TransportCommand, Double>>()
     private val roomStarts = mutableListOf<Double>()
     private var networkRecovery by mutableStateOf(0)
 
-    /** The hand-off contract: the host replaces this screen with one for [advanced]'s last request. */
     private val advanced = mutableListOf<VideoPlayRequest>()
     private val prepared = mutableListOf<UpNextEpisode>()
     private var prepareUpNext: suspend (UpNextEpisode) -> ApiResult<VideoPlayRequest> = {
@@ -122,26 +117,6 @@ class VideoPlayerScreenTest {
     }
 
     private lateinit var lifecycleOwner: TestLifecycleOwner
-
-    private fun playRequest(
-        resumeAtSec: Double? = null,
-        chapters: List<PlaybackChapter> = emptyList(),
-        mode: PlaybackMode = PlaybackMode.Direct,
-        subtitleTypeIndex: Int? = null,
-        subtitleTracks: List<PlayableSubtitleTrack> = emptyList(),
-    ) = VideoPlayRequest(
-        media = PlaybackMediaRef.Movie(7),
-        title = "Heat",
-        posterUrl = null,
-        mimeType = "video/x-matroska",
-        mode = mode,
-        audioTypeIndex = null,
-        subtitleTypeIndex = subtitleTypeIndex,
-        subtitleTracks = subtitleTracks,
-        resumeAtSec = resumeAtSec,
-        durationSec = 7200.0,
-        chapters = chapters,
-    )
 
     private val upNextEpisode = UpNextEpisode(
         id = 901,
@@ -152,37 +127,36 @@ class VideoPlayerScreenTest {
         resumable = false,
     )
 
-    /** An episode with one to follow, two hours long like the movie so the tick helpers serve both. */
-    private fun episodeRequest(resumable: Boolean = false, durationSec: Double? = 7200.0) = playRequest().copy(
-        media = PlaybackMediaRef.Episode(900),
+    private fun episodeRequest(
+        resumable: Boolean = false,
+        durationSec: Double? = 7200.0,
+    ) = testVideoPlayRequest(media = PlaybackMediaRef.Episode(900)).copy(
         title = "Severance · S1 E3 · In Perpetuity",
         durationSec = durationSec,
         episode = EpisodeContext(seasonNumber = 1, upNext = upNextEpisode.copy(resumable = resumable)),
     )
 
-    /** What the host prepares for the hand-off: the next episode at its saved position, no prompt. */
-    private val nextRequest = playRequest(resumeAtSec = 600.0).copy(
+    private val nextRequest = testVideoPlayRequest(resumeAtSec = 600.0).copy(
         media = PlaybackMediaRef.Episode(901),
         title = "Severance · S1 E4 · The You You Are",
         episode = EpisodeContext(seasonNumber = 1),
         promptForResume = false,
     )
 
-    /** A wire list whose ordinal 1 is a bitmap stream an HLS source cannot serve. */
+    /** Ordinal 1 is a bitmap stream an HLS source cannot serve. */
     private fun mixedSubtitleTracks() = listOf(
         PlayableSubtitleTrack(label = "English"),
         PlayableSubtitleTrack(label = "English · PGS"),
         PlayableSubtitleTrack(label = "Spanish"),
     )
 
-    /** Three chapters, one with the blank title real file metadata produces. */
     private fun chapterFixture() = listOf(
         PlaybackChapter(title = "Opening Credits", startTimeSec = 0.0),
         PlaybackChapter(title = "", startTimeSec = 600.0),
         PlaybackChapter(title = "The Heist", startTimeSec = 1800.0),
     )
 
-    private fun setContent(request: VideoPlayRequest = playRequest()) {
+    private fun setContent(request: VideoPlayRequest = testVideoPlayRequest()) {
         engine = FakeVideoPlayerEngine()
         currentRequest = request
         engineRequests.clear()
@@ -220,7 +194,6 @@ class VideoPlayerScreenTest {
                     prepared += next
                     prepareUpNext(next)
                 },
-                // The host mounts the next screen; here the hand-off ends this one.
                 onAdvance = { next ->
                     advanced += next
                     open = false
@@ -230,7 +203,7 @@ class VideoPlayerScreenTest {
         composeRule.waitForIdle()
     }
 
-    private fun setRestorableContent(request: VideoPlayRequest = playRequest()) {
+    private fun setRestorableContent(request: VideoPlayRequest = testVideoPlayRequest()) {
         savedRequests.clear()
         closes = 0
         failProgressSaves = false
@@ -268,7 +241,6 @@ class VideoPlayerScreenTest {
         composeRule.waitForIdle()
     }
 
-    /** The screen as both hosts mount it: under the test's lifecycle and network locals, while [open]. */
     @Composable
     private fun PlayerHost(
         engineFactory: (VideoPlayRequest) -> VideoPlayerEngine,
@@ -314,7 +286,6 @@ class VideoPlayerScreenTest {
         }
     }
 
-    /** A room at [playhead], told to follow it for the [generation]th time. */
     private fun roomAt(playhead: RoomPlayhead?, generation: Long, notice: RoomNotice? = null, startPlaying: Boolean = true) =
         PlayerRoom(
             playhead = playhead,
@@ -326,13 +297,15 @@ class VideoPlayerScreenTest {
             onPlaybackStarted = { roomStarts += it },
         )
 
-    /** The room's player, joined where the room is: playing at 100 s unless said otherwise. */
     private fun setRoomContent(playhead: RoomPlayhead? = RoomPlayhead(false, 100.0, atMs = 0), startPlaying: Boolean = true) {
         roomClockMs = 0L
         roomReports.clear()
         roomStarts.clear()
         room = roomAt(playhead, generation = 1, startPlaying = startPlaying)
-        setContent(playRequest(resumeAtSec = playhead?.positionSec).copy(watchRoomId = 7, promptForResume = false))
+        setContent(
+            testVideoPlayRequest(resumeAtSec = playhead?.positionSec)
+                .copy(watchRoomId = 7, promptForResume = false),
+        )
     }
 
     private fun startPlaying() {
@@ -372,10 +345,6 @@ class VideoPlayerScreenTest {
         composeRule.waitForIdle()
     }
 
-    /**
-     * What the engine emits under HLS for [mixedSubtitleTracks] with the bitmap track streamed:
-     * a `sub:` row per wire track, every one selectable.
-     */
     private fun emitHlsSubtitleRows() {
         engine.subtitleTypeIndices["sub:0"] = 0
         engine.subtitleTypeIndices["sub:1"] = 1
@@ -417,7 +386,7 @@ class VideoPlayerScreenTest {
         composeRule.waitUntil(timeoutMillis = 5_000) { savedRequests.size >= expected }
     }
 
-    /** Delivers realistic one-second ticks, the cadence a real engine accrues played time from. */
+    /** One-second ticks: the cadence a real engine accrues played time from. */
     private fun playThrough(fromSec: Int, toSec: Int, durationSec: Double = 7200.0) {
         (fromSec..toSec).forEach { position ->
             engine.emit(VideoPlayerEvent.Time(position.toDouble(), durationSec))
@@ -425,10 +394,7 @@ class VideoPlayerScreenTest {
         composeRule.waitForIdle()
     }
 
-    /**
-     * Key events land on the focused node, so a menu opens by walking focus onto its button —
-     * Right through whichever of the optional buttons this request and engine put in the row.
-     */
+    // Keys land on the focused node, so a menu opens by walking focus Right onto its button.
     private fun openPlayerMenu(buttonTag: String) {
         composeRule.onNodeWithTag("movie_play_pause")
             .performKeyInput { pressKey(Key.DirectionRight) }
@@ -475,9 +441,8 @@ class VideoPlayerScreenTest {
 
     @Test
     fun resumePromptGatesStartAndResumeStartsAtThePosition() {
-        setContent(playRequest(resumeAtSec = 900.0))
+        setContent(testVideoPlayRequest(resumeAtSec = 900.0))
 
-        // No decision, no playback — and the prompt owns focus.
         assertEquals(emptyList<String>(), engine.playbackCommands)
         composeRule.onNodeWithText("Resume from 15:00?").assertExists()
         val resume = composeRule.onNodeWithTag("movie_resume")
@@ -495,7 +460,7 @@ class VideoPlayerScreenTest {
 
     @Test
     fun startOverStartsFromTheBeginning() {
-        setContent(playRequest(resumeAtSec = 900.0))
+        setContent(testVideoPlayRequest(resumeAtSec = 900.0))
 
         composeRule.onNodeWithTag("movie_resume")
             .performKeyInput { pressKey(Key.DirectionDown) }
@@ -542,7 +507,7 @@ class VideoPlayerScreenTest {
 
     @Test
     fun playingIntentResumeChoiceAndPositionRestoreWithAutoplay() {
-        setRestorableContent(playRequest(resumeAtSec = 900.0))
+        setRestorableContent(testVideoPlayRequest(resumeAtSec = 900.0))
         composeRule.onNodeWithTag("movie_resume")
             .performKeyInput { pressKey(Key.DirectionCenter) }
         startPlaying()
@@ -565,7 +530,7 @@ class VideoPlayerScreenTest {
 
     @Test
     fun backDuringTheResumePromptLeavesThePlayer() {
-        setContent(playRequest(resumeAtSec = 900.0))
+        setContent(testVideoPlayRequest(resumeAtSec = 900.0))
 
         composeRule.pressBack()
 
@@ -641,7 +606,7 @@ class VideoPlayerScreenTest {
         )
     }
 
-    // --- in a watch room (section 11.10.2) ---
+    // §11.10.2
 
     @Test
     fun aRoomFixesTheTracksAndSavesNoProgress() {
@@ -693,13 +658,11 @@ class VideoPlayerScreenTest {
         composeRule.waitForIdle()
         val joined = engine.playbackCommands.toList()
 
-        // A second on, the room is where this player is: nothing to do.
         roomClockMs = 1_000
         room = roomAt(RoomPlayhead(false, 101.5, atMs = 1_000), generation = 2)
         composeRule.waitForIdle()
         assertEquals(joined + "play", engine.playbackCommands)
 
-        // Someone jumped to an hour in and paused there.
         room = roomAt(RoomPlayhead(true, 3_600.0, atMs = 1_000), generation = 3)
         composeRule.waitForIdle()
         assertEquals(joined + listOf("play", "seek:3600.0", "pause"), engine.playbackCommands)
@@ -753,8 +716,6 @@ class VideoPlayerScreenTest {
         assertEquals(listOf("start:null:true", "pause", "seek:120.0", "play"), engine.playbackCommands)
     }
 
-    // Two quick system Forwards add up on the seek bar, as two key presses do, though the
-    // player has not reported either landing yet.
     @Test
     fun theSystemsRelativeSeeksAddUpOnTheSeekBar() {
         setContent()
@@ -768,11 +729,9 @@ class VideoPlayerScreenTest {
         assertEquals(listOf("start:null:true", "seek:115.0", "seek:130.0"), engine.playbackCommands)
     }
 
-    // A system Forward while the resume question is up does nothing, and nothing of it is kept:
-    // the next one, before the first tick, starts from the saved position.
     @Test
     fun aSystemSeekDroppedAtTheResumeQuestionLeavesNothingBehind() {
-        setContent(playRequest(resumeAtSec = 900.0))
+        setContent(testVideoPlayRequest(resumeAtSec = 900.0))
         engine.emit(VideoPlayerEvent.SessionSeekBy(15.0))
         composeRule.waitForIdle()
         assertEquals(emptyList<String>(), engine.playbackCommands)
@@ -785,7 +744,6 @@ class VideoPlayerScreenTest {
         assertEquals(listOf("start:900.0:true", "seek:915.0"), engine.playbackCommands)
     }
 
-    // Dropped while a menu is open; minutes later the next one starts from where playback is.
     @Test
     fun aSystemSeekDroppedUnderAMenuLeavesNothingBehind() {
         setContent()
@@ -873,7 +831,6 @@ class VideoPlayerScreenTest {
 
         openPlayerMenu("movie_audio")
 
-        // Entry focus lands on the selected row; selection is not dismissal.
         composeRule.onNodeWithTag("movie_track_1:0").assertIsFocused()
         composeRule.onNodeWithTag("movie_track_1:0")
             .performKeyInput { pressKey(Key.DirectionDown) }
@@ -890,12 +847,8 @@ class VideoPlayerScreenTest {
         composeRule.onNodeWithTag("movie_audio").assertIsFocused()
     }
 
-    /**
-     * Gone, not merely flagged: a covered control left in the semantics tree keeps TalkBack for
-     * TV's cursor parked on the button that opened the menu, because the menu's entry row is
-     * composed already focused and Compose sends no TYPE_VIEW_FOCUSED for a node it never saw
-     * unfocused (design system section 9.3).
-     */
+    // §9.3: a covered control left in the tree keeps TalkBack's cursor on the opening button;
+    // the menu's entry row is composed focused, so Compose sends no TYPE_VIEW_FOCUSED.
     @Test
     fun theControlsBehindAMenuLeaveTheSemanticsTree() {
         setContent()
@@ -904,7 +857,6 @@ class VideoPlayerScreenTest {
 
         openPlayerMenu("movie_subtitles")
 
-        // The chrome keeps its own tag, outside the clear, but nothing under it survives.
         composeRule.onNodeWithTag("movie_chrome").assertExists()
         composeRule.onNodeWithTag("movie_subtitles").assertDoesNotExist()
         composeRule.onNodeWithTag("movie_play_pause").assertDoesNotExist()
@@ -925,7 +877,6 @@ class VideoPlayerScreenTest {
 
         openPlayerMenu("movie_subtitles")
 
-        // Nothing selected, so entry focus is the "None" row.
         val none = composeRule.onNodeWithTag("movie_track_none")
         none.assertIsFocused()
         none.performKeyInput { pressKey(Key.DirectionCenter) }
@@ -937,7 +888,7 @@ class VideoPlayerScreenTest {
     @Test
     fun anImageBasedSubtitleRowUnderHlsIsSelectedAndActivatable() {
         setContent(
-            playRequest(
+            testVideoPlayRequest(
                 mode = PlaybackMode.Remux,
                 subtitleTypeIndex = 1,
                 subtitleTracks = mixedSubtitleTracks(),
@@ -948,7 +899,6 @@ class VideoPlayerScreenTest {
 
         openPlayerMenu("movie_subtitles")
 
-        // Entry focus lands on the streamed choice, and it is an ordinary row.
         val streamed = composeRule.onNodeWithTag("movie_track_sub:1")
         streamed.assertIsFocused()
         streamed.assertIsSelected()
@@ -963,7 +913,7 @@ class VideoPlayerScreenTest {
     @Test
     fun selectingAnotherTrackUnderHlsReplacesTheBitmapChoice() {
         setContent(
-            playRequest(
+            testVideoPlayRequest(
                 mode = PlaybackMode.Remux,
                 subtitleTypeIndex = 1,
                 subtitleTracks = mixedSubtitleTracks(),
@@ -979,7 +929,6 @@ class VideoPlayerScreenTest {
             .performKeyInput { pressKey(Key.DirectionCenter) }
         composeRule.waitForIdle()
 
-        // An explicit new choice wins: the persisted request now carries the text ordinal.
         assertTrue("subtitle:sub:0" in engine.playbackCommands)
         assertEquals(0, requireNotNull(currentRequest).subtitleTypeIndex)
     }
@@ -1017,7 +966,6 @@ class VideoPlayerScreenTest {
 
         openPlayerMenu("movie_quality")
 
-        // Entry focus lands on the current mode; selection is not dismissal.
         composeRule.onNodeWithTag("movie_track_Direct").assertIsFocused()
         composeRule.onNodeWithTag("movie_track_Direct")
             .performKeyInput { pressKey(Key.DirectionDown) }
@@ -1027,11 +975,9 @@ class VideoPlayerScreenTest {
 
         assertTrue("quality:Remux" in engine.playbackCommands)
         composeRule.onNodeWithTag("movie_track_menu").assertExists()
-        // The press asks; it does not decide. Nothing is persisted until the engine says so.
         assertEquals(emptyList<PlaybackMode>(), requestedModes)
         assertEquals(PlaybackMode.Direct, requireNotNull(currentRequest).mode)
 
-        // The selected mark is engine truth: it moves when the new session's options arrive.
         emitQualityOptions(selectedId = "Remux")
         composeRule.onNodeWithTag("movie_track_Remux").assertIsSelected()
         composeRule.onNodeWithTag("movie_track_Direct").assertIsNotSelected()
@@ -1053,15 +999,9 @@ class VideoPlayerScreenTest {
         composeRule.onNodeWithTag("movie_track_menu").assertDoesNotExist()
         composeRule.onNodeWithTag("movie_quality").assertIsFocused()
 
-        composeRule.runOnUiThread {
-            lifecycleOwner.registry.currentState = Lifecycle.State.CREATED
-        }
-        composeRule.waitForIdle()
+        lifecycleOwner.moveTo(composeRule, Lifecycle.State.CREATED)
         engine = FakeVideoPlayerEngine()
-        composeRule.runOnUiThread {
-            lifecycleOwner.registry.currentState = Lifecycle.State.RESUMED
-        }
-        composeRule.waitForIdle()
+        lifecycleOwner.moveTo(composeRule, Lifecycle.State.RESUMED)
         assertEquals(PlaybackMode.Direct, engineRequests.last().mode)
     }
 
@@ -1094,7 +1034,7 @@ class VideoPlayerScreenTest {
 
     @Test
     fun aSingleChapterShowsNoChaptersButton() {
-        setContent(playRequest(chapters = chapterFixture().take(1)))
+        setContent(testVideoPlayRequest(chapters = chapterFixture().take(1)))
         startPlaying()
 
         composeRule.onNodeWithTag("movie_chapters").assertDoesNotExist()
@@ -1102,10 +1042,9 @@ class VideoPlayerScreenTest {
 
     @Test
     fun chaptersButtonIsRequestDrivenAndPresentBeforeTheEngineReportsTracks() {
-        setContent(playRequest(chapters = chapterFixture()))
+        setContent(testVideoPlayRequest(chapters = chapterFixture()))
         startPlaying()
 
-        // Unlike the track buttons, which wait for TracksChanged.
         composeRule.onNodeWithTag("movie_chapters").assertExists()
         composeRule.onNodeWithTag("movie_audio").assertDoesNotExist()
         composeRule.onNodeWithTag("movie_subtitles").assertDoesNotExist()
@@ -1113,9 +1052,8 @@ class VideoPlayerScreenTest {
 
     @Test
     fun chapterMenuOpensOnTheCurrentChapterWithSpokenLabelsAndFallbackNames() {
-        setContent(playRequest(chapters = chapterFixture()))
+        setContent(testVideoPlayRequest(chapters = chapterFixture()))
         startPlaying()
-        // Inside the second chapter, whose title is blank.
         engine.emit(VideoPlayerEvent.Time(currentSec = 700.0, durationSec = 7200.0))
         composeRule.waitForIdle()
 
@@ -1124,7 +1062,6 @@ class VideoPlayerScreenTest {
         val current = composeRule.onNodeWithTag("movie_chapter_1")
         current.assertIsFocused()
         current.assertIsSelected()
-        // Spoken words, not a timecode, and no repeated title for the blank chapter.
         current.assertContentDescriptionEquals("Chapter 2 of 3, starts at 10 minutes")
         composeRule.onNodeWithTag("movie_chapter_2")
             .assertContentDescriptionEquals("Chapter 3 of 3, The Heist, starts at 30 minutes")
@@ -1132,7 +1069,7 @@ class VideoPlayerScreenTest {
 
     @Test
     fun chapterSelectionSeeksDismissesAndRestoresFocusToTheChaptersButton() {
-        setContent(playRequest(chapters = chapterFixture()))
+        setContent(testVideoPlayRequest(chapters = chapterFixture()))
         startPlaying()
 
         openPlayerMenu("movie_chapters")
@@ -1143,31 +1080,25 @@ class VideoPlayerScreenTest {
             .performKeyInput { pressKey(Key.DirectionCenter) }
         composeRule.waitForIdle()
 
-        // A chapter pick is a jump, so unlike a track pick it dismisses.
         assertTrue("seek:600.0" in engine.playbackCommands)
         composeRule.onNodeWithTag("movie_chapter_menu").assertDoesNotExist()
         composeRule.onNodeWithTag("movie_chapters").assertIsFocused()
     }
 
-    /** A real file's chapter list: long enough that the menu scrolls. */
     private fun longChapterFixture() = List(24) { index ->
         PlaybackChapter(title = "Chapter title ${index + 1}", startTimeSec = index * 300.0)
     }
 
-    /** The engine's position tick while playing, which the open chapter menu follows. */
     private fun tick(currentSec: Double) {
         engine.emit(VideoPlayerEvent.Time(currentSec = currentSec, durationSec = 7200.0))
         composeRule.waitForIdle()
     }
 
-    /**
-     * On the Shield the chapter menu showed no focused row, Up from Done left it for the player's
-     * Back button, and taps on rows did nothing. Unlike the track menus it recomposes on every
-     * position tick, so this drives it while the playhead moves.
-     */
+    // Unlike the track menus this one recomposes on every position tick; on the Shield that
+    // lost the focused row and the clicks.
     @Test
     fun theChapterMenuKeepsFocusAndTakesClicksWhileThePlayheadMoves() {
-        setContent(playRequest(chapters = longChapterFixture()))
+        setContent(testVideoPlayRequest(chapters = longChapterFixture()))
         startPlaying()
         tick(3_100.0)
 
@@ -1179,7 +1110,6 @@ class VideoPlayerScreenTest {
         }
         composeRule.onNodeWithTag("movie_chapter_10").assertIsFocused()
 
-        // Walk to Done past the playhead's row, ticking all the way.
         for (index in 10 until 23) {
             composeRule.onNodeWithTag("movie_chapter_$index").performKeyInput { pressKey(Key.DirectionDown) }
             position += 0.5
@@ -1196,22 +1126,17 @@ class VideoPlayerScreenTest {
         composeRule.onNodeWithTag("movie_chapter_menu").assertExists()
         assertEquals(0, closes)
 
-        // A tap, not a key: the rows must take touch input as the track menus' rows do.
         composeRule.onNodeWithTag("movie_chapter_20").performClick()
         composeRule.waitForIdle()
         assertTrue("seek:6000.0" in engine.playbackCommands)
         composeRule.onNodeWithTag("movie_chapter_menu").assertDoesNotExist()
     }
 
-    /**
-     * A touch puts the app in touch mode, where the menu's clickable rows cannot take focus, so
-     * the menu opens with nothing focused. The remote's first key then searches the whole screen:
-     * it found the player's Back button under the scrim, and Select closed the player — what the
-     * Shield showed when its menus were opened with taps.
-     */
+    // A touch enters touch mode, so the menu opens with nothing focused and the remote's first
+    // key searched the whole screen, landing on the player's Back button under the scrim.
     @Test
     fun theRemoteStaysInsideAMenuThatATouchOpened() {
-        setContent(playRequest(chapters = chapterFixture()))
+        setContent(testVideoPlayRequest(chapters = chapterFixture()))
         startPlaying()
 
         tapThroughTheWindow("movie_chapters")
@@ -1230,10 +1155,7 @@ class VideoPlayerScreenTest {
         assertTrue("seek:0.0" in engine.playbackCommands)
     }
 
-    /**
-     * A tap injected into the window like a real one, which puts the app in touch mode; the
-     * compose test's own touch input does not.
-     */
+    /** Injected through the window so the app enters touch mode; compose's own input doesn't. */
     private fun tapThroughTheWindow(tag: String) {
         val center = composeRule.onNodeWithTag(tag).fetchSemanticsNode().boundsInWindow.center
         val origin = IntArray(2)
@@ -1253,7 +1175,7 @@ class VideoPlayerScreenTest {
 
     @Test
     fun backDismissesTheChapterMenuWithoutSeeking() {
-        setContent(playRequest(chapters = chapterFixture()))
+        setContent(testVideoPlayRequest(chapters = chapterFixture()))
         startPlaying()
 
         openPlayerMenu("movie_chapters")
@@ -1266,7 +1188,7 @@ class VideoPlayerScreenTest {
 
     @Test
     fun aPlaybackErrorDismissesAnOpenMenuSoRetryIsNotHiddenUnderneathIt() {
-        setContent(playRequest(chapters = chapterFixture()))
+        setContent(testVideoPlayRequest(chapters = chapterFixture()))
         startPlaying()
         openPlayerMenu("movie_chapters")
 
@@ -1279,7 +1201,7 @@ class VideoPlayerScreenTest {
 
     @Test
     fun mediaTransportKeysAreInertWhileTheChapterMenuIsOpen() {
-        setContent(playRequest(chapters = chapterFixture()))
+        setContent(testVideoPlayRequest(chapters = chapterFixture()))
         startPlaying()
         openPlayerMenu("movie_chapters")
         val commandsBefore = engine.playbackCommands.toList()
@@ -1358,17 +1280,11 @@ class VideoPlayerScreenTest {
         engine.emit(VideoPlayerEvent.Time(currentSec = 600.0, durationSec = 7200.0))
         composeRule.waitForIdle()
 
-        composeRule.runOnUiThread {
-            lifecycleOwner.registry.currentState = Lifecycle.State.CREATED
-        }
-        composeRule.waitForIdle()
+        lifecycleOwner.moveTo(composeRule, Lifecycle.State.CREATED)
         awaitSaveCount(1)
 
         engine = FakeVideoPlayerEngine()
-        composeRule.runOnUiThread {
-            lifecycleOwner.registry.currentState = Lifecycle.State.RESUMED
-        }
-        composeRule.waitForIdle()
+        lifecycleOwner.moveTo(composeRule, Lifecycle.State.RESUMED)
 
         assertEquals(listOf("start:600.0:false"), engine.playbackCommands)
         // ON_PAUSE and ON_STOP both flush the frozen position and collapse into one write; the
@@ -1441,20 +1357,13 @@ class VideoPlayerScreenTest {
         assertEquals(1, oldEngine.surfaceCreateCount)
         val transportBeforeStandby = oldEngine.playbackCommands
 
-        composeRule.runOnUiThread {
-            lifecycleOwner.registry.currentState = Lifecycle.State.CREATED
-        }
-        composeRule.waitForIdle()
+        lifecycleOwner.moveTo(composeRule, Lifecycle.State.CREATED)
         assertTrue(oldEngine.released)
-        // A late system/media command has no path back into a released background engine.
         oldEngine.play()
         assertEquals(transportBeforeStandby, oldEngine.playbackCommands)
 
         engine = FakeVideoPlayerEngine()
-        composeRule.runOnUiThread {
-            lifecycleOwner.registry.currentState = Lifecycle.State.RESUMED
-        }
-        composeRule.waitForIdle()
+        lifecycleOwner.moveTo(composeRule, Lifecycle.State.RESUMED)
 
         assertEquals(
             listOf("hostResumed", "hostPaused"),
@@ -1483,17 +1392,11 @@ class VideoPlayerScreenTest {
         assertEquals(PlaybackMode.Remux, requireNotNull(currentRequest).mode)
         val oldEngine = engine
 
-        composeRule.runOnUiThread {
-            lifecycleOwner.registry.currentState = Lifecycle.State.CREATED
-        }
-        composeRule.waitForIdle()
+        lifecycleOwner.moveTo(composeRule, Lifecycle.State.CREATED)
         assertTrue(oldEngine.released)
 
         engine = FakeVideoPlayerEngine()
-        composeRule.runOnUiThread {
-            lifecycleOwner.registry.currentState = Lifecycle.State.RESUMED
-        }
-        composeRule.waitForIdle()
+        lifecycleOwner.moveTo(composeRule, Lifecycle.State.RESUMED)
 
         assertEquals(PlaybackMode.Remux, engineRequests.last().mode)
         assertEquals(listOf("start:600.0:false"), engine.playbackCommands)
@@ -1594,10 +1497,8 @@ class VideoPlayerScreenTest {
 
     @Test
     fun aBitmapSubtitleChoiceSurvivesSavedStateRecreationUnderHls() {
-        // The persist path must keep the streamed bitmap ordinal, not launder it into null or
-        // into a text track.
         setRestorableContent(
-            playRequest(
+            testVideoPlayRequest(
                 mode = PlaybackMode.Remux,
                 subtitleTypeIndex = 1,
                 subtitleTracks = mixedSubtitleTracks(),
@@ -1626,17 +1527,11 @@ class VideoPlayerScreenTest {
             .performKeyInput { pressKey(Key.DirectionCenter) }
         val oldEngine = engine
 
-        composeRule.runOnUiThread {
-            lifecycleOwner.registry.currentState = Lifecycle.State.CREATED
-        }
-        composeRule.waitForIdle()
+        lifecycleOwner.moveTo(composeRule, Lifecycle.State.CREATED)
         assertTrue(oldEngine.released)
 
         engine = FakeVideoPlayerEngine()
-        composeRule.runOnUiThread {
-            lifecycleOwner.registry.currentState = Lifecycle.State.RESUMED
-        }
-        composeRule.waitForIdle()
+        lifecycleOwner.moveTo(composeRule, Lifecycle.State.RESUMED)
 
         assertEquals(1, engineRequests.last().audioTypeIndex)
         composeRule.onNodeWithTag("movie_track_menu").assertDoesNotExist()
@@ -1645,7 +1540,7 @@ class VideoPlayerScreenTest {
 
     @Test
     fun aRefusedQualityLeavesPlaybackAndTheSavedRequestAlone() {
-        setContent(playRequest(mode = PlaybackMode.Remux))
+        setContent(testVideoPlayRequest(mode = PlaybackMode.Remux))
         startPlaying()
         emitQualityOptions(selectedId = "Remux")
         openPlayerMenu("movie_quality")
@@ -1658,12 +1553,10 @@ class VideoPlayerScreenTest {
         engine.emit(VideoPlayerEvent.ModeRefused(REFUSAL))
         composeRule.waitForIdle()
 
-        // The refusal is shown in place, politely, without dismissing or seizing focus.
         composeRule.onNodeWithTag("movie_track_refusal").assertExists()
         composeRule.onNodeWithText(REFUSAL).assertExists()
         composeRule.onNodeWithTag("movie_track_menu").assertExists()
         composeRule.onNodeWithTag("movie_track_Direct").assertIsFocused()
-        // What is playing, and what a replacement engine would rebuild, are untouched.
         composeRule.onNodeWithTag("movie_track_Remux").assertIsSelected()
         assertEquals(emptyList<PlaybackMode>(), requestedModes)
         assertEquals(PlaybackMode.Remux, requireNotNull(currentRequest).mode)
@@ -1671,7 +1564,6 @@ class VideoPlayerScreenTest {
         composeRule.pressBack()
         openPlayerMenu("movie_quality")
 
-        // A refusal belongs to the visit that earned it.
         composeRule.onNodeWithTag("movie_track_refusal").assertDoesNotExist()
     }
 
@@ -1707,7 +1599,7 @@ class VideoPlayerScreenTest {
 
     @Test
     fun repeatedBackgroundTripsDoNotRewindTheMovie() {
-        setContent(playRequest(resumeAtSec = 600.0))
+        setContent(testVideoPlayRequest(resumeAtSec = 600.0))
         composeRule.onNodeWithTag("movie_resume").performKeyInput { pressKey(Key.DirectionCenter) }
         composeRule.waitForIdle()
 
@@ -1718,15 +1610,9 @@ class VideoPlayerScreenTest {
         repeat(2) {
             engine.emit(VideoPlayerEvent.Time(currentSec = 900.0, durationSec = 7200.0))
             composeRule.waitForIdle()
-            composeRule.runOnUiThread {
-                lifecycleOwner.registry.currentState = Lifecycle.State.CREATED
-            }
-            composeRule.waitForIdle()
+            lifecycleOwner.moveTo(composeRule, Lifecycle.State.CREATED)
             engine = FakeVideoPlayerEngine()
-            composeRule.runOnUiThread {
-                lifecycleOwner.registry.currentState = Lifecycle.State.RESUMED
-            }
-            composeRule.waitForIdle()
+            lifecycleOwner.moveTo(composeRule, Lifecycle.State.RESUMED)
 
             // This visit's own playhead is not a resume point; rewinding before it again would
             // walk the movie backwards one buffer per Home press.
@@ -1781,7 +1667,7 @@ class VideoPlayerScreenTest {
 
     @Test
     fun mediaTransportKeysAreInertDuringTheResumePrompt() {
-        setContent(playRequest(resumeAtSec = 900.0))
+        setContent(testVideoPlayRequest(resumeAtSec = 900.0))
 
         composeRule.onNodeWithTag("movie_resume").performKeyInput {
             pressKey(Key.MediaPlay)
@@ -1834,7 +1720,6 @@ class VideoPlayerScreenTest {
     }
 
     private companion object {
-        /** The pre-play gate's shape, as the engine hands it back for an in-player Direct pick. */
         const val REFUSAL = "This TV can't play this movie's Dolby TrueHD audio track (English) — " +
             "it has no decoder for it and no compatible sound system is connected."
     }
@@ -1844,14 +1729,11 @@ class VideoPlayerScreenTest {
     /** The card is one cleared node; its status line is read from the unmerged tree. */
     private fun upNextStatus() = composeRule.onNodeWithTag("movie_up_next_status", useUnmergedTree = true)
 
-    /** Plays an episode with a next one up to [toSec], the card's lead being the last 15 s of 7200. */
     private fun playEpisodeTo(toSec: Int, resumable: Boolean = false) {
         setContent(episodeRequest(resumable = resumable))
         startPlaying()
         playThrough(fromSec = toSec - 1, toSec = toSec)
     }
-
-    // --- up next ---
 
     @Test
     fun upNextCardAppearsFifteenSecondsBeforeTheEndTakesFocusAndCounts() {
@@ -1864,16 +1746,13 @@ class VideoPlayerScreenTest {
         upNextCard().assertIsFocused()
         upNextCard().assert(clickActionLabelled("Play now"))
         upNextStatus().assert(hasText("Playing in 15s"))
-        // One cleared node, spoken with the focus it takes; the count is not a live region.
         val announcement = "Up next: season 1, episode 4, The You You Are. Playing in 15 seconds"
         upNextCard().assertContentDescriptionEquals(announcement)
         upNextCard().assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.LiveRegion))
-        // The next episode is prepared once, while the card is up.
         assertEquals(listOf(upNextEpisode), prepared)
 
         playThrough(fromSec = 7186, toSec = 7188)
 
-        // The count falls on the card; the spoken sentence does not follow it.
         upNextStatus().assert(hasText("Playing in 12s"))
         upNextCard().assertContentDescriptionEquals(announcement)
         assertEquals(1, prepared.size)
@@ -1910,7 +1789,6 @@ class VideoPlayerScreenTest {
         val pending = CompletableDeferred<ApiResult<VideoPlayRequest>>()
         setContent(episodeRequest(durationSec = null))
         prepareUpNext = { pending.await() }
-        // The engine never learns the duration: no lead, no card.
         engine.emit(VideoPlayerEvent.Ready(0.0))
         engine.emit(VideoPlayerEvent.IsPlayingChanged(true))
         playThrough(fromSec = 0, toSec = 16, durationSec = 0.0)
@@ -1919,7 +1797,6 @@ class VideoPlayerScreenTest {
         engine.emit(VideoPlayerEvent.Ended)
         composeRule.waitForIdle()
 
-        // The ended frame is held under the card while the next episode prepares.
         upNextCard().assertIsFocused()
         upNextStatus().assert(hasText("Loading next episode…"))
         upNextCard().assertContentDescriptionEquals(
@@ -1946,7 +1823,6 @@ class VideoPlayerScreenTest {
 
         engine.emit(VideoPlayerEvent.Ended)
         composeRule.waitForIdle()
-        // A press while the request is still out spends nothing.
         upNextCard().performKeyInput { pressKey(Key.DirectionCenter) }
         composeRule.waitForIdle()
         assertTrue(advanced.isEmpty())
@@ -2095,21 +1971,14 @@ class VideoPlayerScreenTest {
         playEpisodeTo(7185)
         upNextStatus().assert(hasText("Playing in 15s"))
 
-        composeRule.runOnUiThread {
-            lifecycleOwner.registry.currentState = Lifecycle.State.CREATED
-        }
-        composeRule.waitForIdle()
+        lifecycleOwner.moveTo(composeRule, Lifecycle.State.CREATED)
         assertTrue(engine.released)
 
         engine = FakeVideoPlayerEngine()
-        composeRule.runOnUiThread {
-            lifecycleOwner.registry.currentState = Lifecycle.State.RESUMED
-        }
-        composeRule.waitForIdle()
+        lifecycleOwner.moveTo(composeRule, Lifecycle.State.RESUMED)
         engine.emit(VideoPlayerEvent.Ready(7200.0))
         composeRule.waitForIdle()
 
-        // Rebuilt paused at the same second: the card returns with the same count and focus.
         assertEquals(listOf("start:7185.0:false"), engine.playbackCommands)
         upNextCard().assertIsFocused()
         upNextStatus().assert(hasText("Playing in 15s"))
@@ -2131,11 +2000,9 @@ class VideoPlayerScreenTest {
         assertTrue(prepared.isEmpty())
     }
 
-    // --- resume skip ---
-
     @Test
     fun aRequestThatSkipsThePromptStartsAtTheSavedPosition() {
-        setContent(playRequest(resumeAtSec = 600.0).copy(promptForResume = false))
+        setContent(testVideoPlayRequest(resumeAtSec = 600.0).copy(promptForResume = false))
 
         composeRule.onAllNodesWithTag("movie_resume_prompt").assertCountEquals(0)
         assertEquals(listOf("start:600.0:true"), engine.playbackCommands)
@@ -2143,8 +2010,6 @@ class VideoPlayerScreenTest {
         composeRule.onNodeWithTag("movie_play_pause").assertIsFocused()
     }
 
-    // The keys are disabled on the error surface; the system's media controls must be too, or
-    // a remote's Play would move the whole room while this TV shows Retry.
     @Test
     fun theSystemsControlsDoNothingOnTheErrorSurface() {
         setRoomContent()
@@ -2162,8 +2027,6 @@ class VideoPlayerScreenTest {
         assertTrue(roomReports.isEmpty())
     }
 
-    // A recovery prepared at the room's position from when it began; half a minute later the
-    // room is further on. Leaving Buffering catches up instead of waiting for the next event.
     @Test
     fun aPlayerLeavingBufferingCatchesUpWithTheRoom() {
         setRoomContent()

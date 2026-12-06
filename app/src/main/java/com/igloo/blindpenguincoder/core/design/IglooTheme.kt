@@ -19,10 +19,7 @@ val LocalIglooColors = staticCompositionLocalOf { IglooDarkColors }
 val LocalIglooDimens = staticCompositionLocalOf { iglooDimens(UiScale.Standard) }
 val LocalIglooTypography = staticCompositionLocalOf { iglooTypography(UiScale.Standard.factor) }
 
-/**
- * System font scale is honored but bounded. See docs/design-system.md section 12.1 for why
- * this clamp exists and when it should be revisited.
- */
+/** §12.1 explains this clamp and when to revisit it. */
 private const val MIN_FONT_SCALE = 0.85f
 private const val MAX_FONT_SCALE = 1.30f
 
@@ -80,10 +77,7 @@ fun IglooTheme(
     )
 }
 
-/**
- * Overscan inset for chrome and text. Full-bleed content (backdrops, the player surface)
- * deliberately does not use this — see docs/design-system.md section 2.5.
- */
+/** Full-bleed content (backdrops, the player surface) deliberately skips this (§2.5). */
 @Composable
 fun Modifier.iglooSafeArea(): Modifier {
     val layout = IglooTheme.layout
@@ -95,10 +89,7 @@ fun Modifier.iglooSafeArea(): Modifier {
     )
 }
 
-/**
- * Scales a genuinely one-off dimension. A dimension used in two or more files belongs in
- * [IglooDimens] and in docs/design-system.md instead.
- */
+/** One-off dimensions only; one used in two or more files belongs in [IglooDimens]. */
 @Composable
 @ReadOnlyComposable
 fun Dp.scaled(): Dp = (value * LocalIglooDimens.current.scale).roundToInt().dp

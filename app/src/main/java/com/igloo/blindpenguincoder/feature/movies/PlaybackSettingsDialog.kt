@@ -15,13 +15,7 @@ import com.igloo.blindpenguincoder.core.ui.IglooRadioRow
 import com.igloo.blindpenguincoder.core.ui.IglooText
 import com.igloo.blindpenguincoder.data.model.PlaybackMode
 
-/**
- * The Playback Settings modal (section 11.4.1): three flat radio lists — quality/mode, audio
- * track, subtitles — over a pinned explanation line, on the [IglooListDialog] shell.
- *
- * Selection is not dismissal: OK on a row updates state and keeps focus where it is, so the
- * user can hear the explanation change and keep adjusting. Only Back and Done leave.
- */
+/** §11.4.1. Selection is not dismissal: OK keeps focus so the user hears the explanation. */
 @Composable
 internal fun PlaybackSettingsDialog(
     settings: PlaybackSettingsUi,
@@ -35,17 +29,14 @@ internal fun PlaybackSettingsDialog(
         title = "Playback Settings",
         paneTitle = "Playback settings",
         rowCount = rowCount,
-        // Entry focus lands on the selected mode row — it always exists, the modes are static.
         entryIndex = settings.modes.indexOfFirst { it.mode == settings.selectedMode }
             .coerceAtLeast(0),
         onDismiss = onDismiss,
         testTag = "playback_settings_dialog",
         doneTestTag = "playback_settings_done",
         footer = {
-            // cardForeground, not mutedForeground, for the same reason as the confirm dialog's
-            // body: this is prose the user must read to decide. Polite live region: it changes
-            // only on a deliberate OK press, and the consequence of the choice is exactly what
-            // the radio state alone cannot tell a TalkBack user.
+            // Polite live region: the consequence of an OK press is exactly what the radio state
+            // alone cannot tell a TalkBack user.
             IglooText(
                 text = settings.explanation,
                 style = IglooTheme.typography.bodyMedium,
@@ -65,7 +56,6 @@ internal fun PlaybackSettingsDialog(
                 onSelect = { onSelectMode(option.mode) },
                 modifier = Modifier
                     .rowFocus(row++)
-                    // The wire id ("1080p_8mbps") is the stable tag suffix; direct play has none.
                     .testTag("playback_mode_${option.mode.wireId}"),
             )
         }

@@ -12,11 +12,7 @@ import com.igloo.blindpenguincoder.core.design.IglooTheme
 import com.igloo.blindpenguincoder.core.ui.IglooInlineError
 import com.igloo.blindpenguincoder.core.ui.pinnedSideways
 
-/**
- * A failed progress save's card: why, and a Retry that re-sends the snapshot. Polite, because the
- * surface around it keeps working and nothing waits on it. [modifier] places the card;
- * [retryModifier] wires the button's focus and tag.
- */
+/** Polite: the surface around it keeps working and nothing waits on it. */
 @Composable
 internal fun ProgressSyncRetry(
     message: String,
@@ -35,7 +31,6 @@ internal fun ProgressSyncRetry(
     )
 }
 
-/** The details headers' retry stop, with pinned sides and explicit vertical focus targets. */
 @Composable
 internal fun DetailsProgressSyncRetry(
     message: String,
@@ -45,6 +40,7 @@ internal fun DetailsProgressSyncRetry(
     downRequester: FocusRequester?,
     onFocusChanged: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
+    tagPrefix: String = "details_",
 ) {
     ProgressSyncRetry(
         message = message,
@@ -53,7 +49,7 @@ internal fun DetailsProgressSyncRetry(
             .focusRequester(requester)
             .pinnedSideways(up = upRequester, down = downRequester)
             .onFocusChanged { onFocusChanged(it.isFocused) }
-            .testTag("details_progress_retry"),
-        modifier = modifier.testTag("details_progress_error"),
+            .testTag("${tagPrefix}progress_retry"),
+        modifier = modifier.testTag("${tagPrefix}progress_error"),
     )
 }

@@ -19,30 +19,19 @@ import androidx.compose.ui.test.requestFocus
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.igloo.blindpenguincoder.AnimationScaleRule
 import com.igloo.blindpenguincoder.TestIglooApp
-import com.igloo.blindpenguincoder.core.design.IglooTheme
-import com.igloo.blindpenguincoder.core.ui.IglooRailState
-import com.igloo.blindpenguincoder.feature.home.HomeHeroState
-import com.igloo.blindpenguincoder.feature.home.HomeUiState
 import com.igloo.blindpenguincoder.feature.shared.DetailsState
 import com.igloo.blindpenguincoder.pressBack
-import com.igloo.blindpenguincoder.testContinueMovies
+import com.igloo.blindpenguincoder.setIglooContent
 import com.igloo.blindpenguincoder.testHomeMovies
+import com.igloo.blindpenguincoder.testHomeState
 import com.igloo.blindpenguincoder.testMovieDetails
 import com.igloo.blindpenguincoder.testPlaybackSettings
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/**
- * The Playback Settings dialog's contract through the real host wiring (section 11.4.1): the
- * More menu's item opens it with focus on the selected mode row, OK selects without dismissing
- * and the explanation follows, image-based subtitle rows are selectable in every mode, and Back
- * or Done dismisses with focus restored to the More trigger —
- * never escaping the card while it is up.
- *
- * Assertions are semantics-based, not announcement-based, so a Shield with TalkBack on cannot
- * flake them.
- */
+// §11.4.1. Semantics-based, not announcement-based, so a Shield with TalkBack on cannot flake
+// them.
 @RunWith(AndroidJUnit4::class)
 class PlaybackSettingsDialogTest {
 
@@ -55,7 +44,6 @@ class PlaybackSettingsDialogTest {
     private var detailsState by mutableStateOf(MovieDetailsUiState())
     private var selection = PlaybackSelection()
 
-    /** Selections repaint through the real mapping, exactly as the view model republishes. */
     private fun repaint() {
         detailsState = loadedState()
     }
@@ -70,48 +58,41 @@ class PlaybackSettingsDialogTest {
     private fun setShellContent() {
         selection = PlaybackSelection()
         detailsState = loadedState()
-        composeRule.setContent {
-            IglooTheme {
-                TestIglooApp(
-                    home = HomeUiState(
-                        hero = HomeHeroState.Hidden,
-                        continueWatching = IglooRailState.Loaded(testContinueMovies),
-                        latestMovies = IglooRailState.Loaded(testHomeMovies),
-                    ),
-                    details = detailsState,
-                    detailsActions = MovieDetailsActions.Library(
-                        onToggleWatched = {},
-                        onToggleLike = {},
-                        onSelectPlaybackMode = {
-                            selection = selection.copy(mode = it)
-                            repaint()
-                        },
-                        onSelectAudioTrack = {
-                            selection = selection.copy(audioStreamId = it)
-                            repaint()
-                        },
-                        onSelectSubtitle = {
-                            selection = selection.copy(
-                                subtitle = it?.let(SubtitleChoice::Track) ?: SubtitleChoice.Off,
-                            )
-                            repaint()
-                        },
-                        onRetry = {},
-                    ),
-                    onMovieSelected = {},
-                    onCloseDetails = {
-                        detailsState = detailsState.copy(
-                            openMovieId = null,
-                            details = DetailsState.Loading,
-                        )
+        composeRule.setIglooContent {
+            TestIglooApp(
+                home = testHomeState(latestMovies = testHomeMovies),
+                details = detailsState,
+                detailsActions = MovieDetailsActions.Library(
+                    onToggleWatched = {},
+                    onToggleLike = {},
+                    onSelectPlaybackMode = {
+                        selection = selection.copy(mode = it)
+                        repaint()
                     },
-                )
-            }
+                    onSelectAudioTrack = {
+                        selection = selection.copy(audioStreamId = it)
+                        repaint()
+                    },
+                    onSelectSubtitle = {
+                        selection = selection.copy(
+                            subtitle = it?.let(SubtitleChoice::Track) ?: SubtitleChoice.Off,
+                        )
+                        repaint()
+                    },
+                    onRetry = {},
+                ),
+                onMovieSelected = {},
+                onCloseDetails = {
+                    detailsState = detailsState.copy(
+                        openMovieId = null,
+                        details = DetailsState.Loading,
+                    )
+                },
+            )
         }
         composeRule.waitForIdle()
     }
 
-    /** More trigger → OK opens the menu → OK on its first item opens the dialog. */
     private fun openDialog() {
         composeRule.onNodeWithTag("details_more").requestFocus()
         composeRule.onNodeWithTag("details_more")
@@ -121,7 +102,6 @@ class PlaybackSettingsDialogTest {
         composeRule.waitForIdle()
     }
 
-    /** Key events route through the focus system; the dialog node is just the injection root. */
     private fun press(key: Key, times: Int = 1) {
         composeRule.onNodeWithTag("playback_settings_dialog")
             .performKeyInput { repeat(times) { pressKey(key) } }
@@ -260,8 +240,6 @@ class PlaybackSettingsDialogTest {
 
         openDialog()
 
-        // Session-only lives in the (simulated) view model, so the dialog reopens on the kept
-        // choice — and entry focus follows the selection, not the first row.
         composeRule.onNodeWithTag("playback_mode_remux").assertIsFocused().assertIsSelected()
     }
 

@@ -31,18 +31,7 @@ import com.igloo.blindpenguincoder.feature.shared.DetailChip
 import com.igloo.blindpenguincoder.feature.shared.FactsSection
 import com.igloo.blindpenguincoder.feature.shared.TrackRowRequesters
 
-/**
- * Everything below the album hero: the artists row, the disc-grouped track list, and the facts
- * panel (docs/design-system.md section 11.5.1). All of it sits past the backdrop's fade, on the
- * token canvas, so nothing here carries the section 3.2 over-media treatment. Sections with
- * nothing to show are skipped rather than rendering empty shells.
- *
- * The track rows are section 11.5's three-action rows, hand-wired end to end: every row's
- * three controls know the row above and below in their own column, the first row's up is the
- * artist chips when they are actionable or the hero's last-focused action, and the last row's
- * down is the facts panel. [artistRequesters] is empty while the chips are display-only.
- * Emits its sections as siblings into the caller's column ([MusicDetailsBody]'s).
- */
+// §11.5.1
 @Composable
 internal fun AlbumDetailsSections(
     album: AlbumDetailsUi,
@@ -51,20 +40,14 @@ internal fun AlbumDetailsSections(
     trackRequesters: List<TrackRowRequesters>,
     factsRequester: FocusRequester,
     upFromBelow: FocusRequester?,
-    /** The flat row whose Play launched the player, so closing it lands back on that Play. */
     playReturnRow: Int?,
     playReturnRequester: FocusRequester,
     onOpenMusician: ((Long) -> Unit)?,
     onPlayTrack: (Int) -> Unit,
     onToggleLike: (Long) -> Unit,
     onOpenMore: (Int, Rect) -> Unit,
-    /**
-     * The overscan inset, applied per section (the movie sections' contract) so a future rail
-     * can bleed past it while the prose stays inside it.
-     */
     contentInset: PaddingValues,
 ) {
-    // Up from the rows re-enters the chips on the one last focused, else the hero action.
     var lastFocusedArtist by remember(artistRequesters) { mutableStateOf(artistRequesters.firstOrNull()) }
     val upFromRows = lastFocusedArtist ?: upFromBelow
     if (album.artists.isNotEmpty()) {
@@ -80,8 +63,6 @@ internal fun AlbumDetailsSections(
     }
     MusicDetailsTrackList(
         heading = "Track List",
-        // Web parity: an album whose scan produced no tracks says so rather than rendering a
-        // bare heading.
         emptyText = "No tracks in this album",
         isEmpty = album.discs.isEmpty(),
         likes = likes,
@@ -100,8 +81,8 @@ internal fun AlbumDetailsSections(
         var rowIndex = 0
         album.discs.forEach { disc ->
             if (album.hasMultipleDiscs) {
-                // Plain text a TV screen reader never reaches; the disc is folded into its
-                // first row's spoken sentence at mapping time.
+                // A TV screen reader never reaches this; the disc is folded into its first row at
+                // mapping time.
                 IglooText(
                     text = "Disc ${disc.disc}",
                     style = IglooTheme.typography.label,
@@ -126,15 +107,7 @@ internal fun AlbumDetailsSections(
     )
 }
 
-/**
- * The credited artists. With a musician screen to open — [requesters] is non-empty exactly then
- * — each is a Ghost button that opens it, chained left to right with the row's edges pinned.
- * Otherwise they are display-only chips, prose wearing chip styling: a control that announces
- * an action and does nothing is worse than none, and the names still reach a screen reader
- * through the hero stop's sentence and the facts panel's Artist row.
- */
-// Foundation 1.11 still marks FlowRow experimental; using it here keeps wrapping measurement
-// inside Compose instead of maintaining a custom layout for one chip group.
+// Display-only chips when [requesters] is empty: a control that does nothing is worse than none.
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ArtistsSection(

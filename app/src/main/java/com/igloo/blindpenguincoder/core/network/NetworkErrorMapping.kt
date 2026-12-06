@@ -8,11 +8,7 @@ import java.net.SocketTimeoutException
 import java.security.cert.CertificateException
 import javax.net.ssl.SSLException
 
-/**
- * Maps a transport failure onto [AppError]. Engines wrap the real cause, so the
- * whole chain is inspected. Timeouts are checked first: [HttpRequestTimeoutException]
- * and [ConnectTimeoutException] are themselves [IOException]s.
- */
+/** Timeouts first: [HttpRequestTimeoutException] and [ConnectTimeoutException] are IOExceptions. */
 internal fun Throwable.toTransportError(): AppError {
     val causes = causeChain().toList()
     return when {
@@ -23,7 +19,6 @@ internal fun Throwable.toTransportError(): AppError {
     }
 }
 
-/** This throwable and its causes, outermost first, bounded so a self-referencing chain ends. */
 internal fun Throwable.causeChain(): Sequence<Throwable> =
     generateSequence(this) { it.cause }.take(MAX_CAUSE_DEPTH)
 

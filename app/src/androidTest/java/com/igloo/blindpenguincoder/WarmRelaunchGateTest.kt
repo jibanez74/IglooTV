@@ -15,15 +15,8 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/**
- * A launch is a new Activity, and only that (design-system section 11.1.2).
- *
- * `SessionManager` is a process singleton, so backing out of Igloo leaves the session published
- * while the Activity dies, and the next launcher press composes a new Activity over it. That used
- * to render the signed-in shell — and fetch its user-scoped rails — for a whole round-trip before
- * the PIN gate came back. Two consecutive `ActivityScenario.launch` calls in one process are
- * exactly that relaunch; `recreate()` is the configuration change, which must not re-ask.
- */
+// §11.1.2. `SessionManager` is a process singleton, so two `ActivityScenario.launch` calls are a
+// warm relaunch; `recreate()` is the configuration change, which must not re-ask.
 @RunWith(AndroidJUnit4::class)
 class WarmRelaunchGateTest {
 
@@ -35,11 +28,7 @@ class WarmRelaunchGateTest {
     @After
     fun tearDown() = server.close()
 
-    /**
-     * The plain outcome. It cannot catch the regression on its own — by the time the gate is up
-     * the shell has already been replaced, so the negative below passed against the broken build
-     * too. [theHomeRailsAreNotFetchedWhileTheGateIsUp] is what pins the ordering.
-     */
+    // Passes against the broken build too; [theHomeRailsAreNotFetchedWhileTheGateIsUp] pins it.
     @Test
     fun aRelaunchWithTheProcessAliveOpensTheGate() {
         seedPinProtectedProfile(server.apiBaseUrl)
@@ -54,11 +43,6 @@ class WarmRelaunchGateTest {
         }
     }
 
-    /**
-     * The sharp one: the rails are what the user actually saw load, and a shell that composes for
-     * even one frame fires all four before the gate replaces it. Verified to fail against the
-     * build without the fix.
-     */
     @Test
     fun theHomeRailsAreNotFetchedWhileTheGateIsUp() {
         seedPinProtectedProfile(server.apiBaseUrl)
@@ -74,10 +58,6 @@ class WarmRelaunchGateTest {
         }
     }
 
-    /**
-     * A font scale, ui mode or locale change recreates the Activity with a saved bundle. That is
-     * not a resumed token, and ejecting whoever is watching onto the keypad would be wrong.
-     */
     @Test
     fun aConfigurationChangeDoesNotReAskForThePin() {
         seedPinProtectedProfile(server.apiBaseUrl)
@@ -96,7 +76,6 @@ class WarmRelaunchGateTest {
         }
     }
 
-    /** Takes a launch all the way through the keypad, then lets that Activity go. */
     private fun signInThroughTheGate() {
         ActivityScenario.launch(MainActivity::class.java).use { enterThePin() }
     }
@@ -108,11 +87,7 @@ class WarmRelaunchGateTest {
         composeRule.awaitContentDescription("Signed in as Jose")
     }
 
-    /**
-     * Bounds-filtered for the same reason [awaitScreen] filters: a closed `ActivityScenario`
-     * leaves its nodes attached for a while, still `isPlaced` but with empty window bounds, and
-     * an unfiltered query would find the shell from the previous launch and fail these assertions.
-     */
+    // Bounds-filtered as in [awaitScreen]: a closed scenario's nodes linger with empty bounds.
     private fun displayedNodesWithContentDescription(description: String) =
         composeRule.onAllNodesWithContentDescription(description)
             .fetchSemanticsNodes()
@@ -125,7 +100,6 @@ class WarmRelaunchGateTest {
 
 }
 
-/** The four home rails, whose loads are the visible symptom of a shell composing too early. */
 private val RAILS = listOf(
     "/continue-watching",
     "/movies/latest",

@@ -16,10 +16,6 @@ import androidx.compose.ui.test.requestFocus
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.igloo.blindpenguincoder.AnimationScaleRule
 import com.igloo.blindpenguincoder.TestIglooApp
-import com.igloo.blindpenguincoder.core.design.IglooTheme
-import com.igloo.blindpenguincoder.core.ui.IglooRailState
-import com.igloo.blindpenguincoder.feature.home.HomeHeroState
-import com.igloo.blindpenguincoder.feature.home.HomeUiState
 import com.igloo.blindpenguincoder.feature.music.AlbumDetailsUiState
 import com.igloo.blindpenguincoder.feature.shared.DetailsState
 import com.igloo.blindpenguincoder.focusAndPress
@@ -27,22 +23,17 @@ import com.igloo.blindpenguincoder.playback.media3.FakeMusicPlayerEngine
 import com.igloo.blindpenguincoder.playback.model.MusicPlayRequest
 import com.igloo.blindpenguincoder.playback.model.MusicQueueSource
 import com.igloo.blindpenguincoder.pressBack
+import com.igloo.blindpenguincoder.setIglooContent
 import com.igloo.blindpenguincoder.testAlbumDetails
 import com.igloo.blindpenguincoder.testAlbums
-import com.igloo.blindpenguincoder.testContinueMovies
+import com.igloo.blindpenguincoder.testHomeState
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/**
- * The music player in the album overlay's one player slot (design-system.md sections 6.3 and
- * 11.8): Play Album maps the loaded details into the player synchronously, the album screen
- * underneath leaves TalkBack traversal for the player's lifetime, Back belongs to the player
- * while it is up and closing restores focus to Play Album, and an overlay close underneath —
- * a profile switch, a session revalidation — takes the player and its audio with it.
- */
+// §6.3, §11.8
 @RunWith(AndroidJUnit4::class)
 class MusicPlayerOverlayFocusTest {
 
@@ -60,32 +51,25 @@ class MusicPlayerOverlayFocusTest {
         albumDetailsState = AlbumDetailsUiState()
         engines.clear()
         engineRequests.clear()
-        composeRule.setContent {
-            IglooTheme {
-                TestIglooApp(
-                    // Hero hidden so the rails own the pane's entry anchor: this suite's
-                    // subject is the round trip between the album overlay and its player.
-                    home = HomeUiState(
-                        hero = HomeHeroState.Hidden,
-                        continueWatching = IglooRailState.Loaded(testContinueMovies),
-                        latestAlbums = IglooRailState.Loaded(testAlbums),
-                    ),
-                    albumDetails = albumDetailsState,
-                    onAlbumSelected = { albumId ->
-                        albumDetailsState = AlbumDetailsUiState(
-                            openAlbumId = albumId,
-                            details = DetailsState.Loaded(testAlbumDetails(id = albumId)),
-                        )
-                    },
-                    onCloseDetails = {
-                        albumDetailsState = AlbumDetailsUiState()
-                    },
-                    musicPlayerEngineFactory = { _, request ->
-                        engineRequests += request
-                        FakeMusicPlayerEngine().also { engines += it }
-                    },
-                )
-            }
+        composeRule.setIglooContent {
+            TestIglooApp(
+                // Hero hidden so the rails own the pane's entry anchor.
+                home = testHomeState(latestAlbums = testAlbums),
+                albumDetails = albumDetailsState,
+                onAlbumSelected = { albumId ->
+                    albumDetailsState = AlbumDetailsUiState(
+                        openAlbumId = albumId,
+                        details = DetailsState.Loaded(testAlbumDetails(id = albumId)),
+                    )
+                },
+                onCloseDetails = {
+                    albumDetailsState = AlbumDetailsUiState()
+                },
+                musicPlayerEngineFactory = { _, request ->
+                    engineRequests += request
+                    FakeMusicPlayerEngine().also { engines += it }
+                },
+            )
         }
         composeRule.waitForIdle()
     }
@@ -93,7 +77,7 @@ class MusicPlayerOverlayFocusTest {
     private fun openAlbumCard() = composeRule.focusAndPress("album_card_11")
 
     private fun pressPlayAlbum() {
-        // Entry focus already anchors on Play Album (section 11.5.1).
+        // §11.5.1
         val play = composeRule.onNodeWithTag("album_play")
         play.assertIsFocused()
         play.performKeyInput { pressKey(Key.DirectionCenter) }
@@ -111,7 +95,6 @@ class MusicPlayerOverlayFocusTest {
         composeRule.onNodeWithTag("music_play_pause").assertIsFocused()
         assertEquals(1, engines.size)
         assertEquals(listOf("start:0:0.0:true"), engines.single().playbackCommands)
-        // The press mapped the details already on screen: disc-then-track order, no fetch.
         val request = engineRequests.single()
         assertEquals(MusicQueueSource.Album(albumId = 11, title = "Help!"), request.source)
         assertEquals(0, request.startIndex)
@@ -119,7 +102,6 @@ class MusicPlayerOverlayFocusTest {
             listOf("Yesterday", "Ticket to Ride", "Act Naturally"),
             request.tracks.map { it.title },
         )
-        // The album's artist and cover ride on every entry, so the chrome needs no lookup.
         assertEquals("The Beatles", request.tracks.first().artistName)
         assertEquals("Help!", request.tracks.first().albumTitle)
     }
@@ -200,8 +182,6 @@ class MusicPlayerOverlayFocusTest {
 
         composeRule.pressBack()
 
-        // The host's own Back handlers stayed silent while the player was up: one press closed
-        // only the player, its engine is torn down, and focus is back on Play Album.
         composeRule.onNodeWithTag("music_player").assertDoesNotExist()
         assertTrue(engines.single().released)
         composeRule.onNodeWithTag("album_details").assertExists()
@@ -209,7 +189,6 @@ class MusicPlayerOverlayFocusTest {
 
         composeRule.pressBack()
 
-        // The next press is the album overlay's, landing back on the card that opened it.
         composeRule.onNodeWithTag("album_details").assertDoesNotExist()
         composeRule.onNodeWithTag("album_card_11").assertIsFocused()
     }
@@ -220,8 +199,6 @@ class MusicPlayerOverlayFocusTest {
         openAlbumCard()
         pressPlayAlbum()
 
-        // A profile switch or session revalidation closes the overlay out from under the
-        // player; stop-on-exit means the audio goes too.
         composeRule.runOnUiThread { albumDetailsState = AlbumDetailsUiState() }
         composeRule.waitForIdle()
 

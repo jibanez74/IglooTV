@@ -81,38 +81,28 @@ import com.igloo.blindpenguincoder.playback.model.PlaybackMediaRef
 import com.igloo.blindpenguincoder.playback.model.RoomPlayhead
 import com.igloo.blindpenguincoder.playback.model.VideoPlayRequest
 
-/**
- * Poster-less movies for shell-level tests: the placeholder path renders deterministically
- * with no network or image decoding involved.
- */
+// Image-less fixtures throughout: the placeholder and glyph paths render with no network.
 internal val testHomeMovies = listOf(
     PosterItem(id = 1, title = "Heat", year = 1995, posterUrl = null),
     PosterItem(id = 2, title = "Arrival", year = 2016, posterUrl = null),
     PosterItem(id = 3, title = "Ran", year = 1985, posterUrl = null),
 )
 
-/** Poster-less shows exercise the TV glyph and optional year without network reads. */
 internal val testHomeShows = listOf(
     PosterItem(id = 40, title = "Severance", year = 2022, posterUrl = null),
     PosterItem(id = 12, title = "Friends", year = 1994, posterUrl = null),
     PosterItem(id = 7, title = "Untitled Show", year = null, posterUrl = null),
 )
 
-/**
- * Poster-less like the rail fixtures, and long enough to fill several rows at every
- * `gridColumns` value so the grid's paging and focus contracts have somewhere to travel.
- */
 internal val testMovieGridItems = (1L..40L).map { id ->
     PosterItem(id = id, title = "Movie $id", year = 1980 + id, posterUrl = null)
 }
 
-/** Two genres cover selected-vs-not and give the chip row a d-pad path to travel. */
 internal val testGenres = listOf(
     LibraryGenre(id = 7, tag = "Action", count = 26),
     LibraryGenre(id = 9, tag = "Drama", count = 14),
 )
 
-/** No-op actions for either library pane. */
 internal val inertLibraryActions = LibraryActions(
     onRefresh = {},
     onRetryFirstPage = {},
@@ -124,7 +114,6 @@ internal val inertLibraryActions = LibraryActions(
     onToggleSort = {},
 )
 
-/** Poster-less shows, long enough to fill several rows at every `gridColumns` value. */
 internal val testShowGridItems = (1L..40L).map { id ->
     PosterItem(id = id, title = "Show $id", year = 2000 + id, posterUrl = null)
 }
@@ -135,10 +124,6 @@ internal val testShowGenres = listOf(
     LibraryGenre(id = 9, tag = "Drama", count = 1),
 )
 
-/**
- * A library pane that has loaded its first page and has more to come. [kind] picks the fixture
- * items and genres, and the strip the pane's source offers: Movies has Liked, TV Shows does not.
- */
 internal fun testLibraryState(
     kind: LibraryKind = LibraryKind.Movies,
     grid: IglooRailState<PosterItem> = IglooRailState.Loaded(
@@ -198,7 +183,6 @@ internal val testContinueMovies: List<HomeContinueItem> = listOf(
     ),
 )
 
-/** Poster-less like the movies: the TV glyph fallback needs no network. */
 internal val testContinueEpisode = HomeContinueItem.Episode(
     episodeId = 900,
     showTitle = "Severance",
@@ -209,24 +193,20 @@ internal val testContinueEpisode = HomeContinueItem.Episode(
     progressDescription = "42 minutes remaining",
 )
 
-/** The rail as the server would send it with an episode in progress: most recent first. */
 internal val testContinueItems: List<HomeContinueItem> = listOf(testContinueEpisode) + testContinueMovies
 
-/** Cover-less for the same reason: the Music glyph fallback needs no network. */
 internal val testAlbums = listOf(
     AlbumCardUi(id = 11, title = "Help!", subtitle = "The Beatles", coverUrl = null),
     AlbumCardUi(id = 12, title = "1984", subtitle = "Van Halen", coverUrl = null),
     AlbumCardUi(id = 13, title = "Tribalistas", subtitle = "Tribalistas", coverUrl = null),
 )
 
-/** Poster-less for the same reason; ratings span the badge's three tiers. */
 internal val testTheaterMovies = listOf(
     HomeTheaterMovie(id = 21, title = "Heat 2", year = "2026", posterUrl = null, rating = 7.9),
     HomeTheaterMovie(id = 22, title = "The Odyssey", year = "2026", posterUrl = null, rating = 5.1),
     HomeTheaterMovie(id = 23, title = "Unrated", year = null, posterUrl = null, rating = null),
 )
 
-/** Backdrop-less on purpose: the card-surface fallback renders with no image loading. */
 internal val testHero = HomeHero(
     kind = HomeHeroKind.Movie,
     id = 1,
@@ -240,7 +220,6 @@ internal val testHero = HomeHero(
     metadataDescription = "Rated 8.2 out of 10, R, 1995, 2 hours and 50 minutes",
 )
 
-/** The hero's second page; backdrop-less like [testHero], so nothing waits on an image. */
 internal val testShowHero = HomeHero(
     kind = HomeHeroKind.Show,
     id = 40,
@@ -254,7 +233,6 @@ internal val testShowHero = HomeHero(
     metadataDescription = "Rated 8.4 out of 10, TV-MA, 2022, 2 seasons",
 )
 
-/** The hero's lead page: an episode in progress, whose press resumes it; backdrop-less too. */
 internal val testContinueHero = HomeHero(
     kind = HomeHeroKind.Continue,
     id = 900,
@@ -270,7 +248,6 @@ internal val testContinueHero = HomeHero(
     resumeLabel = "Resume Slow Horses S1 E3",
 )
 
-/** No-op actions for shells whose details overlay is closed. */
 internal val inertDetailsActions = MovieDetailsActions.Library(
     onToggleWatched = {},
     onToggleLike = {},
@@ -280,10 +257,6 @@ internal val inertDetailsActions = MovieDetailsActions.Library(
     onRetry = {},
 )
 
-/**
- * The movie player wiring for shells that never press Play: no request ever launches, saves
- * succeed silently, and the factory hands out an inert fake so no decoder is touched.
- */
 @Composable
 internal fun rememberInertVideoPlayerViewModel(): VideoPlayerViewModel = remember {
     VideoPlayerViewModel(
@@ -298,11 +271,7 @@ internal val fakeVideoPlayerEngineFactory: (Context, VideoPlayRequest) -> VideoP
 internal val fakeMusicPlayerEngineFactory: (Context, MusicPlayRequest) -> MusicPlayerEngine =
     { _, request -> FakeMusicPlayerEngine(request.tracks.map { it.durationSec }) }
 
-/**
- * The Playback Settings dialog through the real mapping, so fixture labels and resolution rules
- * cannot drift from production. Two audio tracks (the default first), a text subtitle and an
- * image-based one — every row kind the dialog renders.
- */
+// Through the real mapping, so fixture labels and resolution rules cannot drift from production.
 internal fun testPlaybackSettings(
     selection: PlaybackSelection = PlaybackSelection(),
 ): PlaybackSettingsUi = playbackSettingsUi(
@@ -351,7 +320,6 @@ private fun testSubtitle(
     isDefault = false,
 )
 
-/** Image-less again: every artwork path falls back to a glyph, so nothing hits the network. */
 internal fun testMovieDetails(
     id: Long = 1,
     title: String = "Heat",
@@ -375,7 +343,7 @@ internal fun testMovieDetails(
     ratingBadge = ratingBadgeSpec(8.2),
     certification = "R",
     mediaBadges = listOf("4K", "HDR10", "5.1", "CC"),
-    runtimeText = "2h 50m",
+    runtimeMinutes = 170,
     releaseDateText = "December 15, 1995",
     genresLine = "Crime · Drama",
     overview = "Obsessive master thief Neil McCauley leads a top-notch crew.",
@@ -391,15 +359,10 @@ internal fun testMovieDetails(
     progress = progress,
     watched = watched,
     liked = liked,
-    metadataDescription = "Rated 8.2 out of 10, R, 4K, HDR10, 5.1 surround sound, " +
-        "subtitles available, 2 hours and 50 minutes, released December 15, 1995",
     playbackSettings = playbackSettings,
 )
 
-/**
- * The in-theaters page's render model (section 11.4.2): the same shape from a TMDB record, so
- * everything the library fills from its own reads is absent and the hero's action is a trailer.
- */
+// §11.4.2
 internal fun testTheaterMovieDetails(
     heroTrailer: ExtraVideoUi? = testExtraVideos.first(),
 ) = testMovieDetails(
@@ -419,17 +382,10 @@ internal fun testTheaterMovieDetails(
         revenue = "$187,436,818",
         status = "Released",
     ),
-    metadataDescription = "Rated 8.2 out of 10, R, 2 hours and 50 minutes, " +
-        "released December 15, 1995",
     heroTrailer = heroTrailer,
     playbackSettings = null,
 )
 
-/**
- * Cover-less for the glyph fallback; two discs so the disc headers and the folded "Disc N."
- * sentences render; the spoken strings are pinned literals, so an a11y assertion reads exactly
- * what the mapping contract promises.
- */
 internal fun testAlbumDetails(
     id: Long = 11,
 ) = AlbumDetailsUi(
@@ -523,7 +479,6 @@ internal val testCast = listOf(
     CastMemberUi(id = 103, name = "Val Kilmer", character = "Chris Shiherlis", photoUrl = null),
 )
 
-/** A show page's cast: the show rail carries each credit's episode count. */
 internal val testShowCast = listOf(
     CastMemberUi(
         id = 101,
@@ -552,7 +507,6 @@ internal fun testSeason(number: Long, episodes: Long): SeasonUi {
     )
 }
 
-/** Two numbered seasons and the specials, last, as the server orders them. */
 internal val testSeasons = listOf(testSeason(1, 3), testSeason(2, 2), testSeason(0, 1))
 
 internal fun testEpisode(
@@ -600,7 +554,6 @@ internal val testPlayTarget = PlayTargetUi(
     actionLabel = "Resume",
 )
 
-/** Image-less like the movie fixtures: every artwork path falls back to a glyph. */
 internal fun testShowDetails(
     id: Long = 40,
     seasons: List<SeasonUi> = testSeasons,
@@ -630,7 +583,6 @@ internal fun testShowDetails(
     ),
 )
 
-/** An open show page on its first season, loaded. */
 internal fun testShowDetailsState(
     details: DetailsState<ShowDetailsUi> = DetailsState.Loaded(testShowDetails()),
     selectedSeason: Long? = 1,
@@ -655,7 +607,6 @@ internal val inertShowDetailsActions = ShowDetailsActions(
     onSetEpisodeWatched = { _, _ -> },
 )
 
-/** An album-page row: index gutter, genre subtitle, no album to go to, the album's artist. */
 internal fun testAlbumTrackRow(
     id: Long,
     indexText: String,
@@ -676,7 +627,6 @@ internal fun testAlbumTrackRow(
     spokenInfo = spokenInfo,
 )
 
-/** Thumb-less musicians, enough to fill several rows at every `gridColumns` value. */
 internal val testMusicians = (1L..30L).map { id ->
     MusicianCardUi(
         id = id,
@@ -687,15 +637,12 @@ internal val testMusicians = (1L..30L).map { id ->
     )
 }
 
-/** Cover-less albums for the Albums tab; ids offset so they never collide with the rail's. */
+/** Ids offset so they never collide with the rail's. */
 internal val testMusicAlbums = (1L..30L).map { id ->
     AlbumCardUi(id = 100 + id, title = "Album $id", subtitle = "Musician $id", coverUrl = null)
 }
 
-/**
- * Five library rows through the real mapping, in server order: a `#` bucket first, then an
- * A bucket with two rows (so the fold lands on exactly one), then B and C.
- */
+// Server order: a `#` bucket, an A bucket with two rows (so the fold lands on one), then B and C.
 internal val testLibraryTracks = listOf(
     testLibraryTrack(id = 901, title = "1999"),
     testLibraryTrack(id = 902, title = "Abbey Road"),
@@ -722,7 +669,6 @@ internal fun testLibraryTrack(
     musicianName = SqlNullString(if (musicianId != null) "The Beatles" else "", valid = musicianId != null),
 )
 
-/** Every tab loaded with more to come, the Musicians tab selected. */
 internal fun testMusicState(
     tab: MusicTab = MusicTab.Musicians,
     musicians: PagedState<MusicianCardUi> = PagedState(IglooRailState.Loaded(testMusicians), total = 60),
@@ -751,10 +697,6 @@ internal val inertMusicActions = MusicActions(
     onToggleLike = {},
 )
 
-/**
- * Thumb-less for the glyph fallback; two albums and three tracks so the chain has a rail and
- * rows to walk; the spoken strings are pinned literals of the mapping contract.
- */
 internal fun testMusicianDetails(
     id: Long = 4,
 ) = MusicianDetailsUi(
@@ -817,10 +759,7 @@ internal fun testMusicianDetails(
         "Genres: Rock, Pop.",
 )
 
-/**
- * A poster-less, avatar-less watch room; the spoken sentence is a pinned literal of the mapping
- * contract. Room 1 is the signed-in profile's own and overflows the avatar stack.
- */
+// Room 1 is the signed-in profile's own and overflows the avatar stack.
 internal fun testWatchRoom(id: Long): WatchRoomUi {
     val own = id == 1L
     val names = if (own) listOf("Jose", "Maria", "Jorge", "Ana") else listOf("Maria", "Jose")
@@ -843,10 +782,8 @@ internal fun testWatchRoom(id: Long): WatchRoomUi {
     )
 }
 
-/** Enough rooms for three rows at two columns, and a scroll at one. */
 internal val testWatchRooms = (1L..5L).map(::testWatchRoom)
 
-/** The Watch Rooms pane with its list loaded. */
 internal fun testWatchRoomsState(
     rooms: IglooRailState<WatchRoomUi> = IglooRailState.Loaded(testWatchRooms),
     refreshing: Boolean = false,
@@ -861,15 +798,10 @@ internal fun testWatchRoomsState(
     reconcileGeneration = reconcileGeneration,
 )
 
-/** The settings line a test room and the Watch Together presets share. */
 private const val TEST_ROOM_SETTINGS_LINE = "Original quality — audio adjusted · English · 5.1 surround · Subtitles off"
 
 internal val inertWatchRoomsActions = WatchRoomsActions(onShown = {}, onRefresh = {})
 
-/**
- * Room 1's own screen: the signed-in profile hosts it, with Maria in it too. Its request is what
- * Watch hands the player, minus where the room is.
- */
 internal fun testWatchRoomPage(isOwner: Boolean = true) = WatchRoomPageUi(
     id = 1,
     title = "Movie 1",
@@ -898,10 +830,6 @@ internal fun testWatchRoomPage(isOwner: Boolean = true) = WatchRoomPageUi(
     ),
 )
 
-/**
- * Room 1, open and live: [playhead] says where it is (paused at 0 unless given), and
- * [connected] who is in it — the signed-in profile and Maria by default.
- */
 internal fun testWatchRoomState(
     page: WatchRoomPageUi? = testWatchRoomPage(),
     playhead: RoomPlayhead? = RoomPlayhead(paused = true, positionSec = 0.0, atMs = 0),
@@ -919,7 +847,6 @@ internal fun testWatchRoomState(
     confirmingClose = confirmingClose,
 )
 
-/** No room open: the shell's resting state. */
 internal val closedWatchRoomState = WatchRoomUiState(sync = WatchRoomSync(selfId = 1))
 
 internal val inertWatchRoomActions = WatchRoomActions(
@@ -945,7 +872,6 @@ internal val inertWatchRoomActions = WatchRoomActions(
 
 internal val inertWatchTogetherActions = WatchTogetherActions(onToggle = {}, onCreate = {}, onRetry = {}, onDismiss = {})
 
-/** Watch Together over movie 1, Maria and Ana to invite. */
 internal fun testWatchTogetherState(
     people: IglooRailState<RoomMemberUi> = IglooRailState.Loaded(
         listOf(

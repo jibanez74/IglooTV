@@ -33,23 +33,7 @@ import com.igloo.blindpenguincoder.core.ui.overMediaPill
 import com.igloo.blindpenguincoder.core.ui.rememberArtworkState
 import com.igloo.blindpenguincoder.feature.shared.FadeClampedText
 
-/**
- * One episode in the show page's season rail (docs/design-system.md section 11.4.3): the 16:9
- * still at `wideCardWidth` carrying the focus treatment, a progress bar on its bottom edge while
- * the episode has a position worth resuming and a check once it is watched; below it the title
- * ("1. Pilot"), one ellipsized metadata line, and the overview clamped to three lines with the
- * overview's fade.
- *
- * Focus, press and announcement are the poster card's (`mediaCardInteraction`): the whole card
- * is one focus target and one node speaking [EpisodeUi.description], which carries everything
- * drawn, and [onClick] plays the episode — the action TalkBack offers is "Play 1. Pilot". A held
- * Center opens the card's menu through [onOpenMenu] with the card's bounds to anchor it; TalkBack
- * gets that menu's one choice as a custom action on the same node, "Mark watched" or "Mark
- * unwatched", through [onToggleWatched].
- *
- * The check's pill takes the section 3.2 black ground only over a decoded still; over the glyph
- * fallback it sits on the token pair instead.
- */
+// §11.4.3
 @Composable
 internal fun EpisodeCard(
     episode: EpisodeUi,
@@ -86,8 +70,7 @@ internal fun EpisodeCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(IglooTheme.layout.wideAspect)
-                // focusRing owns the clip, so the muted fill doubles as the image backdrop and
-                // nothing here may clip over it.
+                // focusRing owns the clip, so nothing here may clip over the muted fill.
                 .focusRing(focused = focused, radius = IglooTheme.radius.lg, fill = colors.muted),
             contentAlignment = Alignment.Center,
         ) {
@@ -113,9 +96,7 @@ internal fun EpisodeCard(
                 )
             }
         }
-        // Two lines reserved, not just allowed: a title that wraps must not push its meta line
-        // and overview below the neighbours' (Friends S10 E1 beside E2 at 4K, 2026-10-19). The
-        // rail's rows stay aligned and a short title leaves its second line empty.
+        // Two lines reserved, so a wrapping title doesn't push its row below its neighbours'.
         IglooText(
             text = episode.title,
             style = IglooTheme.typography.bodyLarge,
@@ -132,8 +113,7 @@ internal fun EpisodeCard(
             )
         }
         if (episode.overview != null) {
-            // foreground, not mutedForeground: prose the user came to read has to clear the
-            // section 12 body contrast target.
+            // Not mutedForeground: body prose has to clear the §12 contrast target.
             FadeClampedText(
                 text = episode.overview,
                 color = colors.foreground,
@@ -143,7 +123,6 @@ internal fun EpisodeCard(
     }
 }
 
-/** The watched mark: decorative, because the card's sentence already says "Watched". */
 @Composable
 private fun WatchedCheck(overMedia: Boolean, modifier: Modifier = Modifier) {
     val colors = IglooTheme.colors
@@ -159,8 +138,7 @@ private fun WatchedCheck(overMedia: Boolean, modifier: Modifier = Modifier) {
     }
 }
 
-/** The home hero's card clamp (section 4.1): a rail card must not grow with its synopsis. */
+// §4.1
 private const val EPISODE_OVERVIEW_MAX_LINES = 3
 
-/** Title lines every episode card reserves, so the rail's meta and overview rows line up. */
 private const val EPISODE_TITLE_LINES = 2

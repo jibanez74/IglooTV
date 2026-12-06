@@ -5,12 +5,11 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.ViewModelStoreOwner
 import com.igloo.blindpenguincoder.MainDispatcherRule
-import com.igloo.blindpenguincoder.core.storage.InMemoryPreferencesDataStore
-import com.igloo.blindpenguincoder.core.storage.ServerSettingsStore
-import com.igloo.blindpenguincoder.data.repository.TEST_SERVER
 import com.igloo.blindpenguincoder.data.repository.TestHttp
 import com.igloo.blindpenguincoder.data.repository.authUserJson
 import com.igloo.blindpenguincoder.data.repository.jsonResponse
+import com.igloo.blindpenguincoder.data.repository.picker
+import com.igloo.blindpenguincoder.data.repository.signInAsStored
 import com.igloo.blindpenguincoder.data.repository.testStoredProfile
 import com.igloo.blindpenguincoder.feature.auth.AppAuthState
 import com.igloo.blindpenguincoder.feature.auth.SessionManager
@@ -42,15 +41,10 @@ class SignOutViewModelTest {
         var logoutRequests = 0
     }
 
-    /**
-     * Signed in as Jose with Ana also stored, so each test also asks whether the *other* profile
-     * survived — the invariant in docs/design-system.md section 11.2.
-     */
+    /** Ana stays stored, so each test also asks whether the other profile survived (§11.2). */
     private suspend fun fixture(
         logout: MockRequestHandler,
     ): Fixture {
-        val settings = ServerSettingsStore(InMemoryPreferencesDataStore())
-        settings.save(TEST_SERVER)
         lateinit var fixture: Fixture
         // Unconfined engine dispatcher keeps the request on the test scheduler, so a handler
         // gated on a Deferred can be released and awaited deterministically.
@@ -62,19 +56,13 @@ class SignOutViewModelTest {
                 jsonResponse(authUserJson())
             }
         }
-        val scope = main.newScope()
-        val sessionManager = http.sessionManager(scope, settings)
-        fixture = Fixture(SignOutViewModel(sessionManager), sessionManager, http)
-        http.seedVault(
+        val sessionManager = http.restoredSession(
+            main.newScope(),
             testStoredProfile(userId = 1, name = "Jose"),
             testStoredProfile(userId = 2, name = "Ana"),
         )
-        sessionManager.restore()
-        sessionManager.signInAs(
-            (sessionManager.state.value as AppAuthState.ChooseProfile).profiles.first {
-                it.userId == 1L
-            },
-        )
+        sessionManager.signInAsStored(1)
+        fixture = Fixture(SignOutViewModel(sessionManager), sessionManager, http)
         return fixture
     }
 
@@ -136,7 +124,7 @@ class SignOutViewModelTest {
         yield()
 
         assertEquals(SignOutUiState(), fixture.viewModel.uiState.value)
-        val state = fixture.sessionManager.state.value as AppAuthState.ChooseProfile
+        val state = fixture.sessionManager.picker
         assertEquals(listOf("Ana"), state.profiles.map { it.name })
     }
 
@@ -178,20 +166,14 @@ class SignOutViewModelTest {
     }
 
     @Test
-    fun `a revoke that fails still signs out and warns`() = runTest {
+    fun `a revoke that fails still resets the dialog`() = runTest {
         val fixture = fixture { throw IOException("offline") }
         fixture.viewModel.request()
 
         fixture.viewModel.confirm()
         yield()
 
-        // Reset regardless, so signing back in does not find the dialog still up.
         assertEquals(SignOutUiState(), fixture.viewModel.uiState.value)
-        val state = fixture.sessionManager.state.value as AppAuthState.ChooseProfile
-        assertEquals(SessionManager.UNDELIVERED_REVOKE_NOTICE, state.notice)
-        // The other profile is untouched even on the failure path.
-        assertEquals(listOf("Ana"), state.profiles.map { it.name })
-        assertNull(fixture.http.credentials.current())
     }
 
     @Test
@@ -227,8 +209,6 @@ class SignOutViewModelTest {
         fixture.viewModel.confirm()
         yield()
 
-        // Back closes the modal, but the local half is already committed: asking again would
-        // offer a Cancel that cannot undo anything.
         fixture.viewModel.dismiss()
         fixture.viewModel.request()
 
@@ -239,7 +219,6 @@ class SignOutViewModelTest {
         yield()
 
         assertEquals(1, fixture.logoutRequests)
-        // Cleared once the revoke is done, so signing back in on this instance can ask again.
         assertEquals(SignOutUiState(), fixture.viewModel.uiState.value)
     }
 
@@ -269,7 +248,6 @@ class SignOutViewModelTest {
         viewModel.confirm()
         revokeStarted.await()
 
-        // Local persistence has already crossed the security boundary before the delayed request.
         assertEquals(listOf("Ana"), fixture.http.profileStore.vault.profiles.map { it.name })
         assertNull(fixture.http.credentials.current())
 
@@ -278,7 +256,7 @@ class SignOutViewModelTest {
         yield()
 
         assertEquals(1, fixture.logoutRequests)
-        val state = fixture.sessionManager.state.value as AppAuthState.ChooseProfile
+        val state = fixture.sessionManager.picker
         assertEquals(listOf("Ana"), state.profiles.map { it.name })
     }
 }

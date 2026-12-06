@@ -14,7 +14,9 @@ import androidx.media3.datasource.HttpDataSource
 import androidx.media3.datasource.TransferListener
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import com.igloo.blindpenguincoder.ReleaseOnMainRule
 import com.igloo.blindpenguincoder.data.model.PlaybackMode
+import com.igloo.blindpenguincoder.onMain
 import com.igloo.blindpenguincoder.playback.hls.HLS_SEEK_SETTLE_MS
 import com.igloo.blindpenguincoder.playback.hls.HLS_SESSION_LOST_MAX_ATTEMPTS
 import com.igloo.blindpenguincoder.playback.hls.HlsManifestResult
@@ -29,47 +31,37 @@ import com.igloo.blindpenguincoder.playback.model.TrackOption
 import com.igloo.blindpenguincoder.playback.model.TransportCommand
 import com.igloo.blindpenguincoder.playback.model.VideoPlayRequest
 import com.igloo.blindpenguincoder.playback.model.VideoPlayerEvent
+import com.igloo.blindpenguincoder.readOnMain
+import com.igloo.blindpenguincoder.testVideoPlayRequest
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
-import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/**
- * The engine's HLS orchestration on a real ExoPlayer: which choices reach the backend as a new
- * session, which are answered without one, and what happens when a preflight fails. Every URL
- * points at TEST-NET (RFC 5737), which never answers, so a prepared source holds in BUFFERING
- * and no assertion here depends on decoding a frame.
- *
- * The session lifecycle itself is unit-tested in `HlsSessionControllerTest`; what this covers is
- * the engine's side of the seam — the decisions that were previously reachable only by hand.
- */
+// Every URL points at TEST-NET (RFC 5737), which never answers, so a prepared source holds in
+// BUFFERING and no assertion depends on decoding a frame.
 @RunWith(AndroidJUnit4::class)
 class ExoVideoPlayerEngineTest {
 
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val context = instrumentation.targetContext
 
-    private val stopScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
-    private val engines = mutableListOf<VideoPlayerEngine>()
+    @get:Rule
+    val releases = ReleaseOnMainRule()
 
-    @After
-    fun releaseAll() {
-        instrumentation.runOnMainSync {
-            engines.forEach { it.release() }
-            engines.clear()
-        }
-        stopScope.cancel()
+    // Tracked first, so it is cancelled only after every engine has been released.
+    private val stopScope = releases.track({ it.cancel() }) {
+        CoroutineScope(SupervisorJob() + Dispatchers.Main)
     }
 
-    /** [pathPrefix] lets a test put the session assets under the server's real `/api` routes. */
     private class FakeHlsApi(private val pathPrefix: String = "") : HlsSessionApi {
         val fetched = mutableListOf<HlsSessionSpec>()
         val fetchedAtMs = mutableListOf<Long>()
@@ -112,19 +104,12 @@ class ExoVideoPlayerEngineTest {
         ),
         subtitleTypeIndex: Int? = null,
         subtitleTracks: List<PlayableSubtitleTrack> = listOf(PlayableSubtitleTrack(label = "English")),
-    ) = VideoPlayRequest(
-        media = PlaybackMediaRef.Movie(7),
-        title = "Heat",
-        posterUrl = null,
-        mimeType = "video/x-matroska",
+    ) = testVideoPlayRequest(
         mode = mode,
         videoCodec = videoCodec,
-        audioTypeIndex = null,
         subtitleTypeIndex = subtitleTypeIndex,
         audioTracks = audioTracks,
         subtitleTracks = subtitleTracks,
-        resumeAtSec = null,
-        durationSec = 7200.0,
     )
 
     private fun engine(
@@ -133,25 +118,20 @@ class ExoVideoPlayerEngineTest {
         canPlayAudioMime: (String, Int?) -> Boolean = { _, _ -> true },
         canPlayVideoMime: (String) -> Boolean = { true },
         hlsDataSourceFactory: DataSource.Factory = DefaultHttpDataSource.Factory(),
-    ): VideoPlayerEngine {
-        lateinit var built: VideoPlayerEngine
-        instrumentation.runOnMainSync {
-            built = ExoVideoPlayerEngine(
-                context = context,
-                request = request,
-                services = VideoPlaybackServices(
-                    progressiveDataSourceFactory = DefaultHttpDataSource.Factory(),
-                    hlsDataSourceFactory = hlsDataSourceFactory,
-                    directStreamUrl = { "https://203.0.113.1/movies/${it.id}/stream" },
-                    hlsSessionApi = api,
-                    canPlayVideoMime = canPlayVideoMime,
-                    canPlayAudioMime = canPlayAudioMime,
-                    stopScope = stopScope,
-                ),
-            )
-            engines += built
-        }
-        return built
+    ): VideoPlayerEngine = releases.track({ it.release() }) {
+        ExoVideoPlayerEngine(
+            context = context,
+            request = request,
+            services = VideoPlaybackServices(
+                progressiveDataSourceFactory = DefaultHttpDataSource.Factory(),
+                hlsDataSourceFactory = hlsDataSourceFactory,
+                directStreamUrl = { "https://203.0.113.1/movies/${it.id}/stream" },
+                hlsSessionApi = api,
+                canPlayVideoMime = canPlayVideoMime,
+                canPlayAudioMime = canPlayAudioMime,
+                stopScope = stopScope,
+            ),
+        )
     }
 
     private fun VideoPlayerEngine.errors(): List<VideoPlayerEvent.Error> =
@@ -160,20 +140,16 @@ class ExoVideoPlayerEngineTest {
     private fun VideoPlayerEngine.refusals(): List<String> =
         events.replayCache.filterIsInstance<VideoPlayerEvent.ModeRefused>().map { it.message }
 
-    // --- starting a session ---
-
     @Test
     fun aResumeOverHlsRewindsBeforeItsStartButAReconstructionDoesNot() {
-        // A position carried in from the backend lands mid-sentence, so the session starts a
-        // little before it.
+        // A backend resume point lands mid-sentence, so the session starts a little before it.
         val resumeApi = FakeHlsApi()
         val resuming = engine(playRequest(mode = PlaybackMode.Remux), resumeApi)
         onMain { resuming.startPlayback(600.0, initialPlayWhenReady = true, rewindOnResume = true) }
         waitFor("the resume manifest") { resumeApi.fetched.isNotEmpty() }
         assertEquals(590, resumeApi.fetched.single().startSec)
 
-        // A replacement engine already knows this visit's own playhead. Rewinding before it
-        // again is how repeated background trips walk the movie backwards.
+        // A rebuilt engine knows this visit's playhead; rewinding again walks the movie backwards.
         val rebuiltApi = FakeHlsApi()
         val rebuilt = engine(playRequest(mode = PlaybackMode.Remux), rebuiltApi)
         onMain { rebuilt.startPlayback(600.0, initialPlayWhenReady = true, rewindOnResume = false) }
@@ -206,8 +182,6 @@ class ExoVideoPlayerEngineTest {
         assertNull(api.fetched.single().audioTypeIndex)
     }
 
-    // --- seeking against the session's window ---
-
     @Test
     fun onlySeeksOutsideTheProducedWindowRebaseTheSession() {
         val api = FakeHlsApi()
@@ -222,12 +196,10 @@ class ExoVideoPlayerEngineTest {
         instrumentation.waitForIdleSync()
         assertEquals(1, api.fetched.size)
 
-        // Before the session's media exists at all.
         onMain { engine.seekTo(20.0) }
         waitFor("the backwards rebase") { api.fetched.size == 2 }
         assertEquals(20, api.fetched[1].startSec)
 
-        // Far past the playhead: the segments are not produced yet.
         onMain { engine.seekTo(1_000.0) }
         waitFor("the forward rebase") { api.fetched.size == 3 }
         assertEquals(1_000, api.fetched[2].startSec)
@@ -238,7 +210,6 @@ class ExoVideoPlayerEngineTest {
         val api = FakeHlsApi()
         val engine = engine(playRequest(mode = PlaybackMode.Remux).copy(watchRoomId = 7), api)
 
-        // Joining a room mid-movie starts exactly where the room is.
         onMain { engine.startPlayback(600.0, initialPlayWhenReady = false, rewindOnResume = true) }
         waitFor("the room's manifest") { api.fetched.size == 1 }
         assertEquals(600, api.fetched.single().startSec)
@@ -299,8 +270,7 @@ class ExoVideoPlayerEngineTest {
         onMain { engine.seekTo(1_000.0) }
         waitFor("the pending rebase") { api.fetched.size == 2 }
 
-        // Against the frozen source this was another far seek, and a near one was lost when
-        // the pending source replaced it.
+        // A far seek against the frozen source; a near one must not be lost to the pending source.
         onMain { engine.seekTo(1_030.0) }
         preflight.complete(HlsManifestResult.Ready("remux", 1_000.0))
         waitFor("the source prepared at the moved target") {
@@ -349,8 +319,6 @@ class ExoVideoPlayerEngineTest {
         assertEquals(2, api.fetched.size)
     }
 
-    // --- the system's media controls ---
-
     @Test
     fun theSystemsTransportIsHandedToTheScreenOnTheAbsoluteTimeline() {
         val engine = engine()
@@ -371,15 +339,12 @@ class ExoVideoPlayerEngineTest {
             ),
             engine.events.replayCache.filterIsInstance<VideoPlayerEvent.SessionTransport>().map { it.command },
         )
-        // The engine left them to the screen: its intent never dropped to paused.
         assertEquals(
             listOf(true),
             engine.events.replayCache.filterIsInstance<VideoPlayerEvent.PlayWhenReadyChanged>()
                 .map { it.playWhenReady }.distinct(),
         )
     }
-
-    // --- swapping modes ---
 
     @Test
     fun leavingHlsForDirectEndsTheServerSessionAndReturningStartsAFreshOne() {
@@ -396,7 +361,6 @@ class ExoVideoPlayerEngineTest {
         onMain { engine.selectPlaybackMode(PlaybackMode.P1080Mbps8.name) }
         waitFor("the second manifest") { api.fetched.size == 2 }
         assertEquals("1080p_8mbps", api.fetched[1].profileId)
-        // A stopped session is done; the replacement must not reuse its key.
         assertTrue(api.fetched[1].sessionUuid != firstUuid)
     }
 
@@ -512,8 +476,6 @@ class ExoVideoPlayerEngineTest {
         assertTrue(engine.errors().isEmpty())
     }
 
-    // --- refusing rather than substituting ---
-
     @Test
     fun switchingToDirectIsRefusedWhenThisTvCannotPlayTheSessionsAudioTrack() {
         val api = FakeHlsApi()
@@ -534,7 +496,6 @@ class ExoVideoPlayerEngineTest {
         waitFor("the refusal") { engine.refusals().isNotEmpty() }
 
         assertTrue(engine.refusals().single().contains("Dolby TrueHD"))
-        // Refused, not substituted, and not a playback failure: the session keeps running.
         assertTrue(api.stopped.isEmpty())
         assertEquals(1, api.fetched.size)
         assertTrue(engine.errors().isEmpty())
@@ -579,8 +540,6 @@ class ExoVideoPlayerEngineTest {
         assertTrue(engine.refusals().isEmpty())
     }
 
-    // --- the automatic audio conversion ---
-
     private fun dtsTrack() = PlayableAudioTrack(
         label = "English · DTS-HD",
         codec = "dts",
@@ -597,11 +556,9 @@ class ExoVideoPlayerEngineTest {
         onMain { engine.startPlayback(null, initialPlayWhenReady = false, rewindOnResume = true) }
         waitFor("the manifest") { api.fetched.isNotEmpty() }
 
-        // Original video (remux copies it), converted soundtrack — never a Direct source.
         assertEquals("remux", api.fetched.single().profileId)
         assertEquals(HlsAudioProfile.DolbyDigitalPlus, api.fetched.single().audioProfile)
 
-        // The quality menu tells the truth: Remux effective, Remux the reported intent.
         waitFor("the quality options") {
             engine.events.replayCache.any { it is VideoPlayerEvent.QualityOptionsChanged }
         }
@@ -611,7 +568,6 @@ class ExoVideoPlayerEngineTest {
         assertEquals(PlaybackMode.Remux.name, ladder.options.single { it.selected }.id)
         assertEquals(PlaybackMode.Remux, ladder.requestedMode)
 
-        // Re-picking Direct resolves back to Remux: a no-op, not a refusal or a new session.
         onMain { engine.selectPlaybackMode(PlaybackMode.Direct.name) }
         instrumentation.waitForIdleSync()
         assertEquals(1, api.fetched.size)
@@ -699,9 +655,7 @@ class ExoVideoPlayerEngineTest {
         assertEquals(HlsAudioProfile.DolbyDigitalPlus, api.fetched[2].audioProfile)
     }
 
-    // --- the subtitle choice across Direct/HLS swaps ---
-
-    /** The wire list of a movie mixing text and image-based streams; ordinal 1 is the bitmap. */
+    /** Ordinal 1 is the bitmap. */
     private fun mixedSubtitles() = listOf(
         PlayableSubtitleTrack(label = "English"),
         PlayableSubtitleTrack(label = "English · PGS"),
@@ -716,12 +670,8 @@ class ExoVideoPlayerEngineTest {
             ?.singleOrNull { it.selected }
             ?.id
 
-    /** Reads the live selection parameters on the main thread via the instrumentation seam. */
-    private fun selectionParameters(engine: VideoPlayerEngine): TrackSelectionParameters {
-        lateinit var params: TrackSelectionParameters
-        onMain { params = (engine as ExoVideoPlayerEngine).currentTrackSelectionParameters }
-        return params
-    }
+    private fun selectionParameters(engine: VideoPlayerEngine): TrackSelectionParameters =
+        readOnMain { (engine as ExoVideoPlayerEngine).currentTrackSelectionParameters }
 
     @Test
     fun switchingToHlsWithABitmapSubtitleKeepsItOn() {
@@ -745,7 +695,6 @@ class ExoVideoPlayerEngineTest {
 
     @Test
     fun reconstructingIntoHlsWithABitmapOrdinalStreamsIt() {
-        // The lifecycle path: a rebuilt engine is seeded straight from the persisted request.
         val api = FakeHlsApi()
         api.result = HlsManifestResult.Ready("remux", 584.25)
         val engine = engine(
@@ -775,9 +724,8 @@ class ExoVideoPlayerEngineTest {
 
     @Test
     fun returningToDirectReenablesTextForTheRememberedChoice() {
-        // The override itself needs real track groups, which the TEST-NET fixture never
-        // produces; that mapping leg is covered by TrackOptionsTest. What the engine owns is
-        // keeping the ordinal and re-enabling the text type for the swap-apply to use.
+        // The override needs real track groups, which TEST-NET never produces (TrackOptionsTest
+        // covers that leg); the engine owns keeping the ordinal and re-enabling the text type.
         val api = FakeHlsApi()
         val engine = engine(
             playRequest(mode = PlaybackMode.Remux, subtitleTypeIndex = 1, subtitleTracks = mixedSubtitles()),
@@ -809,7 +757,6 @@ class ExoVideoPlayerEngineTest {
 
     @Test
     fun anUnresolvableSubtitleOptionIdIsANoOp() {
-        // An id that maps to no wire ordinal must not half-apply and corrupt the memory.
         val engine = engine(playRequest(subtitleTypeIndex = 1, subtitleTracks = mixedSubtitles()))
         onMain { engine.startPlayback(null, initialPlayWhenReady = false, rewindOnResume = true) }
         waitFor("the direct source") { selectedQualityId(engine) == PlaybackMode.Direct.name }
@@ -818,8 +765,6 @@ class ExoVideoPlayerEngineTest {
         instrumentation.waitForIdleSync()
         assertEquals(1, engine.currentSubtitleTypeIndex)
     }
-
-    // --- failing honestly ---
 
     @Test
     fun aRefusedManifestSurfacesItsMessageAndStopsEveryBackendPath() {
@@ -831,9 +776,7 @@ class ExoVideoPlayerEngineTest {
         waitFor("the error") { engine.errors().isNotEmpty() }
 
         assertEquals("The server refused the stream (HTTP 500).", engine.errors().single().message)
-        // The terminal boundary stops the session it had already asked the server to create.
         waitFor("the stop") { api.stopped.isNotEmpty() }
-        // And nothing may restart behind the error screen.
         onMain { engine.selectPlaybackMode(PlaybackMode.P720Mbps3.name) }
         instrumentation.waitForIdleSync()
         assertEquals(1, api.fetched.size)
@@ -852,13 +795,7 @@ class ExoVideoPlayerEngineTest {
         assertTrue(engine.errors().single().message.contains("Server address"))
     }
 
-    // --- mid-play lost-session recovery ---
-
-    /**
-     * Serves a one-segment playlist and answers every segment with a 500, which is what a
-     * session whose FFmpeg dies at the same point in the film looks like to the player.
-     * [failedAtMs] records when each 500 was answered.
-     */
+    // Every segment answers 500, as a session whose FFmpeg dies at one point in the film does.
     private fun segmentsFailWith500(failedAtMs: MutableList<Long>): DataSource.Factory = DataSource.Factory {
         object : DataSource {
             private var delegate: ByteArrayDataSource? = null
@@ -909,19 +846,15 @@ class ExoVideoPlayerEngineTest {
         onMain { engine.startPlayback(null, initialPlayWhenReady = true, rewindOnResume = true) }
         waitFor("the recoveries to run out", timeoutMs = 15_000) { engine.errors().isNotEmpty() }
 
-        // The first start, then one manifest per recovery.
         assertEquals(1 + HLS_SESSION_LOST_MAX_ATTEMPTS, api.fetched.size)
         // The first recovery of the incident runs at once: measured from the failure that set
         // it off, so the playlist load before it does not count.
         val firstFailureMs = synchronized(failedAtMs) { failedAtMs.first() }
         val firstRecoveryWaitMs = api.fetchedAtMs[1] - firstFailureMs
         assertTrue("first recovery waited $firstRecoveryWaitMs ms", firstRecoveryWaitMs < 1_000)
-        // Each one after waits out the spacing from the recovery before it.
         val gaps = api.fetchedAtMs.zipWithNext { earlier, later -> later - earlier }
         gaps.drop(1).forEach { gap -> assertTrue("recoveries $gap ms apart", gap >= 1_900) }
     }
-
-    // --- subtitle streams over a real session (fixtures served by SubtitleFixtureServer) ---
 
     private fun streamedSubtitleSelected(engine: VideoPlayerEngine): Boolean {
         var selected = false
@@ -980,11 +913,8 @@ class ExoVideoPlayerEngineTest {
         return texts
     }
 
-    /**
-     * The SubRip fixture has no default flag, so Media3's first track selection used to skip it:
-     * its period cancelled the load it had started, and the engine's override reopened the
-     * stream from byte 0. The server saw two requests, each starting FFmpeg and taking a slot.
-     */
+    // The SubRip fixture has no default flag, so Media3's first selection skipped it and the
+    // override reopened the stream: two requests, two FFmpeg slots.
     @Test
     fun aSubtitleChosenBeforePlaybackOpensItsStreamOnce() {
         val server = SubtitleFixtureServer()
@@ -1010,11 +940,7 @@ class ExoVideoPlayerEngineTest {
         assertTrue("${engine.errors()}", engine.errors().isEmpty())
     }
 
-    /**
-     * The default rule turns forced tracks on, and a forced track is sparse: between its cues the
-     * server's stream sends nothing but keepalives. The video must load and play on regardless —
-     * here through the start-up path, where the engine's own pick restarts the stream.
-     */
+    // Forced tracks are on by default and sparse: between cues the stream sends only keepalives.
     @Test
     fun aSubtitleStreamWaitingForItsNextCueDoesNotStallTheVideo() {
         val server = SubtitleFixtureServer()
@@ -1051,10 +977,6 @@ class ExoVideoPlayerEngineTest {
         assertTrue("${engine.errors()}", engine.errors().isEmpty())
     }
 
-    /**
-     * A track picked while a mode switch is pending waits for the new source; cancelling the
-     * switch keeps the old source, which must then stream the pick the menu shows.
-     */
     @Test
     fun aTrackPickedDuringAPendingSwitchStreamsWhenTheSwitchIsCancelled() {
         val server = SubtitleFixtureServer()
@@ -1099,7 +1021,6 @@ class ExoVideoPlayerEngineTest {
         onMain { engine.selectSubtitleTrack("sub:1") }
         waitFor("text to come back", timeoutMs = 15_000) { streamedSubtitleSelected(engine) }
 
-        // Back in place: the source was not prepared again, so the playlist was not reloaded.
         assertEquals(playlistsBefore, server.playlistRequests())
         assertEquals(1, engine.currentSubtitleTypeIndex)
         assertEquals(1, api.fetched.size)
@@ -1136,9 +1057,8 @@ class ExoVideoPlayerEngineTest {
         assertFalse(engine.statusMessages().contains(SUBTITLES_UNAVAILABLE_MESSAGE))
     }
 
-    // The system's Forward and Back go up as the step alone; the screen adds it to its seek bar,
-    // as a key press does. The engine keeps no target between presses, so a press the screen
-    // dropped (here: before playback started at the saved position) cannot carry into the next.
+    // The engine keeps no target between presses, so a step the screen dropped cannot carry into
+    // the next.
     @Test
     fun theSystemsRelativeSeeksGoUpAsStepsWithNothingKeptBetweenThem() {
         val engine = engine()
@@ -1168,8 +1088,7 @@ class ExoVideoPlayerEngineTest {
         )
     }
 
-    // A tick sampled while a system step is on its way up would reach the screen after the step
-    // and pull its seek bar back under it, so the engine skips that one tick; the next reports.
+    // A tick sampled while a step is on its way up would pull the screen's seek bar back under it.
     @Test
     fun theTickBehindASystemStepIsSkippedOnce() {
         val engine = engine()

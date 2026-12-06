@@ -3,9 +3,8 @@ package com.igloo.blindpenguincoder.playback.model
 import com.igloo.blindpenguincoder.data.model.PlaybackMode
 
 /**
- * The web's `STREAM_MODES` labels, except the first two say "Original quality" outright —
- * the user asked for the original-quality option to be unmistakable on a TV screen. Shared by
- * the Playback Settings dialog and the playback gate's error messages.
+ * The web's `STREAM_MODES` labels, except the first two say "Original quality" outright (user
+ * request).
  */
 internal fun playbackModeLabel(mode: PlaybackMode): String = when (mode) {
     PlaybackMode.Direct -> "Original quality — plays the file as-is"

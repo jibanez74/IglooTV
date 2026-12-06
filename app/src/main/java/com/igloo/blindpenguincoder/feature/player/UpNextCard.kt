@@ -47,15 +47,8 @@ import com.igloo.blindpenguincoder.core.ui.spokenSeason
 import com.igloo.blindpenguincoder.playback.model.UpNextEpisode
 
 /**
- * The Up Next card (docs/design-system.md section 11.8): over the last seconds of an episode, what
- * plays next and how long until it does. One focus target on the over-media black ground, the
- * transport button's recipe at card size: the next episode's still, the "Up next" eyebrow, "S1 E2
- * · Title" and the [status] line — the countdown, "Loading next episode…" at a held end, or why
- * the next episode could not be prepared. Center plays it now; Back, handled by the screen,
- * dismisses it. [spoken] is the card's whole description: the title and the status as it stood
- * when the card appeared or last changed what it was waiting for, never the falling count — a
- * timer narrating every second is section 12 noise. TalkBack reads it with the focus the card
- * takes, and reads it again when the sentence changes under its cursor; no live region.
+ * §11.8. [spoken] never carries the falling count (a per-second timer is §12 noise); TalkBack
+ * rereads it when the sentence changes under its cursor, so no live region.
  */
 @Composable
 internal fun UpNextCard(
@@ -119,8 +112,7 @@ internal fun UpNextCard(
                 style = IglooTheme.typography.label.overMedia(true),
                 color = OVER_MEDIA_SECONDARY,
             )
-            // Two lines: episode names run long ("The One with the Sonogram at the End") and a
-            // name cut to its first words is not one the viewer can place.
+            // Two lines: an episode name cut to its first words is not one the viewer can place.
             IglooText(
                 text = upNextTitle(next),
                 style = IglooTheme.typography.titleMedium.overMedia(true),
@@ -139,32 +131,25 @@ internal fun UpNextCard(
     }
 }
 
-/** "S1 E2 · Title", the card's one line for the episode. */
 internal fun upNextTitle(next: UpNextEpisode): String =
     "${formatEpisodeCode(next.seasonNumber, next.episodeNumber)} · ${next.name}"
 
-/** "season 1, episode 2, Title": the code read aloud is letters and digits, not an episode. */
+/** The episode code read aloud is letters and digits, so it is spelled out. */
 internal fun upNextSpokenTitle(next: UpNextEpisode): String =
     "${spokenSeason(next.seasonNumber)}, episode ${next.episodeNumber}, ${next.name}"
 
-/** The card's count: "Playing in 12s", or "Resuming in 12s" when the next episode is resumable. */
 internal fun upNextCountdown(secondsLeft: Int, resumable: Boolean): String =
     "${upNextVerb(resumable)} in ${secondsLeft}s"
 
-/** What Center does on the card, as TalkBack offers it. */
 internal fun upNextActionLabel(resumable: Boolean): String =
     if (resumable) "Resume now" else "Play now"
 
-/**
- * The card's spoken sentence while it counts: the count as it stood when the card appeared. No
- * closing period — TalkBack ends the read with ". Button" itself.
- */
+/** No closing period: TalkBack ends the read with ". Button" itself. */
 internal fun upNextAnnouncement(next: UpNextEpisode, secondsLeft: Int): String {
     val unit = if (secondsLeft == 1) "second" else "seconds"
     return "${upNextSpokenPrefix(next)} ${upNextVerb(next.resumable)} in $secondsLeft $unit"
 }
 
-/** The card's spoken sentence with a status that is not a count: the held end, or a failure. */
 internal fun upNextSpokenStatus(next: UpNextEpisode, status: String): String =
     "${upNextSpokenPrefix(next)} ${status.trimEnd('.')}"
 
@@ -172,8 +157,6 @@ private fun upNextSpokenPrefix(next: UpNextEpisode): String = "Up next: ${upNext
 
 private fun upNextVerb(resumable: Boolean): String = if (resumable) "Resuming" else "Playing"
 
-/** The card's status while the episode has ended and the next request is still being prepared. */
 internal const val UP_NEXT_LOADING = "Loading next episode…"
 
-/** The still's width on the card; its height follows the 16:9 aspect. */
 private val UP_NEXT_STILL_WIDTH = 160.dp

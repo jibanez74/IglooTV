@@ -10,6 +10,7 @@ import com.igloo.blindpenguincoder.data.repository.searchPageJson
 import com.igloo.blindpenguincoder.data.repository.searchSectionJson
 import com.igloo.blindpenguincoder.data.repository.simpleAlbumJson
 import com.igloo.blindpenguincoder.data.repository.trackListItemJson
+import com.igloo.blindpenguincoder.feature.library.afterTabDebounce
 import com.igloo.blindpenguincoder.feature.library.collectPlayRequests
 import com.igloo.blindpenguincoder.feature.library.items
 import com.igloo.blindpenguincoder.feature.shared.AppendState
@@ -29,19 +30,11 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 
-/**
- * The Search pane's machine: a blank query sends nothing, typing is one request per settled
- * word, the keyboard's Search action and a recognised voice phrase skip the wait without
- * repeating an answered query, a voice attempt that heard nothing is one notice the next
- * keystroke clears, a new query forgets every tab and drops late answers, tabs load lazily on the Music pane's rules,
- * category tabs page, and a row's Play queues the rows shown.
- */
 @OptIn(ExperimentalCoroutinesApi::class)
 class SearchViewModelTest {
     @get:Rule
     val main = MainDispatcherRule()
 
-    /** Every request the view model put on the wire, as `path?q=…&page=…`. */
     private class RoutedHttp {
         val requests = mutableListOf<String>()
         lateinit var test: TestHttp
@@ -104,12 +97,7 @@ class SearchViewModelTest {
         advanceTimeBy(SEARCH_DEBOUNCE_MS + 1)
     }
 
-    private fun TestScope.landOn(model: SearchViewModel, tab: SearchTab) {
-        model.selectTab(tab)
-        advanceTimeBy(TAB_SWITCH_DEBOUNCE_MS + 1)
-    }
-
-    // --- the query ---
+    private fun TestScope.landOn(model: SearchViewModel, tab: SearchTab) = afterTabDebounce { model.selectTab(tab) }
 
     @Test
     fun `a blank query sends nothing and shows the prompt`() = runTest {
@@ -198,8 +186,6 @@ class SearchViewModelTest {
         assertEquals(2, http.requests.size)
         assertEquals(SearchContent.Populated, model.uiState.value.toSearchContent())
     }
-
-    // --- voice ---
 
     @Test
     fun `startup suspends debounce clears notice and ignores guesses until ready`() = runTest {
@@ -566,7 +552,6 @@ class SearchViewModelTest {
 
         assertEquals("", model.uiState.value.query)
         assertEquals("", model.uiState.value.searched)
-        // The prompt draws no strip, so the next search starts on All, not a hidden Movies.
         assertEquals(SearchTab.All, model.uiState.value.tab)
         assertEquals(SearchContent.Prompt, model.uiState.value.toSearchContent())
         assertEquals(IglooRailState.Loading, model.uiState.value.movies.content)
@@ -602,7 +587,6 @@ class SearchViewModelTest {
         val model = model(http)
         type(model, "help")
 
-        // The session tears down: the address clears before the answer lands.
         http.test.serverUrl.set(null)
         gate.complete(Unit)
 
@@ -635,8 +619,6 @@ class SearchViewModelTest {
 
         assertTrue(http.requests.isEmpty())
     }
-
-    // --- tabs ---
 
     @Test
     fun `a tab merely crossed by the d-pad requests nothing`() = runTest {
@@ -685,7 +667,6 @@ class SearchViewModelTest {
         landOn(model, SearchTab.All)
         landOn(model, SearchTab.Movies)
 
-        // The error card and its Retry stay; a slide back across the strip is not a retry.
         assertEquals(2, http.requests.size)
         assertEquals(SearchContent.Error("down"), model.uiState.value.toSearchContent())
     }
@@ -703,8 +684,6 @@ class SearchViewModelTest {
 
         assertEquals(listOf("/api/search/tracks?q=help&page=1"), http.requests)
     }
-
-    // --- paging ---
 
     @Test
     fun `a category tab pages by page and per_page until the last page`() = runTest {
@@ -753,8 +732,6 @@ class SearchViewModelTest {
         assertEquals(6, model.uiState.value.movies.items().size)
         assertEquals(AppendState.End, model.uiState.value.movies.append)
     }
-
-    // --- playback ---
 
     @Test
     fun `Play on the Tracks tab queues the loaded rows from the pressed one`() = runTest {

@@ -5,7 +5,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** The blur behind a hero's poster stand-in (design-system.md section 3.2). */
+/** The blur behind a hero's poster stand-in (§3.2). */
 class BoxBlurTest {
 
     private val opaque = 0xFF shl 24
@@ -16,8 +16,6 @@ class BoxBlurTest {
 
     @Test
     fun `a flat picture stays exactly as it was, edges included`() {
-        // Edges repeat their outermost pixel; averaging against nothing would darken the border
-        // of every wash.
         val pixels = IntArray(6 * 4) { grey(120) }
 
         boxBlur(pixels, width = 6, height = 4, radius = 2, passes = 3)

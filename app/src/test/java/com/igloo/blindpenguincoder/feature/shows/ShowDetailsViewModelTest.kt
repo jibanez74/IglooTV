@@ -42,11 +42,6 @@ class ShowDetailsViewModelTest {
 
     private var committed = 0
 
-    /**
-     * A fake server for one show: [details] answers the details route, [season] each season route
-     * by number, and [episode], [episodeTechnical] and [episodeProgress] an episode's three
-     * playback reads by id. Every request path is recorded in [paths], and anything else fails.
-     */
     private class Server {
         val paths = mutableListOf<String>()
         var details: suspend MockRequestHandleScope.() -> HttpResponseData = {
@@ -115,11 +110,8 @@ class ShowDetailsViewModelTest {
         ).also { main.closeAfter(it::close) }
     }
 
-    /**
-     * The next launch, or null when none arrives within a (virtual) second: the channel is
-     * conflated, so this is also what proves an abandoned preparation never launched — had it
-     * completed after the one that replaced it, its request would be the latest.
-     */
+    /** Null if nothing arrives within a virtual second. The channel is conflated, so an abandoned
+     * preparation that launched late would be the latest request. */
     private suspend fun ShowDetailsViewModel.nextLaunchOrNull(): PlaybackMediaRef? =
         withTimeoutOrNull(1_000) { playRequests.first().media }
 
@@ -623,7 +615,6 @@ class ShowDetailsViewModelTest {
         testScheduler.advanceUntilIdle()
         assertEquals("Couldn't prepare playback: boom", viewModel.uiState.value.playbackNotice)
 
-        // The host's start effect, with the notice showing and a second press in flight.
         fail = false
         viewModel.playEpisode(102)
         testScheduler.runCurrent()
@@ -642,7 +633,6 @@ class ShowDetailsViewModelTest {
         viewModel.open(40)
         testScheduler.advanceUntilIdle()
 
-        // Nobody collecting: the request waits in the channel, as it would across a recreation.
         viewModel.playEpisode(101)
         testScheduler.advanceUntilIdle()
         viewModel.refresh()
@@ -651,7 +641,6 @@ class ShowDetailsViewModelTest {
         assertNull(viewModel.nextLaunchOrNull())
     }
 
-    /** The press named a concrete episode; browsing another season does not withdraw it. */
     @Test
     fun `a season switch leaves a preparation in flight alone`() = runTest {
         val gate = CompletableDeferred<Unit>()
@@ -672,8 +661,6 @@ class ShowDetailsViewModelTest {
         assertEquals(2L, viewModel.uiState.value.selectedSeason)
     }
 
-    // --- watched ---
-
     @Test
     fun `marking an episode watched flips its card and the hero at once, then rereads the season`() =
         runTest {
@@ -689,7 +676,6 @@ class ShowDetailsViewModelTest {
 
             viewModel.setEpisodeWatched(101, watched = true)
 
-            // Optimistic: the check is on and the hero moved on before the server answered.
             assertEquals(listOf("""{"watched":true}"""), server.watchedBodies)
             assertTrue(viewModel.episode(101).watched)
             assertNull(viewModel.episode(101).progressFraction)
@@ -756,7 +742,6 @@ class ShowDetailsViewModelTest {
         assertEquals(readsBefore, server.seasonRequests(1))
         assertEquals(0, committed)
 
-        // The next press clears the notice.
         server.episodeWatched = { id -> jsonResponse(episodeWatchedJson(id, watched = true)) }
         viewModel.setEpisodeWatched(102, watched = true)
         assertNull(viewModel.uiState.value.watchedNotice)
@@ -785,15 +770,12 @@ class ShowDetailsViewModelTest {
             viewModel.setEpisodeWatched(101, watched = true)
             viewModel.setEpisodeWatched(101, watched = false)
             testScheduler.advanceUntilIdle()
-            // The second press failed: the row is as it was before the first press, not as the
-            // first press left it.
             assertTrue(!viewModel.episode(101).watched)
             assertEquals(1, server.watchedBodies.count { it == """{"watched":false}""" })
 
             first.complete(Unit)
             testScheduler.advanceUntilIdle()
 
-            // The first press's late success is nobody's: no re-read, no refresh.
             assertEquals(readsBefore, server.seasonRequests(1))
             assertEquals(0, committed)
         }
@@ -809,9 +791,8 @@ class ShowDetailsViewModelTest {
         testScheduler.advanceUntilIdle()
 
         viewModel.setEpisodeWatched(101, watched = true)
-        // The player's save commit re-reads the page; the server still lists 101 unwatched.
-        // (No scheduler advance while the write is held: virtual time would trip the client's
-        // request timeout and fail the write instead of holding it.)
+        // No scheduler advance while the write is held: virtual time would trip the request
+        // timeout.
         viewModel.refresh()
         assertEquals(2, server.seasonRequests(1))
 
@@ -841,8 +822,6 @@ class ShowDetailsViewModelTest {
         assertEquals(1, committed)
         assertEquals(ShowDetailsUiState(), viewModel.uiState.value)
     }
-
-    // --- landing ---
 
     @Test
     fun `landing on an episode of the shown season records it without a read`() = runTest {

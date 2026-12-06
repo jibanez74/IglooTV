@@ -26,23 +26,8 @@ import com.igloo.blindpenguincoder.core.design.IglooTheme
 import com.igloo.blindpenguincoder.core.ui.iglooEnterStagger
 
 /**
- * The scrolling column of a details page (docs/design-system.md section 11.4.1, Focus): the
- * hero first, then the sections, with one rule of its own about where focus parks the page.
- *
- * Compose's TV bring-into-view parks whatever takes focus 30% down the viewport. For a section
- * below the hero that is the convention and it stays; for a control *inside* the hero it is a
- * fault: the hero is bottom-anchored, so its action sits low in it, and parking that action at
- * 30% scrolls the hero's top off the screen by however much taller the hero is than its content
- * block. The in-theaters page, whose block is a single button, lost the top of its poster to it
- * (found on the Shield, 2026-10-19); the library movie and show pages lost exactly the safe
- * area above theirs. Here a target inside the hero scrolls the page back to the top instead:
- * the hero is the page's opening and is shown whole whenever focus is in it, on entry and on
- * the way back up from the sections. Everything below the hero, and every scrollable inside the
- * column (the rails keep their own pivot), still goes through the platform's spec.
- *
- * [modifier] goes on the column before its `verticalScroll`, where the show page's section
- * mover needs to sit. `LocalBringIntoViewSpec` is experimental; the navigation rail is the only
- * other use (section 11.2).
+ * §11.4.1: TV bring-into-view parks focus 30% down, scrolling a bottom-anchored hero's top off
+ * screen (Shield), so a target inside the hero scrolls the page to the top instead.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -68,11 +53,7 @@ internal fun DetailsScrollColumn(
     }
 }
 
-/**
- * A target whose top lies inside the hero — the first [heroHeightPx] of the content — scrolls
- * the column back to its start; any other target is [platform]'s to place. A hero taller than
- * the viewport cannot be shown whole, so it is left to the platform too.
- */
+/** A hero taller than the viewport can't be shown whole, so it is left to [platform]. */
 @OptIn(ExperimentalFoundationApi::class)
 private class HeroFirstScroll(
     private val scrollState: ScrollState,
@@ -92,10 +73,6 @@ private class HeroFirstScroll(
     }
 }
 
-/**
- * The sections under a details hero: the full width, the bottom safe area, and the page's one
- * entrance, which starts on the first composition.
- */
 @Composable
 internal fun Modifier.detailsSections(): Modifier {
     var entered by remember { mutableStateOf(false) }

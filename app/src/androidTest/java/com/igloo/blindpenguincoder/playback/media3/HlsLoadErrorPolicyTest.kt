@@ -1,4 +1,3 @@
-// The policy is built on Media3's unstable upstream surface, as the class under test is.
 @file:androidx.annotation.OptIn(UnstableApi::class)
 
 package com.igloo.blindpenguincoder.playback.media3
@@ -19,11 +18,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/**
- * The adapter between Media3's [LoadErrorHandlingPolicy] callbacks and the pure rule in
- * `HlsSessionPolicy`. On the device because [DataSpec] and Media3's exception types are Android
- * classes; what it asserts is the wiring, not the rule.
- */
+// On the device because [DataSpec] and Media3's exception types are Android classes.
 @RunWith(AndroidJUnit4::class)
 class HlsLoadErrorPolicyTest {
 
@@ -151,7 +146,6 @@ class HlsLoadErrorPolicyTest {
 
     @Test
     fun media3sFailFastClassificationsStayImmediate() {
-        // A malformed container is not worth one retry, let alone six.
         val parse = androidx.media3.common.ParserException
             .createForMalformedContainer("bad box", null)
         assertEquals(
@@ -169,7 +163,6 @@ class HlsLoadErrorPolicyTest {
         }
     }
 
-    /** Media3's untouched defaults, to assert the policy defers rather than to restate them. */
     private class DefaultLoadErrorHandlingPolicyProbe :
         androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy() {
         fun retryDelayMsFor(info: LoadErrorHandlingPolicy.LoadErrorInfo): Long =

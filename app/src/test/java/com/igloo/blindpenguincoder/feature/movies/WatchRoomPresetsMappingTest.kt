@@ -2,72 +2,29 @@ package com.igloo.blindpenguincoder.feature.movies
 
 import com.igloo.blindpenguincoder.data.model.AudioStream
 import com.igloo.blindpenguincoder.data.model.MovieTechnicalDetailsData
-import com.igloo.blindpenguincoder.data.model.MovieTechnicalFile
 import com.igloo.blindpenguincoder.data.model.PlaybackMode
-import com.igloo.blindpenguincoder.data.model.SqlNullInt64
-import com.igloo.blindpenguincoder.data.model.SqlNullString
 import com.igloo.blindpenguincoder.data.model.Subtitle
 import com.igloo.blindpenguincoder.data.model.VideoStream
+import com.igloo.blindpenguincoder.data.model.audioStream
+import com.igloo.blindpenguincoder.data.model.subtitle
+import com.igloo.blindpenguincoder.data.model.technical
+import com.igloo.blindpenguincoder.data.model.videoStream
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
 
 /** The server's direct-room rule, mirrored (`watch_room_handler.go`), and the room's ordinals. */
 class WatchRoomPresetsMappingTest {
-
-    private fun sql(value: String?) = SqlNullString(value = value.orEmpty(), valid = value != null)
-
-    private fun video(
-        codec: String = "h264",
-        bitDepth: Long? = 8,
-        pixelFormat: String? = "yuv420p",
-        profile: String? = "High",
-        fieldOrder: String? = "progressive",
-    ) = VideoStream(
-        codec = codec,
-        width = 1920,
-        height = 800,
-        codecProfile = sql(profile),
-        bitDepth = SqlNullInt64(value = bitDepth ?: 0, valid = bitDepth != null),
-        pixelFormat = sql(pixelFormat),
-        fieldOrder = sql(fieldOrder),
-    )
-
     private fun audio(id: Long, streamIndex: Long, codec: String = "aac", isDefault: Boolean = false, language: String = "eng") =
-        AudioStream(
-            id = id,
-            streamIndex = streamIndex,
-            codec = codec,
-            channels = 2,
-            channelLayout = sql("stereo"),
-            language = sql(language),
-            isDefault = isDefault,
-        )
-
-    private fun subtitle(id: Long, streamIndex: Long) = Subtitle(
-        id = id,
-        streamIndex = streamIndex,
-        codec = "subrip",
-        language = sql("spa"),
-        title = sql(null),
-        isForced = false,
-        isDefault = false,
-    )
+        audioStream(id, streamIndex, codec, channels = 2, channelLayout = "stereo", language = language, isDefault = isDefault)
 
     private fun technical(
         mimeType: String = "video/mp4",
-        videos: List<VideoStream> = listOf(video()),
+        videos: List<VideoStream> = listOf(videoStream()),
         audios: List<AudioStream> = listOf(audio(10, 1, isDefault = true)),
         subtitles: List<Subtitle> = emptyList(),
-    ) = MovieTechnicalDetailsData(
-        movie = MovieTechnicalFile(mimeType = mimeType),
-        videoStreams = videos,
-        audioStreams = audios,
-        subtitles = subtitles,
-        chapters = emptyList(),
-    )
+    ) = technical(mimeType = mimeType, video = videos, audio = audios, subtitles = subtitles)
 
-    /** The page's settings over [technical], as the Playback Settings dialog resolves them. */
     private fun presets(
         technical: MovieTechnicalDetailsData = technical(),
         mode: PlaybackMode = PlaybackMode.Direct,
@@ -91,12 +48,12 @@ class WatchRoomPresetsMappingTest {
     fun `every server refusal turns Direct into Remux`() {
         val refused = mapOf(
             "an MKV" to technical(mimeType = "video/x-matroska"),
-            "HEVC" to technical(videos = listOf(video(codec = "hevc"))),
-            "10-bit" to technical(videos = listOf(video(bitDepth = 10))),
-            "a 10-bit pixel format" to technical(videos = listOf(video(pixelFormat = "yuv420p10le"))),
-            "4:2:2" to technical(videos = listOf(video(pixelFormat = "yuv422p"))),
-            "a High 10 profile" to technical(videos = listOf(video(profile = "High 10"))),
-            "interlacing" to technical(videos = listOf(video(fieldOrder = "tt"))),
+            "HEVC" to technical(videos = listOf(videoStream(codec = "hevc"))),
+            "10-bit" to technical(videos = listOf(videoStream(bitDepth = 10))),
+            "a 10-bit pixel format" to technical(videos = listOf(videoStream(pixelFormat = "yuv420p10le"))),
+            "4:2:2" to technical(videos = listOf(videoStream(pixelFormat = "yuv422p"))),
+            "a High 10 profile" to technical(videos = listOf(videoStream(codecProfile = "High 10"))),
+            "interlacing" to technical(videos = listOf(videoStream(fieldOrder = "tt"))),
             "no video" to technical(videos = emptyList()),
             "DTS first" to technical(audios = listOf(audio(10, 1, codec = "dts"))),
             "a default on the second track" to technical(
@@ -118,7 +75,8 @@ class WatchRoomPresetsMappingTest {
 
     @Test
     fun `an unknown pixel format and no bit depth are not refusals`() {
-        val file = technical(videos = listOf(video(bitDepth = null, pixelFormat = null, profile = null, fieldOrder = null)))
+        val unknown = videoStream(bitDepth = null, pixelFormat = null, codecProfile = null, fieldOrder = null)
+        val file = technical(videos = listOf(unknown))
 
         assertEquals(PlaybackMode.Direct, presets(file).mode)
     }

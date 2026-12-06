@@ -25,8 +25,6 @@ class PlayerErrorMappingTest {
         },
     ) = playerFailure(errorCode, errorCodeName, httpResponseCode, isHls, httpRequestPath, "movie")
 
-    // --- HTTP statuses outrank error codes ---
-
     @Test
     fun `a 401 is unauthorized in any mode`() {
         listOf(false, true).forEach { isHls ->
@@ -124,8 +122,6 @@ class PlayerErrorMappingTest {
         )
         assertEquals("The server refused the stream (HTTP 500).", error.message)
     }
-
-    // --- non-HTTP classifications ---
 
     @Test
     fun `network failures without a status read as unreachable`() {

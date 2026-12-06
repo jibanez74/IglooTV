@@ -11,17 +11,13 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.igloo.blindpenguincoder.TestLifecycleOwner
+import com.igloo.blindpenguincoder.moveTo
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/**
- * The screen-reader flag's two blind spots (see [rememberLiveFlag]): a change reported before it
- * is true — TalkBack switched on while the app runs reported its settings change while no spoken
- * service was bound yet — and a change made while the app was away, which reports nothing. An
- * instrumented run cannot switch TalkBack itself (`UiAutomation` suppresses it), so the flag is
- * driven through a fake probe and subscription.
- */
+// An instrumented run cannot switch TalkBack itself (`UiAutomation` suppresses it), so the flag
+// is driven through a fake probe and subscription.
 @RunWith(AndroidJUnit4::class)
 class LiveFlagTest {
 
@@ -88,14 +84,12 @@ class LiveFlagTest {
     @Test
     fun aChangeMadeWhileTheAppWasAwayIsReadOnResume() {
         setContent()
-        composeRule.runOnUiThread { lifecycleOwner.registry.currentState = Lifecycle.State.STARTED }
-        composeRule.waitForIdle()
+        lifecycleOwner.moveTo(composeRule, Lifecycle.State.STARTED)
 
         truth = true
         flag().assertTextEquals("off")
 
-        composeRule.runOnUiThread { lifecycleOwner.registry.currentState = Lifecycle.State.RESUMED }
-        composeRule.waitForIdle()
+        lifecycleOwner.moveTo(composeRule, Lifecycle.State.RESUMED)
 
         flag().assertTextEquals("on")
     }

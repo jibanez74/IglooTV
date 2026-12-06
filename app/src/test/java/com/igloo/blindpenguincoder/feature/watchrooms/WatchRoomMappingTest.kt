@@ -107,8 +107,6 @@ class WatchRoomMappingTest {
         )
     }
 
-    // --- the room's own screen ------------------------------------------------------------------
-
     private fun detail(subtitleTrack: Long? = null, audioTrack: Long = 0, mode: String = "remux") = WatchRoomDetail(
         id = 7,
         movieId = 42,

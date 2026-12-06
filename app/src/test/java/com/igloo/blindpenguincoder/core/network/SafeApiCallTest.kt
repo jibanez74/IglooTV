@@ -23,8 +23,8 @@ import org.junit.Assert.assertNotNull
 import org.junit.Test
 
 /**
- * Transport failures must map the same way here as in [ServerHealthProbe], so
- * the setup screen and the login screen word the same failure identically.
+ * Must map transport failures as [ServerHealthProbe] does, so setup and login word them
+ * identically.
  */
 class SafeApiCallTest {
 

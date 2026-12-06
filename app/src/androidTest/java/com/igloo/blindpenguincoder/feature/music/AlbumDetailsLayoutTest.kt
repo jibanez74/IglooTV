@@ -3,7 +3,6 @@ package com.igloo.blindpenguincoder.feature.music
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -17,8 +16,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import com.igloo.blindpenguincoder.AssertReferenceViewport
-import com.igloo.blindpenguincoder.ReferenceViewport
+import com.igloo.blindpenguincoder.ReferenceTvPanel
 import com.igloo.blindpenguincoder.core.design.IglooTheme
 import com.igloo.blindpenguincoder.core.design.UiScale
 import com.igloo.blindpenguincoder.feature.shared.TrackRowRequesters
@@ -30,7 +28,6 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/** Artist credits must wrap rather than leave the 960x540 TV safe content width. */
 @RunWith(AndroidJUnit4::class)
 class AlbumDetailsLayoutTest {
 
@@ -85,36 +82,33 @@ class AlbumDetailsLayoutTest {
 
     private fun setSectionsContent() {
         composeRule.setContent {
-            AssertReferenceViewport()
             val density = LocalDensity.current
             CompositionLocalProvider(
                 LocalDensity provides Density(density.density, fontScale),
             ) {
-                IglooTheme(uiScale = uiScale) {
+                ReferenceTvPanel(uiScale = uiScale, pinReducedMotion = false) {
                     safeAreaHorizontal = IglooTheme.layout.safeAreaHorizontal
-                    ReferenceViewport {
-                        val factsRequester = remember { FocusRequester() }
-                        val playReturnRequester = remember { FocusRequester() }
-                        val trackRequesters = remember(album.discs) {
-                            List(album.discs.sumOf { it.tracks.size }) { TrackRowRequesters() }
-                        }
-                        Column(Modifier.fillMaxWidth()) {
-                            AlbumDetailsSections(
-                                album = album,
-                                likes = TrackLikesUiState(likedIds = emptySet()),
-                                artistRequesters = emptyList(),
-                                trackRequesters = trackRequesters,
-                                factsRequester = factsRequester,
-                                upFromBelow = null,
-                                playReturnRow = null,
-                                playReturnRequester = playReturnRequester,
-                                onOpenMusician = null,
-                                onPlayTrack = {},
-                                onToggleLike = {},
-                                onOpenMore = { _, _ -> },
-                                contentInset = PaddingValues(horizontal = safeAreaHorizontal),
-                            )
-                        }
+                    val factsRequester = remember { FocusRequester() }
+                    val playReturnRequester = remember { FocusRequester() }
+                    val trackRequesters = remember(album.discs) {
+                        List(album.discs.sumOf { it.tracks.size }) { TrackRowRequesters() }
+                    }
+                    Column(Modifier.fillMaxWidth()) {
+                        AlbumDetailsSections(
+                            album = album,
+                            likes = TrackLikesUiState(likedIds = emptySet()),
+                            artistRequesters = emptyList(),
+                            trackRequesters = trackRequesters,
+                            factsRequester = factsRequester,
+                            upFromBelow = null,
+                            playReturnRow = null,
+                            playReturnRequester = playReturnRequester,
+                            onOpenMusician = null,
+                            onPlayTrack = {},
+                            onToggleLike = {},
+                            onOpenMore = { _, _ -> },
+                            contentInset = PaddingValues(horizontal = safeAreaHorizontal),
+                        )
                     }
                 }
             }

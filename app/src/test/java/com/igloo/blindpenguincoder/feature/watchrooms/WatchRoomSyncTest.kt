@@ -21,7 +21,6 @@ class WatchRoomSyncTest {
     private fun changed(paused: Boolean, position: Double) =
         WatchRoomServerEvent(type = WatchRoomEventType.PlaybackChanged, playback = WatchRoomPlaybackState(paused, position))
 
-    /** A room this TV joined at [nowMs], with Maria in it too unless [connected] says otherwise. */
     private fun live(paused: Boolean = false, position: Double = 100.0, nowMs: Long = 0, connected: List<Long> = listOf(me, 2)) =
         WatchRoomSync(selfId = me).onEvent(snapshot(paused, position, connected), nowMs).sync
 
@@ -137,7 +136,6 @@ class WatchRoomSyncTest {
     fun `an echo that never came back stops being waited for`() {
         val sent = live().onLocalCommand(WatchRoomCommandType.Pause, 100.0, nowMs = 1_000).sync
 
-        // Six seconds on, an identical pause is someone else's and is announced.
         val later = sent.onEvent(changed(paused = true, position = 100.0), 7_000).sync
 
         assertTrue(later.pendingEchoes.isEmpty())
@@ -191,7 +189,6 @@ class WatchRoomSyncTest {
 
     @Test
     fun `a room that forgot its place while this TV was away alone is put back`() {
-        // Playing at 100 when the link dropped; ten seconds later the server has forgotten the room.
         val down = live(paused = false, position = 100.0, nowMs = 0, connected = listOf(me)).onDisconnected()
 
         val step = down.onEvent(snapshot(paused = true, position = 0.0, connected = listOf(me)), 10_000)

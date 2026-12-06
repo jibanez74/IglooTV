@@ -19,17 +19,13 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.Modifier
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import com.igloo.blindpenguincoder.core.design.IglooTheme
+import com.igloo.blindpenguincoder.setIglooContent
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/**
- * The radio row's semantics contract: one merged RadioButton node per row that announces label
- * and selected state, and an inert variant that stays focusable — so a hand-wired up/down chain
- * keeps its link — while announcing disabled with no action.
- */
+// The inert variant stays focusable so a hand-wired up/down chain keeps its link.
 @RunWith(AndroidJUnit4::class)
 class IglooRadioRowTest {
 
@@ -39,15 +35,13 @@ class IglooRadioRowTest {
     @Test
     fun anInteractiveRowIsOneRadioButtonNodeThatSelects() {
         var selections = 0
-        composeRule.setContent {
-            IglooTheme {
-                IglooRadioRow(
-                    label = "1080p — best quality",
-                    selected = false,
-                    onSelect = { selections += 1 },
-                    modifier = Modifier.testTag("row"),
-                )
-            }
+        composeRule.setIglooContent {
+            IglooRadioRow(
+                label = "1080p — best quality",
+                selected = false,
+                onSelect = { selections += 1 },
+                modifier = Modifier.testTag("row"),
+            )
         }
 
         val row = composeRule.onNodeWithTag("row")
@@ -62,15 +56,13 @@ class IglooRadioRowTest {
 
     @Test
     fun aSelectedRowAnnouncesItsState() {
-        composeRule.setContent {
-            IglooTheme {
-                IglooRadioRow(
-                    label = "English · Stereo",
-                    selected = true,
-                    onSelect = {},
-                    modifier = Modifier.testTag("row"),
-                )
-            }
+        composeRule.setIglooContent {
+            IglooRadioRow(
+                label = "English · Stereo",
+                selected = true,
+                onSelect = {},
+                modifier = Modifier.testTag("row"),
+            )
         }
 
         composeRule.onNodeWithTag("row").assertIsSelected()
@@ -78,15 +70,13 @@ class IglooRadioRowTest {
 
     @Test
     fun anInertRowStaysFocusableButAnnouncesDisabledWithNoAction() {
-        composeRule.setContent {
-            IglooTheme {
-                IglooRadioRow(
-                    label = "Spanish (image-based)",
-                    selected = false,
-                    onSelect = null,
-                    modifier = Modifier.testTag("row"),
-                )
-            }
+        composeRule.setIglooContent {
+            IglooRadioRow(
+                label = "Spanish (image-based)",
+                selected = false,
+                onSelect = null,
+                modifier = Modifier.testTag("row"),
+            )
         }
 
         val row = composeRule.onNodeWithTag("row")

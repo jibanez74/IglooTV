@@ -29,7 +29,6 @@ class MovieRepository(
     suspend fun latestMovies(): ApiResult<List<MovieLibraryItem>> =
         envelopeData<LatestMoviesData>("latest movies") { api.latestMovies() }.map { it.movies }
 
-    /** One page of the browsable library. The envelope's paging counts are part of the result. */
     suspend fun moviesLibrary(
         page: Long,
         perPage: Long,
@@ -40,7 +39,6 @@ class MovieRepository(
     suspend fun movieGenres(): ApiResult<List<MovieGenreWithCount>> =
         envelopeData<MovieGenresData>("movie genres") { api.movieGenres() }.map { it.genres }
 
-    /** One page of one genre's movies; same result shape as [moviesLibrary]. */
     suspend fun genreMovies(
         genreId: Long,
         page: Long,
@@ -49,7 +47,6 @@ class MovieRepository(
     ): ApiResult<MoviesLibraryData> =
         envelopeData("movies list") { api.genreMovies(genreId, page, perPage, sort) }
 
-    /** One page of the current user's liked movies; same result shape as [moviesLibrary]. */
     suspend fun likedMovies(
         page: Long,
         perPage: Long,
@@ -60,7 +57,6 @@ class MovieRepository(
     suspend fun movieStats(): ApiResult<MoviesStatsData> =
         envelopeData("movie stats") { api.movieStats() }
 
-    /** The movies and TV episodes in progress, in the server's order (most recent first). */
     suspend fun continueWatching(): ApiResult<List<ContinueWatchingItem>> =
         envelopeData<ContinueWatchingData>("continue watching") { api.continueWatching() }
             .map { it.items }

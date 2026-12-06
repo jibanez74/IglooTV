@@ -1,12 +1,10 @@
 package com.igloo.blindpenguincoder.feature.auth
 
 import com.igloo.blindpenguincoder.MainDispatcherRule
-import com.igloo.blindpenguincoder.core.storage.InMemoryPreferencesDataStore
-import com.igloo.blindpenguincoder.core.storage.ServerSettingsStore
-import com.igloo.blindpenguincoder.data.repository.TEST_SERVER
 import com.igloo.blindpenguincoder.data.repository.TestHttp
 import com.igloo.blindpenguincoder.data.repository.authUserJson
 import com.igloo.blindpenguincoder.data.repository.jsonResponse
+import com.igloo.blindpenguincoder.data.repository.signInAsStored
 import com.igloo.blindpenguincoder.data.repository.testStoredProfile
 import io.ktor.client.engine.mock.MockRequestHandler
 import io.ktor.http.HttpStatusCode
@@ -32,13 +30,10 @@ class PinEntryViewModelTest {
     )
 
     /**
-     * Opens the keypad the way the picker does, and routes only `/user/pin/verify` to [handler] —
-     * the gate itself needs `/auth/user` to keep answering, since the server's `has_pin` is what
-     * puts this screen up and the sign-in behind a verified PIN asks again.
-     */
+     * `/auth/user` must keep answering: its `has_pin` puts the keypad up, and the sign-in behind
+     * the
+     * verified PIN asks again. */
     private suspend fun fixture(handler: MockRequestHandler): Fixture {
-        val settings = ServerSettingsStore(InMemoryPreferencesDataStore())
-        settings.save(TEST_SERVER)
         val http = TestHttp { request ->
             if (request.url.encodedPath.endsWith("/user/pin/verify")) {
                 handler(request)
@@ -46,16 +41,12 @@ class PinEntryViewModelTest {
                 jsonResponse(authUserJson(name = "Jose", hasPin = true))
             }
         }
-        val sessionManager = http.sessionManager(main.newScope(), settings)
-        http.seedVault(
+        val sessionManager = http.restoredSession(
+            main.newScope(),
             testStoredProfile(userId = 1, name = "Jose", hasPin = true),
             testStoredProfile(userId = 2, name = "Ana"),
         )
-        sessionManager.restore()
-        sessionManager.signInAs(
-            (sessionManager.state.value as AppAuthState.ChooseProfile)
-                .profiles.first { it.userId == 1L },
-        )
+        sessionManager.signInAsStored(1)
         return Fixture(
             PinEntryViewModel(http.authRepository, sessionManager),
             sessionManager,
@@ -71,8 +62,6 @@ class PinEntryViewModelTest {
 
         fixture.viewModel.enter("1234")
 
-        // Signing in behind the verified PIN must not bounce back to the keypad, even though
-        // the user still has a PIN.
         fixture.sessionManager.state.first { it is AppAuthState.Authenticated }
     }
 

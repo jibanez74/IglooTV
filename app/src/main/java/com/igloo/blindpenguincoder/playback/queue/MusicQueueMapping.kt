@@ -6,7 +6,6 @@ import com.igloo.blindpenguincoder.playback.model.MusicPlayTrack
 import com.igloo.blindpenguincoder.playback.model.millisToSeconds
 import kotlin.random.Random
 
-/** A library row as a queue entry: milliseconds to seconds, `Valid`-gated columns to nulls. */
 fun TrackListItem.toMusicPlayTrack(): MusicPlayTrack = MusicPlayTrack(
     id = id,
     title = title,
@@ -17,13 +16,11 @@ fun TrackListItem.toMusicPlayTrack(): MusicPlayTrack = MusicPlayTrack(
 )
 
 /**
- * A finite queue's shuffle: Fisher-Yates over a copy of the known
- * membership, never the cached list itself, with duplicate ids dropped first so the queue
- * cannot hold one track twice.
+ * Over a copy, never the cached list; duplicate ids dropped so the queue cannot hold one track
+ * twice.
  */
 fun List<MusicPlayTrack>.shuffledQueue(random: Random = Random.Default): List<MusicPlayTrack> =
     distinctBy { it.id }.shuffled(random)
 
-/** A finite queue's Shuffle press: the same request in a fresh random order. */
 fun MusicPlayRequest.shuffled(random: Random = Random.Default): MusicPlayRequest =
     copy(tracks = tracks.shuffledQueue(random))

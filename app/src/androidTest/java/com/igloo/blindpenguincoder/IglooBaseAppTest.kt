@@ -27,15 +27,11 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
-import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.pressKey
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.igloo.blindpenguincoder.core.design.IglooTheme
 import com.igloo.blindpenguincoder.core.navigation.IglooDestination
 import com.igloo.blindpenguincoder.core.design.UiScale
-import com.igloo.blindpenguincoder.core.ui.IglooRailState
-import com.igloo.blindpenguincoder.feature.home.HomeHeroState
-import com.igloo.blindpenguincoder.feature.home.HomeUiState
 import com.igloo.blindpenguincoder.feature.home.SignOutUiState
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -52,11 +48,7 @@ class IglooBaseAppTest {
     @get:Rule(order = 1)
     val composeRule = createComposeRule()
 
-    /**
-     * Hosts the sign-out state the way `SignOutViewModel` does, so the rail → dialog → confirm
-     * path is exercised for real rather than stubbed at the callback. [onConfirm] stands in for
-     * the revoke; [initialSignOut] seeds a state the flow cannot be clicked into, i.e. pending.
-     */
+    // Hosts sign-out state as `SignOutViewModel` does, so rail → dialog → confirm runs for real.
     private fun setShellContent(
         uiScale: UiScale = UiScale.Standard,
         initialSignOut: SignOutUiState = SignOutUiState(),
@@ -68,14 +60,10 @@ class IglooBaseAppTest {
             IglooTheme(uiScale = uiScale) {
                 TestIglooApp(
                     signOut = signOut,
-                    // Hero hidden — a legitimate 11.3.1 state — so both rail headings fit the
-                    // viewport at once for the order assertion; the hero-visible shell is
-                    // NavigationRailBehaviorTest's and HomeHeroFocusTest's subject.
-                    home = HomeUiState(
-                        hero = HomeHeroState.Hidden,
-                        continueWatching = IglooRailState.Loaded(testContinueMovies),
-                        latestMovies = IglooRailState.Loaded(testHomeMovies),
-                        latestShows = IglooRailState.Loaded(testHomeShows),
+                    // Hero hidden (§11.3.1) so both rail headings fit the viewport at once.
+                    home = testHomeState(
+                        latestMovies = testHomeMovies,
+                        latestShows = testHomeShows,
                     ),
                     onSwitchProfile = onSwitchProfile,
                     onSignOut = { signOut = SignOutUiState(confirming = true) },
@@ -111,7 +99,7 @@ class IglooBaseAppTest {
         val recentlyAdded = composeRule.onNodeWithText("Recently Added Movies")
             .assertIsDisplayed()
             .getUnclippedBoundsInRoot()
-        // Design-system section 11.3: continue watching is the first rail on Home.
+        // §11.3
         assertTrue(
             "Continue Watching must sit above Recently Added Movies",
             continueWatching.bottom <= recentlyAdded.top,
@@ -127,8 +115,6 @@ class IglooBaseAppTest {
     fun railHidesDecorativeTextFromTalkBack() {
         setShellContent()
 
-        // The brand lockup and the bare profile name fade to alpha 0 when the rail is
-        // collapsed; they must not exist as announceable nodes in either state.
         composeRule.onAllNodesWithText("Igloo").assertCountEquals(0)
         composeRule.onAllNodesWithText("TV").assertCountEquals(0)
         composeRule.onAllNodesWithText("Jose").assertCountEquals(0)
@@ -139,25 +125,19 @@ class IglooBaseAppTest {
     fun navigationItemsChangeContentPane() {
         setShellContent()
 
-        // Each pane with a real screen is identified by its own tag. The rail's rows overflow
-        // its column at 540dp, which is why openDestination brings each into view first.
         composeRule.openDestination(IglooDestination.WatchRooms)
         composeRule.onNodeWithTag("watch_rooms_grid").assertIsDisplayed()
 
         composeRule.openDestination(IglooDestination.Movies)
         composeRule.onNodeWithTag("movies_grid").assertIsDisplayed()
 
-        // Music's pane is the tabbed library, identified by its strip.
         composeRule.openDestination(IglooDestination.Music)
         composeRule.onNodeWithTag("music_tabs").assertIsDisplayed()
 
-        // TV Shows shares the library grid with Movies, under its own tag.
         composeRule.openDestination(IglooDestination.TvShows)
         composeRule.onNodeWithTag("shows_grid").assertIsDisplayed()
 
-        // A destination with no screen yet still swaps the pane. The placeholder is one cleared
-        // node (section 10's inert-anchor contract), so it is identified by what it announces
-        // rather than by a loose text node inside it.
+        // The placeholder is one cleared node (§10), so it is found by what it announces.
         composeRule.openDestination(IglooDestination.Settings)
         composeRule.onNodeWithContentDescription(
             "Settings. ${IglooDestination.Settings.supportingText}",
@@ -175,7 +155,6 @@ class IglooBaseAppTest {
         composeRule.onNodeWithText(
             "Jose will be removed from this TV. You'll need to sign in again to watch here.",
         ).assertIsDisplayed()
-        // Cancel holds focus: the destructive action is never the default.
         composeRule.onNodeWithContentDescription("Cancel").assertIsFocused()
         composeRule.runOnIdle {
             check(!signedOut) { "Opening the confirmation must not sign the user out" }
@@ -198,7 +177,7 @@ class IglooBaseAppTest {
         composeRule.waitForIdle()
 
         composeRule.onAllNodesWithText("Sign out of Igloo?").assertCountEquals(0)
-        // Focus goes back to the control that led away, per design-system section 9.3.
+        // §9.3
         composeRule.onNodeWithContentDescription("Sign out").assertIsFocused()
         composeRule.runOnIdle {
             check(!signedOut) { "Cancelling must not sign the user out" }
@@ -211,8 +190,6 @@ class IglooBaseAppTest {
         openSignOutDialog()
 
         val cancel = composeRule.onNodeWithContentDescription("Cancel")
-        // Every direction that would leave the card is pinned, so focus cannot fall through to
-        // the rail or a card behind the scrim.
         listOf(Key.DirectionUp, Key.DirectionDown, Key.DirectionLeft).forEach { key ->
             cancel.performKeyInput { pressKey(key) }
             composeRule.waitForIdle()
@@ -240,7 +217,6 @@ class IglooBaseAppTest {
             .assertIsDisplayed()
             .assertIsFocused()
             .assert(isPoliteLiveRegion())
-        // No confirm control exists while the revoke is in flight, so it cannot be pressed twice.
         composeRule.onAllNodesWithContentDescription("Cancel").assertCountEquals(0)
     }
 
@@ -276,7 +252,6 @@ class IglooBaseAppTest {
             check(switched) { "Switch profile click did not invoke onSwitchProfile" }
             check(!signedOut) { "Switch profile must not sign the user out" }
         }
-        // And it does not ask: switching loses nothing, so there is nothing to confirm.
         composeRule.onAllNodesWithText("Sign out of Igloo?").assertCountEquals(0)
     }
 

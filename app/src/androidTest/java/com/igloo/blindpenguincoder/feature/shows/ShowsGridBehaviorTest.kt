@@ -14,7 +14,6 @@ import androidx.compose.ui.test.pressKey
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.igloo.blindpenguincoder.AnimationScaleRule
 import com.igloo.blindpenguincoder.TestIglooApp
-import com.igloo.blindpenguincoder.core.design.IglooTheme
 import com.igloo.blindpenguincoder.core.navigation.IglooDestination
 import com.igloo.blindpenguincoder.core.ui.IglooRailState
 import com.igloo.blindpenguincoder.feature.library.LibraryActions
@@ -26,6 +25,7 @@ import com.igloo.blindpenguincoder.feature.shared.DetailsState
 import com.igloo.blindpenguincoder.feature.shows.ShowDetailsUiState
 import com.igloo.blindpenguincoder.openDestination
 import com.igloo.blindpenguincoder.pressBack
+import com.igloo.blindpenguincoder.setIglooContent
 import com.igloo.blindpenguincoder.testLibraryState
 import com.igloo.blindpenguincoder.testShowDetails
 import com.igloo.blindpenguincoder.testShowDetailsState
@@ -34,12 +34,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/**
- * What the TV Shows pane does differently on the shared library screen (design-system.md
- * section 11.4): its own tags and wording, a two-tab strip, and cards that are inert until a
- * show details screen exists. The grid's geometry, paging and reconcile contracts are pinned
- * once, over Movies, in `MoviesGridBehaviorTest`.
- */
+// §11.4. The shared grid contracts are pinned over Movies in `MoviesGridBehaviorTest`.
 @RunWith(AndroidJUnit4::class)
 class ShowsGridBehaviorTest {
 
@@ -61,30 +56,28 @@ class ShowsGridBehaviorTest {
         openedShows.clear()
         selectedTabs.clear()
         selectedGenres.clear()
-        composeRule.setContent {
-            IglooTheme {
-                TestIglooApp(
-                    shows = showsState,
-                    showsActions = LibraryActions(
-                        onRefresh = {},
-                        onRetryFirstPage = {},
-                        onRetryAppend = {},
-                        onLoadMore = {},
-                        onSelectTab = { selectedTabs += it },
-                        onPressTab = {},
-                        onSelectGenre = { selectedGenres += it },
-                        onToggleSort = {},
-                    ),
-                    showDetails = showDetailsState,
-                    onShowSelected = { id ->
-                        openedShows += id
-                        showDetailsState = testShowDetailsState(
-                            details = DetailsState.Loaded(testShowDetails(id = id)),
-                        )
-                    },
-                    onCloseDetails = { showDetailsState = ShowDetailsUiState() },
-                )
-            }
+        composeRule.setIglooContent {
+            TestIglooApp(
+                shows = showsState,
+                showsActions = LibraryActions(
+                    onRefresh = {},
+                    onRetryFirstPage = {},
+                    onRetryAppend = {},
+                    onLoadMore = {},
+                    onSelectTab = { selectedTabs += it },
+                    onPressTab = {},
+                    onSelectGenre = { selectedGenres += it },
+                    onToggleSort = {},
+                ),
+                showDetails = showDetailsState,
+                onShowSelected = { id ->
+                    openedShows += id
+                    showDetailsState = testShowDetailsState(
+                        details = DetailsState.Loaded(testShowDetails(id = id)),
+                    )
+                },
+                onCloseDetails = { showDetailsState = ShowDetailsUiState() },
+            )
         }
         composeRule.waitForIdle()
         openShows()
@@ -101,8 +94,6 @@ class ShowsGridBehaviorTest {
         tab = LibraryTab.Genres,
         genre = LibraryFilter.Genre(id = 9, tag = "Drama"),
     )
-
-    // --- the anchor in every state ------------------------------------------------------------
 
     @Test
     fun theLoadingSkeletonHoldsTheAnchorAndStillExitsToTheSpine() {
@@ -125,8 +116,6 @@ class ShowsGridBehaviorTest {
         composeRule.onNodeWithContentDescription("No shows found in your library.")
             .assertIsFocused()
     }
-
-    // --- d-pad geometry -----------------------------------------------------------------------
 
     @Test
     fun leftFromTheFirstColumnExitsToTheNavigationRail() {
@@ -193,12 +182,7 @@ class ShowsGridBehaviorTest {
         assertEquals(listOf(LibraryFilter.Genre(id = 7, tag = "Comedy")), selectedGenres)
     }
 
-    // --- opening a show -------------------------------------------------------------------------
-
-    /**
-     * A card opens its show's details page (section 11.4.3), and Back puts focus back on the
-     * card that led away — not the grid's first card, which a weaker restore would land on.
-     */
+    // §11.4.3
     @Test
     fun aCardPressOpensTheShowAndBackRestoresTheCard() {
         setContent()
@@ -216,8 +200,6 @@ class ShowsGridBehaviorTest {
         composeRule.onNodeWithTag("show_details").assertDoesNotExist()
         card(2).assertIsFocused()
     }
-
-    // --- the shell around the pane ------------------------------------------------------------
 
     @Test
     fun leavingForHomeAndReturningRestoresTheFocusedCard() {

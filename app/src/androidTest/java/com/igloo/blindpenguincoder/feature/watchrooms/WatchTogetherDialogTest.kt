@@ -22,11 +22,11 @@ import com.igloo.blindpenguincoder.AnimationScaleRule
 import com.igloo.blindpenguincoder.TestIglooApp
 import com.igloo.blindpenguincoder.clickActionLabelled
 import com.igloo.blindpenguincoder.closedWatchRoomState
-import com.igloo.blindpenguincoder.core.design.IglooTheme
 import com.igloo.blindpenguincoder.core.ui.IglooRailState
 import com.igloo.blindpenguincoder.feature.movies.MovieDetailsUiState
 import com.igloo.blindpenguincoder.feature.shared.DetailsState
 import com.igloo.blindpenguincoder.pressBack
+import com.igloo.blindpenguincoder.setIglooContent
 import com.igloo.blindpenguincoder.testMovieDetails
 import com.igloo.blindpenguincoder.testWatchRoomState
 import com.igloo.blindpenguincoder.testWatchTogetherState
@@ -36,12 +36,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/**
- * Watch Together through the real host wiring (design-system.md section 11.10.3): the movie
- * page's More menu asks for it, the dialog is a checklist with Cancel and Create, Back and Cancel
- * hand focus back to More, and the room it makes opens over the page, Back from it returning to
- * More.
- */
+// §11.10.3
 @RunWith(AndroidJUnit4::class)
 class WatchTogetherDialogTest {
 
@@ -62,41 +57,37 @@ class WatchTogetherDialogTest {
     private var detailsCloses = 0
     private val createdRooms = MutableSharedFlow<CreatedRoom>(extraBufferCapacity = 1)
 
-    /** Movie 1's page, with Watch Together opening as [opened] when the menu asks. */
     private fun setContent(opened: WatchTogetherUiState = testWatchTogetherState()) {
-        composeRule.setContent {
-            IglooTheme {
-                TestIglooApp(
-                    details = MovieDetailsUiState(openMovieId = 1, details = DetailsState.Loaded(testMovieDetails())),
-                    watchTogether = together,
-                    watchTogetherActions = WatchTogetherActions(
-                        onToggle = { toggled += it },
-                        onCreate = { creates += 1 },
-                        onRetry = { retries += 1 },
-                        onDismiss = { together = WatchTogetherUiState() },
-                    ),
-                    onOpenWatchTogether = {
-                        opens += 1
-                        together = opened
-                    },
-                    createdRooms = createdRooms,
-                    watchRoom = room,
-                    onRoomSelected = { id ->
-                        selectedRooms += id
-                        room = testWatchRoomState()
-                    },
-                    onLeaveRoom = {
-                        leaves += 1
-                        room = closedWatchRoomState
-                    },
-                    onCloseDetails = { detailsCloses += 1 },
-                )
-            }
+        composeRule.setIglooContent {
+            TestIglooApp(
+                details = MovieDetailsUiState(openMovieId = 1, details = DetailsState.Loaded(testMovieDetails())),
+                watchTogether = together,
+                watchTogetherActions = WatchTogetherActions(
+                    onToggle = { toggled += it },
+                    onCreate = { creates += 1 },
+                    onRetry = { retries += 1 },
+                    onDismiss = { together = WatchTogetherUiState() },
+                ),
+                onOpenWatchTogether = {
+                    opens += 1
+                    together = opened
+                },
+                createdRooms = createdRooms,
+                watchRoom = room,
+                onRoomSelected = { id ->
+                    selectedRooms += id
+                    room = testWatchRoomState()
+                },
+                onLeaveRoom = {
+                    leaves += 1
+                    room = closedWatchRoomState
+                },
+                onCloseDetails = { detailsCloses += 1 },
+            )
         }
         composeRule.waitForIdle()
     }
 
-    /** More, then down to its second item, Watch Together. */
     private fun openDialog(opened: WatchTogetherUiState = testWatchTogetherState()) {
         setContent(opened)
         composeRule.onNodeWithTag("details_more").requestFocus()
@@ -218,8 +209,7 @@ class WatchTogetherDialogTest {
         assertEquals(emptyList<Long>(), selectedRooms)
     }
 
-    // A room that finishes creating while the page's More menu is up would open over it, and the
-    // menu, still composed underneath, would take the room's first Back. It stays in the list.
+    // The menu, still composed underneath, would take the room's first Back.
     @Test
     fun aRoomFinishedWhileMoreIsOpenDoesNotOpenOverIt() {
         setContent()
@@ -235,8 +225,7 @@ class WatchTogetherDialogTest {
         composeRule.onNodeWithTag("more_menu_item_0").assertIsFocused()
     }
 
-    // A creation still running for another movie keeps its dialog `shown`, but it is drawn only
-    // over its own movie: this page's Back must still close the page, not fall through.
+    // That dialog stays `shown` but is drawn only over its own movie.
     @Test
     fun aCreationForAnotherMovieLeavesThisPagesBackAlone() {
         together = testWatchTogetherState().copy(movieId = 2, shown = true, creating = true)

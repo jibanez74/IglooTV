@@ -56,10 +56,6 @@ import com.igloo.blindpenguincoder.core.ui.iglooSurface
 import com.igloo.blindpenguincoder.data.model.ProfileSummary
 import com.igloo.blindpenguincoder.images.serverImageUrl
 
-/**
- * "Who's watching?" — rendered entirely from stored profiles, so it appears instantly
- * and works with the server unreachable.
- */
 @Composable
 fun ProfilePickerScreen(
     viewModel: ProfilePickerViewModel,
@@ -71,14 +67,12 @@ fun ProfilePickerScreen(
     }
     val addProfileFocus = remember { FocusRequester() }
     val changeServerFocus = remember { FocusRequester() }
-    // Coming back up from the footer lands on whatever the user left, including the
-    // "Add profile" tile — not just the last profile they happened to pass through.
     var lastFocusedInRow by remember(state.profiles) { mutableStateOf<FocusRequester?>(null) }
 
     AuthSurface(
         title = "Who's watching?",
         subtitle = state.serverAddress.origin,
-        // Six tiles at section 11.1.1's cap need the full inset measure, not half of it.
+        // Six tiles at the §11.1.1 cap need the full inset measure.
         canvas = AuthCanvas.Stacked,
     ) {
         state.restoreError?.let { error ->
@@ -114,8 +108,8 @@ fun ProfilePickerScreen(
                         .focusRequester(tileFocus)
                         .onFocusChanged { if (it.isFocused) lastFocusedInRow = tileFocus }
                         .focusProperties {
-                            // Left and right fall to the geometric search, which already
-                            // walks the row; only the far edge is pinned so it cannot wrap.
+                            // Left and right fall to the geometric search; only the far edge is
+                            // pinned so it cannot wrap.
                             if (index == 0) left = FocusRequester.Cancel
                             down = changeServerFocus
                         },
@@ -155,8 +149,7 @@ fun ProfilePickerScreen(
         target.requestFocus()
     }
 
-    // Signing in disables every tile, so focus is cleared for the duration. A failure leaves the
-    // picker on screen, and without this it would have nothing focused and no way back in.
+    // Signing in disables every tile, so focus is cleared; a failure would leave nothing focused.
     LaunchedEffect(uiState.completedAttempts) {
         val attempted = uiState.lastAttemptedUserId ?: return@LaunchedEffect
         tileRequesters[attempted]?.requestFocus()
@@ -224,7 +217,6 @@ private fun AddProfileTile(
     }
 }
 
-/** Shared frame: a circular target, its caption, and one optional badge. */
 @Composable
 private fun Tile(
     label: String,
@@ -239,8 +231,6 @@ private fun Tile(
 ) {
     val colors = IglooTheme.colors
     var focused by remember { mutableStateOf(false) }
-    // Cross-fades on the same micro driver focusRing uses for its own fill, so the tile's
-    // backing and the avatar's ring arrive together instead of one snapping ahead of the other.
     val fill by animateColorAsState(
         targetValue = if (focused) colors.focusFill() else Color.Transparent,
         animationSpec = iglooTween(IglooMotion.MICRO_MS),
@@ -250,8 +240,7 @@ private fun Tile(
     Column(
         modifier = modifier
             .width(TILE_WIDTH.scaled())
-            // Rounds without clipping: nothing here needs masking (the avatar and the add-tile
-            // clip themselves), and a clip would cut the avatar's focus glow at this boundary.
+            // No clip: it would cut the avatar's focus glow at this boundary.
             .background(color = fill, shape = RoundedCornerShape(IglooTheme.radius.lg))
             .onFocusChanged { focused = it.isFocused }
             .clickable(

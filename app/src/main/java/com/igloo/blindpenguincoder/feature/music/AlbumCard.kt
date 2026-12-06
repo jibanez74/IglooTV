@@ -7,11 +7,7 @@ import com.igloo.blindpenguincoder.core.design.IglooTheme
 import com.igloo.blindpenguincoder.core.ui.IglooIcons
 import com.igloo.blindpenguincoder.core.ui.IglooPosterCard
 
-/**
- * The one way an [AlbumCardUi] becomes a card: title over its subtitle, square cover or the
- * music glyph. Home's albums rail, the Albums tab and a musician's discography share it.
- * [width] is [Dp.Unspecified] in a grid cell, which is already sized (see `IglooPosterCard`).
- */
+// [width] is [Dp.Unspecified] in a grid cell, which is already sized.
 @Composable
 fun AlbumCard(
     album: AlbumCardUi,

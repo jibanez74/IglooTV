@@ -33,16 +33,8 @@ import com.igloo.blindpenguincoder.core.ui.ratingBadgeSpec
 import com.igloo.blindpenguincoder.core.ui.spoken
 
 /**
- * The In Theaters rail's card (section 11.3.2): unlike [com.igloo.blindpenguincoder.core.ui.IglooPosterCard],
- * the title and year sit on the poster over a bottom scrim, with a critic-rating badge in the
- * top-right corner — TMDB content the library does not hold, so it looks deliberately different.
- *
- * Nothing on the card shifts with the theme (section 3.2): the scrim and low-tier badge are black
- * literals, aurora/auroraForeground are pinned to the same values in both themes (section 3.1),
- * and the box itself is the fixed missing-media tile. So with no poster to load — or one that
- * failed — the scrim and the white text read exactly as they do over a poster, in light too.
- *
- * Focus, press and announcement are the poster card's (`mediaCardInteraction`).
+ * §11.3.2. Nothing on the card shifts with the theme (§3.2), so with no poster the scrim and
+ * white text over the fixed missing-media tile read the same in light too.
  */
 @Composable
 fun InTheatersCard(
@@ -67,8 +59,7 @@ fun InTheatersCard(
                 description = spokenDescription,
                 actionLabel = "Open ${movie.title}",
             )
-            // focusRing owns the clip, so the tile doubles as the image backdrop and nothing
-            // here may clip over it.
+            // focusRing owns the clip, so nothing here may clip over the tile.
             .focusRing(
                 focused = focused,
                 radius = IglooTheme.radius.lg,
@@ -81,7 +72,6 @@ fun InTheatersCard(
             fallbackIcon = IglooIcons.Movies,
             fallbackTint = MEDIA_FALLBACK_GLYPH,
         )
-        // Scrim under the text, lower third of the poster.
         Box(
             modifier = Modifier
                 .align(Alignment.BottomCenter)

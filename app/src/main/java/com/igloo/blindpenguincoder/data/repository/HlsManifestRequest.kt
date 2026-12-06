@@ -12,15 +12,8 @@ import io.ktor.utils.io.discard
 import kotlinx.coroutines.CancellationException
 
 /**
- * One HLS manifest request as the session controller reads it, for a viewer's own session and a
- * watch room's alike: [parse] turns the status and headers into a result, and the playlist body
- * is drained unread — Media3 fetches it again on its own stack.
- *
- * Not [com.igloo.blindpenguincoder.core.network.safeApiCall]: 503 and 404 are protocol states
- * the controller retries through, not failures. Established request/socket timeouts count as
- * "busy" because the server may legitimately hold a remux manifest while FFmpeg warms up; a
- * connection timeout means the server was never reached. Only transport failures are absorbed,
- * and programming errors must surface.
+ * Not `safeApiCall`: 503 and 404 are protocol states the controller retries through. Request and
+ * socket timeouts count as busy (the server may hold a remux manifest while FFmpeg warms up).
  */
 internal suspend fun hlsManifestResult(
     request: suspend () -> HttpResponse,

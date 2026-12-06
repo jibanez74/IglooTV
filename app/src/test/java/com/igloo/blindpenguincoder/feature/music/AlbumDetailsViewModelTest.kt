@@ -182,7 +182,6 @@ class AlbumDetailsViewModelTest {
         testScheduler.advanceUntilIdle()
         val album = viewModel.loaded()
 
-        // An untagged rip must not render an empty title line or a nameless announcement.
         assertEquals("Untitled album", album.title)
         assertNull(album.artistName)
         assertNull(album.coverUrl)
@@ -190,7 +189,6 @@ class AlbumDetailsViewModelTest {
         assertNull(album.genresLine)
         assertEquals(emptyList<AlbumArtistUi>(), album.artists)
         val track = album.discs.single().tracks.single()
-        // Web parity: a missing duration renders nothing, and the sentence skips it too.
         assertEquals("", track.durationText)
         assertEquals("Track 1. Yesterday.", track.spokenInfo)
         assertEquals(
@@ -253,7 +251,6 @@ class AlbumDetailsViewModelTest {
                 ),
             ),
         )
-        // A mixed layout drops the layout part; a zero bitrate drops the kbps part.
         assertEquals(
             "FLAC",
             audioQualitySummary(
@@ -263,7 +260,6 @@ class AlbumDetailsViewModelTest {
                 ),
             ),
         )
-        // No codec anywhere: no summary at all rather than an empty chip.
         assertNull(audioQualitySummary(listOf(track(codec = ""))))
         assertNull(audioQualitySummary(emptyList()))
     }
@@ -423,7 +419,6 @@ class AlbumDetailsViewModelTest {
         viewModel.refresh()
         testScheduler.advanceUntilIdle()
 
-        // A TV waking from standby must not swap a readable page for an error nobody asked for.
         assertEquals("Help!", viewModel.loaded().title)
     }
 

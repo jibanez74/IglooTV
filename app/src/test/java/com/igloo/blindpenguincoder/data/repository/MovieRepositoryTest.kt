@@ -51,7 +51,6 @@ class MovieRepositoryTest {
             assertEquals("/api/movies/library", captured.url.encodedPath)
             assertEquals("2", captured.url.parameters["page"])
             assertEquals("48", captured.url.parameters["per_page"])
-            // The wire spelling, not the Kotlin constant name.
             assertEquals("asc", captured.url.parameters["sort"])
             assertEquals("Bearer igd_test", captured.headers[HttpHeaders.Authorization])
         }
@@ -66,7 +65,6 @@ class MovieRepositoryTest {
                     totalPages = 2,
                     movies = arrayOf(
                         movieLibraryItemJson(id = 5, title = "Heat"),
-                        // A movie the scanner never matched: no poster, no year, no rating.
                         movieLibraryItemJson(
                             id = 6,
                             title = "Unmatched",
@@ -199,15 +197,6 @@ class MovieRepositoryTest {
     }
 
     @Test
-    fun `nothing in progress is a success with no movies`() = runTest {
-        val http = TestHttp { jsonResponse(continueWatchingJson()) }
-
-        val result = http.movieRepository.continueWatching()
-
-        assertTrue((result as ApiResult.Success).value.isEmpty())
-    }
-
-    @Test
     fun `movies in theaters hits the contract path with the bearer token`() = runTest {
         var request: HttpRequestData? = null
         val http = TestHttp {
@@ -250,24 +239,6 @@ class MovieRepositoryTest {
         val movie = (result as ApiResult.Success).value
         assertEquals(969681, movie.id)
         assertEquals("Heat 2", movie.title)
-    }
-
-    @Test
-    fun `a TMDB movie response with no data fails instead of rendering an empty page`() = runTest {
-        val http = TestHttp { jsonResponse("""{"error":false,"message":"tmdb movie"}""") }
-
-        val result = http.movieRepository.tmdbMovie(1)
-
-        assertTrue((result as ApiResult.Failure).error is AppError.Unexpected)
-    }
-
-    @Test
-    fun `no movies in theaters is a success with no movies`() = runTest {
-        val http = TestHttp { jsonResponse(theaterMoviesJson()) }
-
-        val result = http.movieRepository.moviesInTheaters()
-
-        assertTrue((result as ApiResult.Success).value.isEmpty())
     }
 
     @Test

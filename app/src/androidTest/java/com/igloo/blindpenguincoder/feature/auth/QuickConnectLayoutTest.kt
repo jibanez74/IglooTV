@@ -1,25 +1,17 @@
 package com.igloo.blindpenguincoder.feature.auth
 
-import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
-import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
-import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import com.igloo.blindpenguincoder.AssertReferenceViewport
-import com.igloo.blindpenguincoder.ReferenceViewport
-import com.igloo.blindpenguincoder.VIEWPORT_TAG
-import com.igloo.blindpenguincoder.core.design.IglooTheme
-import com.igloo.blindpenguincoder.core.design.LocalIglooReducedMotion
+import com.igloo.blindpenguincoder.ReferenceTvPanel
+import com.igloo.blindpenguincoder.assertWithinViewport
 import com.igloo.blindpenguincoder.core.design.UiScale
 import com.igloo.blindpenguincoder.core.error.AppError
 import com.igloo.blindpenguincoder.isPoliteLiveRegion
-import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -34,11 +26,7 @@ private const val INSTRUCTIONS =
     "Scan the QR code to open Account settings. Sign in through your " +
         "browser if asked, then enter the six-character TV code."
 
-/**
- * The quick-connect card must fit 960×540 without scrolling in its resting state. Focus lands on a
- * bottom control the moment the screen composes, so any overflow immediately scrolls the header out
- * of sight — see docs/design-system.md section 11.1.3.
- */
+// §11.1.3: focus lands on a bottom control at once, so any overflow scrolls the header away.
 @RunWith(AndroidJUnit4::class)
 class QuickConnectLayoutTest {
 
@@ -53,24 +41,23 @@ class QuickConnectLayoutTest {
         // above it was scrolled away to get there.
         composeRule.onNodeWithContentDescription("Use email and password instead")
             .assertIsFocused()
-            .assertFullyOnscreen("switch button")
+            .assertWithinViewport(composeRule, "switch button", horizontal = false)
 
-        composeRule.onNodeWithText("Sign in to Igloo").assertFullyOnscreen("title")
-        composeRule.onNodeWithText(SERVER_ORIGIN).assertFullyOnscreen("server address")
+        composeRule.onNodeWithText("Sign in to Igloo")
+            .assertWithinViewport(composeRule, "title", horizontal = false)
+        composeRule.onNodeWithText(SERVER_ORIGIN)
+            .assertWithinViewport(composeRule, "server address", horizontal = false)
         composeRule.onNodeWithContentDescription("Requesting pairing code")
-            .assertFullyOnscreen("pairing box")
-        composeRule.onNodeWithText(INSTRUCTIONS).assertFullyOnscreen("instructions")
+            .assertWithinViewport(composeRule, "pairing box", horizontal = false)
+        composeRule.onNodeWithText(INSTRUCTIONS)
+            .assertWithinViewport(composeRule, "instructions", horizontal = false)
         composeRule.onNodeWithText("$SERVER_ORIGIN/settings/account")
-            .assertFullyOnscreen("approval url")
+            .assertWithinViewport(composeRule, "approval url", horizontal = false)
         composeRule.onNodeWithContentDescription("Change server address")
-            .assertFullyOnscreen("leave button")
+            .assertWithinViewport(composeRule, "leave button", horizontal = false)
     }
 
-    /**
-     * An inline error is a degraded state and may push the card past the viewport; section 11.1
-     * gives the card form an internal scroll for exactly this. What must not degrade is reaching
-     * the controls.
-     */
+    // §11.1
     @Test
     fun anInlineErrorMayScrollButLeavesEveryControlReachable() {
         setContent(
@@ -80,19 +67,14 @@ class QuickConnectLayoutTest {
 
         composeRule.onNodeWithContentDescription("Use email and password instead")
             .assertIsFocused()
-            .assertFullyOnscreen("switch button with errors")
+            .assertWithinViewport(composeRule, "switch button with errors", horizontal = false)
         composeRule.onNodeWithContentDescription("Change server address")
-            .assertFullyOnscreen("leave button with errors")
+            .assertWithinViewport(composeRule, "leave button with errors", horizontal = false)
         composeRule.onNodeWithContentDescription("Request a new pairing code").assertIsDisplayed()
         composeRule.onNodeWithContentDescription("Retry connecting to server").assertIsDisplayed()
     }
 
-    /**
-     * The sign-out notice: signing out the last profile lands here rather than on the picker, so
-     * this screen carries the announced-message slot too (section 11.1.3). Like an inline error it
-     * is a degraded state and may scroll; what must hold is that it is announced and every control
-     * stays reachable.
-     */
+    // §11.1.3: signing out the last profile lands here, so this screen carries the notice slot.
     @Test
     fun aNoticeIsAnnouncedAndLeavesEveryControlReachable() {
         setContent(
@@ -106,9 +88,9 @@ class QuickConnectLayoutTest {
             .assert(isPoliteLiveRegion())
         composeRule.onNodeWithContentDescription("Use email and password instead")
             .assertIsFocused()
-            .assertFullyOnscreen("switch button with a notice")
+            .assertWithinViewport(composeRule, "switch button with a notice", horizontal = false)
         composeRule.onNodeWithContentDescription("Change server address")
-            .assertFullyOnscreen("leave button with a notice")
+            .assertWithinViewport(composeRule, "leave button with a notice", horizontal = false)
     }
 
     private fun setContent(
@@ -117,42 +99,19 @@ class QuickConnectLayoutTest {
         notice: String? = null,
     ) {
         composeRule.setContent {
-            AssertReferenceViewport()
-            IglooTheme(uiScale = UiScale.Standard) {
-                CompositionLocalProvider(LocalIglooReducedMotion provides true) {
-                    ReferenceViewport {
-                        QuickConnectContent(
-                            phase = phase,
-                            serverOrigin = SERVER_ORIGIN,
-                            restoreError = restoreError,
-                            canCancel = false,
-                            onRetryRestore = {},
-                            onRetryPairing = {},
-                            onSwitchToPassword = {},
-                            onLeave = {},
-                            notice = notice,
-                        )
-                    }
-                }
+            ReferenceTvPanel(uiScale = UiScale.Standard) {
+                QuickConnectContent(
+                    phase = phase,
+                    serverOrigin = SERVER_ORIGIN,
+                    restoreError = restoreError,
+                    canCancel = false,
+                    onRetryRestore = {},
+                    onRetryPairing = {},
+                    onSwitchToPassword = {},
+                    onLeave = {},
+                    notice = notice,
+                )
             }
         }
-    }
-
-    /** IglooTheme derives its viewport factor from the window, not from the box above. */
-
-    /**
-     * Measured against the 960×540 box, not `onRoot()`. The root is the whole test-activity
-     * window, which on a taller device leaves room for content that overflows a real TV panel to
-     * still sit inside it — the assertion would pass on a card that does not fit.
-     */
-    private fun SemanticsNodeInteraction.assertFullyOnscreen(
-        case: String,
-    ): SemanticsNodeInteraction {
-        assertIsDisplayed()
-        val viewport = composeRule.onNodeWithTag(VIEWPORT_TAG).getUnclippedBoundsInRoot()
-        val bounds = getUnclippedBoundsInRoot()
-        assertTrue("$case: starts above the viewport: $bounds", bounds.top >= viewport.top)
-        assertTrue("$case: ends below the viewport: $bounds", bounds.bottom <= viewport.bottom)
-        return this
     }
 }

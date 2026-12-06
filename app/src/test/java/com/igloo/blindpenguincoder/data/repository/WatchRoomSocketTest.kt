@@ -22,9 +22,8 @@ import org.junit.Before
 import org.junit.Test
 
 /**
- * The room's socket over a real OkHttp connection: MockEngine cannot upgrade, so every other room
- * test fakes [WatchRoomLink]. This one checks what only the real client does — the upgrade's URL
- * and bearer token, and frames both ways through [WatchRoomRepository.connect].
+ * Real OkHttp: MockEngine cannot upgrade, so only this test covers the upgrade URL, bearer and
+ * frames.
  */
 class WatchRoomSocketTest {
 
@@ -69,7 +68,6 @@ class WatchRoomSocketTest {
         val client = createIglooHttpClient(http.credentials, http.authEvents)
         val repository = WatchRoomRepository(WatchRoomApi(client, http.serverUrl))
 
-        // The session ends when the block returns: the client closes, the server answers.
         withTimeout(10_000) {
             repository.connect(7) { socket ->
                 val snapshot = socket.events.first()

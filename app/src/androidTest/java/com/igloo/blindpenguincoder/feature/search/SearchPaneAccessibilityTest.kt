@@ -22,7 +22,6 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.igloo.blindpenguincoder.AnimationScaleRule
 import com.igloo.blindpenguincoder.FakeVoiceSearch
 import com.igloo.blindpenguincoder.TestIglooApp
-import com.igloo.blindpenguincoder.core.design.IglooTheme
 import com.igloo.blindpenguincoder.core.navigation.IglooDestination
 import com.igloo.blindpenguincoder.core.ui.IglooRailState
 import com.igloo.blindpenguincoder.feature.music.TrackLikesUiState
@@ -31,19 +30,13 @@ import com.igloo.blindpenguincoder.feature.shared.PagedState
 import com.igloo.blindpenguincoder.inertSearchActions
 import com.igloo.blindpenguincoder.isPoliteLiveRegion
 import com.igloo.blindpenguincoder.openDestination
+import com.igloo.blindpenguincoder.setIglooContent
 import com.igloo.blindpenguincoder.testSearchState
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/**
- * What the Search pane says out loud (design-system.md sections 11.6 and 12): the pane is
- * named, the field carries the whole prompt, the count line reports each search's shape once
- * as a polite live region, a rail's title is spoken on the card focus enters it on and on no
- * other, See-all names what it opens, the tracks heading folds into the first row, the
- * decorative hint is silent, Voice search names itself and its listening, and a failed like or
- * a voice attempt that heard nothing reaches the header's notice, the voice line first.
- */
+// §11.6, §12
 @RunWith(AndroidJUnit4::class)
 class SearchPaneAccessibilityTest {
 
@@ -60,22 +53,19 @@ class SearchPaneAccessibilityTest {
     private fun setContent(initial: SearchUiState = testSearchState()) {
         searchState = initial
         likes = TrackLikesUiState(likedIds = emptySet())
-        composeRule.setContent {
-            IglooTheme {
-                TestIglooApp(
-                    search = searchState,
-                    // An attempt's notice reaches the pane as the view model writes it, with its Done.
-                    searchActions = inertSearchActions.copy(
-                        onVoiceSearch = { event ->
-                            if (event is VoiceSearchEvent.Done) searchState = searchState.copy(voiceNotice = event.outcome.toNotice())
-                        },
-                    ),
-                    voiceSearch = voiceSearch,
-                    trackLikes = likes,
-                    onAlbumSelected = {},
-                    onMusicianSelected = {},
-                )
-            }
+        composeRule.setIglooContent {
+            TestIglooApp(
+                search = searchState,
+                searchActions = inertSearchActions.copy(
+                    onVoiceSearch = { event ->
+                        if (event is VoiceSearchEvent.Done) searchState = searchState.copy(voiceNotice = event.outcome.toNotice())
+                    },
+                ),
+                voiceSearch = voiceSearch,
+                trackLikes = likes,
+                onAlbumSelected = {},
+                onMusicianSelected = {},
+            )
         }
         composeRule.waitForIdle()
         composeRule.openDestination(IglooDestination.Search)

@@ -19,12 +19,7 @@ import androidx.compose.ui.semantics.semantics
 import com.igloo.blindpenguincoder.core.design.IglooTheme
 import com.igloo.blindpenguincoder.core.design.rememberOverlayReveal
 
-/**
- * The scrimmed card every in-tree modal sits on (docs/design-system.md section 9.3): one alpha
- * reveal, centred, no wider than the dialog width and no taller than the safe area, announced
- * as a pane titled [paneTitle] and headed by [title]. [modifier] lands on the card, after its
- * semantics, so a test tag names the card itself.
- */
+/** §9.3. [modifier] lands on the card after its semantics, so a test tag names the card itself. */
 @Composable
 internal fun IglooDialogCard(
     title: String,

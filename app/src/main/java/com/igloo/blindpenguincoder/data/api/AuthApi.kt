@@ -27,13 +27,7 @@ class AuthApi(
     suspend fun currentUser(): HttpResponse =
         client.get(serverUrl.api("/auth/user"))
 
-    /**
-     * Revokes the device token this request carries — the active one, or [bearerOverride] for a
-     * token a re-pairing has already replaced.
-     *
-     * Always marked as expecting a 401: every logout is discarding the credential it sends, so
-     * being told that token is already gone is success, not a session to react to.
-     */
+    /** Expects a 401: a logout discards the credential it sends, so "already gone" is success. */
     suspend fun logout(bearerOverride: String? = null): HttpResponse =
         client.delete(serverUrl.api("/auth/logout")) {
             expectingUnauthorized()
@@ -52,7 +46,6 @@ class AuthApi(
             jsonBody(request)
         }
 
-    /** Verifies the active profile's own PIN; the device token authenticates the call. */
     suspend fun verifyPin(request: VerifyUserPinRequest): HttpResponse =
         client.post(serverUrl.api("/user/pin/verify")) {
             jsonBody(request)

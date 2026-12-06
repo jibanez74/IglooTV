@@ -29,6 +29,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.igloo.blindpenguincoder.AnimationScaleRule
 import com.igloo.blindpenguincoder.TestLifecycleOwner
+import com.igloo.blindpenguincoder.backgroundAndReturn
 import com.igloo.blindpenguincoder.core.design.IglooTheme
 import com.igloo.blindpenguincoder.core.error.ApiResult
 import com.igloo.blindpenguincoder.core.error.AppError
@@ -39,13 +40,14 @@ import com.igloo.blindpenguincoder.data.model.TrackListItem
 import com.igloo.blindpenguincoder.data.model.TracksData
 import com.igloo.blindpenguincoder.data.repository.MusicQueueFetcher
 import com.igloo.blindpenguincoder.isPoliteLiveRegion
+import com.igloo.blindpenguincoder.moveTo
 import com.igloo.blindpenguincoder.playback.media3.FakeMusicPlayerEngine
 import com.igloo.blindpenguincoder.playback.model.MusicPlayRequest
-import com.igloo.blindpenguincoder.playback.model.MusicPlayTrack
 import com.igloo.blindpenguincoder.playback.model.MusicPlayerEvent
 import com.igloo.blindpenguincoder.playback.model.MusicQueueSource
 import com.igloo.blindpenguincoder.playback.queue.InertMusicQueueFetcher
 import com.igloo.blindpenguincoder.pressBack
+import com.igloo.blindpenguincoder.testAlbumPlayRequest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -53,14 +55,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/**
- * The music player's contract (design-system.md section 11.8's music subsection), driven
- * entirely through the fake engine: playback starts at the queue position immediately (no
- * resume prompt), the skip keys mean tracks while Rewind/FastForward stay in-track seeks, an
- * auto-advance re-titles the chrome and the live region, and the player resolves the same ways
- * the movie player does — Ended and Back close it through the host, an error pins Retry, a
- * revoked session pins Close.
- */
+// §11.8
 @RunWith(AndroidJUnit4::class)
 class MusicPlayerScreenTest {
 
@@ -78,36 +73,13 @@ class MusicPlayerScreenTest {
     private val engineRequests = mutableListOf<MusicPlayRequest>()
     private val queueChanges = mutableListOf<MusicPlayRequest>()
 
-    /** The host contract: closing unmounts the screen. */
     private var open by mutableStateOf(true)
     private var networkRecovery by mutableStateOf(0)
 
     private lateinit var lifecycleOwner: TestLifecycleOwner
 
-    private fun track(id: Long, title: String, durationSec: Double) = MusicPlayTrack(
-        id = id,
-        title = title,
-        durationSec = durationSec,
-        artistName = "The Beatles",
-        albumTitle = "Help!",
-        coverUrl = null,
-    )
-
-    private fun playRequest(
-        source: MusicQueueSource = MusicQueueSource.Album(albumId = 11, title = "Help!"),
-        startIndex: Int = 0,
-    ) = MusicPlayRequest(
-        source = source,
-        startIndex = startIndex,
-        tracks = listOf(
-            track(id = 901, title = "Yesterday", durationSec = 125.0),
-            track(id = 902, title = "Ticket to Ride", durationSec = 190.0),
-            track(id = 903, title = "Act Naturally", durationSec = 110.0),
-        ),
-    )
-
     private fun setContent(
-        request: MusicPlayRequest = playRequest(),
+        request: MusicPlayRequest = testAlbumPlayRequest(),
         spokenAccessibilityEnabled: Boolean = false,
         queueFetcher: MusicQueueFetcher = InertMusicQueueFetcher,
     ) {
@@ -140,7 +112,7 @@ class MusicPlayerScreenTest {
     }
 
     private fun setRestorableContent() {
-        val request = playRequest()
+        val request = testAlbumPlayRequest()
         createdEngines.clear()
         closes = 0
         open = true
@@ -165,7 +137,6 @@ class MusicPlayerScreenTest {
         composeRule.waitForIdle()
     }
 
-    /** The test's lifecycle and network locals around a screen that is mounted while [open]. */
     @Composable
     private fun PlayerHost(content: @Composable () -> Unit) {
         IglooTheme {
@@ -189,19 +160,6 @@ class MusicPlayerScreenTest {
         composeRule.waitForIdle()
     }
 
-    /** Home and back: the trip that releases the engine and rebuilds a paused replacement. */
-    private fun backgroundAndReturn() {
-        composeRule.runOnUiThread {
-            lifecycleOwner.registry.currentState = Lifecycle.State.CREATED
-        }
-        composeRule.waitForIdle()
-        composeRule.runOnUiThread {
-            lifecycleOwner.registry.currentState = Lifecycle.State.RESUMED
-        }
-        composeRule.waitForIdle()
-    }
-
-    /** The second track becomes current at 42 seconds in — the playhead every rebuild test uses. */
     private fun advanceToSecondTrack() {
         engine.emit(MusicPlayerEvent.TrackChanged(index = 1, durationSec = 190.0))
         engine.emit(MusicPlayerEvent.Time(currentSec = 42.0, durationSec = 190.0))
@@ -216,7 +174,7 @@ class MusicPlayerScreenTest {
         val failedEngine = engine
         engine.emit(MusicPlayerEvent.Error("Local network access was revoked."))
         composeRule.waitForIdle()
-        engine = FakeMusicPlayerEngine(playRequest().tracks.map { it.durationSec })
+        engine = FakeMusicPlayerEngine(testAlbumPlayRequest().tracks.map { it.durationSec })
         composeRule.runOnIdle { networkRecovery = 1 }
         composeRule.waitForIdle()
         assertTrue(failedEngine.released)
@@ -230,7 +188,6 @@ class MusicPlayerScreenTest {
     fun startsAtTrackOneImmediatelyWithFocusOnPlayPause() {
         setContent()
 
-        // No resume prompt: Play Album was itself the play press.
         assertEquals(listOf("start:0:0.0:true"), engine.playbackCommands)
         composeRule.onNodeWithTag("music_play_pause").assertIsFocused()
         composeRule.onNodeWithTag("music_loading").assertExists()
@@ -240,10 +197,9 @@ class MusicPlayerScreenTest {
             .assertTextEquals("Track 1 of 3 · The Beatles")
     }
 
-    /** A row's Play names an entry other than the first; the queue starts there, not at the top. */
     @Test
     fun startsAtTheEntryThePressNamed() {
-        setContent(request = playRequest(startIndex = 1))
+        setContent(request = testAlbumPlayRequest(startIndex = 1))
 
         assertEquals(listOf("start:1:0.0:true"), engine.playbackCommands)
         composeRule.onNodeWithTag("music_track_title", useUnmergedTree = true)
@@ -262,7 +218,7 @@ class MusicPlayerScreenTest {
         playPause.performKeyInput { pressKey(Key.DirectionCenter) }
         composeRule.waitForIdle()
 
-        // The fake echoes the intent, which is what flips the label (section 11.8's intent rule).
+        // The fake echoes the intent, which is what flips the label (§11.8).
         assertEquals(listOf("start:0:0.0:true", "pause"), engine.playbackCommands)
         playPause.assertContentDescriptionEquals("Play")
 
@@ -299,8 +255,7 @@ class MusicPlayerScreenTest {
         engine.emit(MusicPlayerEvent.Time(currentSec = 30.0, durationSec = 125.0))
         composeRule.waitForIdle()
 
-        // On an album the skip keys mean tracks — intercepted before the shared map could
-        // spend them on ±10s seeks — while Rewind/FastForward keep the in-track seek.
+        // Skip keys are intercepted before the shared map spends them on ±10s seeks.
         val playPause = composeRule.onNodeWithTag("music_play_pause")
         playPause.performKeyInput { pressKey(Key.MediaNext) }
         playPause.performKeyInput { pressKey(Key.MediaSkipForward) }
@@ -386,7 +341,6 @@ class MusicPlayerScreenTest {
         composeRule.waitForIdle()
         assertFalse(mountedHostView.keepScreenOn)
 
-        // A host that already owned wakefulness keeps it after the player leaves.
         composeRule.runOnUiThread {
             mountedHostView.keepScreenOn = true
             open = true
@@ -412,8 +366,6 @@ class MusicPlayerScreenTest {
             .assertTextEquals("Ticket to Ride")
         composeRule.onNodeWithTag("music_track_position", useUnmergedTree = true)
             .assertTextEquals("Track 2 of 3 · The Beatles")
-        // The auto-advance narration: same Playing phase, new sentence because the title rides
-        // in it. Polite — it narrates, it never interrupts.
         composeRule.onNodeWithContentDescription("Playing: Ticket to Ride")
             .assert(isPoliteLiveRegion())
     }
@@ -456,7 +408,7 @@ class MusicPlayerScreenTest {
         retry.assertIsFocused()
 
         // The retry press lands on a fresh engine; swap the fake the factory hands out first.
-        engine = FakeMusicPlayerEngine(playRequest().tracks.map { it.durationSec })
+        engine = FakeMusicPlayerEngine(testAlbumPlayRequest().tracks.map { it.durationSec })
         retry.performKeyInput { pressKey(Key.DirectionCenter) }
         composeRule.waitForIdle()
 
@@ -544,20 +496,13 @@ class MusicPlayerScreenTest {
         val oldEngine = engine
         val transportBeforeStandby = oldEngine.playbackCommands
 
-        composeRule.runOnUiThread {
-            lifecycleOwner.registry.currentState = Lifecycle.State.CREATED
-        }
-        composeRule.waitForIdle()
+        lifecycleOwner.moveTo(composeRule, Lifecycle.State.CREATED)
         assertTrue(oldEngine.released)
-        // A late system/media command has no path back into a released background engine.
         oldEngine.play()
         assertEquals(transportBeforeStandby, oldEngine.playbackCommands)
 
-        engine = FakeMusicPlayerEngine(playRequest().tracks.map { it.durationSec })
-        composeRule.runOnUiThread {
-            lifecycleOwner.registry.currentState = Lifecycle.State.RESUMED
-        }
-        composeRule.waitForIdle()
+        engine = FakeMusicPlayerEngine(testAlbumPlayRequest().tracks.map { it.durationSec })
+        lifecycleOwner.moveTo(composeRule, Lifecycle.State.RESUMED)
 
         // The replacement resumes this visit's own playhead, paused: standby silenced the
         // music and only an explicit Play may bring it back.
@@ -569,34 +514,23 @@ class MusicPlayerScreenTest {
         assertEquals(listOf("start:1:42.0:false", "play"), engine.playbackCommands)
     }
 
-    /**
-     * A replacement engine reports the queue's own start index the moment its playlist is set —
-     * setting a playlist is itself an item transition. That report names the track already
-     * current, so it must not be read as an advance: doing so zeroes the saved playhead, and
-     * nothing repairs it before the next rebuild if no position tick ever arrives (a track that
-     * fails before READY never produces one).
-     */
+    // Setting a playlist is itself an item transition; read as an advance it zeroed the saved
+    // playhead, and a track failing before READY never ticks to repair it.
     @Test
     fun theQueuesStartupTrackReportDoesNotEraseTheSavedPlayhead() {
         setContent()
         startPlaying()
         advanceToSecondTrack()
 
-        engine = FakeMusicPlayerEngine(playRequest().tracks.map { it.durationSec })
-        backgroundAndReturn()
+        engine = FakeMusicPlayerEngine(testAlbumPlayRequest().tracks.map { it.durationSec })
+        lifecycleOwner.backgroundAndReturn(composeRule)
         assertEquals(listOf("start:1:42.0:false"), engine.playbackCommands)
 
-        // A second trip with no position tick in between: the playhead is still this visit's.
-        engine = FakeMusicPlayerEngine(playRequest().tracks.map { it.durationSec })
-        backgroundAndReturn()
+        engine = FakeMusicPlayerEngine(testAlbumPlayRequest().tracks.map { it.durationSec })
+        lifecycleOwner.backgroundAndReturn(composeRule)
         assertEquals(listOf("start:1:42.0:false"), engine.playbackCommands)
     }
 
-    /**
-     * The endless sources refill through the controller: once the playhead is within ten
-     * tracks of the end, a batch is fetched, appended to the engine, and the chrome's count and
-     * the host's saved request both grow with it.
-     */
     @Test
     fun anEndlessQueueRefillsNearItsEndAndTheAppendReachesTheEngineAndTheHost() {
         val fetcher = ScriptedFetcher(
@@ -605,7 +539,9 @@ class MusicPlayerScreenTest {
             ),
         )
         setContent(
-            request = playRequest(source = MusicQueueSource.LibraryInOrder(nextOffset = 3, total = 53)),
+            request = testAlbumPlayRequest(
+                source = MusicQueueSource.LibraryInOrder(nextOffset = 3, total = 53),
+            ),
             queueFetcher = fetcher,
         )
         startPlaying()
@@ -627,7 +563,7 @@ class MusicPlayerScreenTest {
     @Test
     fun aFailedRefillKeepsTheQueueAndShowsThePoliteNotice() {
         setContent(
-            request = playRequest(source = MusicQueueSource.LibraryShuffle),
+            request = testAlbumPlayRequest(source = MusicQueueSource.LibraryShuffle),
             queueFetcher = InertMusicQueueFetcher,
         )
         startPlaying()
@@ -642,14 +578,15 @@ class MusicPlayerScreenTest {
         assertTrue(engine.commands.none { it.startsWith("append:") })
     }
 
-    /** A rebuilt engine must start from the grown queue, not the request that launched the screen. */
     @Test
     fun aRebuiltEngineIsSeededWithTheGrownQueue() {
         val fetcher = ScriptedFetcher(
             pages = mutableListOf((904L..953L).map { id -> libraryTrack(id, "Track $id") }),
         )
         setContent(
-            request = playRequest(source = MusicQueueSource.LibraryInOrder(nextOffset = 3, total = 53)),
+            request = testAlbumPlayRequest(
+                source = MusicQueueSource.LibraryInOrder(nextOffset = 3, total = 53),
+            ),
             queueFetcher = fetcher,
         )
         startPlaying()
@@ -657,7 +594,7 @@ class MusicPlayerScreenTest {
         composeRule.waitForIdle()
 
         engine = FakeMusicPlayerEngine()
-        backgroundAndReturn()
+        lifecycleOwner.backgroundAndReturn(composeRule)
 
         assertEquals(53, engineRequests.last().tracks.size)
     }
@@ -685,7 +622,6 @@ class MusicPlayerScreenTest {
         musicianName = SqlNullString("The Beatles", valid = true),
     )
 
-    /** Answers the in-order pages it was given, then an empty last page. */
     private class ScriptedFetcher(
         private val pages: MutableList<List<TrackListItem>>,
     ) : MusicQueueFetcher {

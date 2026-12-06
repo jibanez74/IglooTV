@@ -33,49 +33,24 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
- * Moves d-pad focus one section up or down a scrolling column so that a screen reader follows
- * it — [AnnouncedLazyMove] at section scale, for Home's hero and rails and a details page's
- * sections. Columns use it through [rememberAnnouncedSectionColumn].
- *
- * Compose reports a focus change only for a node its last accessibility snapshot held, and that
- * snapshot holds what is on screen. A rail below the fold is composed but not on screen, so
- * Compose's own move focuses its entry card and scrolls it into view in one frame, and the
- * focus goes unannounced; TalkBack for TV then reacts to the scroll by re-reading whatever stayed
- * on screen (the card just left) and never speaks the new one. So while a screen reader runs, a
- * press whose target section is not yet on screen is taken over: [reveal] shows part of it while
- * the origin stays on screen, a snapshot is awaited, the target's entry takes focus with the
- * scroll held so the origin does not leave the screen before TalkBack has followed, and [settle]
- * brings the section to rest. A press whose target is already on screen, or has nowhere to go,
- * is left to Compose, whose move is announced in that case. With no screen reader every press is
- * left to Compose.
- *
- * Sections are named by stable keys, not positions: one can appear or go (a Retry row) while a
- * move is in flight, and every step resolves its section afresh — a target that is gone by then
- * ends the move. The lambdas read live state, so one instance outlives recompositions and can
- * swallow key repeats while a move is in flight.
+ * Compose announces focus only on nodes in its last accessibility snapshot (on screen), so under a
+ * screen reader a move into an off-screen section reveals it, awaits a snapshot, then focuses it.
  */
 internal class AnnouncedSectionMove<K : Any>(
     private val scope: CoroutineScope,
     private val scrollable: ScrollableState,
     private val screenReader: () -> Boolean,
-    /** The section holding focus, or null. */
     private val focusedSection: () -> K?,
-    /** The section after (forward) or before this one, or null at either end. */
     private val neighbourOf: (key: K, forward: Boolean) -> K?,
-    /** Whether the section's focus target is at least partly on screen. */
     private val isOnScreen: (key: K) -> Boolean,
     /** Shows part of the section — its leading part when moving forward, trailing when back. */
     private val reveal: suspend (key: K, forward: Boolean) -> Unit,
     private val settle: suspend (key: K) -> Unit,
-    /** The section's focus target, or null once the section is gone. */
     private val requesterFor: (key: K) -> FocusRequester?,
 ) {
     private var inFlight: Job? = null
 
-    /**
-     * Handles a previewed key event. Returns true when the press was taken over (or swallowed as
-     * a repeat during a move) and false to leave it to Compose's focus search.
-     */
+    /** True when the press was taken over (or swallowed as a repeat mid-move). */
     fun onPreviewKey(event: KeyEvent): Boolean {
         if (!screenReader() || event.type != KeyEventType.KeyDown) return false
         val forward = when (event.key) {
@@ -91,13 +66,7 @@ internal class AnnouncedSectionMove<K : Any>(
         return true
     }
 
-    /**
-     * Hands focus to [target] from code rather than from a d-pad press — a press elsewhere whose
-     * result is focus in another section, such as a season chip landing on its episodes. Under a
-     * screen reader it travels like a key move, revealing the target first if it is off screen,
-     * so the landing is heard; the target's nodes may be new this frame, so the snapshot wait
-     * runs even when it is on screen. With no screen reader focus moves at once.
-     */
+    /** The target's nodes may be new this frame, so the snapshot wait runs even when on screen. */
     fun handOff(target: K, forward: Boolean) {
         if (!screenReader()) {
             requesterFor(target)?.requestFocusSafely()
@@ -123,11 +92,6 @@ internal class AnnouncedSectionMove<K : Any>(
     }
 }
 
-/**
- * What a section move needs from one section of a scrolling column: where it is, whether it
- * holds focus, a way to scroll part of it on screen, and [entry], a requester for its focus
- * target. Attach it with [announcedSection].
- */
 internal class AnnouncedSection(val key: Any) {
     val entry = FocusRequester()
     val bringIntoView = BringIntoViewRequester()
@@ -135,20 +99,13 @@ internal class AnnouncedSection(val key: Any) {
     var hasFocus by mutableStateOf(false)
 }
 
-/** Lets the column see where [section] is and whether it holds focus, and scroll it on screen. */
 @OptIn(ExperimentalFoundationApi::class)
 internal fun Modifier.announcedSection(section: AnnouncedSection): Modifier = this
     .bringIntoViewRequester(section.bringIntoView)
     .onGloballyPositioned { section.coordinates = it }
     .onFocusChanged { section.hasFocus = it.hasFocus }
 
-/**
- * A scrolling column whose vertical moves a screen reader follows: one [AnnouncedSection] per
- * key ([section]), an [AnnouncedSectionMove] over the column's current order, and [modifier],
- * which goes on the column *before* its `verticalScroll` so it sees the viewport and every press.
- * The sections outlive their coming and going, so a section can disappear and return without
- * losing its requester.
- */
+/** [modifier] goes on the column *before* its `verticalScroll`: sees the viewport, every press. */
 internal class AnnouncedSectionColumn(
     scope: CoroutineScope,
     scrollState: ScrollState,
@@ -161,8 +118,6 @@ internal class AnnouncedSectionColumn(
 
     fun section(key: Any): AnnouncedSection = sections.getOrPut(key) { AnnouncedSection(key) }
 
-    // Each step resolves its section by key, so one that came or went mid-move is found or
-    // found missing rather than mistaken for its neighbour.
     private fun present(key: Any): AnnouncedSection? = if (key in order()) section(key) else null
 
     private val move = AnnouncedSectionMove<Any>(
@@ -213,7 +168,6 @@ internal class AnnouncedSectionColumn(
         .onGloballyPositioned { viewport = it }
         .onPreviewKeyEvent(move::onPreviewKey)
 
-    /** Hands focus to [key]'s section from code, announced (see [AnnouncedSectionMove.handOff]). */
     fun handOff(key: Any) {
         val keys = order()
         val origin = keys.indexOfFirst { section(it).hasFocus }
@@ -221,11 +175,6 @@ internal class AnnouncedSectionColumn(
     }
 }
 
-/**
- * The column for the current composition. [order] is the sections present, top to bottom, and
- * [requesterFor] names the node a move lands on; both are read live, so one column outlives
- * recompositions.
- */
 @Composable
 internal fun rememberAnnouncedSectionColumn(
     scrollState: ScrollState,

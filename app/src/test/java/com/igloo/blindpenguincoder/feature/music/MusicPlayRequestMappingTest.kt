@@ -5,6 +5,7 @@ import com.igloo.blindpenguincoder.data.model.AlbumDetailsData
 import com.igloo.blindpenguincoder.data.model.AlbumTrack
 import com.igloo.blindpenguincoder.data.model.SqlNullInt64
 import com.igloo.blindpenguincoder.data.model.SqlNullString
+import com.igloo.blindpenguincoder.data.model.sqlString
 import com.igloo.blindpenguincoder.playback.model.MusicQueueSource
 import com.igloo.blindpenguincoder.playback.queue.shuffled
 import org.junit.Assert.assertEquals
@@ -21,10 +22,10 @@ class MusicPlayRequestMappingTest {
     ) = Album(
         id = 7L,
         title = "Test Album",
-        musician = SqlNullString(musician.orEmpty(), musician != null),
+        musician = musician.sqlString(),
         releaseDate = SqlNullString("", false),
         year = SqlNullInt64(0, false),
-        cover = SqlNullString(cover.orEmpty(), cover != null),
+        cover = cover.sqlString(),
     )
 
     private fun track(id: Long, title: String, index: Long, disc: Long, durationMs: Long) =
@@ -151,7 +152,6 @@ class MusicPlayRequestMappingTest {
         }
         // Any one seed may land on the identity; five in a row cannot.
         assertTrue(shuffles.any { it.tracks != inOrder.tracks })
-        // The page's own order is untouched: the shuffle worked on a copy.
         assertEquals(listOf(11L, 12L, 13L, 14L), album.discs.single().tracks.map { it.id })
     }
 }

@@ -3,12 +3,8 @@ package com.igloo.blindpenguincoder.feature.player
 import android.content.Context
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.foundation.background
 import androidx.compose.foundation.focusGroup
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -30,24 +26,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.isTraversalGroup
-import androidx.compose.ui.semantics.paneTitle
-import androidx.compose.ui.semantics.semantics
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.igloo.blindpenguincoder.core.design.IglooMotion
 import com.igloo.blindpenguincoder.core.design.IglooTheme
-import com.igloo.blindpenguincoder.core.design.iglooSafeArea
 import com.igloo.blindpenguincoder.core.design.iglooTween
-import com.igloo.blindpenguincoder.core.design.overMedia
 import com.igloo.blindpenguincoder.core.error.ApiResult
 import com.igloo.blindpenguincoder.core.ui.IglooButton
 import com.igloo.blindpenguincoder.core.ui.IglooButtonVariant
@@ -64,7 +51,7 @@ import com.igloo.blindpenguincoder.core.ui.rememberRefocusAfterSwap
 import com.igloo.blindpenguincoder.core.ui.requestFocusSafely
 import com.igloo.blindpenguincoder.data.model.PlaybackMode
 import com.igloo.blindpenguincoder.feature.auth.toFailureNotice
-import com.igloo.blindpenguincoder.feature.shared.ProgressSyncRetry
+import com.igloo.blindpenguincoder.feature.shared.DetailsProgressSyncRetry
 import com.igloo.blindpenguincoder.playback.media3.VideoPlayerEngine
 import com.igloo.blindpenguincoder.playback.model.PlaybackChapter
 import com.igloo.blindpenguincoder.playback.model.TrackOption
@@ -83,24 +70,7 @@ import com.igloo.blindpenguincoder.playback.model.upNextOffer
 import com.igloo.blindpenguincoder.playback.model.upNextOutsideLead
 import com.igloo.blindpenguincoder.playback.model.videoPlayerAnnouncement
 
-/**
- * The movie player (docs/design-system.md section 11.8): a full-screen in-tree overlay whose
- * video surface is rendered by the engine, with all input and chrome in Compose. The trailer
- * player's shape throughout; what this screen adds is the
- * resume prompt, the in-player chapter and track menus, the progress session on [viewModel], and
- * for an episode the Up Next card and the hand-off to the episode that follows.
- *
- * In a watch room ([room], section 11.10.2) the screen follows the room and reports this viewer's
- * every play, pause and seek to it. The room fixes the tracks, so the menus are gone, and a shared
- * showing is no one's own progress, so [viewModel] is left alone. [topBarAccessory] sits at the end
- * of the top bar: the room's presence badge.
- *
- * The host owns close and focus restoration; this screen's own [BackHandler] handles chrome
- * dismissal and otherwise calls [onClose]. [engineFactory] has no default because the real
- * engine needs the stream URL and data-source factory, which are the host's to know. The
- * hand-off is the host's too: [prepareUpNext] builds the next episode's request and [onAdvance]
- * asks the host to replace this screen with one for it, the way a launch mounts this one.
- */
+/** §11.8. In a watch room ([room], §11.10.2) the track menus and [viewModel] go unused. */
 @Composable
 fun VideoPlayerScreen(
     request: VideoPlayRequest,
@@ -116,9 +86,7 @@ fun VideoPlayerScreen(
     topBarAccessory: (@Composable () -> Unit)? = null,
 ) {
     val context = LocalContext.current
-    // A title that resumes opens on the prompt, so the intent only arms once the user chooses —
-    // unless the request already carries that choice, and then it plays at once. A room says for
-    // itself whether it opens playing.
+    // A resuming title opens on the prompt, so the intent arms only once the user chooses.
     val host = rememberPlayerHostLifecycle(
         initialPlayWhenReady = room?.startPlaying ?: (request.resumePromptSec == null),
     )
@@ -127,17 +95,13 @@ fun VideoPlayerScreen(
     val latestOnPlaybackModeRequested by rememberUpdatedState(onPlaybackModeRequested)
     val latestOnTrackSelectionChanged by rememberUpdatedState(onTrackSelectionChanged)
     var reconstructedMode by remember(engine) { mutableStateOf(request.mode) }
-    // The progress session, which a room's showing does not have.
     val progress = viewModel.takeIf { room == null }
     val progressSyncError = progress?.progressSyncUiState?.collectAsStateWithLifecycle()
         ?.let { (it.value as? ProgressSyncUiState.Failed)?.message }
-    // Read at the moment of use: the collector below and the transport lambdas outlive the
-    // composition that made them, and the room moves on.
+    // Read at use: the collector and transport lambdas outlive the composition that made them.
     val latestRoom by rememberUpdatedState(room)
 
-    // The resume decision, playback position, and transport intent survive recreation. The
-    // position prevents an hour-long movie from restarting at zero; the independent intent
-    // prevents a replacement engine from autoplaying a movie the user had paused.
+    // Saved so a recreated engine neither restarts at zero nor autoplays a paused movie.
     var resumeDecided by rememberSaveable { mutableStateOf(request.resumePromptSec == null) }
     var chosenStartSec by rememberSaveable { mutableDoubleStateOf(request.resumeAtSec ?: 0.0) }
     var lastPositionSec by rememberSaveable { mutableDoubleStateOf(0.0) }
@@ -163,10 +127,7 @@ fun VideoPlayerScreen(
         mustShow = !playing || progressSyncError != null,
     )
 
-    // The Up Next card (section 11.8): offered over an episode's last seconds and at its end.
-    // A dismissal is the viewer's, and survives recreation; it lapses once they seek back past
-    // the lead. The next request is prepared while the card is up, kept for the screen's life,
-    // and spent exactly once — by Center on the card or by the end of the episode.
+    // §11.8. A dismissal survives recreation; the next request is spent exactly once.
     val upNext = request.episode?.upNext
     var upNextDismissed by rememberSaveable { mutableStateOf(false) }
     var preparedNext by remember { mutableStateOf<ApiResult<VideoPlayRequest>?>(null) }
@@ -205,18 +166,14 @@ fun VideoPlayerScreen(
         onClose()
     }
 
-    // The progress session: one per screen visit, and the exit save fires on *any* unmount —
-    // Back, Ended, error Close, or the host tearing the overlay down — because the ViewModel
-    // outlives this composable and gives the final write somewhere to land.
+    // The exit save fires on *any* unmount; the ViewModel outlives this composable.
     LaunchedEffect(Unit) { progress?.startSession(request.media) }
     DisposableEffect(Unit) {
         onDispose { progress?.endSession(request.media, lastPositionSec, lastDurationSec) }
     }
 
-    // Every transport command runs through these four: the chrome, the keys, and the system's
-    // media controls, which the engine hands up as SessionTransport and SessionSeekBy. In a room
-    // each is the viewer's command to everyone; following the room calls the engine directly
-    // instead, so what the room did never echoes back as this viewer's.
+    // In a room each is the viewer's command to everyone; following the room calls the engine
+    // directly, so the room's own moves never echo back as this viewer's.
     val play: () -> Unit = {
         engine.play()
         latestRoom?.onTransport(TransportCommand.Play, state.currentTimeSec)
@@ -231,15 +188,13 @@ fun VideoPlayerScreen(
     val seekToSec: (Double) -> Unit = { targetSec ->
         engine.seekTo(targetSec)
         state = state.onSeekApplied(targetSec)
-        // The optimistic seek is what the viewer sees first; a dismissal lapses with it too.
         if (upNextOutsideLead(state)) upNextDismissed = false
         latestRoom?.onTransport(TransportCommand.SeekTo(targetSec), targetSec)
     }
     val seekBy = { deltaSec: Double -> seekToSec(state.seekTarget(deltaSec)) }
 
     LaunchedEffect(engine) {
-        // An engine replacement is a new player surface and focus context. In-place source
-        // switches keep the same engine, so their open menu deliberately survives.
+        // In-place source switches keep the same engine, so their open menu deliberately survives.
         playerMenu = null
         if (resumeDecided) playPauseRequester.requestFocusSafely()
         var startReported = false
@@ -247,9 +202,7 @@ fun VideoPlayerScreen(
             val previous = state
             val next = previous.onEvent(event)
             state = next
-            // The system's media controls obey the same gate as the keys: on the error surface,
-            // the resume question or an open menu they do nothing (in a room they would move
-            // everyone while this screen shows Retry).
+            // System media controls obey the keys' gate; in a room they'd move everyone.
             val systemControlsLive = next.phase != VideoPlayerPhase.Error &&
                 next.phase != VideoPlayerPhase.AwaitingResume &&
                 playerMenu == null
@@ -259,9 +212,8 @@ fun VideoPlayerScreen(
                     startReported = true
                     latestRoom?.onPlaybackStarted(next.currentTimeSec)
                 }
-                // Accepted pending requests are published before HLS preflight so background
-                // reconstruction can preserve them. A terminal failure publishes the prior
-                // committed request first, while refused choices never reach this event.
+                // Published before HLS preflight so background reconstruction can preserve
+                // them; refused choices never reach this event.
                 is VideoPlayerEvent.QualityOptionsChanged ->
                     if (event.requestedMode != reconstructedMode) {
                         reconstructedMode = event.requestedMode
@@ -270,9 +222,8 @@ fun VideoPlayerScreen(
                 is VideoPlayerEvent.TracksChanged -> persistTrackSelection(engine)
                 is VideoPlayerEvent.PlayWhenReadyChanged -> {
                     host.onEnginePlayWhenReady(event.playWhenReady)
-                    // A real pause — chrome, media key, media session or the host's ON_PAUSE —
-                    // writes progress at once, like the web. A rebuilt engine's paused start
-                    // arrives with the intent already false and writes nothing.
+                    // A real pause writes progress at once, like the web; a rebuilt engine's
+                    // paused start arrives with the intent already false and writes nothing.
                     if (
                         !event.playWhenReady && previous.playWhenReady &&
                         previous.phase in PROGRESS_FLUSH_PHASES
@@ -289,12 +240,9 @@ fun VideoPlayerScreen(
                         durationSec = lastDurationSec,
                         isPlaying = next.phase == VideoPlayerPhase.Playing,
                     )
-                    // Back outside the lead, a dismissed card may be offered again at the end.
                     if (upNextOutsideLead(next)) upNextDismissed = false
                 }
-                // Finishing means full progress: the exit save must record the end, not the
-                // last tick before it. A room is paused at the end for everyone, as on the web,
-                // rather than left running past the last frame.
+                // Record the end, not the last tick; a room pauses at the end, as on the web.
                 is VideoPlayerEvent.Ended -> {
                     lastPositionSec = next.currentTimeSec
                     latestRoom?.onTransport(TransportCommand.Pause, next.currentTimeSec)
@@ -317,9 +265,8 @@ fun VideoPlayerScreen(
         host.rebuildEngine(playWhenReady = host.playWhenReadyIntent)
     }
 
-    // Started once per engine, the moment the resume decision exists. A retry or recreation
-    // resumes from the last real position; before any tick that falls back to the decision —
-    // and only that decision is a resume point a mode may rewind before.
+    // Before any tick a restart falls back to the resume decision, the only resume point a mode
+    // may rewind before.
     LaunchedEffect(engine, resumeDecided) {
         if (resumeDecided) {
             val watched = lastPositionSec.takeIf { it > 0.0 }
@@ -331,15 +278,11 @@ fun VideoPlayerScreen(
         }
     }
 
-    // Following the room: on each new room state, and again once a new engine can take commands.
-    // Straight to the engine, never through the transport above, so the room's own moves are not
-    // sent back to it as this viewer's.
     val followable = state.phase == VideoPlayerPhase.Playing ||
         state.phase == VideoPlayerPhase.Paused ||
         state.phase == VideoPlayerPhase.Buffering
-    // Leaving Buffering checks the room again: a rebuild that prepared at the target the room
-    // had when it began (a recovery's preflight can take half a minute) would otherwise stay
-    // that far behind until the next room event. Within the drift tolerance this is a no-op.
+    // Leaving Buffering rechecks the room: a rebuild prepared at the room's old target (preflight
+    // can take half a minute) would otherwise stay that far behind.
     val settled = state.phase == VideoPlayerPhase.Playing || state.phase == VideoPlayerPhase.Paused
     LaunchedEffect(engine, room?.followGeneration, followable, settled) {
         val current = latestRoom ?: return@LaunchedEffect
@@ -360,15 +303,13 @@ fun VideoPlayerScreen(
     }
 
     val upNextOffer: UpNextOffer? = upNext?.let { upNextOffer(state, upNextDismissed) }
-    // The next episode is wanted while its card stands, and at the end whether or not the card
-    // ever showed (a duration the engine never reported); a dismissal withdraws both.
+    // Also wanted at the end when the card never showed (a duration the engine never reported).
     val wantsNext = upNext != null && !upNextDismissed &&
         (upNextOffer != null || state.phase == VideoPlayerPhase.Ended)
     LaunchedEffect(wantsNext) {
         if (wantsNext && preparedNext == null) preparedNext = prepareUpNext(requireNotNull(upNext))
     }
-    // Handing off means finishing this episode: its exit save records the end, as Ended does,
-    // and its engine goes before the host mounts the next episode's screen. Spent once.
+    // The exit save records the end, and the engine goes before the host mounts the next screen.
     val advance: () -> Unit = {
         val next = (preparedNext as? ApiResult.Success)?.value
         if (next != null && !handedOff) {
@@ -379,10 +320,6 @@ fun VideoPlayerScreen(
             onAdvance(next)
         }
     }
-    // The end of the picture: an episode with a next one and no dismissal hands off — at once
-    // when the next request is ready, or as soon as it lands, the ended frame held under the
-    // card meanwhile; a movie, the show's last episode, a dismissal or a failed preparation
-    // close the player as before.
     LaunchedEffect(state.phase, preparedNext, upNextDismissed) {
         if (state.phase != VideoPlayerPhase.Ended || handedOff) return@LaunchedEffect
         when {
@@ -393,9 +330,6 @@ fun VideoPlayerScreen(
         }
     }
 
-    // Entry focus: Play/Pause anchors the screen; the error surface moves it to its one action,
-    // the Up Next card takes it the moment it appears — or the moment a menu that was up closes —
-    // and the resume prompt and track menus request their own on composition.
     val focusAnchor = when {
         state.phase == VideoPlayerPhase.Error -> FocusAnchor.ErrorAction
         state.phase == VideoPlayerPhase.AwaitingResume -> FocusAnchor.Modal
@@ -414,11 +348,9 @@ fun VideoPlayerScreen(
         if (progressSyncError == null) playPauseRequester.requestFocusSafely()
     }
 
-    // The track menus and the resume prompt register their own handlers below this one, so this
-    // fires only with the plain chrome up.
+    // The menus and the resume prompt register their own handlers below this one.
     BackHandler {
         when {
-            // The card goes first: the episode plays out, and its end closes the player.
             upNextOffer != null -> upNextDismissed = true
             chrome.visible && playing && progressSyncError == null -> chrome.visible = false
             else -> closeAndRelease()
@@ -431,7 +363,7 @@ fun VideoPlayerScreen(
         onHostPaused = { engine.onHostPaused() },
         onHostResumed = { engine.onHostResumed() },
         onBackgroundRelease = {
-            // The trip away is the web's page hide: progress goes out before the engine does.
+            // Like the web's page hide: progress goes out before the engine does.
             progress?.flushProgress(lastPositionSec, lastDurationSec)
             releaseEngine()
         },
@@ -439,30 +371,25 @@ fun VideoPlayerScreen(
 
     val modalUp = state.phase == VideoPlayerPhase.AwaitingResume || playerMenu != null
     Box(
-        modifier = modifier
-            .fillMaxSize()
-            .background(Color.Black)
-            .onPreviewKeyEvent { event ->
-                handlePlayerKey(
-                    event = event,
-                    chromeVisible = chrome.visible,
-                    controlsDisabled = state.phase == VideoPlayerPhase.Error || modalUp,
-                    showChrome = chrome::show,
-                    play = play,
-                    pause = pause,
-                    togglePlayPause = togglePlayPause,
-                    seekBy = seekBy,
-                    focusPlayPause = { playPauseRequester.requestFocusSafely() },
-                    // Gated on the offer: a card that left composition under its focus must not
-                    // keep Left and Right pinned on the chrome that took it back.
-                    upNextFocused = upNextFocused && upNextOffer != null,
-                )
-            }
-            .semantics {
-                paneTitle = "${request.media.noun.replaceFirstChar(Char::uppercase)} player"
-                isTraversalGroup = true
-            }
-            .testTag("movie_player"),
+        modifier = modifier.playerRoot(
+            paneTitle = "${request.media.noun.replaceFirstChar(Char::uppercase)} player",
+            tag = "movie_player",
+        ) { event ->
+            handlePlayerKey(
+                event = event,
+                chromeVisible = chrome.visible,
+                controlsDisabled = state.phase == VideoPlayerPhase.Error || modalUp,
+                showChrome = chrome::show,
+                play = play,
+                pause = pause,
+                togglePlayPause = togglePlayPause,
+                seekBy = seekBy,
+                focusPlayPause = { playPauseRequester.requestFocusSafely() },
+                // Gated on the offer: a card that left composition under its focus must not
+                // keep Left and Right pinned on the chrome that took it back.
+                upNextFocused = upNextFocused && upNextOffer != null,
+            )
+        },
     ) {
         key(engine) {
             engine.VideoSurface(
@@ -479,8 +406,8 @@ fun VideoPlayerScreen(
                 mediaNoun = request.media.noun,
                 actionRequester = retryRequester,
                 onRetry = {
-                    // Retry is a fresh, explicit Play intent after the failed engine's
-                    // terminal boundary cleared every pending transport command.
+                    // A fresh Play intent: the failed engine's terminal boundary cleared every
+                    // pending transport command.
                     persistTrackSelection(engine)
                     host.rebuildEngine(playWhenReady = true)
                 },
@@ -509,14 +436,9 @@ fun VideoPlayerScreen(
                 onTogglePlayPause = togglePlayPause,
                 onSeekBy = seekBy,
                 onOpenMenu = { playerMenu = it },
-                // A menu is a partial overlay, so the controls it covers leave the semantics tree
-                // rather than being flagged: otherwise TalkBack stays parked on the button that
-                // opened it (design system section 9.3). The tag sits outside the clear.
-                // They also refuse focus while it is up. A menu opened by touch opens with
-                // nothing focused (touch mode), and the remote's first key then searched the
-                // whole screen: it moved among the controls under the scrim, Up reached Back, and
-                // Select closed the player. The group stays in place so closing the menu can hand
-                // focus straight back to the button that opened it.
+                // An open menu clears the controls it covers from semantics, or TalkBack stays on
+                // its opener (§9.3), and refuses focus entry, or a touch-opened menu's first key
+                // wandered to Back and Select closed the player.
                 modifier = Modifier
                     .testTag("movie_chrome")
                     .focusProperties { onEnter = { if (playerMenu != null) cancelFocusChange() } }
@@ -532,8 +454,7 @@ fun VideoPlayerScreen(
                 state.phase == VideoPlayerPhase.Ended -> UP_NEXT_LOADING
                 else -> upNextCountdown(upNextOffer.secondsLeft, upNext.resumable)
             }
-            // In the corner over the picture; lifted above the transport block while the chrome
-            // is up, so the two never overlap and the card never fades with the chrome.
+            // Lifted above the transport block while the chrome is up, so the two never overlap.
             val bottomInset by animateDpAsState(
                 targetValue = if (chrome.visible) {
                     with(LocalDensity.current) { bottomBlockHeightPx.toDp() }
@@ -543,8 +464,7 @@ fun VideoPlayerScreen(
                 animationSpec = iglooTween(IglooMotion.STANDARD_MS),
                 label = "upNextLift",
             )
-            // Spoken as it stood when the card appeared or changed what it is waiting for —
-            // never per second (section 12). Frozen by remember on exactly those two facts.
+            // Frozen to the two facts that change its meaning; never spoken per second (§12).
             val upNextSpoken = remember(preparationFailure != null, state.phase == VideoPlayerPhase.Ended) {
                 when {
                     preparationFailure != null || state.phase == VideoPlayerPhase.Ended ->
@@ -595,8 +515,7 @@ fun VideoPlayerScreen(
                 PlayerMenu.Chapters -> ChapterMenuDialog(
                     chapters = request.chapters,
                     currentTimeSec = state.currentTimeSec,
-                    // A chapter pick dismisses, unlike the track menus: the jump's result is
-                    // the picture itself, hidden behind this scrim until the menu is gone.
+                    // A chapter pick dismisses: the jump's result is the picture behind the scrim.
                     onSelectChapter = { startSec ->
                         seekToSec(startSec)
                         closeMenu()
@@ -623,9 +542,7 @@ fun VideoPlayerScreen(
                     },
                     onDismiss = closeMenu,
                 )
-                // Like the track menus, selection keeps the dialog up: a quality switch
-                // rebuffers behind the scrim and the selected mark follows the engine's
-                // re-emitted options once the new session starts.
+                // Selection keeps the dialog up; the mark follows the engine's re-emitted options.
                 PlayerMenu.Quality -> TrackMenuDialog(
                     title = "Quality",
                     options = state.qualityOptions,
@@ -643,17 +560,12 @@ fun VideoPlayerScreen(
             title = request.title,
             mediaNoun = request.media.noun,
         )
-        // What another member did is the news while the picture plays or rests; loading and
-        // buffering words still win, since they say why nothing moves.
+        // A member's move is the news while settled; loading and buffering words still win.
         val roomNotice = room?.notice?.text?.takeIf { settled }
         PoliteAnnouncement(roomNotice ?: phaseAnnouncement)
     }
 }
 
-/**
- * The in-player menus, in transport order, with their buttons' words; which one is up is plain
- * screen state.
- */
 private enum class PlayerMenu(val text: String, val semanticLabel: String, val tag: String) {
     Chapters("Chapters", "Chapters", "movie_chapters"),
     Audio("Audio", "Audio track", "movie_audio"),
@@ -661,10 +573,8 @@ private enum class PlayerMenu(val text: String, val semanticLabel: String, val t
     Quality("Quality", "Playback quality", "movie_quality"),
 }
 
-/** Where entry focus belongs for the current phase; modals place their own. */
 private enum class FocusAnchor { Transport, ErrorAction, UpNext, Modal }
 
-/** The chrome: a top title bar and a bottom transport, each on its own section 3.2 scrim. */
 @Composable
 private fun VideoPlayerChrome(
     title: String,
@@ -672,14 +582,12 @@ private fun VideoPlayerChrome(
     state: VideoPlayerState,
     visible: Boolean,
     chapterCount: Int,
-    /** False in a watch room, which fixes the tracks and the quality for everyone. */
     trackMenus: Boolean,
     topBarAccessory: (@Composable () -> Unit)?,
     playPauseRequester: FocusRequester,
     backRequester: FocusRequester,
     menuButtonRequesters: Map<PlayerMenu, FocusRequester>,
     progressRetryRequester: FocusRequester,
-    /** The Up Next card while it is up: it joins the vertical route between the transport and what sits above. */
     upNextRequester: FocusRequester?,
     progressSyncError: String?,
     onRetryProgressSync: () -> Unit,
@@ -692,18 +600,8 @@ private fun VideoPlayerChrome(
     onOpenMenu: (PlayerMenu) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    // Always composed, alpha-hidden: dismissal must not detach the focused control or reshuffle
-    // TalkBack traversal. Under reduced motion iglooTween snaps.
-    val chromeAlpha by animateFloatAsState(
-        targetValue = if (visible) 1f else 0f,
-        animationSpec = iglooTween(IglooMotion.STANDARD_MS),
-        label = "videoPlayerChrome",
-    )
     val playing = state.playWhenReady
-    // A one-track menu is a choice with no alternatives; the subtitle menu earns its place with
-    // a single track because "None" is its second option. Chapters follow the same rule — one
-    // chapter spans the whole movie. Unlike the track buttons, the chapter button is request-
-    // driven, so it exists before the engine reports anything.
+    // A one-option menu is no choice; subtitles qualify with one track since "None" is a second.
     val menus = PlayerMenu.entries.filter { menu ->
         trackMenus && when (menu) {
             PlayerMenu.Chapters -> chapterCount >= 2
@@ -713,28 +611,26 @@ private fun VideoPlayerChrome(
         }
     }
 
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .graphicsLayer { alpha = chromeAlpha },
-    ) {
-        PlayerTopBar(
-            title = title,
-            backRequester = backRequester,
-            downRequester = when {
-                progressSyncError != null -> progressRetryRequester
-                upNextRequester != null -> upNextRequester
-                else -> playPauseRequester
-            },
-            backTag = "movie_back",
-            onBack = onBack,
-            onFocused = onAnyControlFocused,
-            titleAccessory = topBarAccessory,
-        )
-
-        // The full width, so the hold message's centring is the picture's, not the left edge's.
-        Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
-            // The engine's own narration (capacity waits, reconnects) outranks the generic word.
+    PlayerChromeFrame(
+        modifier = modifier,
+        visible = visible,
+        bottomModifier = Modifier.onSizeChanged { onBottomBlockSizeChanged(it.height) },
+        topBar = {
+            PlayerTopBar(
+                title = title,
+                backRequester = backRequester,
+                downRequester = when {
+                    progressSyncError != null -> progressRetryRequester
+                    upNextRequester != null -> upNextRequester
+                    else -> playPauseRequester
+                },
+                backTag = "movie_back",
+                onBack = onBack,
+                onFocused = onAnyControlFocused,
+                titleAccessory = topBarAccessory,
+            )
+        },
+        middle = {
             val holdMessage = when (state.phase) {
                 VideoPlayerPhase.Loading -> state.statusMessage ?: "Loading $mediaNoun…"
                 VideoPlayerPhase.Buffering -> state.statusMessage ?: "Buffering…"
@@ -744,85 +640,61 @@ private fun VideoPlayerChrome(
                 PlayerHoldMessage(text = holdMessage, tag = "movie_loading")
             }
             if (progressSyncError != null) {
-                ProgressSyncRetry(
+                DetailsProgressSyncRetry(
                     message = progressSyncError,
                     onRetry = onRetryProgressSync,
-                    retryModifier = Modifier
-                        .focusRequester(progressRetryRequester)
-                        .pinnedSideways(
-                            up = backRequester,
-                            down = upNextRequester ?: playPauseRequester,
-                        )
-                        .onFocusChanged {
-                            onProgressRetryFocusChanged(it.isFocused)
-                            if (it.isFocused) onAnyControlFocused()
-                        }
-                        .testTag("movie_progress_retry"),
-                    modifier = Modifier
-                        .align(Alignment.Center)
-                        .testTag("movie_progress_error"),
-                )
-            }
-        }
-
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .onSizeChanged { onBottomBlockSizeChanged(it.height) }
-                .playerBottomScrim()
-                .iglooSafeArea(),
-            verticalArrangement = Arrangement.spacedBy(IglooTheme.spacing.md),
-        ) {
-            // The track-menu buttons stay one Right press away, so only the row's outer
-            // edges cancel sideways. Up leaves for the card when it is up, else the Retry, else Back.
-            val transportUp = upNextRequester
-                ?: if (progressSyncError != null) progressRetryRequester else backRequester
-            fun Modifier.transportEdges(isFirst: Boolean = false, isLast: Boolean = false) =
-                transportFocus(transportUp, isFirst, isLast, onAnyControlFocused)
-            PlayerTransportRow {
-                SeekTransportButtons(
+                    requester = progressRetryRequester,
+                    upRequester = backRequester,
+                    downRequester = upNextRequester ?: playPauseRequester,
+                    onFocusChanged = { focused ->
+                        onProgressRetryFocusChanged(focused)
+                        if (focused) onAnyControlFocused()
+                    },
+                    modifier = Modifier.align(Alignment.Center),
                     tagPrefix = "movie_",
-                    playing = playing,
-                    playPauseRequester = playPauseRequester,
-                    upRequester = transportUp,
-                    onTogglePlayPause = onTogglePlayPause,
-                    onSeekBy = onSeekBy,
-                    isLast = menus.isEmpty(),
-                    onFocused = onAnyControlFocused,
                 )
-                // Text, not icons: IglooIcons has no chapter/audio/CC glyphs, and section 5.4
-                // prefers a readable word over a novel symbol at TV distance. Chapters sits
-                // with the seek controls — a chapter jump is a seek — ahead of the track pair,
-                // matching section 11.8's transport order.
-                // Right cancels only on the row's last visible control.
-                menus.forEach { menu ->
-                    IglooButton(
-                        text = menu.text,
-                        onClick = { onOpenMenu(menu) },
-                        variant = IglooButtonVariant.Ghost,
-                        semanticLabel = menu.semanticLabel,
-                        overMedia = true,
-                        modifier = Modifier
-                            .focusRequester(menuButtonRequesters.getValue(menu))
-                            .transportEdges(isLast = menu == menus.last())
-                            .testTag(menu.tag),
-                    )
-                }
             }
-            PlayerSeekBar(
-                currentTimeSec = state.currentTimeSec,
-                durationSec = state.durationSec,
-                seekTrackTag = "movie_seek_track",
+        },
+    ) {
+        val transportUp = upNextRequester
+            ?: if (progressSyncError != null) progressRetryRequester else backRequester
+        fun Modifier.transportEdges(isFirst: Boolean = false, isLast: Boolean = false) =
+            transportFocus(transportUp, isFirst, isLast, onAnyControlFocused)
+        PlayerTransportRow {
+            SeekTransportButtons(
+                tagPrefix = "movie_",
+                playing = playing,
+                playPauseRequester = playPauseRequester,
+                upRequester = transportUp,
+                onTogglePlayPause = onTogglePlayPause,
+                onSeekBy = onSeekBy,
+                isLast = menus.isEmpty(),
+                onFocused = onAnyControlFocused,
             )
+            // Text, not icons: there are no chapter/audio/CC glyphs, and §5.4 prefers a word.
+            menus.forEach { menu ->
+                IglooButton(
+                    text = menu.text,
+                    onClick = { onOpenMenu(menu) },
+                    variant = IglooButtonVariant.Ghost,
+                    semanticLabel = menu.semanticLabel,
+                    overMedia = true,
+                    modifier = Modifier
+                        .focusRequester(menuButtonRequesters.getValue(menu))
+                        .transportEdges(isLast = menu == menus.last())
+                        .testTag(menu.tag),
+                )
+            }
         }
+        PlayerSeekBar(
+            currentTimeSec = state.currentTimeSec,
+            durationSec = state.durationSec,
+            seekTrackTag = "movie_seek_track",
+        )
     }
 }
 
-/**
- * The resume decision (section 11.8): three outcomes — Resume, Start over, and Back leaving the
- * player — which is why this is not the two-outcome [IglooConfirmDialog] recipe. In-tree,
- * scrimmed, focus trapped between the two buttons, entry on Resume.
- */
+/** Three outcomes (Back leaves), so not the two-outcome [IglooConfirmDialog] (§11.8). */
 @Composable
 private fun ResumePrompt(
     resumeAtSec: Double,
@@ -865,15 +737,7 @@ private fun ResumePrompt(
     }
 }
 
-/**
- * One in-player track menu, on the [IglooListDialog] shell. Selection is not dismissal — OK
- * on a row switches the track and keeps focus, so the user can hear the result and keep
- * adjusting; the engine re-emits its tracks and the `selected` marks follow.
- *
- * [footerMessage] is a refusal the engine returned for the last pick — shown in place, below the
- * rows, because the row that caused it is still on screen and still the user's to change. It
- * carries no action: the choice stays theirs, and what is playing never changed.
- */
+/** Selection is not dismissal, so the user can hear the result and keep adjusting. */
 @Composable
 private fun TrackMenuDialog(
     title: String,
@@ -888,7 +752,6 @@ private fun TrackMenuDialog(
     IglooListDialog(
         title = title,
         rowCount = options.size + noneRows,
-        // Entry focus lands on the selected row, matching the pre-play dialog.
         entryIndex = if (noneRow != null && noneSelected) {
             0
         } else {
@@ -901,8 +764,7 @@ private fun TrackMenuDialog(
             if (footerMessage != null) {
                 IglooInlineError(
                     message = footerMessage,
-                    // Polite: the rows keep focus, and nothing the user did has failed — the
-                    // choice was declined with a reason, mid-adjustment.
+                    // Polite: the rows keep focus, and the choice was declined, not failed.
                     liveRegionMode = LiveRegionMode.Polite,
                     modifier = Modifier.testTag("movie_track_refusal"),
                 )
@@ -933,12 +795,6 @@ private fun TrackMenuDialog(
     }
 }
 
-/**
- * The chapter menu, on the [IglooListDialog] shell. Unlike a track menu, picking a row here
- * is dismissal — a chapter pick is a jump, and its result is the picture hidden behind this scrim,
- * not something to keep adjusting. The `selected` mark tracks the playhead live; entry focus
- * lands on the chapter playing when the menu opened and stays put.
- */
 @Composable
 private fun ChapterMenuDialog(
     chapters: List<PlaybackChapter>,
@@ -950,7 +806,6 @@ private fun ChapterMenuDialog(
     IglooListDialog(
         title = "Chapters",
         rowCount = chapters.size,
-        // Before the first chapter begins, no row is marked and focus falls to the first.
         entryIndex = activeIndex.coerceAtLeast(0),
         onDismiss = onDismiss,
         testTag = "movie_chapter_menu",
@@ -971,7 +826,6 @@ private fun ChapterMenuDialog(
     }
 }
 
-/** Phases in which a dropped play intent is a pause of something the viewer was watching. */
 private val PROGRESS_FLUSH_PHASES = setOf(
     VideoPlayerPhase.Playing,
     VideoPlayerPhase.Paused,

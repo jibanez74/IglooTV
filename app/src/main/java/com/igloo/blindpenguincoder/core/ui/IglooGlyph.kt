@@ -10,10 +10,6 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.Dp
 import com.igloo.blindpenguincoder.core.design.IglooTheme
 
-/**
- * A decorative glyph in one colour. It carries no description: the control or text it sits in
- * says what it means, so it never reaches TalkBack.
- */
 @Composable
 internal fun IglooGlyph(
     icon: ImageVector,

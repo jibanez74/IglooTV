@@ -16,7 +16,6 @@ import androidx.compose.ui.focus.FocusRequester.Companion.Cancel
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.unit.dp
 import com.igloo.blindpenguincoder.core.design.IglooTheme
 import com.igloo.blindpenguincoder.core.design.overMedia
@@ -35,18 +34,7 @@ import com.igloo.blindpenguincoder.feature.shared.HeroTitle
 import com.igloo.blindpenguincoder.feature.shared.TrackRowRequesters
 import com.igloo.blindpenguincoder.feature.shared.heroHeaderModifier
 
-/**
- * The musician detail screen (docs/design-system.md section 11.5.2): the fourth occupant of
- * the host's one details slot, on the frame [MusicDetailsScaffold] gives every music overlay,
- * with the artist's thumbnail as backdrop and hero, Play all and Shuffle, a discography rail,
- * every track across it as section 11.5's three-action rows, and a facts panel. The screen
- * anchors entry focus on Play all, or on the rail or the facts panel when the artist has no
- * tracks.
- *
- * The hand-wired chain: actions → discography rail → track rows → facts panel, edges pinned
- * (the shell is composed underneath). [onOpenAlbum] replaces this overlay with the album's —
- * the one details slot is single-path — from a rail card or a row's More.
- */
+// §11.5.2
 @Composable
 fun MusicianDetailsScreen(
     state: DetailsState<MusicianDetailsUi>,
@@ -63,9 +51,7 @@ fun MusicianDetailsScreen(
 ) {
     val loaded = (state as? DetailsState.Loaded)?.value
     MusicDetailsScaffold(
-        stateKey = state::class,
-        loaded = loaded,
-        errorMessage = (state as? DetailsState.Error)?.message,
+        state = state,
         paneTitle = loaded?.name ?: "Artist details",
         tag = "musician_details",
         trackRows = loaded?.tracks.orEmpty(),
@@ -73,6 +59,7 @@ fun MusicianDetailsScreen(
         onRetry = onRetry,
         onGoToAlbum = onOpenAlbum,
         onGoToArtist = null,
+        spokenAccessibilityEnabled = spokenAccessibilityEnabled,
         modifier = modifier,
         skeleton = { anchorRequester ->
             DetailsHeroSkeleton(
@@ -123,8 +110,7 @@ private fun MusicianDetailsContent(
 
     val albumsEntryRequester = remember { FocusRequester() }
     val factsStop = remember { FocusRequester() }
-    // Entry: under a screen reader the hero's summary stop, as on every details page (section
-    // 11.4.1); otherwise Play all; with no tracks, the rail; with neither, the facts panel.
+    // §11.4.1
     val hero = rememberMusicHeroFocus(entryRequester, spokenAccessibilityEnabled, hasHeroActions)
     val summaryFirst = hero.summaryFirst
     val albumsEntry =
@@ -135,7 +121,6 @@ private fun MusicianDetailsContent(
     val firstRowPlay = trackRequesters.firstOrNull()?.play
     val belowActions = if (hasAlbums) albumsEntry else firstRowPlay ?: factsRequester
     val upFromRail = hero.upFromBelow
-    // Up from the first row re-enters the rail on its remembered card, else the actions.
     val upFromRows = if (hasAlbums) albumsEntry else upFromRail
     val playReturnRow = hero.launchSite.rowIn(musician.tracks)
 
@@ -190,7 +175,6 @@ private fun MusicianDetailsContent(
                 state = IglooRailState.Loaded(musician.albums),
                 itemKey = { it.id },
                 entryRequester = albumsEntry,
-                // The overlay owns the whole screen; there is no spine to exit to.
                 leftFocusRequester = Cancel,
                 lastFocusedKey = lastFocusedAlbumId,
                 onItemFocused = { lastFocusedAlbumId = it },
@@ -245,5 +229,4 @@ private fun MusicianDetailsContent(
     }
 }
 
-/** The Play all button's approximate footprint, so focus taken while loading does not jump. */
 private val PLAY_ALL_STUB_WIDTH = 150.dp

@@ -10,22 +10,17 @@ import com.igloo.blindpenguincoder.playback.model.MusicPlayRequest
 import com.igloo.blindpenguincoder.playback.model.MusicPlayTrack
 import com.igloo.blindpenguincoder.playback.model.MusicQueueSource
 
-/**
- * Wire-to-render rules for the musician detail screen (docs/design-system.md section 11.5.2),
- * pure so every formatting decision is JVM-testable. Web parity: the reference is the web
- * client's `routes/_auth/music/musician.$id.tsx`. Durations on this endpoint are milliseconds.
- */
+// §11.5.2, web parity with `routes/_auth/music/musician.$id.tsx`. Durations are milliseconds.
 data class MusicianDetailsUi(
     val id: Long,
     val name: String,
-    /** Verbatim: an absolute URL or nothing; there is no music image proxy. */
+    // Verbatim: an absolute URL or nothing; there is no music image proxy.
     val thumbUrl: String?,
     val albumCountText: String,
     val trackCountText: String,
     val totalDurationText: String,
     val genresLine: String?,
     val albums: List<AlbumCardUi>,
-    /** Every track across the discography; each row carries its album for More to open. */
     val tracks: List<TrackRowUi>,
     val facts: List<FactUi>,
     val factsDescription: String,
@@ -64,7 +59,6 @@ internal fun toMusicianDetailsUi(data: MusicianDetailsData): MusicianDetailsUi {
         genresLine = joinedLine(data.genres, " · "),
         albums = albums,
         tracks = data.tracks.map { track ->
-            // The row wears its album's cover, and the queue takes it from the row.
             track.toRowUi(coverUrl = albums.firstOrNull { it.id == track.albumId.orNull() }?.coverUrl)
         },
         facts = facts,
@@ -78,19 +72,16 @@ internal fun toMusicianDetailsUi(data: MusicianDetailsData): MusicianDetailsUi {
     )
 }
 
-/** A musician's track: its album is the subtitle and More's one destination. */
 private fun MusicianTrack.toRowUi(coverUrl: String?): TrackRowUi = musicTrackRow(
     id = id,
     title = title,
     subtitle = albumTitle.orNullIfBlank(),
     durationMs = duration,
     albumId = albumId.orNull(),
-    // The musician is the page; there is nowhere else for More to go.
     musicianId = null,
     coverUrl = coverUrl,
 )
 
-/** Play all, or a row's Play with [startIndex] at that row: the discography in page order. */
 internal fun toMusicPlayRequest(musician: MusicianDetailsUi, startIndex: Int = 0): MusicPlayRequest =
     MusicPlayRequest(
         source = MusicQueueSource.Musician(musicianId = musician.id, title = musician.name),

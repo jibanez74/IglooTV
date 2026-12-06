@@ -12,14 +12,11 @@ import com.igloo.blindpenguincoder.playback.hls.hlsQueryParams
 import com.igloo.blindpenguincoder.playback.hls.parseHlsManifestResponse
 import com.igloo.blindpenguincoder.playback.model.PlaybackMediaRef
 
-/** Everything the video player asks of the backend, for a movie or a TV episode alike. */
 class VideoPlaybackRepository(
     private val api: VideoPlaybackApi,
 ) : HlsSessionApi {
-    /** Absolute direct-stream URL for Media3; not an API call, so no [ApiResult]. */
     fun streamUrl(media: PlaybackMediaRef): String = api.streamUrl(media)
 
-    /** The manifest fetch that creates or refreshes the viewer's own HLS session. */
     override suspend fun fetchHlsManifest(
         spec: HlsSessionSpec,
         keepalive: Boolean,
@@ -28,7 +25,7 @@ class VideoPlaybackRepository(
         parse = { status, header -> parseHlsManifestResponse(status, spec, header) },
     )
 
-    /** Best-effort session teardown; the server's idle TTL is the real backstop. */
+    /** Best-effort; the server's idle TTL is the real backstop. */
     override suspend fun stopHlsSession(media: PlaybackMediaRef, sessionUuid: String) {
         api.stopHlsSession(media, sessionUuid)
     }

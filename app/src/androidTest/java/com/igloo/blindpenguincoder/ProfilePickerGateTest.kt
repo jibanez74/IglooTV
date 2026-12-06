@@ -5,8 +5,10 @@ import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.pressKey
@@ -16,10 +18,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/**
- * Two stored profiles put the picker up with no network call at all, so the seeded
- * TEST-NET address never has to answer for any assertion here.
- */
+// Two stored profiles put the picker up with no network call; the TEST-NET address never answers.
 @RunWith(AndroidJUnit4::class)
 class ProfilePickerGateTest {
 
@@ -38,18 +37,22 @@ class ProfilePickerGateTest {
             composeRule.onNodeWithContentDescription("Add profile").assertIsDisplayed()
             composeRule.onNodeWithContentDescription("Change server address").assertIsDisplayed()
 
-            // The auth canvas never shows the shell.
             composeRule.onAllNodesWithTag("navigation_rail").assertCountEquals(0)
         }
     }
 
     @Test
     fun theLastUsedProfileIsFocusedFirst() {
-        seedTwoProfiles()
+        seedInactiveProfiles(
+            "http://192.0.2.1:8080/api",
+            testUser(1, "Ana"),
+            testUser(2, "Ana"),
+        )
 
         ActivityScenario.launch(MainActivity::class.java).use {
             composeRule.awaitScreen("Who's watching?")
-            composeRule.onNodeWithContentDescription("Ana").assertIsFocused().assertFullyOnscreen(composeRule)
+            composeRule.onAllNodesWithContentDescription("Ana").assertCountEquals(2)
+            composeRule.onNodeWithTag("profile_tile_2").assertIsFocused().assertFullyOnscreen(composeRule)
         }
     }
 
@@ -92,7 +95,7 @@ class ProfilePickerGateTest {
         }
     }
 
-    /** Ana is committed last and is therefore the most recently used. */
+    /** Ana is committed last, so she is the most recently used. */
     private fun seedTwoProfiles() = seedInactiveProfiles(
         "http://192.0.2.1:8080/api",
         testUser(1, "Jose", hasPin = true),

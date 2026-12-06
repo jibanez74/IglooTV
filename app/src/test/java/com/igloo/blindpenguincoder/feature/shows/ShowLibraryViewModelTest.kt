@@ -25,7 +25,6 @@ import com.igloo.blindpenguincoder.feature.shared.AppendState
 import com.igloo.blindpenguincoder.feature.shared.PosterItem
 import com.igloo.blindpenguincoder.feature.shared.TAB_SWITCH_DEBOUNCE_MS
 import io.ktor.client.engine.mock.MockRequestHandler
-import io.ktor.http.HttpStatusCode
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
@@ -35,11 +34,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 
-/**
- * What the TV Shows pane does differently over the shared paging machine: the show routes, the
- * show wire fields, and a strip with no Liked tab. The machine itself is pinned once, over the
- * movie routes, in `LibraryViewModelTest`.
- */
 @OptIn(ExperimentalCoroutinesApi::class)
 class ShowLibraryViewModelTest {
     @get:Rule
@@ -106,15 +100,14 @@ class ShowLibraryViewModelTest {
         assertEquals(listOf(LibraryTab.All, LibraryTab.Genres), model.uiState.value.tabs)
     }
 
-    /** The backend keeps no show likes, so no route exists to request; the tab is never drawn. */
+    /** The backend keeps no show likes, so no route exists and the tab is never drawn. */
     @Test
     fun `the liked tab can be neither selected nor pressed`() = runTest {
         val http = routedHttp()
         val model = loaded(http)
         val requestsBefore = http.paths.size
 
-        model.selectTab(LibraryTab.Liked)
-        advanceTimeBy(TAB_SWITCH_DEBOUNCE_MS + 1)
+        landOn(model, LibraryTab.Liked)
         model.pressTab(LibraryTab.Liked)
 
         assertEquals(LibraryTab.All, model.uiState.value.tab)
@@ -139,8 +132,6 @@ class ShowLibraryViewModelTest {
             },
         )
         val model = loaded(http)
-        // A tile's picture is the genre's backdrop at w500; a genre the server found none for
-        // has none, and draws the missing-media tile.
         assertEquals(
             listOf(
                 LibraryGenre(7, "Comedy", 2, "$TEST_SERVER/tmdb/images/w500/office.jpg"),
@@ -175,7 +166,6 @@ class ShowLibraryViewModelTest {
         assertEquals(3L, loaded(http).uiState.value.paged.total)
     }
 
-    /** The like reconcile is wired for the movie library; here there is no Liked grid. */
     @Test
     fun `a like commit issues no request`() = runTest {
         val http = routedHttp()
@@ -187,10 +177,7 @@ class ShowLibraryViewModelTest {
         assertEquals(requestsBefore, http.paths.size)
     }
 
-    /**
-     * The host wires the screen through `actions()`; a lambda bound to the wrong method would
-     * pass every other suite.
-     */
+    /** A lambda bound to the wrong method would pass every other suite. */
     @Test
     fun `the screen's actions are bound to the view model's methods`() = runTest {
         var failNext = false
@@ -251,8 +238,6 @@ class ShowLibraryViewModelTest {
         assertEquals(2, http.paths.count { it == "/api/shows/stats" })
     }
 
-    // --- harness ----------------------------------------------------------------------------
-
     private fun loaded(http: RoutedHttp) =
         LibraryViewModel(showLibrarySource(http.test.showRepository), http.test.serverUrl)
             .also { it.refresh() }
@@ -269,7 +254,6 @@ class ShowLibraryViewModelTest {
         shows = ids.map { showLibraryItemJson(id = it, name = "Show $it") }.toTypedArray(),
     )
 
-    /** No liked route: the backend keeps no show likes, so a request there fails the test. */
     private fun TestScope.routedHttp(
         stats: MockRequestHandler = { jsonResponse(showsStatsJson()) },
         genres: MockRequestHandler = { jsonResponse(showsGenresJson(showGenreWithCountJson())) },

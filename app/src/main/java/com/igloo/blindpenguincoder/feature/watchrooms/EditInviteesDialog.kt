@@ -6,13 +6,7 @@ import com.igloo.blindpenguincoder.core.ui.IglooListDialog
 import com.igloo.blindpenguincoder.core.ui.IglooPendingRow
 import com.igloo.blindpenguincoder.core.ui.IglooRailState
 
-/**
- * The owner's Edit invitees (docs/design-system.md section 11.10.1), over the room: everyone on the
- * server as a checklist, the room's invitees checked, then Cancel and Save invitees. The
- * [IglooListDialog] shell, as Watch Together's: Back and Cancel dismiss, focus is trapped, and the
- * room hands focus back to Edit invitees. Save is inert until a check changes; anyone unchecked
- * leaves the room at once.
- */
+// §11.10.1
 @Composable
 fun EditInviteesDialog(title: String, editing: EditInviteesUi, actions: WatchRoomActions) {
     val people = (editing.people as? IglooRailState.Loaded)?.items.orEmpty()

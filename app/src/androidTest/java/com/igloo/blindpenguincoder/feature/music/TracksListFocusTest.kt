@@ -16,7 +16,6 @@ import androidx.compose.ui.test.requestFocus
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.igloo.blindpenguincoder.AnimationScaleRule
 import com.igloo.blindpenguincoder.TestIglooApp
-import com.igloo.blindpenguincoder.core.design.IglooTheme
 import com.igloo.blindpenguincoder.core.navigation.IglooDestination
 import com.igloo.blindpenguincoder.core.ui.IglooRailState
 import com.igloo.blindpenguincoder.feature.shared.AppendState
@@ -27,6 +26,7 @@ import com.igloo.blindpenguincoder.playback.model.MusicPlayRequest
 import com.igloo.blindpenguincoder.playback.model.MusicPlayTrack
 import com.igloo.blindpenguincoder.playback.model.MusicQueueSource
 import com.igloo.blindpenguincoder.pressBack
+import com.igloo.blindpenguincoder.setIglooContent
 import com.igloo.blindpenguincoder.testAlbumDetails
 import com.igloo.blindpenguincoder.testMusicState
 import com.igloo.blindpenguincoder.testTrackEntries
@@ -37,13 +37,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/**
- * The Tracks tab's focus contract (design-system.md sections 6.3 and 11.5): the spine enters
- * on Play, the three actions chain right with the edge pinned, vertical moves keep their
- * column, the first row's up returns to the last-focused action button, the tail pins the
- * bottom edge, and every way out — the player, an album opened through More, the menu itself —
- * comes back to the exact control that led away.
- */
+// §6.3, §11.5
 @RunWith(AndroidJUnit4::class)
 class TracksListFocusTest {
 
@@ -66,40 +60,38 @@ class TracksListFocusTest {
         played.clear()
         openedAlbums.clear()
         loadMoreCalls = 0
-        composeRule.setContent {
-            IglooTheme {
-                TestIglooApp(
-                    music = musicState,
-                    musicActions = MusicActions(
-                        onRefresh = {},
-                        onRetryFirstPage = {},
-                        onRetryAppend = {},
-                        onLoadMore = { loadMoreCalls += 1 },
-                        onSelectTab = {},
-                        onPressTab = {},
-                        onPlayTrack = { played += it },
-                        onPlayAll = {},
-                        onShuffleAll = {},
-                        onToggleLike = {},
-                    ),
-                    musicPlayRequests = playRequests,
-                    albumDetails = albumDetailsState,
-                    onAlbumSelected = { albumId ->
-                        openedAlbums += albumId
-                        albumDetailsState = AlbumDetailsUiState(
-                            openAlbumId = albumId,
-                            details = DetailsState.Loaded(testAlbumDetails(id = albumId)),
-                        )
-                    },
-                    onCloseDetails = { albumDetailsState = AlbumDetailsUiState() },
-                )
-            }
+        composeRule.setIglooContent {
+            TestIglooApp(
+                music = musicState,
+                musicActions = MusicActions(
+                    onRefresh = {},
+                    onRetryFirstPage = {},
+                    onRetryAppend = {},
+                    onLoadMore = { loadMoreCalls += 1 },
+                    onSelectTab = {},
+                    onPressTab = {},
+                    onPlayTrack = { played += it },
+                    onPlayAll = {},
+                    onShuffleAll = {},
+                    onToggleLike = {},
+                ),
+                musicPlayRequests = playRequests,
+                albumDetails = albumDetailsState,
+                onAlbumSelected = { albumId ->
+                    openedAlbums += albumId
+                    albumDetailsState = AlbumDetailsUiState(
+                        openAlbumId = albumId,
+                        details = DetailsState.Loaded(testAlbumDetails(id = albumId)),
+                    )
+                },
+                onCloseDetails = { albumDetailsState = AlbumDetailsUiState() },
+            )
         }
         composeRule.waitForIdle()
         composeRule.openDestination(IglooDestination.Music)
     }
 
-    /** The fixture's last rows sit below a 540dp viewport; the lazy list composes them on demand. */
+    /** The last rows sit below a 540dp viewport; the lazy list composes them on demand. */
     private fun scrollTracksTo(tag: String) {
         composeRule.onNodeWithTag("tracks_list").performScrollToNode(hasTestTag(tag))
     }
@@ -130,8 +122,7 @@ class TracksListFocusTest {
 
         composeRule.onNodeWithTag("track_like_901").requestFocus()
         composeRule.onNodeWithTag("track_like_901").performKeyInput { pressKey(Key.DirectionDown) }
-        // 901 is the `#` bucket's only row; 902 opens the A bucket under a header the d-pad
-        // never lands on.
+        // 902 opens the A bucket under a header the d-pad never lands on.
         composeRule.onNodeWithTag("track_like_902").assertIsFocused()
         composeRule.onNodeWithTag("track_like_902").performKeyInput { pressKey(Key.DirectionUp) }
         composeRule.onNodeWithTag("track_like_901").assertIsFocused()
@@ -181,7 +172,6 @@ class TracksListFocusTest {
         composeRule.waitForIdle()
         assertEquals(listOf(903L), played)
 
-        // The view model answers through the play-request flow; the host opens the player.
         composeRule.runOnUiThread {
             playRequests.tryEmit(
                 MusicPlayRequest(

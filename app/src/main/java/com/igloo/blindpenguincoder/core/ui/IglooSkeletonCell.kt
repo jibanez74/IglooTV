@@ -25,14 +25,7 @@ import androidx.compose.ui.unit.dp
 import com.igloo.blindpenguincoder.core.design.IglooTheme
 import com.igloo.blindpenguincoder.core.design.scaled
 
-/**
- * The card-shaped loading placeholder: a poster-proportioned block over two text stubs, sized
- * to the card it stands in for so content arriving does not shift the layout.
- *
- * Shared by the rails ([IglooMediaRail]) and the paged grids, which need cells of identical
- * proportions in a container that measures its own width — pass [cardWidth] as [Dp.Unspecified]
- * there and the cell fills its grid cell instead of taking the rail's fixed card width.
- */
+/** Sized like the card it stands in for; [Dp.Unspecified] [cardWidth] fills a grid cell. */
 @Composable
 internal fun IglooSkeletonCell(
     focused: Boolean,
@@ -60,11 +53,6 @@ internal fun IglooSkeletonCell(
     }
 }
 
-/**
- * One text-shaped block of a skeleton — a title or caption that has not arrived — [height]
- * tall before UI scale, as wide as the caller's [modifier] makes it, on [fill] with the small
- * radius. Every skeleton draws its text through this so the stubs read as one family.
- */
 @Composable
 internal fun SkeletonStub(
     height: Dp,
@@ -78,12 +66,7 @@ internal fun SkeletonStub(
     )
 }
 
-/**
- * The one skeleton cell that is real to focus and TalkBack: the anchor a loading surface keeps
- * alive so the pane always has somewhere to land, announcing [loadingLabel] when focused. No
- * live region, for the reason [IglooFocusableEmpty] gives. The other cells of the surface are
- * [IglooSkeletonTextureCell]s.
- */
+/** No live region, for the reason [IglooFocusableEmpty] gives. */
 // The anchor's modifier, not this composable's; lint's naming rule is about the latter.
 @Suppress("ModifierParameter")
 @Composable
@@ -105,10 +88,6 @@ internal fun IglooSkeletonAnchorCell(
     }
 }
 
-/**
- * What makes a skeleton cell the anchor, whatever shape [cell] draws: it takes focus, tells
- * [cell] so it can show the ring, and announces [loadingLabel].
- */
 // The anchor's modifier, not this composable's; lint's naming rule is about the latter.
 @Suppress("ModifierParameter")
 @Composable
@@ -127,7 +106,6 @@ internal fun SkeletonAnchor(
     )
 }
 
-/** The rest of a skeleton surface: pure texture, invisible to both focus and TalkBack. */
 @Composable
 internal fun IglooSkeletonTextureCell(
     cardAspect: Float,

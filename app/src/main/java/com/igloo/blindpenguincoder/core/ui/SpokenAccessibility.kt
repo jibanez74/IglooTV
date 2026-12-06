@@ -28,13 +28,7 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import java.util.concurrent.Executor
 import kotlinx.coroutines.delay
 
-/**
- * Whether a spoken screen reader (TalkBack) is currently running. On Android TV, TalkBack
- * navigation follows input focus rather than traversing the semantics tree, so screens use this
- * to add reading stops — focus targets whose only job is to speak text a d-pad never lands on —
- * without slowing sighted d-pad users down. Tracks service changes live, so toggling TalkBack
- * mid-session recomposes the gated UI.
- */
+/** On Android TV TalkBack follows input focus, so screens add reading stops only while it runs. */
 @Composable
 fun rememberSpokenAccessibilityEnabled(): Boolean {
     val context = LocalContext.current
@@ -76,14 +70,8 @@ fun rememberSpokenAccessibilityEnabled(): Boolean {
 }
 
 /**
- * A system flag that changes outside the app, read through [probe] and re-read whenever
- * [subscribe]'s callback fires — and twice more on top of that, because the callbacks are not
- * the whole story. A change can be reported before it is true: on a Google TV emulator,
- * TalkBack switched on while the app ran fired the settings callbacks while the accessibility
- * manager still listed no spoken service, and nothing fired again once TalkBack had bound, so
- * the screens kept their sighted layout under a running screen reader. Each change is therefore
- * read again after [settleMs]. And a change made while the app was away (TalkBack switched on
- * in Settings) may report nothing at all, so every resume reads the truth again.
+ * Re-read after [settleMs] and on every resume: on the Google TV emulator the callbacks fired
+ * before TalkBack had bound, and a change made while the app was away reports nothing.
  */
 @Composable
 internal fun rememberLiveFlag(
@@ -130,12 +118,7 @@ private fun AccessibilityManager?.hasSpokenFeedbackService(): Boolean =
 /** Long enough for TalkBack to finish binding after its settings change is reported. */
 private const val SERVICE_BIND_SETTLE_MS = 1_500L
 
-/**
- * Words for TalkBack wherever its focus is parked: the players' play-state flips driven by media
- * keys, and what another member of a watch room did. Polite — it narrates, it never interrupts. A
- * null [text] composes nothing, which is how a moment with nothing to say stays quiet. A pane
- * header's count is one too, under [modifier]'s tag.
- */
+/** Polite: it narrates, never interrupts. A null [text] composes nothing. */
 @Composable
 internal fun PoliteAnnouncement(text: String?, modifier: Modifier = Modifier) {
     if (text == null) return

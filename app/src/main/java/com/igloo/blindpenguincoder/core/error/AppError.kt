@@ -1,10 +1,7 @@
 package com.igloo.blindpenguincoder.core.error
 
 sealed interface AppError {
-    /**
-     * A non-2xx answer. [retryAfterSec] is the server's `Retry-After` when it sent one: a full
-     * transcode pool refuses a room's creation with 503 and says when to try again.
-     */
+    /** A full transcode pool refuses a room's creation with 503 and a `Retry-After`. */
     data class Api(val message: String, val status: Int, val retryAfterSec: Int? = null) : AppError
     data object Unauthorized : AppError
     data object Network : AppError

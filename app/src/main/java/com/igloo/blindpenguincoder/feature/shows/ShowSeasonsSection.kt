@@ -24,28 +24,8 @@ import com.igloo.blindpenguincoder.feature.shared.ChipSpec
 import com.igloo.blindpenguincoder.feature.shared.DetailsRailSection
 import com.igloo.blindpenguincoder.feature.shared.SelectableChipRow
 
-/**
- * The show page's seasons (docs/design-system.md section 11.4.3), two sections of the page's
- * vertical chain: a "Seasons" heading over a scrolling row of season chips — composed only for a
- * show with two or more seasons, since one chip would be a stop with nothing to choose — and
- * one rail of the selected season's episodes, headed with the season's name.
- *
- * Chips select on press, the Genres picker's contract: moving across them changes nothing, and
- * the press is where the page hands focus down to the season's first episode (the caller owns
- * that hand-off, because it travels through the page's section move). The selected chip carries
- * [chipsRequester], so up from the rail lands back on it.
- *
- * The rail is keyed by season, so a switch builds it fresh: its focus memory starts over and the
- * hand-off lands on the first episode, and its entry, loading, error and empty anchors all belong
- * to the season it shows — and by the player's [landing], which rebuilds it around the episode
- * that last played, so the page's focus move finds that card as the rail's entry even when it had
- * scrolled off. It speaks its heading once, on entry ("Season 2. Episode 1, …"), because unlike
- * the cast rail its name changes with the chips above it. A card's press plays its episode
- * through [onPlayEpisode], a held Center opens its menu through [onOpenEpisodeMenu], and
- * [episodesReturnRequester] rides the rail's last-focused card, so the player's close and the
- * menu's dismissal land back on the card that led away (section 6.3). [watchedNotice], why the
- * last Mark watched did not land, sits under the rail where the viewer who pressed it is.
- */
+// §11.4.3. The rail is keyed by season and by [landing], so a rebuild finds the landed card as its
+// entry even when it had scrolled off.
 @Composable
 internal fun ShowSeasonsSection(
     seasons: List<SeasonUi>,
@@ -94,7 +74,6 @@ internal fun ShowSeasonsSection(
                 anchorRequester = chipsRequester,
                 upRequester = chipsUpRequester ?: Cancel,
                 downRequester = chipsDownRequester ?: Cancel,
-                // The overlay owns the whole screen; there is no spine to exit to on the left.
                 leftRequester = Cancel,
                 contentInset = contentInset,
                 rowTag = "show_season_row",

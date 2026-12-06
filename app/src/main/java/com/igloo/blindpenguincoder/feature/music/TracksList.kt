@@ -37,12 +37,6 @@ import com.igloo.blindpenguincoder.feature.shared.TrackRowSkeleton
 import com.igloo.blindpenguincoder.feature.shared.TrackRowUi
 import com.igloo.blindpenguincoder.feature.shared.asScrollPadding
 
-/**
- * The Tracks tab's flat list: letter headers the eye reads, rows with three actions each, and
- * the paging tail. Row-to-row focus moves are spatial and keep their column; only the edges are
- * wired — the first row's up to the last-focused action button, the last row's down pinned
- * unless the tail is a Retry, the left edge to the spine, the right edge pinned by the row.
- */
 @Composable
 internal fun TracksList(
     entries: List<TracksEntry>,
@@ -106,8 +100,8 @@ internal fun TracksList(
             },
         ) { index, entry ->
             when (entry) {
-                // Plain text a TV screen reader never reaches; the letter is folded into the
-                // first row under it at mapping time.
+                // A TV screen reader never reaches this; the letter is folded into the next row at
+                // mapping time.
                 is TracksEntry.Letter -> IglooText(
                     text = entry.letter,
                     style = IglooTheme.typography.titleMedium,
@@ -197,7 +191,6 @@ internal fun TracksList(
     }
 }
 
-/** Row-shaped placeholders under a stub action row, the first Play slot being the anchor. */
 // The anchor's modifier, not this composable's; lint's naming rule is about the latter.
 @Suppress("ModifierParameter")
 @Composable
@@ -216,6 +209,5 @@ internal fun TracksListSkeleton(
     }
 }
 
-/** How close to the end the track list gets before it asks for the next page, in rows. */
 private const val LIST_PREFETCH_ROWS = 6
 private const val LIST_SKELETON_ROWS = 8

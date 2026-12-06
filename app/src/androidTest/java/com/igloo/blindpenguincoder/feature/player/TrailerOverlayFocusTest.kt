@@ -16,27 +16,19 @@ import androidx.compose.ui.test.requestFocus
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.igloo.blindpenguincoder.AnimationScaleRule
 import com.igloo.blindpenguincoder.TestIglooApp
-import com.igloo.blindpenguincoder.core.design.IglooTheme
-import com.igloo.blindpenguincoder.core.ui.IglooRailState
-import com.igloo.blindpenguincoder.feature.home.HomeHeroState
-import com.igloo.blindpenguincoder.feature.home.HomeUiState
 import com.igloo.blindpenguincoder.feature.movies.MovieDetailsUiState
 import com.igloo.blindpenguincoder.feature.shared.DetailsState
 import com.igloo.blindpenguincoder.playback.youtube.FakeTrailerPlayerEngine
 import com.igloo.blindpenguincoder.pressBack
-import com.igloo.blindpenguincoder.testContinueMovies
+import com.igloo.blindpenguincoder.setIglooContent
+import com.igloo.blindpenguincoder.testHomeState
 import com.igloo.blindpenguincoder.testMovieDetails
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/**
- * The trailer player as the shell's third overlay layer (design-system.md sections 6.3 and
- * 11.8.1): an extra card opens it, the details screen underneath leaves TalkBack traversal for
- * its lifetime, and closing it restores focus to the exact card that launched playback — all
- * against the fake engine, so no test touches youtube.com.
- */
+// §6.3, §11.8.1
 @RunWith(AndroidJUnit4::class)
 class TrailerOverlayFocusTest {
 
@@ -55,34 +47,28 @@ class TrailerOverlayFocusTest {
             details = DetailsState.Loaded(testMovieDetails(id = 1)),
         )
         engines.clear()
-        composeRule.setContent {
-            IglooTheme {
-                TestIglooApp(
-                    home = HomeUiState(
-                        hero = HomeHeroState.Hidden,
-                        continueWatching = IglooRailState.Loaded(testContinueMovies),
-                    ),
-                    details = detailsState,
-                    onMovieSelected = {},
-                    onTheaterMovieSelected = {},
-                    onCloseDetails = {
-                        detailsState = detailsState.copy(
-                            openMovieId = null,
-                            details = DetailsState.Loading,
-                        )
-                    },
-                    trailerEngineFactory = { _, _ ->
-                        FakeTrailerPlayerEngine().also { engines += it }
-                    },
-                )
-            }
+        composeRule.setIglooContent {
+            TestIglooApp(
+                home = testHomeState(),
+                details = detailsState,
+                onMovieSelected = {},
+                onTheaterMovieSelected = {},
+                onCloseDetails = {
+                    detailsState = detailsState.copy(
+                        openMovieId = null,
+                        details = DetailsState.Loading,
+                    )
+                },
+                trailerEngineFactory = { _, _ ->
+                    FakeTrailerPlayerEngine().also { engines += it }
+                },
+            )
         }
         composeRule.waitForIdle()
     }
 
     private fun openPlayerFromSecondExtraCard() {
-        // The second card, not the rail's first: a restore that regressed to the rail's entry
-        // anchor would still pass a first-card assertion.
+        // Not the rail's first card, so a restore to the entry anchor would fail.
         composeRule.onNodeWithTag("extra_card_202").requestFocus()
         composeRule.onNodeWithTag("extra_card_202").assertIsFocused()
         composeRule.onNodeWithTag("extra_card_202")
@@ -124,8 +110,6 @@ class TrailerOverlayFocusTest {
 
         composeRule.pressBack()
 
-        // The player is gone and its engine torn down, the details overlay survived the Back,
-        // and focus is back on the exact card that launched playback.
         composeRule.onNodeWithTag("trailer_player").assertDoesNotExist()
         assertEquals(true, engines.single().released)
         composeRule.onNodeWithTag("movie_details").assertExists()

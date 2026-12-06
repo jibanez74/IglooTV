@@ -3,11 +3,6 @@ package com.igloo.blindpenguincoder.data.model
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
-/**
- * One entry of a show listing: a page of the library, or `GET /shows/latest` for Home's rail
- * and newest-show hero. The library route also sends `certification`, left to
- * `ignoreUnknownKeys` — the card renders name and premiere year only.
- */
 @Serializable
 data class ShowLibraryItem(
     val id: Long,
@@ -16,10 +11,6 @@ data class ShowLibraryItem(
     @SerialName("premiere_year") val premiereYear: SqlNullInt64,
 )
 
-/**
- * Payload of `ShowsLibraryEnvelope.data`. The envelope echoes `page`, `per_page`, and `sort`
- * too; the client tracks its own cursor, so those are left to `ignoreUnknownKeys`.
- */
 @Serializable
 data class ShowsLibraryData(
     val shows: List<ShowLibraryItem>,
@@ -32,28 +23,19 @@ data class ShowGenreWithCount(
     @SerialName("genre_id") val genreId: Long,
     @SerialName("genre_tag") val genreTag: String,
     @SerialName("show_count") val showCount: Long,
-    /** A backdrop from one of the genre's shows, picked so that genres show different titles. */
     @SerialName("backdrop_path") val backdropPath: SqlNullString,
 )
 
-/** Payload of `ShowGenresEnvelope.data`. */
 @Serializable
 data class ShowGenresData(
     val genres: List<ShowGenreWithCount>,
 )
 
-/** Payload of `ShowsStatsEnvelope.data`. */
 @Serializable
 data class ShowsStatsData(
     @SerialName("total_shows") val totalShows: Long,
 )
 
-/**
- * Payload of `ShowEpisodePlaybackEnvelope.data`, reduced to what the player needs to title an
- * episode and to offer the one that follows it. The catalog fields (ids, backdrop, season name,
- * overview, air date, still, runtime, votes) are left to `ignoreUnknownKeys` until a screen reads
- * them.
- */
 @Serializable
 data class ShowEpisodePlaybackData(
     val show: ShowEpisodePlaybackShow,
@@ -80,11 +62,7 @@ data class ShowEpisodePlaybackEpisode(
     val name: String,
 )
 
-/**
- * The episode the player advances to when the current one ends: the next in listing order
- * (regular seasons by number, specials last) backed by a file other than the one that just
- * played, with the caller's progress on it so the hand-off can resume where it was left.
- */
+/** The next in listing order (specials last) backed by a file other than the one that played. */
 @Serializable
 data class ShowEpisodeUpNext(
     val id: Long,
@@ -97,7 +75,6 @@ data class ShowEpisodeUpNext(
     val watched: Boolean,
 )
 
-/** Payload of `ShowEpisodeTechnicalDetailsEnvelope.data`; the stream rows are the movie ones. */
 @Serializable
 data class ShowEpisodeTechnicalDetailsData(
     val file: ShowTechnicalFile,
@@ -107,27 +84,17 @@ data class ShowEpisodeTechnicalDetailsData(
     val chapters: List<Chapter>,
 )
 
-/**
- * The playback-relevant subset of the episode file. Unlike a movie, an episode carries no
- * runtime of its own for the player to fall back on, so the probed duration is read too;
- * `file_name`, `size` and `container` are left to `ignoreUnknownKeys`.
- */
 @Serializable
 data class ShowTechnicalFile(
     @SerialName("mime_type") val mimeType: String,
     val duration: SqlNullFloat64,
 )
 
-/** Payload of `LatestShowsEnvelope.data`. */
 @Serializable
 data class LatestShowsData(
     val shows: List<ShowLibraryItem>,
 )
 
-/**
- * Payload of `ShowDetailsEnvelope.data`: everything the show details screen and the Home hero's
- * show page read. `crew` is left to `ignoreUnknownKeys` — the page names only the creators.
- */
 @Serializable
 data class ShowDetailsData(
     val show: Show,
@@ -140,11 +107,7 @@ data class ShowDetailsData(
     @SerialName("extra_videos") val extraVideos: List<ExtraVideo>,
 )
 
-/**
- * The stored show. The scraper writes TMDB's "no data" as a valid zero, so callers guard every
- * number against zero as well as null. `tmdb_id`, `origin_countries` and `vote_count` are left to
- * `ignoreUnknownKeys`.
- */
+/** The scraper writes TMDB's "no data" as zero, so guard numbers against zero as well as null. */
 @Serializable
 data class Show(
     val id: Long,
@@ -162,27 +125,18 @@ data class Show(
     @SerialName("backdrop_path") val backdropPath: SqlNullString,
     @SerialName("vote_average") val voteAverage: SqlNullFloat64,
     val certification: SqlNullString,
-    /** What TMDB knows of, against which the library's own seasons are counted ("2 of 3"). */
     @SerialName("tmdb_season_count") val tmdbSeasonCount: SqlNullInt64,
     @SerialName("tmdb_episode_count") val tmdbEpisodeCount: SqlNullInt64,
 )
 
-/**
- * One season the library holds, in the server's order: by number, specials (season 0) last.
- * Specials do not count as a season. The season's own name, overview, air date and poster are
- * left to `ignoreUnknownKeys` — the page labels seasons itself, as the web client does.
- */
+/** Server order: by number, specials (season 0) last; specials don't count as a season. */
 @Serializable
 data class ShowSeasonSummary(
     @SerialName("season_number") val seasonNumber: Long,
     @SerialName("available_episode_count") val availableEpisodeCount: Long,
 )
 
-/**
- * One cast credit, in billing order. One artist can hold several roles, so neither
- * `artist_id` nor `credit_id` is read as the card's identity; the ids are left to
- * `ignoreUnknownKeys`.
- */
+/** One artist can hold several roles, so no id is the card's identity. */
 @Serializable
 data class ShowCastCredit(
     val character: String,
@@ -192,32 +146,22 @@ data class ShowCastCredit(
     @SerialName("artist_profile") val artistProfile: SqlNullString,
 )
 
-/** A show's creator; the Key Crew band names them and nothing more. */
 @Serializable
 data class ShowPerson(
     val name: String,
 )
 
-/** A network that aired the show; drawn as text, so the logo is left to `ignoreUnknownKeys`. */
 @Serializable
 data class ShowNetwork(
     val name: String,
 )
 
-/**
- * Payload of `ShowSeasonEpisodesEnvelope.data`. The `season` summary repeats what the details
- * route already sent, so it is left to `ignoreUnknownKeys`.
- */
 @Serializable
 data class ShowSeasonEpisodesData(
     val episodes: List<ShowEpisode>,
 )
 
-/**
- * One episode of a season, with the caller's progress. Progress is null until a save or a mark;
- * marking watched (or a save at 95% or more) sets [watched] and resets the position.
- * `vote_average` and `vote_count` are left to `ignoreUnknownKeys`.
- */
+/** Marking watched (or a save at 95% or more) sets [watched] and resets the position. */
 @Serializable
 data class ShowEpisode(
     val id: Long,
