@@ -144,3 +144,11 @@ and was readable in light; it now shares the hero's treatment and this gap with 
 Fix when a light theme ships: either end the fade above the header's text (the picture then meets
 the canvas at a hard edge, or the fade moves below the header), or give the text column a ground
 in light. Both change every details page, so they belong with the light theme's own pass.
+
+## SHIELD subtitle recovery verification
+
+On Google TV API 34, the subtitle 404 fixture continued playback in the same HLS session
+in 30 consecutive runs. Hardware verification is pending. On a SHIELD, switch subtitles
+during HLS playback, then select an unavailable track. Check that the player reports the
+failure once, preserves the playhead and audio choice, and continues in the same session.
+Repeat while paused and check that playback stays paused.

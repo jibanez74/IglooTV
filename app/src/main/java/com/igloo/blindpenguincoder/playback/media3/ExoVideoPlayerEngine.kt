@@ -71,7 +71,6 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.launch
-import java.io.IOException
 
 /**
  * Every position crossing the engine seam is in absolute movie seconds; [timelineOffsetSec] holds
@@ -107,15 +106,7 @@ internal class ExoVideoPlayerEngine(
     override var currentSubtitleTypeIndex: Int? = request.subtitleTypeIndex
         private set
     private var preparedHlsStart: HlsSessionStart? = null
-    private var streamedSubtitleTypeIndex: Int? = null
-    /**
-     * Media3 reports stream failures off the main thread; a stale one must not drop the current
-     * track.
-     */
-    private var subtitleStreamGeneration = 0L
-    private var subtitleStreamFailure: IOException? = null
-    /** A discarded source can report its terminal error after its replacement was prepared. */
-    private var droppedSubtitleStreamFailure: IOException? = null
+    private val subtitles = SubtitleFailureRecovery()
     /** Absolute movie second where the prepared source's own zero sits; 0 for direct play. */
     private var timelineOffsetSec = 0.0
     private var restartJob: Job? = null
@@ -205,9 +196,9 @@ internal class ExoVideoPlayerEngine(
         }
 
         override fun onPlayerError(error: PlaybackException) {
-            if (isReportedSubtitleFailure(error, droppedSubtitleStreamFailure)) return
-            if (isHls && isSubtitleStreamFailure(error)) {
-                dropFailedSubtitleStream()
+            if (!playbackIntent.acceptsCommands) return
+            subtitleFailureStream(error)?.let { stream ->
+                recoverSubtitle(stream, playerIdle = player.playbackState == Player.STATE_IDLE)
                 return
             }
             if (isHls && endAtPastEndSegment(error)) return
@@ -391,7 +382,7 @@ internal class ExoVideoPlayerEngine(
     private fun selectStreamedSubtitle(typeIndex: Int) {
         currentSubtitleTypeIndex = typeIndex
         val streamedOptionId = subtitleStreamOptionId(player.currentTracks)
-        val alreadyStreamed = typeIndex == streamedSubtitleTypeIndex && streamedOptionId != null
+        val alreadyStreamed = typeIndex == subtitles.active?.typeIndex && streamedOptionId != null
         if (!alreadyStreamed) {
             rebuildHlsSourceInPlace()
             return
@@ -408,7 +399,7 @@ internal class ExoVideoPlayerEngine(
         if (pendingRestart != null || heldRebaseTargetSec != null || pendingMode != null) return
         val start = preparedHlsStart ?: return
         initialSelectionApplied = false
-        prepareSource(hlsMediaSource(start), player.currentPosition)
+        prepareSource(hlsMediaSource(start, recovering = subtitles.needsReplacement), player.currentPosition)
     }
 
     override fun selectPlaybackMode(optionId: String) {
@@ -495,6 +486,7 @@ internal class ExoVideoPlayerEngine(
             effectiveMode = PlaybackMode.Direct
             timelineOffsetSec = 0.0
             preparedHlsStart = null
+            subtitles.changeSource(null)
             prepareSource(directMediaSource(), targetAbsoluteSec.secToMs())
             committedRequestedMode = mode
             pendingMode = null
@@ -583,7 +575,9 @@ internal class ExoVideoPlayerEngine(
         emitQualityOptions()
         // A subtitle picked while the switch was pending waited for the new source; stream it now.
         val picked = currentSubtitleTypeIndex
-        if (isHls && picked != null && picked != streamedSubtitleTypeIndex) rebuildHlsSourceInPlace()
+        if (isHls && (subtitles.needsReplacement || (picked != null && picked != subtitles.active?.typeIndex))) {
+            rebuildHlsSourceInPlace()
+        }
     }
 
     private fun rollbackPendingMode() {
@@ -619,7 +613,7 @@ internal class ExoVideoPlayerEngine(
             )
 
     /** The playlist never carries subtitles; only the chosen track is streamed alongside it. */
-    private fun hlsMediaSource(start: HlsSessionStart): MediaSource {
+    private fun hlsMediaSource(start: HlsSessionStart, recovering: Boolean = false): MediaSource {
         val session = hlsMediaSourceFactory.createMediaSource(
             MediaItem.Builder()
                 .setUri(start.playlistUrl)
@@ -635,54 +629,53 @@ internal class ExoVideoPlayerEngine(
                 )
                 .build(),
         )
-        streamedSubtitleTypeIndex = currentSubtitleTypeIndex
-        subtitleStreamGeneration++
-        subtitleStreamFailure = null
-        val typeIndex = streamedSubtitleTypeIndex ?: return session
-        val generation = subtitleStreamGeneration
+        val stream = subtitles.changeSource(currentSubtitleTypeIndex, recovering) ?: return session
         // The session's actual start puts the stream's packets on the session's timeline.
-        val subtitles = subtitleStreamSource(
-            url = services.hlsSessionApi.subtitleStreamUrl(request.media, typeIndex, start.actualStartSec),
+        val source = subtitleStreamSource(
+            url = services.hlsSessionApi.subtitleStreamUrl(request.media, stream.typeIndex, start.actualStartSec),
             dataSourceFactory = services.hlsDataSourceFactory,
             onLoadFailed = { failure ->
-                handler.post { onSubtitleStreamFailed(generation, failure) }
+                if (httpErrorCause(failure)?.responseCode !in AUTH_ERRORS) {
+                    subtitles.recordLoad(stream, failure)
+                    handler.post { recoverSubtitle(stream, playerIdle = false) }
+                }
             },
         )
-        return MergingMediaSource(session, subtitles)
+        return MergingMediaSource(session, source)
     }
 
-    private fun onSubtitleStreamFailed(generation: Long, failure: IOException) {
-        if (!playbackIntent.acceptsCommands || generation != subtitleStreamGeneration) return
-        subtitleStreamFailure = failure
-        dropFailedSubtitleStream()
+    private fun recoverSubtitle(stream: SubtitleFailureRecovery.Stream, playerIdle: Boolean) {
+        if (!playbackIntent.acceptsCommands) return
+        when (subtitles.report(stream, playerIdle)) {
+            SubtitleFailureRecovery.Action.Drop -> {
+                // A different choice may already be waiting for a pending mode switch.
+                if (currentSubtitleTypeIndex == stream.typeIndex) {
+                    currentSubtitleTypeIndex = null
+                    emit(VideoPlayerEvent.StatusMessage(SUBTITLES_UNAVAILABLE_MESSAGE))
+                }
+                rebuildHlsSourceInPlace()
+            }
+            SubtitleFailureRecovery.Action.Prepare -> {
+                // A late fatal error can idle the already-installed replacement. Preparing
+                // that source retains its session, position and track selection.
+                player.playWhenReady = pendingMode == null && playbackIntent.shouldPlay
+                player.prepare()
+            }
+            SubtitleFailureRecovery.Action.Ignore -> Unit
+        }
     }
 
-    /** A failed subtitle stream costs the subtitles, never the movie. */
-    private fun dropFailedSubtitleStream() {
-        if (streamedSubtitleTypeIndex == null) return
-        subtitleStreamFailure?.let { droppedSubtitleStreamFailure = it }
-        currentSubtitleTypeIndex = null
-        emit(VideoPlayerEvent.StatusMessage(SUBTITLES_UNAVAILABLE_MESSAGE))
-        rebuildHlsSourceInPlace()
-    }
-
-    /**
-     * A failed text load surfaces only at the next rebuffer, so the load policy's report is the
-     * first signal and this is the backstop.
-     */
-    private fun isSubtitleStreamFailure(error: PlaybackException): Boolean {
-        if (streamedSubtitleTypeIndex == null) return false
-        if (isReportedSubtitleFailure(error, subtitleStreamFailure)) return true
-        val requestPath = error.causeChain()
-            .filterIsInstance<HttpDataSource.HttpDataSourceException>()
-            .firstOrNull()
-            ?.requestPath
-        if (requestPath != null && SUBTITLE_STREAM_PATH.containsMatchIn(requestPath)) return true
-        val rendererFormat = (error as? ExoPlaybackException)
+    private fun subtitleFailureStream(error: PlaybackException): SubtitleFailureRecovery.Stream? {
+        if (httpErrorCause(error)?.responseCode in AUTH_ERRORS) return null
+        subtitles.reportedStream(error)?.let { return it }
+        val active = subtitles.active ?: return null
+        val path = error.causeChain().filterIsInstance<HttpDataSource.HttpDataSourceException>()
+            .firstOrNull()?.requestPath
+        if (path != null) return active.takeIf { path.endsWith("/subtitles/${it.typeIndex}/stream.mkv") }
+        val format = (error as? ExoPlaybackException)
             ?.takeIf { it.type == ExoPlaybackException.TYPE_RENDERER }
-            ?.rendererFormat
-        return rendererFormat != null &&
-            MimeTypes.getTrackType(rendererFormat.sampleMimeType) == C.TRACK_TYPE_TEXT
+            ?.rendererFormat ?: return null
+        return active.takeIf { MimeTypes.getTrackType(format.sampleMimeType) == C.TRACK_TYPE_TEXT }
     }
 
     private fun applySelectionAfterSourceSwap(tracks: Tracks) {
@@ -886,7 +879,7 @@ internal class ExoVideoPlayerEngine(
         private set
 
     private companion object {
-        val SUBTITLE_STREAM_PATH = Regex("/subtitles/[0-9]+/stream\\.mkv$")
+        val AUTH_ERRORS = setOf(401, 403)
     }
 
     private data class PendingRestart(val startSec: Int, val targetSec: Double)

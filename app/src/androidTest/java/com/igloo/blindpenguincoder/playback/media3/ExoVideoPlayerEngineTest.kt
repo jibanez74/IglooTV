@@ -4,6 +4,7 @@ package com.igloo.blindpenguincoder.playback.media3
 
 import android.os.SystemClock
 import androidx.media3.common.C
+import androidx.media3.common.Player
 import androidx.media3.common.TrackSelectionParameters
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.ByteArrayDataSource
@@ -1036,10 +1037,53 @@ class ExoVideoPlayerEngineTest {
         waitFor("the track to be dropped", timeoutMs = 15_000) { engine.currentSubtitleTypeIndex == null }
         waitFor("playback to carry on", timeoutMs = 15_000) { engine.latestTimeSec() > 1.0 }
 
-        assertTrue(engine.statusMessages().contains(SUBTITLES_UNAVAILABLE_MESSAGE))
+        assertEquals(1, engine.statusMessages().count { it == SUBTITLES_UNAVAILABLE_MESSAGE })
         assertTrue("${engine.errors()}", engine.errors().isEmpty())
         assertEquals(1, api.fetched.size)
         assertEquals(listOf(false, false, false), engine.subtitleRows().map { it.selected })
+    }
+
+    @Test
+    fun aFailedSubtitleChangeKeepsThePausedPositionAndAudio() {
+        val server = SubtitleFixtureServer()
+        val api = FakeHlsApi(pathPrefix = "/api").apply {
+            result = HlsManifestResult.Ready("remux", 60.25)
+        }
+        val engine = engine(
+            playRequest(mode = PlaybackMode.Remux, subtitleTracks = mixedSubtitles()).copy(audioTypeIndex = 1),
+            api,
+            hlsDataSourceFactory = server.factory,
+        ) as ExoVideoPlayerEngine
+        onMain { engine.startPlayback(62.0, initialPlayWhenReady = false, rewindOnResume = false) }
+        waitFor("paused playback", timeoutMs = 15_000) {
+            readOnMain { engine.sessionPlayer.playbackState == Player.STATE_READY }
+        }
+
+        server.subtitleFailure = 404
+        onMain { engine.selectSubtitleTrack("sub:2") }
+        waitFor("the replacement to be ready", timeoutMs = 15_000) {
+            readOnMain {
+                engine.currentSubtitleTypeIndex == null && engine.sessionPlayer.playbackState == Player.STATE_READY
+            }
+        }
+        onMain {
+            assertFalse(engine.sessionPlayer.playWhenReady)
+            assertEquals(62_000L, engine.sessionPlayer.currentPosition)
+        }
+        assertEquals(1, engine.currentAudioTypeIndex)
+        assertEquals(1, api.fetched.single().audioTypeIndex)
+        assertEquals(1, engine.statusMessages().count { it == SUBTITLES_UNAVAILABLE_MESSAGE })
+        assertTrue(engine.errors().isEmpty())
+    }
+
+    @Test
+    fun aSubtitleAuthorizationFailureStillReportsUnauthorized() {
+        val server = SubtitleFixtureServer().apply { subtitleFailure = 401 }
+        val engine = streamingEngine(server, FakeHlsApi(), subtitleTypeIndex = 1)
+
+        waitFor("authorization failure") { engine.errors().isNotEmpty() }
+        assertTrue(engine.errors().single().unauthorized)
+        assertFalse(engine.statusMessages().contains(SUBTITLES_UNAVAILABLE_MESSAGE))
     }
 
     @Test
