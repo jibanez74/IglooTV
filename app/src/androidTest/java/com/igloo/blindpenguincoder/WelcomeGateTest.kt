@@ -25,7 +25,7 @@ class WelcomeGateTest {
     val animationScale = AnimationScaleRule()
 
     @get:Rule(order = 1)
-    val composeRule = createEmptyComposeRule()
+    val composeRule = createEmptyComposeRule(tvTestConfig)
 
     @Test
     fun freshLaunchShowsWelcomeWithGetStartedFocused() {

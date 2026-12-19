@@ -33,6 +33,7 @@ import com.igloo.blindpenguincoder.openDestination
 import com.igloo.blindpenguincoder.setIglooContent
 import com.igloo.blindpenguincoder.testLibraryState
 import com.igloo.blindpenguincoder.testMovieGridItems
+import com.igloo.blindpenguincoder.tvTestConfig
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -45,7 +46,7 @@ class MoviesGridAccessibilityTest {
     val animationScale = AnimationScaleRule()
 
     @get:Rule(order = 1)
-    val composeRule = createComposeRule()
+    val composeRule = createComposeRule(tvTestConfig)
 
     private var moviesState by mutableStateOf(testLibraryState())
     private var columns = 0

@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
@@ -20,6 +21,7 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.ComposeUiTestConfig
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsDisplayed
@@ -46,6 +48,9 @@ import com.igloo.blindpenguincoder.core.design.viewportFactor
 import com.igloo.blindpenguincoder.core.navigation.IglooDestination
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+
+// Compose tests default to touch mode, which prevents D-pad focus on TV controls.
+internal val tvTestConfig = ComposeUiTestConfig(inputMode = InputMode.Keyboard)
 
 internal fun ComposeContentTestRule.pressBack() {
     runOnUiThread {

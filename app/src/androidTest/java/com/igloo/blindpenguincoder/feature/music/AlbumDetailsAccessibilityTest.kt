@@ -29,6 +29,7 @@ import com.igloo.blindpenguincoder.setIglooContent
 import com.igloo.blindpenguincoder.testAlbumDetails
 import com.igloo.blindpenguincoder.testAlbums
 import com.igloo.blindpenguincoder.testHomeState
+import com.igloo.blindpenguincoder.tvTestConfig
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -41,7 +42,7 @@ class AlbumDetailsAccessibilityTest {
     val animationScale = AnimationScaleRule()
 
     @get:Rule(order = 1)
-    val composeRule = createComposeRule()
+    val composeRule = createComposeRule(tvTestConfig)
 
     private var albumDetailsState by mutableStateOf(AlbumDetailsUiState())
 

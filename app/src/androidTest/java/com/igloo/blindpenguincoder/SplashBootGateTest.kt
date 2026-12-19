@@ -21,7 +21,7 @@ class SplashBootGateTest {
     val animationScale = AnimationScaleRule()
 
     @get:Rule(order = 1)
-    val composeRule = createEmptyComposeRule()
+    val composeRule = createEmptyComposeRule(tvTestConfig)
 
     // `announce` drops at the start of the fade, so the node goes while the pixels remain; only
     // the silence is asserted here.

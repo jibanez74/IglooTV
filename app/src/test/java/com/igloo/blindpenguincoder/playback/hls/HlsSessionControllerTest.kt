@@ -486,7 +486,8 @@ class HlsSessionControllerTest {
         val api = FakeHlsApi()
         api.queuedResults += HlsManifestResult.Failed("No stream.")
         val controller = HlsSessionController(movie, api, backgroundScope, this, sessionUuid = firstUuid)
-        runCatching { controller.start("remux", 0, null, 0) }
+        val failure = runCatching { controller.start("remux", 0, null, 0) }.exceptionOrNull()
+        assertTrue(failure is HlsStartException)
 
         controller.releaseAndStop()
         runCurrent()

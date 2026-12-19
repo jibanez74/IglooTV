@@ -21,6 +21,7 @@ import com.igloo.blindpenguincoder.playback.youtube.FakeTrailerPlayerEngine
 import com.igloo.blindpenguincoder.playback.youtube.TrailerPlayerEvent
 import com.igloo.blindpenguincoder.pressBack
 import com.igloo.blindpenguincoder.setIglooContent
+import com.igloo.blindpenguincoder.tvTestConfig
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -35,7 +36,7 @@ class TrailerPlayerScreenTest {
     val animationScale = AnimationScaleRule()
 
     @get:Rule(order = 1)
-    val composeRule = createComposeRule()
+    val composeRule = createComposeRule(tvTestConfig)
 
     private lateinit var engine: FakeTrailerPlayerEngine
     private var closes = 0

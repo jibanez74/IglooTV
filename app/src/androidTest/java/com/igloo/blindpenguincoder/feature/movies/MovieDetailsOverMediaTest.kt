@@ -21,6 +21,7 @@ import com.igloo.blindpenguincoder.feature.shared.DetailsState
 import com.igloo.blindpenguincoder.inertDetailsActions
 import com.igloo.blindpenguincoder.setIglooContent
 import com.igloo.blindpenguincoder.testMovieDetails
+import com.igloo.blindpenguincoder.tvTestConfig
 import java.util.concurrent.atomic.AtomicInteger
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -39,7 +40,7 @@ class MovieDetailsOverMediaTest {
     val animationScale = AnimationScaleRule()
 
     @get:Rule(order = 1)
-    val composeRule = createComposeRule()
+    val composeRule = createComposeRule(tvTestConfig)
 
     private val standInLoads = AtomicInteger()
 

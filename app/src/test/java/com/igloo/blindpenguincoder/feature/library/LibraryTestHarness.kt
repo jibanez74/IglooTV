@@ -89,6 +89,7 @@ internal fun HttpRequestData.page(): String = url.parameters["page"].orEmpty()
 internal fun <T> PagedState<T>.items(): List<T> = (content as IglooRailState.Loaded).items
 
 /** Cancel the returned job when done. */
+@OptIn(ExperimentalCoroutinesApi::class)
 internal fun TestScope.collectPlayRequests(
     playRequests: Flow<MusicPlayRequest>,
 ): Pair<MutableList<MusicPlayRequest>, Job> {

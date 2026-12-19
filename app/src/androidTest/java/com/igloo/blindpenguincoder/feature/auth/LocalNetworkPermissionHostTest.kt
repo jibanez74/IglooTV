@@ -10,13 +10,14 @@ import com.igloo.blindpenguincoder.core.design.IglooTheme
 import com.igloo.blindpenguincoder.core.network.LocalNetworkPermissionCoordinator
 import com.igloo.blindpenguincoder.core.network.LocalNetworkPermissionException
 import com.igloo.blindpenguincoder.core.ui.IglooText
+import com.igloo.blindpenguincoder.tvTestConfig
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
 
 class LocalNetworkPermissionHostTest {
     @get:Rule(order = 0) val animations = AnimationScaleRule()
-    @get:Rule(order = 1) val compose = createComposeRule()
+    @get:Rule(order = 1) val compose = createComposeRule(tvTestConfig)
 
     @Test
     fun denialExplainsLANAccessAndAllowsChangingToAPublicServer() {

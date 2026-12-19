@@ -32,6 +32,7 @@ import com.igloo.blindpenguincoder.testHero
 import com.igloo.blindpenguincoder.testHomeMovies
 import com.igloo.blindpenguincoder.testHomeState
 import com.igloo.blindpenguincoder.testShowHero
+import com.igloo.blindpenguincoder.tvTestConfig
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -46,7 +47,7 @@ class HomeHeroFocusTest {
     val animationScale = AnimationScaleRule()
 
     @get:Rule(order = 1)
-    val composeRule = createComposeRule()
+    val composeRule = createComposeRule(tvTestConfig)
 
     private var heroState by mutableStateOf<HomeHeroState>(HomeHeroState.Loading)
     private val opened = mutableListOf<Long>()

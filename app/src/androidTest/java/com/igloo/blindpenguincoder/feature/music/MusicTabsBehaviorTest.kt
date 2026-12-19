@@ -21,6 +21,7 @@ import com.igloo.blindpenguincoder.feature.shared.PagedState
 import com.igloo.blindpenguincoder.openDestination
 import com.igloo.blindpenguincoder.setIglooContent
 import com.igloo.blindpenguincoder.testMusicState
+import com.igloo.blindpenguincoder.tvTestConfig
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -34,7 +35,7 @@ class MusicTabsBehaviorTest {
     val animationScale = AnimationScaleRule()
 
     @get:Rule(order = 1)
-    val composeRule = createComposeRule()
+    val composeRule = createComposeRule(tvTestConfig)
 
     private var musicState by mutableStateOf(testMusicState())
     private val selectedTabs = mutableListOf<MusicTab>()

@@ -21,7 +21,7 @@ import org.junit.runner.RunWith
 class WarmRelaunchGateTest {
 
     @get:Rule
-    val composeRule = createEmptyComposeRule()
+    val composeRule = createEmptyComposeRule(tvTestConfig)
 
     private val server = LocalApiServer(hasPin = true)
 

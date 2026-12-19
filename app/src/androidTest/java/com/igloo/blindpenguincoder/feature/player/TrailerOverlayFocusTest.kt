@@ -23,6 +23,7 @@ import com.igloo.blindpenguincoder.pressBack
 import com.igloo.blindpenguincoder.setIglooContent
 import com.igloo.blindpenguincoder.testHomeState
 import com.igloo.blindpenguincoder.testMovieDetails
+import com.igloo.blindpenguincoder.tvTestConfig
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -36,7 +37,7 @@ class TrailerOverlayFocusTest {
     val animationScale = AnimationScaleRule()
 
     @get:Rule(order = 1)
-    val composeRule = createComposeRule()
+    val composeRule = createComposeRule(tvTestConfig)
 
     private var detailsState by mutableStateOf(MovieDetailsUiState())
     private val engines = mutableListOf<FakeTrailerPlayerEngine>()

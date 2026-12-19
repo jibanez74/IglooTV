@@ -21,6 +21,7 @@ import com.igloo.blindpenguincoder.core.design.IglooTheme
 import com.igloo.blindpenguincoder.core.design.UiScale
 import com.igloo.blindpenguincoder.feature.shared.TrackRowRequesters
 import com.igloo.blindpenguincoder.testAlbumDetails
+import com.igloo.blindpenguincoder.tvTestConfig
 import com.igloo.blindpenguincoder.viewportBounds
 import kotlin.math.abs
 import org.junit.Assert.assertTrue
@@ -32,7 +33,7 @@ import org.junit.runner.RunWith
 class AlbumDetailsLayoutTest {
 
     @get:Rule
-    val composeRule = createComposeRule()
+    val composeRule = createComposeRule(tvTestConfig)
 
     private var album by mutableStateOf(testAlbumDetails())
     private var uiScale by mutableStateOf(UiScale.Standard)

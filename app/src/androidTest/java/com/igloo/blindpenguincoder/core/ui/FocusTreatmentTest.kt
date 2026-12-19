@@ -27,6 +27,7 @@ import com.igloo.blindpenguincoder.core.design.IglooDarkColors
 import com.igloo.blindpenguincoder.core.design.IglooTheme
 import com.igloo.blindpenguincoder.core.design.LocalIglooReducedMotion
 import com.igloo.blindpenguincoder.spokenFeedbackEnabled
+import com.igloo.blindpenguincoder.tvTestConfig
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeFalse
 import org.junit.Before
@@ -40,7 +41,7 @@ import org.junit.runner.RunWith
 class FocusTreatmentTest {
 
     @get:Rule
-    val composeRule = createComposeRule()
+    val composeRule = createComposeRule(tvTestConfig)
 
     private val context = InstrumentationRegistry.getInstrumentation().targetContext
     private val density = context.resources.displayMetrics.density

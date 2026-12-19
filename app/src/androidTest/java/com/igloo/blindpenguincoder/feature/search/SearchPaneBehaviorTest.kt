@@ -45,6 +45,7 @@ import com.igloo.blindpenguincoder.testLibraryTracks
 import com.igloo.blindpenguincoder.testMovieDetails
 import com.igloo.blindpenguincoder.testMovieGridItems
 import com.igloo.blindpenguincoder.testSearchState
+import com.igloo.blindpenguincoder.tvTestConfig
 import kotlinx.coroutines.flow.MutableSharedFlow
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -59,7 +60,7 @@ class SearchPaneBehaviorTest {
     val animationScale = AnimationScaleRule()
 
     @get:Rule(order = 1)
-    val composeRule = createComposeRule()
+    val composeRule = createComposeRule(tvTestConfig)
 
     private var searchState by mutableStateOf(testSearchState())
     private var detailsState by mutableStateOf(MovieDetailsUiState())
@@ -229,9 +230,13 @@ class SearchPaneBehaviorTest {
     fun typingReportsEveryKeystroke() {
         setContent(SearchUiState())
 
-        node("search_field").performTextInput("he")
+        val field = node("search_field")
+        field.performTextInput("h")
+        composeRule.waitForIdle()
+        field.performTextInput("e")
+        composeRule.waitForIdle()
 
-        assertEquals("he", queries.last())
+        assertEquals(listOf("h", "he"), queries)
     }
 
     @Test
@@ -356,6 +361,7 @@ class SearchPaneBehaviorTest {
         node("search_notice").assertTextEquals(VOICE_LISTENING_LINE)
         deliver(VoiceSearchEvent.Partial("cas"))
         node("search_field").assertTextEquals("cas")
+        assertEquals(emptyList<String>(), queries)
 
         node("search_voice").performKeyInput { pressKey(Key.DirectionCenter) }
         composeRule.waitForIdle()
@@ -465,10 +471,8 @@ class SearchPaneBehaviorTest {
         node("search_field").performTextInput("x")
         composeRule.waitForIdle()
 
-        // This harness never writes the keystroke back, so the field reverts and echoes "help"
-        // after it; the echo is not an edit and must not cancel a second time.
         assertEquals(1, voiceSearch.cancels)
-        assertEquals("helpx", queries.first())
+        assertEquals(listOf("helpx"), queries)
     }
 
     @Test

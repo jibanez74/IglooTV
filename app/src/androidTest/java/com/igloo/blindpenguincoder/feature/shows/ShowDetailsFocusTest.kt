@@ -44,6 +44,7 @@ import com.igloo.blindpenguincoder.testSeasonTwoEpisodes
 import com.igloo.blindpenguincoder.testShowDetails
 import com.igloo.blindpenguincoder.testShowDetailsState
 import com.igloo.blindpenguincoder.testShowHero
+import com.igloo.blindpenguincoder.tvTestConfig
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -58,7 +59,7 @@ class ShowDetailsFocusTest {
     val animationScale = AnimationScaleRule()
 
     @get:Rule(order = 1)
-    val composeRule = createComposeRule()
+    val composeRule = createComposeRule(tvTestConfig)
 
     private var showState by mutableStateOf(ShowDetailsUiState())
     private val opened = mutableListOf<Long>()

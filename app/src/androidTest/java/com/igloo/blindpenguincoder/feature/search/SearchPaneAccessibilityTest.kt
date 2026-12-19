@@ -32,6 +32,7 @@ import com.igloo.blindpenguincoder.isPoliteLiveRegion
 import com.igloo.blindpenguincoder.openDestination
 import com.igloo.blindpenguincoder.setIglooContent
 import com.igloo.blindpenguincoder.testSearchState
+import com.igloo.blindpenguincoder.tvTestConfig
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -44,7 +45,7 @@ class SearchPaneAccessibilityTest {
     val animationScale = AnimationScaleRule()
 
     @get:Rule(order = 1)
-    val composeRule = createComposeRule()
+    val composeRule = createComposeRule(tvTestConfig)
 
     private var searchState by mutableStateOf(testSearchState())
     private var likes by mutableStateOf(TrackLikesUiState(likedIds = emptySet()))

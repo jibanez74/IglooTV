@@ -1,7 +1,6 @@
 package com.igloo.blindpenguincoder.feature.auth
 
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -48,7 +47,7 @@ fun ServerSetupScreen(viewModel: ServerSetupViewModel) {
                 keyboardType = KeyboardType.Uri,
                 imeAction = ImeAction.Done,
             ),
-            keyboardActions = KeyboardActions(onDone = { submit() }),
+            onKeyboardAction = { submit() },
             focusRequester = fieldFocus,
             downFocusRequester = connectFocus,
             modifier = Modifier

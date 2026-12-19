@@ -33,6 +33,7 @@ import com.igloo.blindpenguincoder.pressBack
 import com.igloo.blindpenguincoder.setIglooContent
 import com.igloo.blindpenguincoder.testWatchRoomPage
 import com.igloo.blindpenguincoder.testWatchRoomState
+import com.igloo.blindpenguincoder.tvTestConfig
 import kotlinx.coroutines.flow.MutableSharedFlow
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -47,7 +48,7 @@ class WatchRoomScreenTest {
     val animationScale = AnimationScaleRule()
 
     @get:Rule(order = 1)
-    val composeRule = createComposeRule()
+    val composeRule = createComposeRule(tvTestConfig)
 
     private var room by mutableStateOf(closedWatchRoomState)
     private val selected = mutableListOf<Long>()

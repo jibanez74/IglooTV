@@ -20,6 +20,7 @@ import com.igloo.blindpenguincoder.MainActivity
 import com.igloo.blindpenguincoder.awaitScreen
 import com.igloo.blindpenguincoder.isPoliteLiveRegion
 import com.igloo.blindpenguincoder.seedPinProtectedProfile
+import com.igloo.blindpenguincoder.tvTestConfig
 import org.junit.After
 import org.junit.Assert.assertFalse
 import org.junit.Rule
@@ -31,7 +32,7 @@ import org.junit.runner.RunWith
 class PinEntryAccessibilityTest {
 
     @get:Rule
-    val composeRule = createEmptyComposeRule()
+    val composeRule = createEmptyComposeRule(tvTestConfig)
 
     private val server = LocalApiServer(hasPin = true)
 

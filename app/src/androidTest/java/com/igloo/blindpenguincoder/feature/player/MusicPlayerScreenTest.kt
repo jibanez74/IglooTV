@@ -48,6 +48,7 @@ import com.igloo.blindpenguincoder.playback.model.MusicQueueSource
 import com.igloo.blindpenguincoder.playback.queue.InertMusicQueueFetcher
 import com.igloo.blindpenguincoder.pressBack
 import com.igloo.blindpenguincoder.testAlbumPlayRequest
+import com.igloo.blindpenguincoder.tvTestConfig
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -63,7 +64,7 @@ class MusicPlayerScreenTest {
     val animationScale = AnimationScaleRule()
 
     @get:Rule(order = 1)
-    val composeRule = createComposeRule()
+    val composeRule = createComposeRule(tvTestConfig)
 
     private lateinit var engine: FakeMusicPlayerEngine
     private var closes = 0

@@ -5,12 +5,14 @@ package com.igloo.blindpenguincoder.playback.media3
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.upstream.Allocation
 import androidx.media3.exoplayer.upstream.Allocator
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.locks.ReentrantLock
+import kotlin.concurrent.withLock
 
 /**
  * Past [capBytes], [allocate] waits until playback releases data. Exception: once [playerNeedsData]
  * outlasts [BUFFERING_GRACE_MS], since audio and video interleave in one load and a held loader
- * could
- * hold the samples needed to leave buffering. The grace covers seeks, which release within ms.
+ * could hold the samples needed to leave buffering. The grace covers seeks, which release within ms.
  */
 internal class BoundedAllocator(
     private val inner: Allocator,
@@ -18,7 +20,8 @@ internal class BoundedAllocator(
     private val nanoTime: () -> Long = System::nanoTime,
 ) : Allocator {
 
-    private val lock = Object()
+    private val lock = ReentrantLock()
+    private val spaceAvailable = lock.newCondition()
 
     @Volatile
     var playerNeedsData: Boolean = false
@@ -43,10 +46,10 @@ internal class BoundedAllocator(
      * Under [lock] so two loaders can't both take the last block; [inner]'s monitor is only taken
      * inside it.
      */
-    override fun allocate(): Allocation = synchronized(lock) {
+    override fun allocate(): Allocation = lock.withLock {
         while (isAtCap() && !starvedPastGrace()) {
             try {
-                lock.wait(RECHECK_MS)
+                spaceAvailable.await(RECHECK_MS, TimeUnit.MILLISECONDS)
             } catch (_: InterruptedException) {
                 Thread.currentThread().interrupt()
                 break
@@ -56,13 +59,13 @@ internal class BoundedAllocator(
         inner.allocate().also { allocatedBytes += inner.individualAllocationLength }
     }
 
-    override fun release(allocation: Allocation) = synchronized(lock) {
+    override fun release(allocation: Allocation) = lock.withLock {
         inner.release(allocation)
         allocatedBytes -= inner.individualAllocationLength
         afterRelease()
     }
 
-    override fun release(allocationNode: Allocator.AllocationNode) = synchronized(lock) {
+    override fun release(allocationNode: Allocator.AllocationNode) = lock.withLock {
         var released = 0
         var node: Allocator.AllocationNode? = allocationNode
         while (node != null) {
@@ -76,7 +79,7 @@ internal class BoundedAllocator(
 
     override fun trim() = inner.trim()
 
-    override fun getTotalBytesAllocated(): Int = synchronized(lock) { allocatedBytes.toInt() }
+    override fun getTotalBytesAllocated(): Int = lock.withLock { allocatedBytes.toInt() }
 
     override fun getIndividualAllocationLength(): Int = inner.individualAllocationLength
 
@@ -95,7 +98,7 @@ internal class BoundedAllocator(
             inner.trim()
             overflowed = false
         }
-        lock.notifyAll()
+        spaceAvailable.signalAll()
     }
 
     internal companion object {

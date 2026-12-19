@@ -47,6 +47,7 @@ import com.igloo.blindpenguincoder.testSeason
 import com.igloo.blindpenguincoder.testShowDetails
 import com.igloo.blindpenguincoder.testPlayTarget
 import com.igloo.blindpenguincoder.testShowDetailsState
+import com.igloo.blindpenguincoder.tvTestConfig
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -61,7 +62,7 @@ class ShowDetailsAccessibilityTest {
     val animationScale = AnimationScaleRule()
 
     @get:Rule(order = 1)
-    val composeRule = createComposeRule()
+    val composeRule = createComposeRule(tvTestConfig)
 
     private var state by mutableStateOf(testShowDetailsState())
     private var retries = 0

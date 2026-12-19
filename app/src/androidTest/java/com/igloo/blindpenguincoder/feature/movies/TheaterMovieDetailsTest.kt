@@ -26,6 +26,7 @@ import com.igloo.blindpenguincoder.testHomeShows
 import com.igloo.blindpenguincoder.testHomeState
 import com.igloo.blindpenguincoder.testTheaterMovieDetails
 import com.igloo.blindpenguincoder.testTheaterMovies
+import com.igloo.blindpenguincoder.tvTestConfig
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -40,7 +41,7 @@ class TheaterMovieDetailsTest {
     val animationScale = AnimationScaleRule()
 
     @get:Rule(order = 1)
-    val composeRule = createComposeRule()
+    val composeRule = createComposeRule(tvTestConfig)
 
     private var detailsState by mutableStateOf(MovieDetailsUiState())
     private val engines = mutableListOf<FakeTrailerPlayerEngine>()

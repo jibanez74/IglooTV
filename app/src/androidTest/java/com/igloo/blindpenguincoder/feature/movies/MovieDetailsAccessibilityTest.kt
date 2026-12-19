@@ -36,6 +36,7 @@ import com.igloo.blindpenguincoder.isHeading
 import com.igloo.blindpenguincoder.isPoliteLiveRegion
 import com.igloo.blindpenguincoder.setIglooContent
 import com.igloo.blindpenguincoder.testMovieDetails
+import com.igloo.blindpenguincoder.tvTestConfig
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -51,7 +52,7 @@ class MovieDetailsAccessibilityTest {
     val animationScale = AnimationScaleRule()
 
     @get:Rule(order = 1)
-    val composeRule = createComposeRule()
+    val composeRule = createComposeRule(tvTestConfig)
 
     private var state by mutableStateOf<DetailsState<MovieDetailsUi>>(
         DetailsState.Loaded(testMovieDetails()),
@@ -497,7 +498,7 @@ class MovieDetailsAccessibilityTest {
     private fun overviewLayout(text: String): TextLayoutResult {
         val results = mutableListOf<TextLayoutResult>()
         composeRule.onNodeWithText(text)
-            .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(results) }
+            .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { assertTrue(it(results)) }
         return results.first()
     }
 }

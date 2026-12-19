@@ -26,6 +26,7 @@ import com.igloo.blindpenguincoder.testHomeMovies
 import com.igloo.blindpenguincoder.testHomeState
 import com.igloo.blindpenguincoder.testMovieDetails
 import com.igloo.blindpenguincoder.testPlaybackSettings
+import com.igloo.blindpenguincoder.tvTestConfig
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -39,7 +40,7 @@ class PlaybackSettingsDialogTest {
     val animationScale = AnimationScaleRule()
 
     @get:Rule(order = 1)
-    val composeRule = createComposeRule()
+    val composeRule = createComposeRule(tvTestConfig)
 
     private var detailsState by mutableStateOf(MovieDetailsUiState())
     private var selection = PlaybackSelection()

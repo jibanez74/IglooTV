@@ -48,6 +48,7 @@ import com.igloo.blindpenguincoder.testHomeState
 import com.igloo.blindpenguincoder.testMovieDetails
 import com.igloo.blindpenguincoder.testShowDetailsState
 import com.igloo.blindpenguincoder.testVideoPlayRequest
+import com.igloo.blindpenguincoder.tvTestConfig
 import kotlinx.coroutines.flow.MutableSharedFlow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -63,7 +64,7 @@ class VideoPlayerOverlayFocusTest {
     val animationScale = AnimationScaleRule()
 
     @get:Rule(order = 1)
-    val composeRule = createComposeRule()
+    val composeRule = createComposeRule(tvTestConfig)
 
     private val playRequest = testVideoPlayRequest(
         media = PlaybackMediaRef.Movie(1),

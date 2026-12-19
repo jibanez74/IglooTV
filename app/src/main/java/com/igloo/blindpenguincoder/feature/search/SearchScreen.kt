@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
@@ -266,13 +265,11 @@ fun SearchScreen(
                 placeholder = "Search your library",
                 leadingIcon = IglooIcons.Search,
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                keyboardActions = KeyboardActions(
-                    onSearch = {
-                        keyboard?.hide()
-                        actions.onSearchNow()
-                        if (state.query.isNotBlank()) landOnResults()
-                    },
-                ),
+                onKeyboardAction = {
+                    keyboard?.hide()
+                    actions.onSearchNow()
+                    if (state.query.isNotBlank()) landOnResults()
+                },
                 focusRequester = fieldRequester,
                 upFocusRequester = if (voiceShown) voiceRequester else clearRequester.takeIf { clearShown },
                 downFocusRequester = if (prompt) FocusRequester.Cancel else focusOwnership.selectedTab,

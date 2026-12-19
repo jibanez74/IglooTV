@@ -39,6 +39,7 @@ import com.igloo.blindpenguincoder.feature.shared.PosterItem
 import com.igloo.blindpenguincoder.setIglooContent
 import com.igloo.blindpenguincoder.testHomeMovies
 import com.igloo.blindpenguincoder.testHomeState
+import com.igloo.blindpenguincoder.tvTestConfig
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import org.junit.Assert.assertTrue
@@ -50,7 +51,7 @@ import org.junit.runner.RunWith
 class IglooConfirmDialogMotionTest {
 
     @get:Rule
-    val composeRule = createComposeRule()
+    val composeRule = createComposeRule(tvTestConfig)
 
     private val density = InstrumentationRegistry.getInstrumentation()
         .targetContext.resources.displayMetrics.density

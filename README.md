@@ -12,7 +12,8 @@ off on your self-hosted [Igloo media server](https://github.com/jibanez74/Igloo)
 
 - Git and JDK 17. Use JDK 17 for both Android Studio and command-line builds.
   [Android Gradle Plugin compatibility](https://developer.android.com/build/releases/agp-9-5-0-release-notes#compatibility)
-- Android SDK Platform 37 to build the app, plus SDK Build-Tools and Platform-Tools (`adb`).
+- Android SDK Platform 37.1 (`sdkmanager "platforms;android-37.1"`), SDK Build-Tools, and
+  Platform-Tools (`adb`). The app targets API 37.
 - A TV target running API 28 or later. Use an Android TV or Google TV device, a compatible Fire TV
   device, or a TV emulator. For an emulator, install Android Emulator and a TV system image.
 - A running Igloo server reachable from the TV and an account on that server.
@@ -72,8 +73,7 @@ Once the app opens, [connect and sign in](#connect-and-sign-in).
 
 Use a disposable Google TV API 34 emulator for the full suite. Tests can replace profiles and
 settings. Check `adb devices -l` and set `serial` to that emulator's serial in Bash.
-Android Gradle Plugin 9.5.0 rejects `--serial` on this task. Use `ANDROID_SERIAL` for each run
-and keep the app installed.
+Use `ANDROID_SERIAL` to select the emulator for each run and keep the app installed.
 
 ```bash
 ANDROID_SERIAL="${serial:?Set the target serial}" ./gradlew :app:connectedDebugAndroidTest \
@@ -113,7 +113,7 @@ adb -s "${serial:?Set the target serial}" uninstall com.igloo.blindpenguincoder.
 - **Gradle can't find or use Java.** Check that the IDE's **Gradle JDK** or the terminal's `JAVA_HOME`
   points to JDK 17.
 - **SDK or platform missing.** Check the SDK path in `local.properties` or `ANDROID_HOME`, then
-  confirm SDK Platform 37 and the requested Build-Tools are installed there.
+  confirm SDK Platform 37.1 and the requested Build-Tools are installed there.
 - **TV missing or unauthorized in `adb devices`.** Start the TV emulator or enable debugging on the
   physical TV, connect it, and accept the device authorization prompt.
 - **Target is incompatible.** Check that it runs API 28 or later and reports

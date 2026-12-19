@@ -29,6 +29,7 @@ import com.igloo.blindpenguincoder.core.design.IglooTheme
 import com.igloo.blindpenguincoder.core.design.LocalIglooReducedMotion
 import com.igloo.blindpenguincoder.setIglooContent
 import com.igloo.blindpenguincoder.spokenFeedbackEnabled
+import com.igloo.blindpenguincoder.tvTestConfig
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeFalse
 import org.junit.Before
@@ -42,7 +43,7 @@ import kotlin.math.abs
 class IglooMediaRailFadeTest {
 
     @get:Rule
-    val composeRule = createComposeRule()
+    val composeRule = createComposeRule(tvTestConfig)
 
     private val density =
         InstrumentationRegistry.getInstrumentation().targetContext.resources.displayMetrics.density
@@ -95,7 +96,7 @@ class IglooMediaRailFadeTest {
         val row = composeRule.onNodeWithTag("rail_scroll_$RAIL_TITLE")
         // The semantics action scrolls independently of directional focus.
         row.performSemanticsAction(SemanticsActions.ScrollBy) {
-            it(INSET_START.value * density, 0f)
+            assertTrue(it(INSET_START.value * density, 0f))
         }
         composeRule.waitForIdle()
         val rowBounds = row.getBoundsInRoot()

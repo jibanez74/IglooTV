@@ -197,7 +197,13 @@ class HlsSessionController(
         sessionUuid = UUID.randomUUID().toString()
         if (shouldStopServer) {
             stopScope.launch {
-                runCatching { api.stopHlsSession(media, stoppedUuid) }
+                try {
+                    api.stopHlsSession(media, stoppedUuid)
+                } catch (cancellation: CancellationException) {
+                    throw cancellation
+                } catch (_: Exception) {
+                    // Best effort. The server expires idle sessions if the stop request fails.
+                }
             }
         }
     }

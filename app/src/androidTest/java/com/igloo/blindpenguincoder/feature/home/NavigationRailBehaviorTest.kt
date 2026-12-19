@@ -47,6 +47,7 @@ import com.igloo.blindpenguincoder.testAuthUser
 import com.igloo.blindpenguincoder.testHero
 import com.igloo.blindpenguincoder.testHomeMovies
 import com.igloo.blindpenguincoder.testHomeState
+import com.igloo.blindpenguincoder.tvTestConfig
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -63,7 +64,7 @@ class NavigationRailBehaviorTest {
     val animationScale = AnimationScaleRule()
 
     @get:Rule(order = 1)
-    val composeRule = createComposeRule()
+    val composeRule = createComposeRule(tvTestConfig)
 
     // Captured inside the theme so a density-corrected emulator still yields the widths the
     // shell actually laid out with, rather than hardcoded Standard values.

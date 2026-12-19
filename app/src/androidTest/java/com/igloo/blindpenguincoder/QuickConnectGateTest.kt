@@ -31,7 +31,7 @@ import org.junit.runner.RunWith
 class QuickConnectGateTest {
 
     @get:Rule
-    val composeRule = createEmptyComposeRule()
+    val composeRule = createEmptyComposeRule(tvTestConfig)
 
     private val server = LocalApiServer(hasPin = false)
 

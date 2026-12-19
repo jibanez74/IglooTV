@@ -1,6 +1,5 @@
 package com.igloo.blindpenguincoder.feature.shared
 
-import androidx.compose.animation.core.AnimationSpec
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.gestures.BringIntoViewSpec
@@ -62,9 +61,6 @@ private class HeroFirstScroll(
     private var heroHeightPx by mutableFloatStateOf(0f)
 
     val heroModifier: Modifier = Modifier.onSizeChanged { heroHeightPx = it.height.toFloat() }
-
-    override val scrollAnimationSpec: AnimationSpec<Float>
-        get() = platform.scrollAnimationSpec
 
     override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float {
         val scrolled = scrollState.value.toFloat()

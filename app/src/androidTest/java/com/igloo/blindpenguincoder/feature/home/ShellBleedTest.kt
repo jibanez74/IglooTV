@@ -19,6 +19,7 @@ import com.igloo.blindpenguincoder.testHomeShows
 import com.igloo.blindpenguincoder.testHero
 import com.igloo.blindpenguincoder.testHomeMovies
 import com.igloo.blindpenguincoder.testHomeState
+import com.igloo.blindpenguincoder.tvTestConfig
 import com.igloo.blindpenguincoder.viewportBounds
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -34,7 +35,7 @@ class ShellBleedTest {
     val animationScale = AnimationScaleRule()
 
     @get:Rule(order = 1)
-    val composeRule = createComposeRule()
+    val composeRule = createComposeRule(tvTestConfig)
 
     private var railWidth: Dp = Dp.Unspecified
     private var gutter: Dp = Dp.Unspecified

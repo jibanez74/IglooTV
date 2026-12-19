@@ -14,6 +14,7 @@ import com.igloo.blindpenguincoder.ReferenceTvPanel
 import com.igloo.blindpenguincoder.core.design.IglooTheme
 import com.igloo.blindpenguincoder.core.design.UiScale
 import com.igloo.blindpenguincoder.core.ui.IglooButton
+import com.igloo.blindpenguincoder.tvTestConfig
 import com.igloo.blindpenguincoder.viewportBounds
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -28,7 +29,7 @@ class AuthSurfaceLayoutTest {
     val animationScale = AnimationScaleRule()
 
     @get:Rule(order = 1)
-    val composeRule = createComposeRule()
+    val composeRule = createComposeRule(tvTestConfig)
 
     private var safeAreaHorizontal: Dp = Dp.Unspecified
 

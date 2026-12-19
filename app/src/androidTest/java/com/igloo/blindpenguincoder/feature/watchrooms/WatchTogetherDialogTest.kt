@@ -30,6 +30,7 @@ import com.igloo.blindpenguincoder.setIglooContent
 import com.igloo.blindpenguincoder.testMovieDetails
 import com.igloo.blindpenguincoder.testWatchRoomState
 import com.igloo.blindpenguincoder.testWatchTogetherState
+import com.igloo.blindpenguincoder.tvTestConfig
 import kotlinx.coroutines.flow.MutableSharedFlow
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -44,7 +45,7 @@ class WatchTogetherDialogTest {
     val animationScale = AnimationScaleRule()
 
     @get:Rule(order = 1)
-    val composeRule = createComposeRule()
+    val composeRule = createComposeRule(tvTestConfig)
 
     private var together by mutableStateOf(WatchTogetherUiState())
     private var room by mutableStateOf(closedWatchRoomState)

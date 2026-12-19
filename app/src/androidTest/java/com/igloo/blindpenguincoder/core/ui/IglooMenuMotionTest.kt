@@ -21,6 +21,7 @@ import com.igloo.blindpenguincoder.core.design.IglooDarkColors
 import com.igloo.blindpenguincoder.core.design.IglooMotion
 import com.igloo.blindpenguincoder.core.design.LocalIglooReducedMotion
 import com.igloo.blindpenguincoder.setIglooContent
+import com.igloo.blindpenguincoder.tvTestConfig
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import org.junit.Assert.assertTrue
@@ -33,7 +34,7 @@ import org.junit.runner.RunWith
 class IglooMenuMotionTest {
 
     @get:Rule
-    val composeRule = createComposeRule()
+    val composeRule = createComposeRule(tvTestConfig)
 
     private val density = InstrumentationRegistry.getInstrumentation()
         .targetContext.resources.displayMetrics.density

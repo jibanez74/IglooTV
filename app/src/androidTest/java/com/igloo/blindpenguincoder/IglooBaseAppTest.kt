@@ -38,7 +38,7 @@ class IglooBaseAppTest {
     val animationScale = AnimationScaleRule()
 
     @get:Rule(order = 1)
-    val composeRule = createComposeRule()
+    val composeRule = createComposeRule(tvTestConfig)
 
     // Hosts sign-out state as `SignOutViewModel` does, so rail → dialog → confirm runs for real.
     private fun setShellContent(

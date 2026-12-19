@@ -44,6 +44,7 @@ import com.igloo.blindpenguincoder.setIglooContent
 import com.igloo.blindpenguincoder.testWatchRoom
 import com.igloo.blindpenguincoder.testWatchRooms
 import com.igloo.blindpenguincoder.testWatchRoomsState
+import com.igloo.blindpenguincoder.tvTestConfig
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -58,7 +59,7 @@ class WatchRoomsBehaviorTest {
     val animationScale = AnimationScaleRule()
 
     @get:Rule(order = 1)
-    val composeRule = createComposeRule()
+    val composeRule = createComposeRule(tvTestConfig)
 
     private var roomsState by mutableStateOf(testWatchRoomsState())
     private var refreshCalls = 0

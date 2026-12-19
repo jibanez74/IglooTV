@@ -15,6 +15,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.igloo.blindpenguincoder.ReferenceTvPanel
 import com.igloo.blindpenguincoder.assertWithinViewport
 import com.igloo.blindpenguincoder.core.design.UiScale
+import com.igloo.blindpenguincoder.tvTestConfig
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -25,7 +26,7 @@ import org.junit.runner.RunWith
 class WelcomeScreenLayoutTest {
 
     @get:Rule
-    val composeRule = createComposeRule()
+    val composeRule = createComposeRule(tvTestConfig)
 
     private var uiScale by mutableStateOf(UiScale.Standard)
     private var fontScale by mutableStateOf(1.0f)

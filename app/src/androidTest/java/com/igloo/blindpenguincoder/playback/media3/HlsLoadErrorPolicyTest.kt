@@ -39,15 +39,11 @@ class HlsLoadErrorPolicyTest {
 
     private fun errorInfo(exception: IOException, errorCount: Int) = LoadErrorHandlingPolicy
         .LoadErrorInfo(
-            LoadEventInfo(
+            LoadEventInfo.Builder(
                 /* loadTaskId= */ 1L,
                 DataSpec(android.net.Uri.parse("https://server/segment_1.m4s")),
-                android.net.Uri.parse("https://server/segment_1.m4s"),
-                emptyMap(),
                 /* elapsedRealtimeMs= */ 0L,
-                /* loadDurationMs= */ 0L,
-                /* bytesLoaded= */ 0L,
-            ),
+            ).build(),
             MediaLoadData(C.DATA_TYPE_MEDIA),
             exception,
             errorCount,

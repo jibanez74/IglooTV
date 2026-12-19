@@ -37,6 +37,7 @@ import com.igloo.blindpenguincoder.testHero
 import com.igloo.blindpenguincoder.testHomeMovies
 import com.igloo.blindpenguincoder.testHomeState
 import com.igloo.blindpenguincoder.testMovieDetails
+import com.igloo.blindpenguincoder.tvTestConfig
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -52,7 +53,7 @@ class MovieDetailsFocusTest {
     val animationScale = AnimationScaleRule()
 
     @get:Rule(order = 1)
-    val composeRule = createComposeRule()
+    val composeRule = createComposeRule(tvTestConfig)
 
     private val subMinuteProgress = ProgressUi(
         fraction = 0.99f,
@@ -663,7 +664,7 @@ class MovieDetailsFocusTest {
         val captionLayouts = mutableListOf<TextLayoutResult>()
         composeRule.onNodeWithTag("details_resume_caption")
             .performSemanticsAction(SemanticsActions.GetTextLayoutResult) {
-                it(captionLayouts)
+                assertTrue(it(captionLayouts))
             }
 
         assertEquals(play.width.value, track.width.value, 0.5f)

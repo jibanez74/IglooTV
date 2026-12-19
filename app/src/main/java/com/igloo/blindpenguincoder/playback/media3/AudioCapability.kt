@@ -31,7 +31,7 @@ fun deviceCanPlayAudioMime(context: Context, mimeType: String, channelCount: Int
         .setSampleRate(48_000)
         .build()
     val passthrough = AudioCapabilities
-        .getCapabilities(context, videoPlaybackAudioAttributes, null)
+        .getCapabilities(context, videoPlaybackAudioAttributes, null, emptyList())
         .isPassthroughPlaybackSupported(format, videoPlaybackAudioAttributes)
     return passthrough || hasDecoder(mimeType, channels)
 }

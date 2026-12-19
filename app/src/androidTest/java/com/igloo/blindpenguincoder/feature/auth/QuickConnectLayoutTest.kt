@@ -12,6 +12,7 @@ import com.igloo.blindpenguincoder.assertWithinViewport
 import com.igloo.blindpenguincoder.core.design.UiScale
 import com.igloo.blindpenguincoder.core.error.AppError
 import com.igloo.blindpenguincoder.isPoliteLiveRegion
+import com.igloo.blindpenguincoder.tvTestConfig
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -31,7 +32,7 @@ private const val INSTRUCTIONS =
 class QuickConnectLayoutTest {
 
     @get:Rule
-    val composeRule = createComposeRule()
+    val composeRule = createComposeRule(tvTestConfig)
 
     @Test
     fun theRestingCardFitsTheTvViewport() {

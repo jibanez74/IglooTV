@@ -23,7 +23,7 @@ import org.junit.runner.RunWith
 class ProfilePickerGateTest {
 
     @get:Rule
-    val composeRule = createEmptyComposeRule()
+    val composeRule = createEmptyComposeRule(tvTestConfig)
 
     @Test
     fun pickerListsProfilesMostRecentFirstWithoutNavChrome() {

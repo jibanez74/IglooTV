@@ -72,6 +72,7 @@ import com.igloo.blindpenguincoder.playback.model.VideoPlayerEvent
 import com.igloo.blindpenguincoder.playback.model.playbackModeLabel
 import com.igloo.blindpenguincoder.pressBack
 import com.igloo.blindpenguincoder.testVideoPlayRequest
+import com.igloo.blindpenguincoder.tvTestConfig
 import kotlinx.coroutines.CompletableDeferred
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -87,7 +88,7 @@ class VideoPlayerScreenTest {
     val animationScale = AnimationScaleRule()
 
     @get:Rule(order = 1)
-    val composeRule = createComposeRule()
+    val composeRule = createComposeRule(tvTestConfig)
 
     private lateinit var engine: FakeVideoPlayerEngine
     private lateinit var viewModel: VideoPlayerViewModel
