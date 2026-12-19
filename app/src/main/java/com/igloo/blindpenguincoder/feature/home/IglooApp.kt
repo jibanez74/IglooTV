@@ -81,13 +81,14 @@ import com.igloo.blindpenguincoder.core.ui.requestFocusSafely
 import com.igloo.blindpenguincoder.data.model.AuthUser
 import com.igloo.blindpenguincoder.data.repository.MusicQueueFetcher
 import com.igloo.blindpenguincoder.feature.library.LibraryActions
+import com.igloo.blindpenguincoder.feature.library.LibraryKind
 import com.igloo.blindpenguincoder.feature.library.LibraryScreen
 import com.igloo.blindpenguincoder.feature.library.LibraryUiState
+import com.igloo.blindpenguincoder.feature.library.cards
 import com.igloo.blindpenguincoder.feature.movies.MovieDetailsActions
 import com.igloo.blindpenguincoder.feature.movies.MovieDetailsScreen
 import com.igloo.blindpenguincoder.feature.movies.MovieDetailsUiState
 import com.igloo.blindpenguincoder.feature.movies.VideoLaunchSite
-import com.igloo.blindpenguincoder.feature.music.AlbumCard
 import com.igloo.blindpenguincoder.feature.music.AlbumDetailsScreen
 import com.igloo.blindpenguincoder.feature.music.AlbumDetailsUiState
 import com.igloo.blindpenguincoder.feature.music.MusicActions
@@ -98,6 +99,7 @@ import com.igloo.blindpenguincoder.feature.music.MusicianDetailsScreen
 import com.igloo.blindpenguincoder.feature.music.MusicianDetailsUiState
 import com.igloo.blindpenguincoder.feature.music.TrackFocusMemory
 import com.igloo.blindpenguincoder.feature.music.TrackLikesUiState
+import com.igloo.blindpenguincoder.feature.music.albumCards
 import com.igloo.blindpenguincoder.feature.music.emptyMessage
 import com.igloo.blindpenguincoder.feature.music.toMusicPlayRequest
 import com.igloo.blindpenguincoder.feature.player.MusicPlayerScreen
@@ -111,6 +113,7 @@ import com.igloo.blindpenguincoder.feature.search.SearchUiState
 import com.igloo.blindpenguincoder.feature.search.VoiceSearch
 import com.igloo.blindpenguincoder.feature.search.rememberSearchPaneMemory
 import com.igloo.blindpenguincoder.feature.shared.DetailsState
+import com.igloo.blindpenguincoder.feature.shared.MediaCards
 import com.igloo.blindpenguincoder.feature.shared.PosterItemCard
 import com.igloo.blindpenguincoder.feature.shared.ProgressSyncRetry
 import com.igloo.blindpenguincoder.feature.shared.RailEntry
@@ -180,22 +183,27 @@ internal data class TrailerRequest(
     val origin: VideoLaunchSite,
 )
 
-private data class DeferredPlayContext(
-    val openMovieId: Long?,
-    val libraryDetails: Boolean,
-    val moreMenuOpen: Boolean,
-    val playbackSettingsOpen: Boolean,
-    val watchTogetherOpen: Boolean,
-    val roomOpen: Boolean,
-    val trailerOpen: Boolean,
-    val playerOpen: Boolean,
-    val signOutConfirming: Boolean,
-) {
-    fun accepts(request: VideoPlayRequest): Boolean =
-        libraryDetails && request.media == openMovieId?.let(PlaybackMediaRef::Movie) &&
-            !moreMenuOpen && !playbackSettingsOpen && !watchTogetherOpen && !roomOpen &&
-            !trailerOpen && !playerOpen && !signOutConfirming
+private class ShellFocus {
+    val contentStart = FocusRequester()
+    val signOut = FocusRequester()
+    val navigation = IglooDestination.entries.associateWith { FocusRequester() }
+    // Back out of details lands on the card that opened it (§6.3).
+    val rails = HomeRail.entries.associateWith { FocusRequester() }
+    val returns = IglooDestination.entries.associateWith { FocusRequester() }
+
+    // Restore in the close callback, before the outgoing layer detaches.
+    fun restore(requester: FocusRequester?) {
+        if (requester == null || !requester.requestFocusSafely()) contentStart.requestFocusSafely()
+    }
 }
+
+private class DetailsNavigation(
+    val movie: (DetailsOrigin, Long) -> Unit,
+    val theaterMovie: (DetailsOrigin, Long) -> Unit,
+    val show: (DetailsOrigin, Long) -> Unit,
+    val album: (DetailsOrigin, Long) -> Unit,
+    val musician: (DetailsOrigin, Long) -> Unit,
+)
 
 @Composable
 fun IglooApp(
@@ -268,19 +276,7 @@ fun IglooApp(
 ) {
     var currentDestinationName by rememberSaveable { mutableStateOf(IglooDestination.Home.name) }
     val currentDestination = IglooDestination.valueOf(currentDestinationName)
-    val contentStartRequester = remember { FocusRequester() }
-    val signOutRequester = remember { FocusRequester() }
-    val navigationRequesters = remember {
-        IglooDestination.entries.associateWith { FocusRequester() }
-    }
-    // Back out of details lands on the card that opened it (§6.3).
-    val railReturnRequesters = remember {
-        HomeRail.entries.associateWith { FocusRequester() }
-    }
-    val moviesReturnRequester = remember { FocusRequester() }
-    val showsReturnRequester = remember { FocusRequester() }
-    val musicReturnRequester = remember { FocusRequester() }
-    val searchReturnRequester = remember { FocusRequester() }
+    val focus = remember { ShellFocus() }
     // Back steps outward: content -> rail -> exit; a d-pad-entered rail steps back into content.
     var railHasFocus by remember { mutableStateOf(false) }
     var railOpenedByBack by remember { mutableStateOf(false) }
@@ -295,7 +291,6 @@ fun IglooApp(
     // A room is a layer over the details slot, so the page it opened from stays under it for Back.
     val roomOpen = watchRoom.openRoomId != null
     var roomOrigin by rememberSaveable { mutableStateOf<RoomOrigin?>(null) }
-    val watchRoomsReturnRequester = remember { FocusRequester() }
     val roomWatchReturnRequester = remember { FocusRequester() }
     var trailerRequest by rememberSaveable(stateSaver = TrailerRequestSaver) {
         mutableStateOf<TrailerRequest?>(null)
@@ -337,25 +332,18 @@ fun IglooApp(
     // Only over its own movie, or a creation for another movie would switch off Back and Play here.
     val watchTogetherOpen = watchTogether.shown && watchTogether.movieId == details.openMovieId
     var deferredPlayArmed by remember { mutableStateOf(false) }
-    val deferredPlayContext by rememberUpdatedState(
-        DeferredPlayContext(
-            openMovieId = details.openMovieId,
-            libraryDetails = detailsActions is MovieDetailsActions.Library,
-            moreMenuOpen = moreMenuOpen,
-            playbackSettingsOpen = playbackSettingsOpen,
-            watchTogetherOpen = watchTogetherOpen,
-            roomOpen = roomOpen,
-            trailerOpen = trailerOpen,
-            playerOpen = playerOpen,
-            signOutConfirming = signOut.confirming,
-        ),
+    val eligibleMovie by rememberUpdatedState(
+        details.openMovieId?.takeIf {
+            detailsActions is MovieDetailsActions.Library && !moreMenuOpen && !playbackSettingsOpen &&
+                !watchTogetherOpen && !roomOpen && !trailerOpen && !playerOpen && !signOut.confirming
+        }?.let(PlaybackMediaRef::Movie),
     )
     LaunchedEffect(details.openMovieId, detailsActions::class) {
         deferredPlayArmed = false
     }
     LaunchedEffect(playRequests) {
         playRequests.collect { request ->
-            val eligible = deferredPlayArmed && deferredPlayContext.accepts(request)
+            val eligible = deferredPlayArmed && request.media == eligibleMovie
             deferredPlayArmed = false
             if (eligible) launchVideo(request, VideoPlayOrigin.MovieDetails)
         }
@@ -447,12 +435,6 @@ fun IglooApp(
         }
     val loadedAlbum = (albumDetails.details as? DetailsState.Loaded)?.value
     val loadedMusician = (musicianDetails.details as? DetailsState.Loaded)?.value
-    // In the close callback, not an effect (detach race); the pane's anchor is the last resort.
-    val restoreFocus: (FocusRequester?) -> Unit = { requester ->
-        if (requester == null || !requester.requestFocusSafely()) {
-            contentStartRequester.requestFocusSafely()
-        }
-    }
     val closeMusicPlayer: () -> Unit = {
         val origin = musicPlayOrigin
         musicPlayRequest = null
@@ -460,11 +442,11 @@ fun IglooApp(
         val returnRequester = when (origin) {
             MusicPlayOrigin.AlbumDetails -> albumPlayReturnRequester
             MusicPlayOrigin.MusicianDetails -> musicianPlayReturnRequester
-            MusicPlayOrigin.MusicPane -> musicReturnRequester
-            MusicPlayOrigin.SearchPane -> searchReturnRequester
+            MusicPlayOrigin.MusicPane -> focus.returns.getValue(IglooDestination.Music)
+            MusicPlayOrigin.SearchPane -> focus.returns.getValue(IglooDestination.Search)
             null -> null
         }
-        restoreFocus(returnRequester)
+        focus.restore(returnRequester)
     }
     val closeVideoPlayer: () -> Unit = {
         val landed = videoPlayRequest?.takeIf { handedOffEpisode }
@@ -482,20 +464,20 @@ fun IglooApp(
         }
         val returnRequester = when (videoPlayOrigin) {
             VideoPlayOrigin.HomeHero ->
-                contentStartRequester.takeIf { currentDestination == IglooDestination.Home }
+                focus.contentStart.takeIf { currentDestination == IglooDestination.Home }
             VideoPlayOrigin.MovieDetails -> playReturnRequester
             VideoPlayOrigin.ShowDetailsHero -> showPlayReturnRequester
             VideoPlayOrigin.ShowDetailsEpisode -> episodeReturnRequester
             VideoPlayOrigin.ContinueWatchingRail ->
-                railReturnRequesters.getValue(HomeRail.ContinueWatching)
+                focus.rails.getValue(HomeRail.ContinueWatching)
                     .takeIf { currentDestination == IglooDestination.Home }
             VideoPlayOrigin.WatchRoom -> roomWatchReturnRequester
             null -> null
         }
-        restoreFocus(returnRequester)
+        focus.restore(returnRequester)
     }
     fun roomReturnRequester(origin: RoomOrigin?): FocusRequester? = when (origin) {
-        RoomOrigin.WatchRoomsPane -> watchRoomsReturnRequester
+        RoomOrigin.WatchRoomsPane -> focus.returns.getValue(IglooDestination.WatchRooms)
             .takeIf { currentDestination == IglooDestination.WatchRooms }
         RoomOrigin.MovieDetails -> moreReturnRequester.takeIf { detailsOpen }
         null -> null
@@ -517,7 +499,7 @@ fun IglooApp(
     }
     // §9.3: the dialog gone with its page still here hands focus back to the More trigger.
     OnClosed(watchTogether.shown) {
-        if (detailsOpen && !roomOpen) restoreFocus(moreReturnRequester)
+        if (detailsOpen && !roomOpen) focus.restore(moreReturnRequester)
     }
     val openRoom: (Long) -> Unit = { roomId ->
         roomOrigin = RoomOrigin.WatchRoomsPane
@@ -529,12 +511,12 @@ fun IglooApp(
         if (videoPlayOrigin == VideoPlayOrigin.WatchRoom) videoPlayRequest = null
         val origin = roomOrigin ?: return@LaunchedEffect
         roomOrigin = null
-        restoreFocus(roomReturnRequester(origin))
+        focus.restore(roomReturnRequester(origin))
     }
     val closeTrailer = {
         val origin = trailerRequest?.origin
         trailerRequest = null
-        restoreFocus(
+        focus.restore(
             when (origin) {
                 VideoLaunchSite.Hero -> heroTrailerReturnRequester
                 else -> extrasReturnRequester
@@ -546,11 +528,13 @@ fun IglooApp(
         detailsOrigin = origin
         select(id)
     }
-    val openMovie = withOrigin(onMovieSelected)
-    val openTheaterMovie = withOrigin(onTheaterMovieSelected)
-    val openShow = withOrigin(onShowSelected)
-    val openAlbum = withOrigin(onAlbumSelected)
-    val openMusician = withOrigin(onMusicianSelected)
+    val open = DetailsNavigation(
+        movie = withOrigin(onMovieSelected),
+        theaterMovie = withOrigin(onTheaterMovieSelected),
+        show = withOrigin(onShowSelected),
+        album = withOrigin(onAlbumSelected),
+        musician = withOrigin(onMusicianSelected),
+    )
 
     // §9.3: every handler is gated explicitly rather than left to win on registration order.
     BackHandler(
@@ -564,19 +548,19 @@ fun IglooApp(
         // In the callback, not an effect: the overlay's nodes are disposed in the same frame,
         // and a late effect would request focus on a detached requester (section 9.3).
         val returnRequester = when (origin) {
-            is DetailsOrigin.Rail -> railReturnRequesters.getValue(origin.rail)
+            is DetailsOrigin.Rail -> focus.rails.getValue(origin.rail)
                 .takeIf { currentDestination == IglooDestination.Home }
-            DetailsOrigin.MoviesGrid -> moviesReturnRequester
+            DetailsOrigin.MoviesGrid -> focus.returns.getValue(IglooDestination.Movies)
                 .takeIf { currentDestination == IglooDestination.Movies }
-            DetailsOrigin.ShowsGrid -> showsReturnRequester
+            DetailsOrigin.ShowsGrid -> focus.returns.getValue(IglooDestination.TvShows)
                 .takeIf { currentDestination == IglooDestination.TvShows }
-            DetailsOrigin.Music -> musicReturnRequester
+            DetailsOrigin.Music -> focus.returns.getValue(IglooDestination.Music)
                 .takeIf { currentDestination == IglooDestination.Music }
-            DetailsOrigin.Search -> searchReturnRequester
+            DetailsOrigin.Search -> focus.returns.getValue(IglooDestination.Search)
                 .takeIf { currentDestination == IglooDestination.Search }
             else -> null
         }
-        restoreFocus(returnRequester)
+        focus.restore(returnRequester)
     }
     BackHandler(
         enabled = roomOpen && !playerOpen && !watchRoom.dialogOpen && !signOut.confirming,
@@ -584,16 +568,16 @@ fun IglooApp(
         val origin = roomOrigin
         roomOrigin = null
         onLeaveRoom()
-        restoreFocus(roomReturnRequester(origin))
+        focus.restore(roomReturnRequester(origin))
     }
     BackHandler(enabled = !shellCovered && !signOut.confirming && !railHasFocus) {
         railOpenedByBack = true
-        navigationRequesters.getValue(currentDestination).requestFocus()
+        focus.navigation.getValue(currentDestination).requestFocus()
     }
     BackHandler(
         enabled = !shellCovered && !signOut.confirming && railHasFocus && !railOpenedByBack,
     ) {
-        contentStartRequester.requestFocus()
+        focus.contentStart.requestFocus()
     }
     // railHasFocus && railOpenedByBack: no handler enabled, so Back exits the app.
 
@@ -614,9 +598,7 @@ fun IglooApp(
                 if (!hasFocus) railOpenedByBack = false
                 railHasFocus = hasFocus
             },
-            contentStartRequester = contentStartRequester,
-            signOutRequester = signOutRequester,
-            navigationRequesters = navigationRequesters,
+            focus = focus,
             onDestinationSelected = { currentDestinationName = it.name },
             onSwitchProfile = onSwitchProfile,
             onSignOut = onSignOut,
@@ -625,7 +607,7 @@ fun IglooApp(
             // In the callback: `confirming` clears in the frame this arm is disposed (§9.3).
             onSignOutDismiss = {
                 onSignOutDismiss()
-                signOutRequester.requestFocus()
+                focus.signOut.requestFocus()
             },
         ) {
             ContentPane(
@@ -642,7 +624,6 @@ fun IglooApp(
                 watchRooms = watchRooms,
                 watchRoomsActions = watchRoomsActions,
                 openRoom = openRoom,
-                watchRoomsReturnRequester = watchRoomsReturnRequester,
                 voiceSearch = voiceSearch,
                 trackLikes = trackLikes,
                 // The details header owns the notice while the overlay is up.
@@ -666,7 +647,7 @@ fun IglooApp(
                     }
                     if (shelf != null) {
                         if (rail == HomeRail.LatestAlbums) musicActions.onPressTab(MusicTab.Albums)
-                        navigationRequesters.getValue(shelf).requestFocus()
+                        focus.navigation.getValue(shelf).requestFocus()
                         currentDestinationName = shelf.name
                     }
                 },
@@ -674,18 +655,8 @@ fun IglooApp(
                     homeResumeFromHero = fromHero
                     onResumeEpisode(episodeId)
                 },
-                openMovie = openMovie,
-                openTheaterMovie = openTheaterMovie,
-                openShow = openShow,
-                openAlbum = openAlbum,
-                openMusician = openMusician,
-                railReturnRequesters = railReturnRequesters,
-                moviesReturnRequester = moviesReturnRequester,
-                showsReturnRequester = showsReturnRequester,
-                musicReturnRequester = musicReturnRequester,
-                searchReturnRequester = searchReturnRequester,
-                contentStartRequester = contentStartRequester,
-                navigationRequesters = navigationRequesters,
+                open = open,
+                focus = focus,
                 spokenAccessibilityEnabled = spokenAccessibilityEnabled,
                 signOutConfirming = signOut.confirming,
                 covered = shellHidden || railOpen,
@@ -783,7 +754,7 @@ fun IglooApp(
                     // Settings the flag is already set and the dialog's entry effect takes focus.
                     onDismissMoreMenu = {
                         moreMenuOpen = false
-                        if (!playbackSettingsOpen) restoreFocus(moreReturnRequester)
+                        if (!playbackSettingsOpen) focus.restore(moreReturnRequester)
                     },
                     moreRequester = moreReturnRequester,
                     playbackSettingsOpen = playbackSettingsOpen,
@@ -793,7 +764,7 @@ fun IglooApp(
                     },
                     onDismissPlaybackSettings = {
                         playbackSettingsOpen = false
-                        restoreFocus(moreReturnRequester)
+                        focus.restore(moreReturnRequester)
                     },
                     onOpenWatchTogether = {
                         deferredPlayArmed = false
@@ -890,7 +861,7 @@ fun IglooApp(
     val currentShellCovered by rememberUpdatedState(shellCovered)
     LaunchedEffect(Unit) {
         if (shellCovered) return@LaunchedEffect
-        contentStartRequester.requestFocusAnnounced(
+        focus.contentStart.requestFocusAnnounced(
             screenReader = spokenAccessibilityEnabled,
             shouldFocus = { !currentShellCovered && !appHasFocus },
         )
@@ -905,9 +876,7 @@ private fun IglooShell(
     railOpen: Boolean,
     hiddenFromAccessibility: Boolean,
     onRailFocusChanged: (Boolean) -> Unit,
-    contentStartRequester: FocusRequester,
-    signOutRequester: FocusRequester,
-    navigationRequesters: Map<IglooDestination, FocusRequester>,
+    focus: ShellFocus,
     onDestinationSelected: (IglooDestination) -> Unit,
     onSwitchProfile: () -> Unit,
     onSignOut: () -> Unit,
@@ -958,16 +927,15 @@ private fun IglooShell(
                 serverOrigin = serverOrigin,
                 expanded = railOpen,
                 currentDestination = currentDestination,
-                contentStartRequester = contentStartRequester,
-                signOutRequester = signOutRequester,
-                navigationRequesters = navigationRequesters,
+                contentStartRequester = focus.contentStart,
+                signOutRequester = focus.signOut,
+                navigationRequesters = focus.navigation,
                 // Same branch only: during this callback the requester still points at the outgoing
                 // branch's node. Cross-branch, ContentPane claims the anchor once composed.
                 onDestinationSelected = { destination ->
-                    val sameBranch =
-                        paneBranchOf(destination) == paneBranchOf(currentDestination)
+                    val sameBranch = destination == currentDestination
                     onDestinationSelected(destination)
-                    if (sameBranch) contentStartRequester.requestFocus()
+                    if (sameBranch) focus.contentStart.requestFocus()
                 },
                 onSwitchProfile = onSwitchProfile,
                 onSignOut = onSignOut,
@@ -1011,7 +979,6 @@ private fun ContentPane(
     watchRooms: WatchRoomsUiState,
     watchRoomsActions: WatchRoomsActions,
     openRoom: (Long) -> Unit,
-    watchRoomsReturnRequester: FocusRequester,
     voiceSearch: VoiceSearch,
     trackLikes: TrackLikesUiState,
     mutationNotice: String?,
@@ -1021,18 +988,8 @@ private fun ContentPane(
     onRetryRail: (HomeRail) -> Unit,
     onSeeAllFromHome: (HomeRail) -> Unit,
     onResumeEpisode: (episodeId: Long, fromHero: Boolean) -> Unit,
-    openMovie: (DetailsOrigin, Long) -> Unit,
-    openTheaterMovie: (DetailsOrigin, Long) -> Unit,
-    openShow: (DetailsOrigin, Long) -> Unit,
-    openAlbum: (DetailsOrigin, Long) -> Unit,
-    openMusician: (DetailsOrigin, Long) -> Unit,
-    railReturnRequesters: Map<HomeRail, FocusRequester>,
-    moviesReturnRequester: FocusRequester,
-    showsReturnRequester: FocusRequester,
-    musicReturnRequester: FocusRequester,
-    searchReturnRequester: FocusRequester,
-    contentStartRequester: FocusRequester,
-    navigationRequesters: Map<IglooDestination, FocusRequester>,
+    open: DetailsNavigation,
+    focus: ShellFocus,
     spokenAccessibilityEnabled: Boolean,
     signOutConfirming: Boolean,
     covered: Boolean,
@@ -1042,12 +999,14 @@ private fun ContentPane(
         rememberSaveable(saver = enumKeyedSaver(HomeRail.entries)) { mutableStateMapOf() }
     var heroPageKind by rememberSaveable { mutableStateOf<HomeHeroKind?>(null) }
 
-    var lastFocusedMovieId by rememberSaveable { mutableStateOf<Long?>(null) }
     // ContentPane's `when` has no SaveableStateHolder, so state saved inside a removed branch is
     // discarded on a switch; held here, it survives the trip.
-    val moviesGridState = rememberLazyGridState()
-    val showsGridState = rememberLazyGridState()
-    var lastFocusedShowId by rememberSaveable { mutableStateOf<Long?>(null) }
+    val gridStates = GRID_DESTINATIONS.associateWith { rememberLazyGridState() }
+    val lastFocusedIds = rememberSaveable(saver = enumKeyedSaver(IglooDestination.entries)) {
+        mutableStateMapOf()
+    }
+    val navigationRequester = focus.navigation.getValue(currentDestination)
+    val returnRequester = focus.returns.getValue(currentDestination)
     val musiciansGridState = rememberLazyGridState()
     val albumsGridState = rememberLazyGridState()
     val tracksListState = rememberLazyListState()
@@ -1057,8 +1016,6 @@ private fun ContentPane(
         mutableStateOf<TrackFocusMemory?>(null)
     }
     val searchMemory = rememberSearchPaneMemory()
-    val watchRoomsGridState = rememberLazyGridState()
-    var lastFocusedRoomId by rememberSaveable { mutableStateOf<Long?>(null) }
 
     // Handed to the sections: backdrops and rail scroll surfaces don't take it (§2.5, §8.3).
     val contentInset = PaddingValues(
@@ -1092,13 +1049,10 @@ private fun ContentPane(
                 contentInset = contentInset,
                 onRetryRail = onRetryRail,
                 onResumeEpisode = onResumeEpisode,
-                openMovie = openMovie,
-                openTheaterMovie = openTheaterMovie,
-                openShow = openShow,
-                openAlbum = openAlbum,
-                railReturnRequesters = railReturnRequesters,
-                contentStartRequester = contentStartRequester,
-                navigationRequester = navigationRequesters.getValue(IglooDestination.Home),
+                open = open,
+                railReturnRequesters = focus.rails,
+                contentStartRequester = focus.contentStart,
+                navigationRequester = navigationRequester,
                 lastFocusedByRail = lastFocusedByRail,
                 heroPageKind = heroPageKind,
                 onHeroPageChange = { heroPageKind = it },
@@ -1109,45 +1063,39 @@ private fun ContentPane(
                 state = watchRooms,
                 actions = watchRoomsActions,
                 contentInset = contentInset,
-                gridState = watchRoomsGridState,
-                contentStartRequester = contentStartRequester,
-                navigationRequester = navigationRequesters.getValue(IglooDestination.WatchRooms),
-                returnRequester = watchRoomsReturnRequester,
-                lastFocusedId = lastFocusedRoomId,
-                onItemFocused = { lastFocusedRoomId = it },
+                gridState = gridStates.getValue(currentDestination),
+                contentStartRequester = focus.contentStart,
+                navigationRequester = navigationRequester,
+                returnRequester = returnRequester,
+                lastFocusedId = lastFocusedIds[currentDestination],
+                onItemFocused = { lastFocusedIds[currentDestination] = it },
                 onRoomSelected = openRoom,
                 spokenAccessibilityEnabled = spokenAccessibilityEnabled,
             )
 
-            IglooDestination.Movies -> LibraryScreen(
-                state = movies,
-                actions = moviesActions,
-                contentInset = contentInset,
-                gridState = moviesGridState,
-                contentStartRequester = contentStartRequester,
-                navigationRequester = navigationRequesters.getValue(IglooDestination.Movies),
-                returnRequester = moviesReturnRequester,
-                lastFocusedId = lastFocusedMovieId,
-                onItemFocused = { lastFocusedMovieId = it },
-                // No mutationNotice: the grid has its own for a failed refresh.
-                onItemSelected = { movieId -> openMovie(DetailsOrigin.MoviesGrid, movieId) },
-                spokenAccessibilityEnabled = spokenAccessibilityEnabled,
-            )
-
-            // Its own arm, so its remembered focus and requesters do not survive a switch.
-            IglooDestination.TvShows -> LibraryScreen(
-                state = shows,
-                actions = showsActions,
-                contentInset = contentInset,
-                gridState = showsGridState,
-                contentStartRequester = contentStartRequester,
-                navigationRequester = navigationRequesters.getValue(IglooDestination.TvShows),
-                returnRequester = showsReturnRequester,
-                lastFocusedId = lastFocusedShowId,
-                onItemFocused = { lastFocusedShowId = it },
-                onItemSelected = { showId -> openShow(DetailsOrigin.ShowsGrid, showId) },
-                spokenAccessibilityEnabled = spokenAccessibilityEnabled,
-            )
+            // Reset the pane's local requesters on a switch, keeping each grid's scroll and focus.
+            IglooDestination.Movies, IglooDestination.TvShows -> key(currentDestination) {
+                val isMovies = currentDestination == IglooDestination.Movies
+                LibraryScreen(
+                    state = if (isMovies) movies else shows,
+                    actions = if (isMovies) moviesActions else showsActions,
+                    contentInset = contentInset,
+                    gridState = gridStates.getValue(currentDestination),
+                    contentStartRequester = focus.contentStart,
+                    navigationRequester = navigationRequester,
+                    returnRequester = returnRequester,
+                    lastFocusedId = lastFocusedIds[currentDestination],
+                    onItemFocused = { lastFocusedIds[currentDestination] = it },
+                    onItemSelected = { id ->
+                        if (isMovies) {
+                            open.movie(DetailsOrigin.MoviesGrid, id)
+                        } else {
+                            open.show(DetailsOrigin.ShowsGrid, id)
+                        }
+                    },
+                    spokenAccessibilityEnabled = spokenAccessibilityEnabled,
+                )
+            }
 
             IglooDestination.Music -> MusicScreen(
                 state = music,
@@ -1157,17 +1105,17 @@ private fun ContentPane(
                 musiciansGridState = musiciansGridState,
                 albumsGridState = albumsGridState,
                 tracksListState = tracksListState,
-                contentStartRequester = contentStartRequester,
-                navigationRequester = navigationRequesters.getValue(IglooDestination.Music),
-                returnRequester = musicReturnRequester,
+                contentStartRequester = focus.contentStart,
+                navigationRequester = navigationRequester,
+                returnRequester = returnRequester,
                 lastFocusedMusicianId = lastFocusedMusicianId,
                 onMusicianFocused = { lastFocusedMusicianId = it },
                 lastFocusedAlbumId = lastFocusedAlbumId,
                 onAlbumFocused = { lastFocusedAlbumId = it },
                 lastFocusedTrack = lastFocusedTrack,
                 onTrackFocused = { lastFocusedTrack = it },
-                onMusicianSelected = { musicianId -> openMusician(DetailsOrigin.Music, musicianId) },
-                onAlbumSelected = { albumId -> openAlbum(DetailsOrigin.Music, albumId) },
+                onMusicianSelected = { musicianId -> open.musician(DetailsOrigin.Music, musicianId) },
+                onAlbumSelected = { albumId -> open.album(DetailsOrigin.Music, albumId) },
                 spokenAccessibilityEnabled = spokenAccessibilityEnabled,
             )
 
@@ -1178,14 +1126,14 @@ private fun ContentPane(
                 voiceSearch = voiceSearch,
                 contentInset = contentInset,
                 memory = searchMemory,
-                contentStartRequester = contentStartRequester,
-                navigationRequester = navigationRequesters.getValue(IglooDestination.Search),
-                returnRequester = searchReturnRequester,
+                contentStartRequester = focus.contentStart,
+                navigationRequester = navigationRequester,
+                returnRequester = returnRequester,
                 covered = covered,
-                onMovieSelected = { movieId -> openMovie(DetailsOrigin.Search, movieId) },
-                onShowSelected = { showId -> openShow(DetailsOrigin.Search, showId) },
-                onAlbumSelected = { albumId -> openAlbum(DetailsOrigin.Search, albumId) },
-                onMusicianSelected = { musicianId -> openMusician(DetailsOrigin.Search, musicianId) },
+                onMovieSelected = { movieId -> open.movie(DetailsOrigin.Search, movieId) },
+                onShowSelected = { showId -> open.show(DetailsOrigin.Search, showId) },
+                onAlbumSelected = { albumId -> open.album(DetailsOrigin.Search, albumId) },
+                onMusicianSelected = { musicianId -> open.musician(DetailsOrigin.Search, musicianId) },
                 spokenAccessibilityEnabled = spokenAccessibilityEnabled,
             )
 
@@ -1193,21 +1141,19 @@ private fun ContentPane(
                 currentDestination = currentDestination,
                 mutationNotice = mutationNotice,
                 contentInset = contentInset,
-                contentStartRequester = contentStartRequester,
-                navigationRequester = navigationRequesters.getValue(currentDestination),
+                contentStartRequester = focus.contentStart,
+                navigationRequester = navigationRequester,
             )
         }
     }
 
-    // Keyed on the branch, not the destination: within the placeholder branch the anchor persists.
-    // Keyed on sign-out too: opening it mid-wait cancels a handoff that would pull focus out of it.
-    var paneBranch by remember { mutableStateOf(paneBranchOf(currentDestination)) }
+    // Opening sign-out mid-wait cancels a handoff that would pull focus out of the dialog.
+    var previousDestination by remember { mutableStateOf(currentDestination) }
     LaunchedEffect(currentDestination, signOutConfirming) {
         if (signOutConfirming) return@LaunchedEffect
-        val branch = paneBranchOf(currentDestination)
-        if (branch != paneBranch) {
-            paneBranch = branch
-            contentStartRequester.requestFocusAnnounced(
+        if (currentDestination != previousDestination) {
+            previousDestination = currentDestination
+            focus.contentStart.requestFocusAnnounced(
                 screenReader = spokenAccessibilityEnabled,
                 shouldFocus = { !paneHasFocus },
             )
@@ -1215,8 +1161,7 @@ private fun ContentPane(
     }
 }
 
-private fun paneBranchOf(destination: IglooDestination): IglooDestination? =
-    destination.takeUnless { it == IglooDestination.Settings }
+private val GRID_DESTINATIONS = listOf(IglooDestination.Movies, IglooDestination.TvShows, IglooDestination.WatchRooms)
 
 private enum class MusicPlayOrigin { AlbumDetails, MusicianDetails, MusicPane, SearchPane }
 
@@ -1263,10 +1208,7 @@ private fun HomeRails(
     contentInset: PaddingValues,
     onRetryRail: (HomeRail) -> Unit,
     onResumeEpisode: (episodeId: Long, fromHero: Boolean) -> Unit,
-    openMovie: (DetailsOrigin, Long) -> Unit,
-    openTheaterMovie: (DetailsOrigin, Long) -> Unit,
-    openShow: (DetailsOrigin, Long) -> Unit,
-    openAlbum: (DetailsOrigin, Long) -> Unit,
+    open: DetailsNavigation,
     railReturnRequesters: Map<HomeRail, FocusRequester>,
     contentStartRequester: FocusRequester,
     navigationRequester: FocusRequester,
@@ -1334,8 +1276,8 @@ private fun HomeRails(
                 leftFocusRequester = navigationRequester,
                 downFocusRequester = heroDownRequester,
                 contentInset = contentInset,
-                onOpenMovie = { movieId -> openMovie(DetailsOrigin.Hero, movieId) },
-                onOpenShow = { showId -> openShow(DetailsOrigin.Hero, showId) },
+                onOpenMovie = { movieId -> open.movie(DetailsOrigin.Hero, movieId) },
+                onOpenShow = { showId -> open.show(DetailsOrigin.Hero, showId) },
                 onResumeEpisode = { episodeId -> onResumeEpisode(episodeId, true) },
                 modifier = Modifier.announcedSection(tools(HERO_SECTION)).onFocusChanged { onHeroFocus(it.hasFocus) },
             )
@@ -1380,7 +1322,7 @@ private fun HomeRails(
             when (item) {
                 is HomeContinueItem.Movie -> PosterItemCard(
                     item = item.movie,
-                    onClick = railOpener(openMovie, HomeRail.ContinueWatching, item.movie.id),
+                    onClick = railOpener(open.movie, HomeRail.ContinueWatching, item.movie.id),
                     progress = PosterCardProgress(item.progressFraction, item.progressDescription),
                     aspect = cardAspect,
                     modifier = itemModifier.testTag("continue_card_${item.movie.id}"),
@@ -1399,49 +1341,9 @@ private fun HomeRails(
             }
         }
 
-        HomeRailSection(
-            rail = HomeRail.LatestMovies,
-            state = home.latestMovies,
-            itemKey = { it.id },
-            wiring = wiring,
-        ) { movie, itemModifier, cardAspect ->
-            PosterItemCard(
-                item = movie,
-                onClick = railOpener(openMovie, HomeRail.LatestMovies, movie.id),
-                aspect = cardAspect,
-                modifier = itemModifier.testTag("poster_card_${movie.id}"),
-            )
-        }
-
-        HomeRailSection(
-            rail = HomeRail.LatestShows,
-            state = home.latestShows,
-            itemKey = { it.id },
-            wiring = wiring,
-        ) { show, itemModifier, cardAspect ->
-            PosterItemCard(
-                item = show,
-                onClick = railOpener(openShow, HomeRail.LatestShows, show.id),
-                aspect = cardAspect,
-                fallbackIcon = IglooIcons.TvShows,
-                modifier = itemModifier.testTag("show_card_${show.id}"),
-            )
-        }
-
-        HomeRailSection(
-            rail = HomeRail.LatestAlbums,
-            state = home.latestAlbums,
-            itemKey = { it.id },
-            wiring = wiring,
-            cardAspect = IglooTheme.layout.albumAspect,
-        ) { album, itemModifier, cardAspect ->
-            AlbumCard(
-                album = album,
-                onClick = railOpener(openAlbum, HomeRail.LatestAlbums, album.id),
-                aspect = cardAspect,
-                modifier = itemModifier.testTag("album_card_${album.id}"),
-            )
-        }
+        wiring.LatestRail(HomeRail.LatestMovies, home.latestMovies, LibraryKind.Movies.cards, open.movie)
+        wiring.LatestRail(HomeRail.LatestShows, home.latestShows, LibraryKind.Shows.cards, open.show)
+        wiring.LatestRail(HomeRail.LatestAlbums, home.latestAlbums, albumCards, open.album)
 
         HomeRailSection(
             rail = HomeRail.InTheaters,
@@ -1452,7 +1354,7 @@ private fun HomeRails(
             InTheatersCard(
                 movie = movie,
                 aspect = cardAspect,
-                onClick = railOpener(openTheaterMovie, HomeRail.InTheaters, movie.id),
+                onClick = railOpener(open.theaterMovie, HomeRail.InTheaters, movie.id),
                 modifier = itemModifier.testTag("theater_card_${movie.id}"),
             )
         }
@@ -1472,6 +1374,28 @@ private class HomeRailWiring(
 
 private const val HERO_SECTION = "hero"
 private const val RETRY_SECTION = "retry"
+
+@Composable
+private fun <T> HomeRailWiring.LatestRail(
+    rail: HomeRail,
+    state: IglooRailState<T>,
+    cards: MediaCards<T>,
+    open: (DetailsOrigin, Long) -> Unit,
+) {
+    HomeRailSection(
+        rail = rail,
+        state = state,
+        itemKey = cards.id,
+        wiring = this,
+        cardAspect = if (rail == HomeRail.LatestAlbums) {
+            IglooTheme.layout.albumAspect
+        } else {
+            IglooTheme.layout.posterAspect
+        },
+    ) { item, modifier, _ ->
+        cards.Card(item, { open(DetailsOrigin.Rail(rail), it) }, modifier)
+    }
+}
 
 /** §11.3.2. Only the first section holds the pane's [entryRequester]. */
 @Composable

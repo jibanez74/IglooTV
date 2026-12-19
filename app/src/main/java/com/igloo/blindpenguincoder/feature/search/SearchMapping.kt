@@ -60,7 +60,7 @@ internal fun SearchAllData.toSections(apiBaseUrl: String): List<SearchSectionUi>
     SearchSectionUi.Albums(albums.results.map { it.toCardUi() }, albums.total),
     SearchSectionUi.Musicians(musicians.results.map { it.toCardUi() }, musicians.total),
     SearchSectionUi.Tracks(
-        // TV TalkBack never reaches the heading's plain text, so the first row folds it in.
+        // Users can land directly on the first row and skip the heading.
         rows = tracks.results.mapIndexed { index, track ->
             track.toRowUi(prefix = sectionTitle(SearchKind.Tracks, tracks.total).takeIf { index == 0 })
         },

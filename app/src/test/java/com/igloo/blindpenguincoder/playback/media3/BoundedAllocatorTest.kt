@@ -218,18 +218,13 @@ class BoundedAllocatorTest {
         /** Requires the worker parked in the allocator's wait, not merely late to start. */
         fun assertHeld(message: String = "allocated past the cap") {
             val deadline = System.nanoTime() + DONE_MS * 1_000_000
-            while (done.count > 0 &&
-                thread.state != Thread.State.TIMED_WAITING &&
-                System.nanoTime() < deadline
-            ) {
-                Thread.sleep(1)
+            while (thread.state != Thread.State.TIMED_WAITING) {
+                assertTrue("the worker never reached the allocator's wait", System.nanoTime() < deadline)
+                assertFalse(message, done.await(1, TimeUnit.MILLISECONDS))
             }
-            assertNull(message, result(WAIT_MS))
-            assertEquals(
-                "the worker never reached the allocator's wait",
-                Thread.State.TIMED_WAITING,
-                thread.state,
-            )
+            // Periodic cap rechecks can make the worker runnable at either end of this interval.
+            assertFalse(message, done.await(WAIT_MS, TimeUnit.MILLISECONDS))
+            assertNull(message, allocation.get())
         }
     }
 

@@ -24,7 +24,6 @@ import com.igloo.blindpenguincoder.feature.shared.DetailsState
 import com.igloo.blindpenguincoder.feature.shared.ExtraVideoUi
 import com.igloo.blindpenguincoder.feature.shared.FactUi
 import com.igloo.blindpenguincoder.feature.shared.ProgressUi
-import com.igloo.blindpenguincoder.feature.shared.toVideoSources
 import com.igloo.blindpenguincoder.feature.shared.castMembers
 import com.igloo.blindpenguincoder.feature.shared.errorOrKeep
 import com.igloo.blindpenguincoder.feature.shared.heroInfoDescription
@@ -583,7 +582,7 @@ class MovieDetailsViewModel(
                 },
                 apiBaseUrl,
             ),
-            extraVideos = youTubeExtraVideos(details.extraVideos.toVideoSources(), apiBaseUrl),
+            extraVideos = youTubeExtraVideos(details.extraVideos, apiBaseUrl),
             about = movieAboutFacts(
                 production = joinedLine(details.productionCompanies.map { it.name }, ", "),
                 language = languageDisplayName(movie.language?.orNullIfBlank()),

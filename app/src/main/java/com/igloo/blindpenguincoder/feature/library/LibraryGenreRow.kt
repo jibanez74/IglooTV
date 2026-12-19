@@ -4,7 +4,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -36,6 +35,7 @@ import com.igloo.blindpenguincoder.core.ui.formatCount
 import com.igloo.blindpenguincoder.core.ui.rememberArtworkState
 import com.igloo.blindpenguincoder.core.ui.selectableFilter
 import com.igloo.blindpenguincoder.feature.shared.ChipSpec
+import com.igloo.blindpenguincoder.feature.shared.PaneGridWiring
 import com.igloo.blindpenguincoder.feature.shared.SelectableChipRow
 
 /**
@@ -43,17 +43,12 @@ import com.igloo.blindpenguincoder.feature.shared.SelectableChipRow
  * the first tile so the grid's `up` edge always resolves.
  */
 @Composable
-internal fun LibraryGenreRow(
+internal fun PaneGridWiring.LibraryGenreRow(
     kind: LibraryKind,
     genres: List<LibraryGenre>,
     selected: LibraryFilter.Genre?,
-    contentInset: PaddingValues,
     genreRowRequester: FocusRequester,
-    navigationRequester: FocusRequester,
-    tabRowRequester: FocusRequester,
-    contentStartRequester: FocusRequester,
     onSelectGenre: (LibraryFilter.Genre) -> Unit,
-    onFocusChanged: (String, Boolean) -> Unit,
 ) {
     // Genre identity is the id: a renamed tag on a refreshed list must not deselect the tile.
     val chips = remember(kind, genres) {
@@ -72,7 +67,7 @@ internal fun LibraryGenreRow(
         chips = chips,
         selectedKey = selected?.id,
         anchorRequester = genreRowRequester,
-        upRequester = tabRowRequester,
+        upRequester = focusOwnership.selectedTab,
         downRequester = contentStartRequester,
         leftRequester = navigationRequester,
         contentInset = contentInset,
@@ -80,7 +75,7 @@ internal fun LibraryGenreRow(
         onPress = { id ->
             genresById[id]?.let { genre -> onSelectGenre(LibraryFilter.Genre(genre.id, genre.tag)) }
         },
-        onChipFocusChanged = onFocusChanged,
+        onChipFocusChanged = focusOwnership::onChromeFocusChanged,
     ) { chip, selected, onClick, modifier ->
         val genre = genresById.getValue(chip.key)
         GenreTile(

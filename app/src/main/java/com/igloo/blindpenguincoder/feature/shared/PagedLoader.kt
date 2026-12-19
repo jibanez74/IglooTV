@@ -22,6 +22,31 @@ internal fun <T> pageNumberedPage(rows: List<T>, page: Long, total: Long, totalP
     LoadedPage(rows, total, page + 1, pageAppendState(page, totalPages, rows.isEmpty()))
 
 /**
+ * A library mid-rescan can repeat a page. Back off before advancing an idle tail.
+ * Callers recheck the generation in case a refresh landed during the delay.
+ */
+internal suspend fun <T> LoadedPage<T>.freshRows(seenIds: Set<Long>, id: (T) -> Long): List<T> {
+    val fresh = rows.filterNot { id(it) in seenIds }
+    if (fresh.isEmpty() && append == AppendState.Idle) delay(DUPLICATE_PAGE_BACKOFF_MS)
+    return fresh
+}
+
+internal fun <T> PagedState<T>.withFirstPage(page: LoadedPage<*>, items: List<T>, silent: Boolean = false) =
+    copy(
+        content = IglooRailState.Loaded(items),
+        append = page.append,
+        total = page.total,
+        contentGeneration = if (silent) contentGeneration else contentGeneration + 1,
+    )
+
+internal fun <T> PagedState<T>.withAppend(page: LoadedPage<*>, items: List<T>) = copy(
+    content = IglooRailState.Loaded(items),
+    append = page.append,
+    total = page.total,
+    appendGeneration = appendGeneration + 1,
+)
+
+/**
  * [present] derives what the list draws from every loaded row (a track list adds letter headings),
  * which is why an append re-presents the whole list rather than growing it.
  */
@@ -77,14 +102,7 @@ class PagedLoader<S, T, R>(
                     seenIds.clear()
                     seenIds += page.rows.map(id)
                     loaded = page.rows
-                    update({
-                        it.copy(
-                            content = IglooRailState.Loaded(present(loaded)),
-                            append = page.append,
-                            total = page.total,
-                            contentGeneration = it.contentGeneration + 1,
-                        )
-                    }, onFirstPageLoaded)
+                    update({ it.withFirstPage(page, present(loaded)) }, onFirstPageLoaded)
                 }
 
                 is ApiResult.Failure -> {
@@ -150,25 +168,12 @@ class PagedLoader<S, T, R>(
             when (result) {
                 is ApiResult.Success -> {
                     val page = result.value
-                    val fresh = page.rows.filterNot { id(it) in seenIds }
-                    // A library mid-rescan can return a page of ids already on screen; back off,
-                    // or the prefetch chases every remaining page at line rate with nothing
-                    // growing.
-                    if (fresh.isEmpty() && page.append == AppendState.Idle) {
-                        delay(DUPLICATE_PAGE_BACKOFF_MS)
-                        if (startedIn != generation) return@launch
-                    }
+                    val fresh = page.freshRows(seenIds, id)
+                    if (startedIn != generation) return@launch
                     cursor = page.nextCursor
                     seenIds += fresh.map(id)
                     loaded = loaded + fresh
-                    update({
-                        it.copy(
-                            content = IglooRailState.Loaded(present(loaded)),
-                            append = page.append,
-                            total = page.total,
-                            appendGeneration = it.appendGeneration + 1,
-                        )
-                    })
+                    update({ it.withAppend(page, present(loaded)) })
                 }
 
                 is ApiResult.Failure -> update({

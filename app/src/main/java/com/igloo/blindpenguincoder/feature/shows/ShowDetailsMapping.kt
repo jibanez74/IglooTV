@@ -26,7 +26,6 @@ import com.igloo.blindpenguincoder.feature.shared.CrewEntry
 import com.igloo.blindpenguincoder.feature.shared.FactUi
 import com.igloo.blindpenguincoder.feature.shared.castMembers
 import com.igloo.blindpenguincoder.feature.shared.resumeProgressUi
-import com.igloo.blindpenguincoder.feature.shared.toVideoSources
 import com.igloo.blindpenguincoder.feature.shared.youTubeExtraVideos
 import com.igloo.blindpenguincoder.images.TmdbImageSize
 import com.igloo.blindpenguincoder.images.tmdbImageUrl
@@ -99,7 +98,7 @@ internal fun ShowDetailsData.toUi(apiBaseUrl: String): ShowDetailsUi {
             },
             apiBaseUrl,
         ),
-        extraVideos = youTubeExtraVideos(extraVideos.toVideoSources(), apiBaseUrl),
+        extraVideos = youTubeExtraVideos(extraVideos, apiBaseUrl),
         about = aboutFacts(),
     )
 }

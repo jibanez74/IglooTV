@@ -31,16 +31,15 @@ import com.igloo.blindpenguincoder.core.ui.IglooIcons
 import com.igloo.blindpenguincoder.core.ui.IglooNotice
 import com.igloo.blindpenguincoder.core.ui.joinedLine
 import com.igloo.blindpenguincoder.feature.shared.DetailsHeroInfo
-import com.igloo.blindpenguincoder.feature.shared.DetailsProgressSyncRetry
-import com.igloo.blindpenguincoder.feature.shared.HeroArtworkRow
 import com.igloo.blindpenguincoder.feature.shared.HeroSingleActionRow
 import com.igloo.blindpenguincoder.feature.shared.ResumeProgress
+import com.igloo.blindpenguincoder.feature.shared.SectionFocus
+import com.igloo.blindpenguincoder.feature.shared.VideoDetailsHero
 
-/** §11.4. The §3.2 over-media treatment is gated on [overMedia], like the home hero. */
+// §11.4, §11.4.2
 @Composable
 internal fun MovieDetailsHeader(
     movie: MovieDetailsUi,
-    overMedia: Boolean,
     actions: MovieDetailsActions,
     onPlay: () -> Unit,
     playReturnRequester: FocusRequester,
@@ -49,8 +48,6 @@ internal fun MovieDetailsHeader(
     heroInfoRequester: FocusRequester,
     primaryRequester: FocusRequester,
     heroTrailerReturnRequester: FocusRequester,
-    watchedRequester: FocusRequester,
-    likeRequester: FocusRequester,
     moreRequester: FocusRequester,
     downRequester: FocusRequester?,
     onActionFocused: (FocusRequester) -> Unit,
@@ -60,22 +57,22 @@ internal fun MovieDetailsHeader(
     playbackNotice: String?,
     progressSyncError: String?,
     onRetryProgressSync: () -> Unit,
-    progressRetryRequester: FocusRequester,
-    progressRetryUpRequester: FocusRequester?,
-    progressRetryDownRequester: FocusRequester?,
+    retry: SectionFocus,
     onProgressRetryFocusChanged: (Boolean) -> Unit,
-    modifier: Modifier = Modifier,
 ) {
     val actionUpRequester = if (spokenAccessibilityEnabled) heroInfoRequester else Cancel
     val hasActionRow = actions is MovieDetailsActions.Library || onPlayTrailer != null
 
-    HeroArtworkRow(
-        imageUrl = movie.posterUrl,
-        aspect = IglooTheme.layout.posterAspect,
-        radius = IglooTheme.radius.lg,
+    VideoDetailsHero(
+        backdropUrl = movie.backdropUrl,
+        posterUrl = movie.posterUrl,
         fallbackIcon = IglooIcons.Movies,
-        modifier = modifier,
-    ) {
+        playbackNotice = playbackNotice,
+        progressSyncError = progressSyncError,
+        onRetryProgressSync = onRetryProgressSync,
+        retry = retry,
+        onProgressRetryFocusChanged = onProgressRetryFocusChanged,
+    ) { overMedia ->
         DetailsHeroInfo(
             title = movie.title,
             tagline = movie.tagline,
@@ -87,6 +84,7 @@ internal fun MovieDetailsHeader(
             readingStopDescription = movie.heroInfoDescription,
             overMedia = overMedia,
             readingStop = spokenAccessibilityEnabled,
+            alignWithPlay = actions is MovieDetailsActions.Library,
             requester = heroInfoRequester,
             downRequester = if (hasActionRow) primaryRequester else downRequester ?: Cancel,
         )
@@ -99,8 +97,6 @@ internal fun MovieDetailsHeader(
                 onPlay = onPlay,
                 playReturnRequester = playReturnRequester,
                 playRequester = primaryRequester,
-                watchedRequester = watchedRequester,
-                likeRequester = likeRequester,
                 moreRequester = moreRequester,
                 upRequester = actionUpRequester,
                 downRequester = downRequester,
@@ -133,22 +129,6 @@ internal fun MovieDetailsHeader(
                 modifier = Modifier.testTag("details_mutation_notice"),
             )
         }
-        if (playbackNotice != null) {
-            IglooNotice(
-                text = playbackNotice,
-                modifier = Modifier.testTag("details_playback_notice"),
-            )
-        }
-        if (progressSyncError != null) {
-            DetailsProgressSyncRetry(
-                message = progressSyncError,
-                onRetry = onRetryProgressSync,
-                requester = progressRetryRequester,
-                upRequester = progressRetryUpRequester,
-                downRequester = progressRetryDownRequester,
-                onFocusChanged = onProgressRetryFocusChanged,
-            )
-        }
     }
 }
 
@@ -160,8 +140,6 @@ private fun LibraryActionRow(
     onPlay: () -> Unit,
     playReturnRequester: FocusRequester,
     playRequester: FocusRequester,
-    watchedRequester: FocusRequester,
-    likeRequester: FocusRequester,
     moreRequester: FocusRequester,
     upRequester: FocusRequester,
     downRequester: FocusRequester?,
@@ -170,6 +148,8 @@ private fun LibraryActionRow(
     onMoreAnchorPositioned: (Rect) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val watchedRequester = remember { FocusRequester() }
+    val likeRequester = remember { FocusRequester() }
     val colors = IglooTheme.colors
     val watched = movie.watched == true
     val liked = movie.liked == true
@@ -198,8 +178,7 @@ private fun LibraryActionRow(
                 text = "Play",
                 onClick = onPlay,
                 icon = IglooIcons.Play,
-                // The resume caption is plain text a TV screen reader can never reach, so Play
-                // carries the resume point as state.
+                // Play speaks both times. The compact caption is visual only.
                 semanticLabel = if (movie.progress != null) "Play" else "Play ${movie.title}",
                 stateDescription = movie.progress?.resumeStateDescription,
                 actionLabel = "Play",

@@ -31,8 +31,8 @@ import com.igloo.blindpenguincoder.core.ui.focusRing
 import com.igloo.blindpenguincoder.core.ui.pinnedSideways
 
 /**
- * No focus scale: there is no action to promise. [description] folds the heading in, since TV
- * TalkBack can't reach a heading text node either. [overMedia] uses the §3.2 black ground.
+ * No focus scale because there is no action. [description] includes the heading so the
+ * announcement stands alone. [overMedia] uses the §3.2 black ground.
  */
 @Composable
 internal fun Modifier.readingStopTarget(
@@ -46,25 +46,38 @@ internal fun Modifier.readingStopTarget(
     radius: Dp = IglooTheme.radius.xl,
     overMedia: Boolean = false,
 ): Modifier {
-    val colors = IglooTheme.colors
-    return this
-        .testTag(tag)
-        .focusRing(
-            focused = focused,
-            radius = radius,
-            fill = when {
-                !focused -> Color.Transparent
-                overMedia -> OVER_MEDIA_CONTROL_FILL
-                else -> colors.focusFill()
-            },
-            scaleOnFocus = false,
-        )
-        .focusRequester(requester)
-        .pinnedSideways(up = upRequester, down = downRequester)
-        .onFocusChanged { onFocusChanged(it.isFocused) }
-        .focusable()
-        .clearAndSetSemantics { contentDescription = description }
+    return readingStopRing(focused, radius, overMedia)
+        .readingStopFocus(tag, requester, upRequester, downRequester, onFocusChanged, description)
 }
+
+@Composable
+internal fun Modifier.readingStopRing(focused: Boolean, radius: Dp, overMedia: Boolean): Modifier {
+    val colors = IglooTheme.colors
+    return focusRing(
+        focused = focused,
+        radius = radius,
+        fill = when {
+            !focused -> Color.Transparent
+            overMedia -> OVER_MEDIA_CONTROL_FILL
+            else -> colors.focusFill()
+        },
+        scaleOnFocus = false,
+    )
+}
+
+internal fun Modifier.readingStopFocus(
+    tag: String,
+    requester: FocusRequester,
+    upRequester: FocusRequester?,
+    downRequester: FocusRequester?,
+    onFocusChanged: (Boolean) -> Unit,
+    description: String,
+): Modifier = testTag(tag)
+    .focusRequester(requester)
+    .pinnedSideways(up = upRequester, down = downRequester)
+    .onFocusChanged { onFocusChanged(it.isFocused) }
+    .focusable()
+    .clearAndSetSemantics { contentDescription = description }
 
 @Composable
 internal fun ReadingStopColumn(

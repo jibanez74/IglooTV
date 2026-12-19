@@ -22,15 +22,17 @@ import com.igloo.blindpenguincoder.core.ui.SkeletonAnchor
 import com.igloo.blindpenguincoder.core.ui.countNoun
 import com.igloo.blindpenguincoder.core.ui.countPhrase
 import com.igloo.blindpenguincoder.core.ui.withRequester
+import com.igloo.blindpenguincoder.feature.shared.MediaCards
 import com.igloo.blindpenguincoder.feature.shared.PaneCardGrid
 import com.igloo.blindpenguincoder.feature.shared.PaneFirstPageError
 import com.igloo.blindpenguincoder.feature.shared.PaneFocusHandoffCoordinator
 import com.igloo.blindpenguincoder.feature.shared.PaneFocusOwnership
+import com.igloo.blindpenguincoder.feature.shared.PaneGridWiring
 import com.igloo.blindpenguincoder.feature.shared.PaneHeader
 import com.igloo.blindpenguincoder.feature.shared.PaneListContent
 import com.igloo.blindpenguincoder.feature.shared.PaneRefreshButton
 import com.igloo.blindpenguincoder.feature.shared.PaneSkeletonGrid
-import com.igloo.blindpenguincoder.feature.shared.paneCardlessAnchor
+import com.igloo.blindpenguincoder.feature.shared.cardlessAnchor
 import com.igloo.blindpenguincoder.feature.shared.paneCountLine
 import com.igloo.blindpenguincoder.feature.shared.toPaneListContent
 
@@ -57,14 +59,22 @@ fun WatchRoomsScreen(
     val rooms = (state.rooms as? IglooRailState.Loaded)?.items.orEmpty()
     val empty = content is PaneListContent.Empty
     val refreshRequester = remember { FocusRequester() }
-    val firstCardRequester = remember { FocusRequester() }
-    val cardlessHandoffRequester = remember { FocusRequester() }
     val focusOwnership = remember { PaneFocusOwnership(tabKeys = emptySet()) }
 
     LifecycleStartEffect(actions) {
         actions.onShown()
         onStopOrDispose { }
     }
+
+    val grid = PaneGridWiring(
+        contentInset = contentInset,
+        contentStartRequester = contentStartRequester,
+        navigationRequester = navigationRequester,
+        returnRequester = returnRequester,
+        upRequester = refreshRequester,
+        focusOwnership = focusOwnership,
+        screenReader = spokenAccessibilityEnabled,
+    )
 
     Column(
         // The grid carries the gutter as contentPadding so the scroll spans the panel (§8.3).
@@ -91,7 +101,7 @@ fun WatchRoomsScreen(
                 modifier = Modifier
                     .focusRequester(refreshRequester)
                     .withRequester(contentStartRequester.takeIf { empty })
-                    .withRequester(cardlessHandoffRequester.takeIf { empty })
+                    .withRequester(focusOwnership.cardless.takeIf { empty })
                     .onFocusChanged {
                         focusOwnership.onChromeFocusChanged(REFRESH_FOCUS_KEY, it.isFocused)
                     }
@@ -106,22 +116,13 @@ fun WatchRoomsScreen(
             )
         }
 
-        val cardlessAnchor = Modifier.paneCardlessAnchor(
-            contentStartRequester = contentStartRequester,
-            returnRequester = returnRequester,
-            cardlessHandoffRequester = cardlessHandoffRequester,
-            navigationRequester = navigationRequester,
-            upRequester = refreshRequester,
-            focusOwnership = focusOwnership,
-        )
-
         PaneFocusHandoffCoordinator(
             resetKey = Unit,
             content = content,
             contentGeneration = state.contentGeneration,
             scrollToTop = { gridState.scrollToItem(0) },
-            firstItemRequester = firstCardRequester,
-            cardlessHandoffRequester = cardlessHandoffRequester,
+            firstItemRequester = focusOwnership.firstItem,
+            cardlessHandoffRequester = focusOwnership.cardless,
             focusOwnership = focusOwnership,
             silentReconcileGeneration = state.reconcileGeneration,
             containsItem = { _, id -> rooms.any { it.id == id } },
@@ -134,7 +135,7 @@ fun WatchRoomsScreen(
                 columns = columns,
                 contentInset = contentInset,
                 anchorCell = {
-                    SkeletonAnchor(cardlessAnchor, loadingLabel = "Loading watch rooms") { focused, modifier ->
+                    SkeletonAnchor(Modifier.cardlessAnchor(grid), loadingLabel = "Loading watch rooms") { focused, modifier ->
                         WatchRoomCardSkeleton(focused, modifier)
                     }
                 },
@@ -146,38 +147,30 @@ fun WatchRoomsScreen(
                 },
             )
 
-            is PaneListContent.Error -> PaneFirstPageError(
+            is PaneListContent.Error -> grid.PaneFirstPageError(
                 message = content.message,
                 retryLabel = "Retry loading watch rooms",
                 onRetry = actions.onRefresh,
-                anchorModifier = cardlessAnchor,
-                contentInset = contentInset,
             )
 
             PaneListContent.Empty -> WatchRoomsEmptyScene(contentInset)
 
-            PaneListContent.Populated -> PaneCardGrid(
+            PaneListContent.Populated -> grid.PaneCardGrid(
                 items = rooms,
-                itemId = { it.id },
+                cards = roomCards,
+                onSelected = onRoomSelected,
                 columns = columns,
                 gridState = gridState,
-                screenReader = spokenAccessibilityEnabled,
-                contentInset = contentInset,
-                contentStartRequester = contentStartRequester,
-                navigationRequester = navigationRequester,
-                returnRequester = returnRequester,
-                firstItemRequester = firstCardRequester,
-                upRequester = refreshRequester,
                 lastFocusedId = lastFocusedId,
                 onItemFocused = onItemFocused,
-                focusOwnership = focusOwnership,
                 testTag = "watch_rooms_grid",
-                cardTag = { "watch_room_card_${it.id}" },
-            ) { room, modifier ->
-                WatchRoomCard(room = room, onClick = { onRoomSelected(room.id) }, modifier = modifier)
-            }
+            )
         }
     }
+}
+
+private val roomCards = MediaCards(WatchRoomUi::id, { "watch_room_card_$it" }) { room, onClick, modifier, _ ->
+    WatchRoomCard(room = room, onClick = onClick, modifier = modifier)
 }
 
 // Not the skeleton's "Loading watch rooms": §12 rules out the redundant announcement.

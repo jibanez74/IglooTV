@@ -68,6 +68,25 @@ Once the app opens, [connect and sign in](#connect-and-sign-in).
 ./gradlew :app:lintDebug
 ```
 
+### Connected tests
+
+Use a disposable Google TV API 34 emulator for the full suite. Tests can replace profiles and
+settings. Check `adb devices -l` and set `serial` to that emulator's serial in Bash.
+Android Gradle Plugin 9.5.0 rejects `--serial` on this task. Use `ANDROID_SERIAL` for each run
+and keep the app installed.
+
+```bash
+ANDROID_SERIAL="${serial:?Set the target serial}" ./gradlew :app:connectedDebugAndroidTest \
+  -Pandroid.injected.androidTest.leaveApksInstalledAfterRun=true
+```
+
+After the run, even if assertions fail, remove only the instrumentation package. If installation
+failed because of a signing conflict, leave both packages in place.
+
+```bash
+adb -s "${serial:?Set the target serial}" uninstall com.igloo.blindpenguincoder.test
+```
+
 ## Connect and sign in
 
 1. Choose **Get started** and enter your **Server address**, including `http://` or `https://` and

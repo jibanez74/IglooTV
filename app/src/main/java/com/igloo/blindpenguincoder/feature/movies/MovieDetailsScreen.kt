@@ -1,6 +1,5 @@
 package com.igloo.blindpenguincoder.feature.movies
 
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
@@ -20,16 +19,16 @@ import com.igloo.blindpenguincoder.core.ui.rememberRefocusAfterSwap
 import com.igloo.blindpenguincoder.core.ui.rememberSpokenAccessibilityEnabled
 import com.igloo.blindpenguincoder.core.ui.requestFocusSafely
 import com.igloo.blindpenguincoder.data.model.PlaybackMode
-import com.igloo.blindpenguincoder.feature.shared.DetailsHero
 import com.igloo.blindpenguincoder.feature.shared.DetailsHeroSkeleton
 import com.igloo.blindpenguincoder.feature.shared.DetailsScreenFrame
 import com.igloo.blindpenguincoder.feature.shared.DetailsScrollColumn
 import com.igloo.blindpenguincoder.feature.shared.DetailsState
 import com.igloo.blindpenguincoder.feature.shared.ExtraVideoUi
-import com.igloo.blindpenguincoder.feature.shared.MissingBackdrop
 import com.igloo.blindpenguincoder.feature.shared.ResumeProgress
-import com.igloo.blindpenguincoder.feature.shared.detailsSections
-import com.igloo.blindpenguincoder.feature.shared.heroHeaderModifier
+import com.igloo.blindpenguincoder.feature.shared.SectionFocus
+import com.igloo.blindpenguincoder.feature.shared.VideoFocus
+import com.igloo.blindpenguincoder.feature.shared.VideoSection
+import com.igloo.blindpenguincoder.feature.shared.VideoSections
 
 /** The variant passed is also what tells the screen which detail page it is rendering. */
 sealed interface MovieDetailsActions {
@@ -121,7 +120,7 @@ fun MovieDetailsScreen(
         },
         overlays = {
             val menuAnchor = moreAnchor
-            if (moreMenuOpen && actions is MovieDetailsActions.Library && menuAnchor != null) {
+            if (moreMenuOpen && library && menuAnchor != null) {
                 IglooMenu(
                     title = "More options",
                     items = buildList {
@@ -145,9 +144,7 @@ fun MovieDetailsScreen(
             }
 
             // Loaded guard: a state swap must decompose the dialog rather than crash a cast.
-            if (playbackSettingsOpen && actions is MovieDetailsActions.Library &&
-                state is DetailsState.Loaded
-            ) {
+            if (playbackSettingsOpen && library && state is DetailsState.Loaded) {
                 state.value.playbackSettings?.let { settings ->
                     PlaybackSettingsDialog(
                         settings = settings,
@@ -162,24 +159,87 @@ fun MovieDetailsScreen(
             watchTogetherDialog?.invoke()
         },
     ) { movie, entryRequester ->
-        DetailsContent(
-            movie = movie,
-            mutationNotice = mutationNotice,
-            playbackNotice = playbackNotice,
-            progressSyncError = progressSyncError,
-            onRetryProgressSync = onRetryProgressSync,
-            spokenAccessibilityEnabled = spokenAccessibilityEnabled,
-            entryRequester = entryRequester,
-            actions = actions,
-            onPlay = onPlay,
-            playReturnRequester = playReturnRequester,
-            onPlayVideo = onPlayVideo,
-            extrasReturnRequester = extrasReturnRequester,
-            heroTrailerReturnRequester = heroTrailerReturnRequester,
-            moreRequester = moreRequester,
-            onOpenMoreMenu = onOpenMoreMenu,
-            onMoreAnchorPositioned = { moreAnchor = it },
+        // In-theaters has Play Trailer only while TMDB lists one (§11.4.2).
+        val onPlayTrailer: (() -> Unit)? = movie.heroTrailer
+            ?.takeIf { actions is MovieDetailsActions.Theater }
+            ?.let { trailer -> { onPlayVideo(trailer, VideoLaunchSite.Hero) } }
+        val hasHeroActions = library || onPlayTrailer != null
+
+        // The vertical chain is hand-wired end to end: a spatial search would find the shell
+        // composed underneath.
+        val sections = VideoSections(
+            title = movie.title,
+            overview = movie.overview,
+            keyCrew = movie.keyCrew,
+            cast = movie.cast,
+            extraVideos = movie.extraVideos,
+            about = movie.about,
+            readingStops = spokenAccessibilityEnabled,
         )
+        val requesters = remember { VideoSection.entries.associateWith { FocusRequester() } }
+        // Under a screen reader the summary stop owns the entry anchor (§11.4.1): Android hands
+        // focus to it as the skeleton goes, and TalkBack for TV ignores a later move to Play.
+        val heroInfoRequester = if (spokenAccessibilityEnabled) entryRequester else requesters.getValue(VideoSection.HeroInfo)
+        val primaryRequester = if (spokenAccessibilityEnabled) requesters.getValue(VideoSection.Action) else entryRequester
+        val progressRetryRequester = requesters.getValue(VideoSection.ProgressRetry)
+        // With no action row and no reading stops the first section owns the anchor. On a prose-only
+        // page it attaches to nothing, which is why the entry request is made safely.
+        val entrySection = sections.order.firstOrNull()?.takeIf { !hasHeroActions && !spokenAccessibilityEnabled }
+        fun requesterOf(section: VideoSection) =
+            if (section == entrySection) entryRequester else requesters.getValue(section)
+        // Null with no actions and no stops, so up from the first section stays on the screen
+        // instead of pointing at a requester attached to nothing.
+        var lastFocusedAction by remember(hasHeroActions, spokenAccessibilityEnabled) {
+            mutableStateOf(primaryRequester.takeIf { hasHeroActions })
+        }
+        val belowProgressError = sections.order.firstOrNull()?.let(::requesterOf)
+        val belowActions = if (progressSyncError != null) progressRetryRequester else belowProgressError
+        val upFromSections = when {
+            progressSyncError != null -> progressRetryRequester
+            hasHeroActions -> lastFocusedAction
+            spokenAccessibilityEnabled -> heroInfoRequester
+            else -> null
+        }
+        val onProgressRetryFocus = rememberRefocusAfterSwap(progressSyncError, spokenAccessibilityEnabled) {
+            if (progressSyncError == null) lastFocusedAction?.requestFocusSafely()
+        }
+        DetailsScrollColumn(
+            scrollState = rememberScrollState(),
+            hero = {
+                MovieDetailsHeader(
+                    movie = movie,
+                    actions = actions,
+                    onPlay = onPlay,
+                    playReturnRequester = playReturnRequester,
+                    onPlayTrailer = onPlayTrailer,
+                    spokenAccessibilityEnabled = spokenAccessibilityEnabled,
+                    heroInfoRequester = heroInfoRequester,
+                    primaryRequester = primaryRequester,
+                    heroTrailerReturnRequester = heroTrailerReturnRequester,
+                    moreRequester = moreRequester,
+                    downRequester = belowActions,
+                    onActionFocused = { lastFocusedAction = it },
+                    onOpenMoreMenu = onOpenMoreMenu,
+                    onMoreAnchorPositioned = { moreAnchor = it },
+                    mutationNotice = mutationNotice,
+                    playbackNotice = playbackNotice,
+                    progressSyncError = progressSyncError,
+                    onRetryProgressSync = onRetryProgressSync,
+                    retry = SectionFocus(
+                        entry = progressRetryRequester,
+                        up = lastFocusedAction,
+                        down = belowProgressError,
+                    ),
+                    onProgressRetryFocusChanged = onProgressRetryFocus,
+                )
+            },
+        ) {
+            sections.Content(
+                focus = VideoFocus(sections.order, upFromSections, requester = ::requesterOf),
+                extrasReturnRequester = extrasReturnRequester,
+                onPlayExtra = { video -> onPlayVideo(video, VideoLaunchSite.ExtrasRail) },
+            )
+        }
     }
 }
 
@@ -196,144 +256,6 @@ private fun menuItem(
         dismiss()
     },
 )
-
-@Composable
-private fun DetailsContent(
-    movie: MovieDetailsUi,
-    mutationNotice: String?,
-    playbackNotice: String?,
-    progressSyncError: String?,
-    onRetryProgressSync: () -> Unit,
-    spokenAccessibilityEnabled: Boolean,
-    entryRequester: FocusRequester,
-    actions: MovieDetailsActions,
-    onPlay: () -> Unit,
-    playReturnRequester: FocusRequester,
-    onPlayVideo: (ExtraVideoUi, VideoLaunchSite) -> Unit,
-    extrasReturnRequester: FocusRequester,
-    heroTrailerReturnRequester: FocusRequester,
-    moreRequester: FocusRequester,
-    onOpenMoreMenu: () -> Unit,
-    onMoreAnchorPositioned: (Rect) -> Unit,
-) {
-    val layout = IglooTheme.layout
-    // In-theaters has Play Trailer only while TMDB lists one (§11.4.2).
-    val onPlayTrailer: (() -> Unit)? = movie.heroTrailer
-        ?.takeIf { actions is MovieDetailsActions.Theater }
-        ?.let { trailer -> { onPlayVideo(trailer, VideoLaunchSite.Hero) } }
-    val hasHeroActions = actions is MovieDetailsActions.Library || onPlayTrailer != null
-
-    // The vertical chain is hand-wired end to end: a spatial search would find the shell
-    // composed underneath.
-    val watchedRequester = remember { FocusRequester() }
-    val likeRequester = remember { FocusRequester() }
-    val heroInfoStop = remember { FocusRequester() }
-    val primaryAction = remember { FocusRequester() }
-    val overviewStop = remember { FocusRequester() }
-    val keyCrewStop = remember { FocusRequester() }
-    val castEntry = remember { FocusRequester() }
-    val extrasEntry = remember { FocusRequester() }
-    val about = remember { FocusRequester() }
-    val progressRetryRequester = remember { FocusRequester() }
-    val hasCast = movie.cast.isNotEmpty()
-    val hasExtras = movie.extraVideos.isNotEmpty()
-    val hasAbout = movie.about.isNotEmpty()
-    val stops = spokenAccessibilityEnabled
-    // Under a screen reader the summary stop owns the entry anchor (§11.4.1): Android hands
-    // focus to it as the skeleton goes, and TalkBack for TV ignores a later move to Play.
-    val heroInfoRequester = if (stops) entryRequester else heroInfoStop
-    val primaryRequester = if (stops) primaryAction else entryRequester
-    // With no action row and no reading stops the first section owns the anchor. On a prose-only
-    // page it attaches to nothing, which is why the entry request is made safely.
-    val sectionAnchor = entryRequester.takeIf { !hasHeroActions && !stops }
-    val castEntryRequester = if (sectionAnchor != null && hasCast) sectionAnchor else castEntry
-    val extrasEntryRequester =
-        if (sectionAnchor != null && !hasCast && hasExtras) sectionAnchor else extrasEntry
-    val aboutRequester =
-        if (sectionAnchor != null && !hasCast && !hasExtras) sectionAnchor else about
-    // Null with no actions and no stops, so up from the first section stays on the screen
-    // instead of pointing at a requester attached to nothing.
-    var lastFocusedAction by remember(hasHeroActions, stops) {
-        mutableStateOf(primaryRequester.takeIf { hasHeroActions })
-    }
-    val belowProgressError = when {
-        stops -> overviewStop
-        hasCast -> castEntryRequester
-        hasExtras -> extrasEntryRequester
-        hasAbout -> aboutRequester
-        else -> null
-    }
-    val belowActions = if (progressSyncError != null) {
-        progressRetryRequester
-    } else {
-        belowProgressError
-    }
-    val upFromSections = when {
-        progressSyncError != null -> progressRetryRequester
-        hasHeroActions -> lastFocusedAction
-        stops -> heroInfoRequester
-        else -> null
-    }
-    val onProgressRetryFocus = rememberRefocusAfterSwap(progressSyncError, spokenAccessibilityEnabled) {
-        if (progressSyncError == null) lastFocusedAction?.requestFocusSafely()
-    }
-    DetailsScrollColumn(
-        scrollState = rememberScrollState(),
-        hero = {
-            DetailsHero(
-                imageUrl = movie.backdropUrl,
-                backdropTag = "details_backdrop",
-                missingBackdrop = MissingBackdrop.Poster(movie.posterUrl),
-            ) { overMedia ->
-                MovieDetailsHeader(
-                    movie = movie,
-                    overMedia = overMedia,
-                    actions = actions,
-                    onPlay = onPlay,
-                    playReturnRequester = playReturnRequester,
-                    onPlayTrailer = onPlayTrailer,
-                    spokenAccessibilityEnabled = spokenAccessibilityEnabled,
-                    heroInfoRequester = heroInfoRequester,
-                    primaryRequester = primaryRequester,
-                    heroTrailerReturnRequester = heroTrailerReturnRequester,
-                    watchedRequester = watchedRequester,
-                    likeRequester = likeRequester,
-                    moreRequester = moreRequester,
-                    downRequester = belowActions,
-                    onActionFocused = { lastFocusedAction = it },
-                    onOpenMoreMenu = onOpenMoreMenu,
-                    onMoreAnchorPositioned = onMoreAnchorPositioned,
-                    mutationNotice = mutationNotice,
-                    playbackNotice = playbackNotice,
-                    progressSyncError = progressSyncError,
-                    onRetryProgressSync = onRetryProgressSync,
-                    progressRetryRequester = progressRetryRequester,
-                    progressRetryUpRequester = lastFocusedAction,
-                    progressRetryDownRequester = belowProgressError,
-                    onProgressRetryFocusChanged = onProgressRetryFocus,
-                    modifier = Modifier.heroHeaderModifier(this),
-                )
-            }
-        },
-    ) {
-        MovieDetailsSections(
-            movie = movie,
-            spokenAccessibilityEnabled = spokenAccessibilityEnabled,
-            overviewRequester = overviewStop,
-            keyCrewRequester = keyCrewStop,
-            castEntryRequester = castEntryRequester,
-            extrasEntryRequester = extrasEntryRequester,
-            extrasReturnRequester = extrasReturnRequester,
-            aboutRequester = aboutRequester,
-            upFromSections = upFromSections,
-            onPlayExtra = { video -> onPlayVideo(video, VideoLaunchSite.ExtrasRail) },
-            // Handed down, not applied: the rails carry it as scroll padding so their cards run
-            // off the panel's edge (§8.3).
-            contentInset = PaddingValues(horizontal = layout.safeAreaHorizontal),
-            modifier = Modifier.detailsSections(),
-        )
-    }
-}
 
 /** The Play button's approximate footprint, so focus taken while loading does not jump. */
 private val PLAY_STUB_WIDTH = 120.dp

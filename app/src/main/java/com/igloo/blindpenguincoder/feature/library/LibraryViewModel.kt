@@ -10,13 +10,17 @@ import com.igloo.blindpenguincoder.data.api.MAX_LIBRARY_PER_PAGE
 import com.igloo.blindpenguincoder.data.model.SortOrder
 import com.igloo.blindpenguincoder.feature.auth.toLibraryDisplayMessage
 import com.igloo.blindpenguincoder.feature.shared.AppendState
-import com.igloo.blindpenguincoder.feature.shared.DUPLICATE_PAGE_BACKOFF_MS
 import com.igloo.blindpenguincoder.feature.shared.FIRST_PAGE
+import com.igloo.blindpenguincoder.feature.shared.LoadedPage
 import com.igloo.blindpenguincoder.feature.shared.PagedState
 import com.igloo.blindpenguincoder.feature.shared.PosterItem
 import com.igloo.blindpenguincoder.feature.shared.TAB_SWITCH_DEBOUNCE_MS
-import com.igloo.blindpenguincoder.feature.shared.pageAppendState
+import com.igloo.blindpenguincoder.feature.shared.freshRows
+import com.igloo.blindpenguincoder.feature.shared.loadedItems
+import com.igloo.blindpenguincoder.feature.shared.pageNumberedPage
 import com.igloo.blindpenguincoder.feature.shared.resetIfLoading
+import com.igloo.blindpenguincoder.feature.shared.withAppend
+import com.igloo.blindpenguincoder.feature.shared.withFirstPage
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -201,27 +205,17 @@ class LibraryViewModel(
             if (startedIn != generation) return@launch
             when (result) {
                 is ApiResult.Success -> {
-                    val apiBaseUrl = apiBaseUrlOrNull() ?: return@launch
-                    val items = result.value.toPosterItems(apiBaseUrl)
-                    nextPage = FIRST_PAGE + 1
+                    val first = result.value.toPage(FIRST_PAGE) ?: return@launch
+                    nextPage = first.nextCursor
                     seenIds.clear()
-                    seenIds += items.map { it.id }
+                    seenIds += first.rows.map { it.id }
                     committedTab = tab
                     committedGenre = genre
                     committedSort = sort
                     committedTotal = result.value.total
                     _uiState.update {
                         it.copy(
-                            paged = it.paged.copy(
-                                total = result.value.total,
-                                content = IglooRailState.Loaded(items),
-                                append = result.value.appendStateFor(FIRST_PAGE),
-                                contentGeneration = if (silent) {
-                                    it.paged.contentGeneration
-                                } else {
-                                    it.paged.contentGeneration + 1
-                                },
-                            ),
+                            paged = it.paged.withFirstPage(first, first.rows, silent),
                             refreshing = false,
                             notice = if (silent) it.notice else null,
                             silentReconcileGeneration = if (silent) {
@@ -308,33 +302,15 @@ class LibraryViewModel(
             if (startedIn != generation) return@launch
             when (result) {
                 is ApiResult.Success -> {
-                    val apiBaseUrl = apiBaseUrlOrNull() ?: return@launch
-                    val fresh = result.value
-                        .toPosterItems(apiBaseUrl)
-                        .filterNot { it.id in seenIds }
-                    val tail = result.value.appendStateFor(page)
-                    // A page of only duplicates (library mid-rescan): without the pause the
-                    // prefetch would chase every remaining page at line rate.
-                    if (fresh.isEmpty() && tail == AppendState.Idle) {
-                        delay(DUPLICATE_PAGE_BACKOFF_MS)
-                        if (startedIn != generation) return@launch
-                    }
-                    val loaded = _uiState.value.paged.content as? IglooRailState.Loaded
-                        ?: return@launch
+                    val loadedPage = result.value.toPage(page) ?: return@launch
+                    val fresh = loadedPage.freshRows(seenIds) { it.id }
+                    if (startedIn != generation) return@launch
+                    val loaded = _uiState.value.paged.loadedItems() ?: return@launch
                     // The cursor moves only once the write below is guaranteed.
-                    nextPage = page + 1
+                    nextPage = loadedPage.nextCursor
                     seenIds += fresh.map { it.id }
-                    committedTotal = result.value.total
-                    _uiState.update {
-                        it.copy(
-                            paged = it.paged.copy(
-                                total = result.value.total,
-                                content = IglooRailState.Loaded(loaded.items + fresh),
-                                append = tail,
-                                appendGeneration = it.paged.appendGeneration + 1,
-                            ),
-                        )
-                    }
+                    committedTotal = loadedPage.total
+                    _uiState.update { it.copy(paged = it.paged.withAppend(loadedPage, loaded + fresh)) }
                 }
                 is ApiResult.Failure -> _uiState.update {
                     val failed = AppendState.Error(result.error.toLibraryDisplayMessage())
@@ -431,11 +407,10 @@ class LibraryViewModel(
     private fun LibraryUiState.withTailSettled(): LibraryUiState =
         copy(paged = paged.copy(append = paged.append.resetIfLoading()))
 
-    private fun LibraryPage.appendStateFor(page: Long): AppendState =
-        pageAppendState(page, totalPages, rows.isEmpty())
-
-    private fun LibraryPage.toPosterItems(apiBaseUrl: String): List<PosterItem> =
-        rows.map { it.toPosterItem(apiBaseUrl) }
+    private fun LibraryPage.toPage(page: Long): LoadedPage<PosterItem>? {
+        val baseUrl = apiBaseUrlOrNull() ?: return null
+        return pageNumberedPage(rows.map { it.toPosterItem(baseUrl) }, page, total, totalPages)
+    }
 }
 
 fun LibraryViewModel.actions(): LibraryActions = LibraryActions(

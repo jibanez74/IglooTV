@@ -35,12 +35,14 @@ Seen so far:
 - **Input focus and TalkBack's cursor drift apart.** When the cursor moves onto a node that is not
   input-focusable (a rail heading, "Signed in as …"), input focus stays where it was. Seen: input
   focus on the Settings row while the cursor was on the Continue Watching heading.
+  Back from movie details can also restore input focus to the original card while TalkBack
+  reads the Continue Watching heading. This happened before and after aligning the summary
+  with Play on Google TV API 34 with TalkBack 14.0 and a virtual HID remote.
 
-Not yet checked, but wired the same way: the details pages (reading stops, extras rails, season
-chips, the More menu), the player chrome's Cancel pins, the up-next card, every dialog, the
-library and music panes' header chains, Search, Quick Connect, and a watch room's screen and its
-Watch Together dialog. VoiceView on the Firestick is
-untested too.
+TalkBack checks are still pending for deeper details sections, extras rails, season chips,
+the player chrome's Cancel pins, the up-next card, dialogs, the library and music panes' header
+chains, Search, Quick Connect, and the watch room screen and Watch Together dialog. VoiceView
+on the Firestick is untested too.
 
 **Why earlier passes missed it.** `adb shell input keyevent` (and `input dpad keyevent`) is
 injected after the accessibility input filter, so TalkBack never sees those keys and the app
@@ -144,3 +146,14 @@ and was readable in light; it now shares the hero's treatment and this gap with 
 Fix when a light theme ships: either end the fade above the header's text (the picture then meets
 the canvas at a hard edge, or the fade moves below the header), or give the text column a ground
 in light. Both change every details page, so they belong with the light theme's own pass.
+
+## SHIELD subtitle recovery verification
+
+On Google TV API 34, the subtitle 404 fixture continued playback in the same HLS session
+in 30 consecutive runs. Hardware verification is pending. On a SHIELD, switch subtitles
+during HLS playback, then select an unavailable track. Check that the player reports the
+failure once, preserves the playhead and audio choice, and continues in the same session.
+Repeat while paused and check that playback stays paused. The emulator regression test
+also covers a subtitle failure during a seek outside the session followed immediately by
+a seek back into range. On the SHIELD, check that the final seek completes and playback
+can resume from that position.

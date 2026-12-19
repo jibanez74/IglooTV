@@ -237,8 +237,7 @@ class MovieDetailsAccessibilityTest {
     fun theAboutBlockIsOneNodeCarryingEveryRow() {
         setContent()
 
-        // The heading is folded in: its own text node sits above for the eye, but TV TalkBack
-        // follows input focus and never lands on plain text.
+        // The panel includes the heading for users who land directly on it.
         composeRule.onNodeWithTag("details_about")
             .assertContentDescriptionEquals(
                 "About Heat. Production: Regency Enterprises. Original language: English. " +
@@ -392,7 +391,6 @@ class MovieDetailsAccessibilityTest {
             .assertCountEquals(5)
     }
 
-    // TV TalkBack follows input focus and never traverses plain text, hence the reading stops.
     @Test
     fun theReadingStopsSpeakTheProseAScreenReaderCannotOtherwiseReach() {
         setContent(spokenAccessibilityEnabled = true)
@@ -415,6 +413,21 @@ class MovieDetailsAccessibilityTest {
     }
 
     @Test
+    fun theSummaryTargetsPlayAndTheVisibleCaptionIsSilent() {
+        setContent(spokenAccessibilityEnabled = true)
+
+        val summary = composeRule.onNodeWithTag("details_hero_info").fetchSemanticsNode().boundsInRoot
+        val play = composeRule.onNodeWithTag("details_play").fetchSemanticsNode().boundsInRoot
+        val watch = composeRule.onNodeWithTag("details_watched").fetchSemanticsNode().boundsInRoot
+        assertTrue(summary.bottom <= play.top)
+        assertTrue(summary.center.x in play.left..play.right)
+        assertTrue(summary.right < watch.left)
+        composeRule.onNodeWithTag("details_resume_caption")
+            .assert(hasText("2h 20m left"))
+            .assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.HideFromAccessibility))
+    }
+
+    @Test
     fun theReadingStopsStayOutOfTheTreeWithoutASpokenScreenReader() {
         setContent()
 
@@ -423,8 +436,6 @@ class MovieDetailsAccessibilityTest {
         composeRule.onNodeWithTag("details_key_crew_stop").assertDoesNotExist()
     }
 
-    // The caption under Play is plain text a TV screen reader never reaches, so Play's state
-    // carries the position and remaining time.
     @Test
     fun playCarriesItsExactResumeStateWhileThereIsProgress() {
         setContent()

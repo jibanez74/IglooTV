@@ -39,75 +39,111 @@ import com.igloo.blindpenguincoder.core.ui.IglooSkeletonTextureCell
 import com.igloo.blindpenguincoder.core.ui.requestFocusSafely
 import com.igloo.blindpenguincoder.core.ui.withRequester
 
+/** A rail and its full grid use the same identity, test tag and click target. */
+internal class MediaCards<T>(
+    val id: (T) -> Long,
+    private val tag: (Long) -> String,
+    private val draw: @Composable (T, () -> Unit, Modifier, Dp) -> Unit,
+) {
+    @Composable
+    fun Card(
+        item: T,
+        onSelected: (Long) -> Unit,
+        modifier: Modifier,
+        width: Dp = IglooTheme.layout.posterWidth,
+    ) {
+        val key = id(item)
+        draw(item, { onSelected(key) }, modifier.testTag(tag(key)), width)
+    }
+}
+
 internal class PaneGridWiring(
     val contentInset: PaddingValues,
     val contentStartRequester: FocusRequester,
     val navigationRequester: FocusRequester,
     val returnRequester: FocusRequester,
-    val firstItemRequester: FocusRequester,
     val upRequester: FocusRequester,
     val focusOwnership: PaneFocusOwnership,
     val screenReader: Boolean,
-    val onLoadMore: () -> Unit,
-    val onRetryAppend: () -> Unit,
+    val refreshing: Boolean = false,
+    val onLoadMore: () -> Unit = {},
+    val onRetryAppend: () -> Unit = {},
 )
 
-/** §11.4, §11.5: pages itself once focus is within [GRID_PREFETCH_ROWS] rows of the end. */
 @Composable
-internal fun <T> PaneGrid(
-    items: List<T>,
-    itemId: (T) -> Long,
-    paged: PagedState<T>,
-    refreshing: Boolean,
-    columns: Int,
-    gridState: LazyGridState,
-    screenReader: Boolean,
-    contentInset: PaddingValues,
-    contentStartRequester: FocusRequester,
-    navigationRequester: FocusRequester,
-    returnRequester: FocusRequester,
-    firstItemRequester: FocusRequester,
-    upRequester: FocusRequester,
-    lastFocusedId: Long?,
-    onItemFocused: (Long) -> Unit,
-    focusOwnership: PaneFocusOwnership,
-    onLoadMore: () -> Unit,
-    onRetryAppend: () -> Unit,
-    retryLabel: String,
-    testTag: String,
-    cardTag: (T) -> String,
-    cardAspect: Float,
-    artworkRadius: Dp = IglooTheme.radius.lg,
-    card: @Composable (item: T, modifier: Modifier) -> Unit,
+internal fun PaneGridWiring.Prefetch(
+    paged: PagedState<*>,
+    threshold: Int,
+    lastVisibleIndex: () -> Int?,
 ) {
-    val appendRetryReturnId = remember(items, lastFocusedId) {
-        items.rememberedId(lastFocusedId, itemId)
-    }
-    val appendRetryReturnRequester = remember { FocusRequester() }
-    var appendRetryFocused by remember { mutableStateOf(false) }
-    var appendRetryHandoffPending by remember { mutableStateOf(false) }
-    val append = paged.append
-
     // derivedStateOf: layoutInfo changes every scroll frame. Count real items, not totalItemsCount,
     // which includes the tail and would fire the threshold against the error card.
-    val loadedCount = items.size
-    val shouldPrefetch by remember(gridState, columns, loadedCount) {
+    val shouldPrefetch by remember(lastVisibleIndex, threshold) {
         derivedStateOf {
-            val last = gridState.layoutInfo.visibleItemsInfo.lastOrNull()?.index
-                ?: return@derivedStateOf false
-            last >= loadedCount - columns * GRID_PREFETCH_ROWS
+            val last = lastVisibleIndex() ?: return@derivedStateOf false
+            last >= threshold
         }
     }
     // A successful append rearms this effect even if every returned id overlapped the loaded
     // list. Refresh completion does the same after prefetch has deliberately paused.
     LaunchedEffect(
         shouldPrefetch,
-        append,
+        paged.append,
         paged.appendGeneration,
         paged.contentGeneration,
         refreshing,
     ) {
-        if (shouldPrefetch && append == AppendState.Idle && !refreshing) onLoadMore()
+        if (shouldPrefetch && paged.append == AppendState.Idle && !refreshing) onLoadMore()
+    }
+}
+
+@Composable
+internal fun PaneGridWiring.AppendError(
+    error: AppendState.Error,
+    retryLabel: String,
+    modifier: Modifier = Modifier,
+    onRetry: () -> Unit = onRetryAppend,
+) {
+    IglooInlineError(
+        message = error.message,
+        actionText = "Retry",
+        actionSemanticLabel = retryLabel,
+        onAction = onRetry,
+        actionModifier = modifier.focusProperties {
+            left = navigationRequester
+            right = FocusRequester.Cancel
+        },
+        // Polite: the content above still works (§12).
+        liveRegionMode = LiveRegionMode.Polite,
+    )
+}
+
+/** §11.4, §11.5: pages itself once focus is within [GRID_PREFETCH_ROWS] rows of the end. */
+@Composable
+internal fun <T> PaneGridWiring.PaneGrid(
+    cards: MediaCards<T>,
+    onSelected: (Long) -> Unit,
+    paged: PagedState<T>,
+    gridState: LazyGridState,
+    lastFocusedId: Long?,
+    onItemFocused: (Long) -> Unit,
+    retryLabel: String,
+    testTag: String,
+    cardAspect: Float,
+    artworkRadius: Dp = IglooTheme.radius.lg,
+) {
+    val items = paged.loadedItems().orEmpty()
+    val columns = IglooTheme.layout.gridColumns
+    val appendRetryReturnId = remember(items, lastFocusedId) {
+        items.rememberedId(lastFocusedId, cards.id)
+    }
+    val appendRetryReturnRequester = remember { FocusRequester() }
+    var appendRetryFocused by remember { mutableStateOf(false) }
+    var appendRetryHandoffPending by remember { mutableStateOf(false) }
+    val append = paged.append
+
+    Prefetch(paged, items.size - columns * GRID_PREFETCH_ROWS) {
+        gridState.layoutInfo.visibleItemsInfo.lastOrNull()?.index
     }
 
     // Before Retry disposes, return focus to the card the user came from; stable keys keep that
@@ -125,28 +161,19 @@ internal fun <T> PaneGrid(
 
     PaneCardGrid(
         items = items,
-        itemId = itemId,
+        cards = cards,
+        onSelected = onSelected,
         columns = columns,
         gridState = gridState,
-        screenReader = screenReader,
-        contentInset = contentInset,
-        contentStartRequester = contentStartRequester,
-        navigationRequester = navigationRequester,
-        returnRequester = returnRequester,
-        firstItemRequester = firstItemRequester,
-        upRequester = upRequester,
         lastFocusedId = lastFocusedId,
         onItemFocused = onItemFocused,
-        focusOwnership = focusOwnership,
         testTag = testTag,
-        cardTag = cardTag,
         lastRowPinsDown = append !is AppendState.Error,
         rememberedItemRequester = appendRetryReturnRequester,
         tail = {
             when (append) {
                 // Skeletons on Idle too, so firing a prefetch never reflows under a focused cell;
-                // never
-                // focusable, since a node that vanishes when its page lands drops focus (§10).
+                // never focusable, since a node that vanishes when its page lands drops focus (§10).
                 AppendState.Idle, AppendState.Loading -> items(
                     count = columns * GRID_PREFETCH_ROWS,
                     key = { "tail_skeleton_$it" },
@@ -164,29 +191,19 @@ internal fun <T> PaneGrid(
                     key = "tail_error",
                     span = { GridItemSpan(maxLineSpan) },
                 ) {
-                    IglooInlineError(
-                        message = append.message,
-                        actionText = "Retry",
-                        actionSemanticLabel = retryLabel,
-                        onAction = {
-                            appendRetryHandoffPending = appendRetryFocused
-                            onRetryAppend()
-                        },
-                        actionModifier = Modifier
-                            .onFocusChanged { appendRetryFocused = it.isFocused }
-                            .focusProperties {
-                                left = navigationRequester
-                                right = FocusRequester.Cancel
-                            },
-                        // Polite, not Assertive: the grid above still works (§12).
-                        liveRegionMode = LiveRegionMode.Polite,
-                    )
+                    AppendError(
+                        error = append,
+                        retryLabel = retryLabel,
+                        modifier = Modifier.onFocusChanged { appendRetryFocused = it.isFocused },
+                    ) {
+                        appendRetryHandoffPending = appendRetryFocused
+                        onRetryAppend()
+                    }
                 }
 
                 AppendState.End -> Unit
             }
         },
-        card = card,
     )
 }
 
@@ -209,29 +226,21 @@ private fun <T> List<T>.rememberedId(lastFocusedId: Long?, itemId: (T) -> Long):
  * so TalkBack follows them.
  */
 @Composable
-internal fun <T> PaneCardGrid(
+internal fun <T> PaneGridWiring.PaneCardGrid(
     items: List<T>,
-    itemId: (T) -> Long,
+    cards: MediaCards<T>,
+    onSelected: (Long) -> Unit,
     columns: Int,
     gridState: LazyGridState,
-    screenReader: Boolean,
-    contentInset: PaddingValues,
-    contentStartRequester: FocusRequester,
-    navigationRequester: FocusRequester,
-    returnRequester: FocusRequester,
-    firstItemRequester: FocusRequester,
-    upRequester: FocusRequester,
     lastFocusedId: Long?,
     onItemFocused: (Long) -> Unit,
-    focusOwnership: PaneFocusOwnership,
     testTag: String,
-    cardTag: (T) -> String,
     lastRowPinsDown: Boolean = true,
     rememberedItemRequester: FocusRequester? = null,
     tail: LazyGridScope.() -> Unit = {},
-    card: @Composable (item: T, modifier: Modifier) -> Unit,
 ) {
-    val rememberedId = remember(items, lastFocusedId) { items.rememberedId(lastFocusedId, itemId) }
+    val itemId = cards.id
+    val rememberedId = remember(items, lastFocusedId) { items.rememberedId(lastFocusedId, cards.id) }
     // The entry must be on screen: a requester only lands on a composed node. Before the first
     // layout nothing is known to be on screen, so the memory stands.
     val entryId by remember(gridState, items, rememberedId) {
@@ -337,11 +346,13 @@ internal fun <T> PaneCardGrid(
         // which keeps focus on the focused card when a page lands underneath it.
         itemsIndexed(items, key = { _, item -> cardKey(itemId(item)) }) { index, item ->
             val id = itemId(item)
-            card(
-                item,
-                Modifier
+            cards.Card(
+                item = item,
+                onSelected = onSelected,
+                width = Dp.Unspecified,
+                modifier = Modifier
                     .focusRequester(itemRequesters.getValue(id))
-                    .withRequester(firstItemRequester.takeIf { index == 0 })
+                    .withRequester(focusOwnership.firstItem.takeIf { index == 0 })
                     .withRequester(contentStartRequester.takeIf { id == entryId })
                     .withRequester(returnRequester.takeIf { id == entryId })
                     .withRequester(rememberedItemRequester.takeIf { id == rememberedId })
@@ -361,8 +372,7 @@ internal fun <T> PaneCardGrid(
                     .onFocusChanged {
                         focusOwnership.onItemFocusChanged(id, it.isFocused)
                         if (it.isFocused) onItemFocused(id)
-                    }
-                    .testTag(cardTag(item)),
+                    },
             )
         }
 
@@ -370,23 +380,18 @@ internal fun <T> PaneCardGrid(
     }
 }
 
-// The anchor's modifier, not this composable's; lint's naming rule is about the latter.
-@Suppress("ModifierParameter")
 @Composable
-internal fun PaneGridSkeleton(
-    columns: Int,
-    contentInset: PaddingValues,
+internal fun PaneGridWiring.PaneGridSkeleton(
     loadingLabel: String,
-    anchorModifier: Modifier,
     cardAspect: Float,
     artworkRadius: Dp = IglooTheme.radius.lg,
 ) {
     PaneSkeletonGrid(
-        columns = columns,
+        columns = IglooTheme.layout.gridColumns,
         contentInset = contentInset,
         anchorCell = {
             IglooSkeletonAnchorCell(
-                anchorModifier = anchorModifier,
+                anchorModifier = Modifier.cardlessAnchor(this),
                 loadingLabel = loadingLabel,
                 cardAspect = cardAspect,
                 cardWidth = Dp.Unspecified,

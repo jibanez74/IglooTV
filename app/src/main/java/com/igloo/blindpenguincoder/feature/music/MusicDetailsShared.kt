@@ -7,6 +7,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.Stable
@@ -16,7 +18,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.FocusRequester.Companion.Cancel
@@ -24,13 +25,14 @@ import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.igloo.blindpenguincoder.core.design.IglooTheme
+import com.igloo.blindpenguincoder.core.design.OVER_MEDIA_SECONDARY
+import com.igloo.blindpenguincoder.core.design.overMedia
+import com.igloo.blindpenguincoder.core.design.scaled
 import com.igloo.blindpenguincoder.core.ui.IglooButton
 import com.igloo.blindpenguincoder.core.ui.IglooButtonVariant
 import com.igloo.blindpenguincoder.core.ui.IglooIcons
@@ -39,33 +41,42 @@ import com.igloo.blindpenguincoder.core.ui.IglooText
 import com.igloo.blindpenguincoder.core.ui.SectionHeading
 import com.igloo.blindpenguincoder.core.ui.requestFocusSafely
 import com.igloo.blindpenguincoder.core.ui.withRequester
-import com.igloo.blindpenguincoder.feature.shared.DetailChip
+import com.igloo.blindpenguincoder.feature.shared.DetailsHero
+import com.igloo.blindpenguincoder.feature.shared.DetailsHeroSkeleton
 import com.igloo.blindpenguincoder.feature.shared.DetailsScreenFrame
 import com.igloo.blindpenguincoder.feature.shared.DetailsScrollColumn
 import com.igloo.blindpenguincoder.feature.shared.DetailsState
 import com.igloo.blindpenguincoder.feature.shared.HeroArtworkRow
+import com.igloo.blindpenguincoder.feature.shared.HeroGenresLine
+import com.igloo.blindpenguincoder.feature.shared.HeroMetadataRow
+import com.igloo.blindpenguincoder.feature.shared.HeroReadingStop
+import com.igloo.blindpenguincoder.feature.shared.HeroTitle
 import com.igloo.blindpenguincoder.feature.shared.TrackRow
 import com.igloo.blindpenguincoder.feature.shared.TrackRowMenu
 import com.igloo.blindpenguincoder.feature.shared.TrackRowRequesters
 import com.igloo.blindpenguincoder.feature.shared.TrackRowUi
 import com.igloo.blindpenguincoder.feature.shared.detailsSections
+import com.igloo.blindpenguincoder.feature.shared.heroHeaderModifier
 import com.igloo.blindpenguincoder.feature.shared.rememberPlainColumnTrackRowFocus
+
+internal enum class MusicPage(val tag: String, val fallbackTitle: String) {
+    Album("album", "Album details"),
+    Musician("musician", "Artist details"),
+}
 
 // [trackRows] must match the order [content] composes them, so a menu opened by index finds its
 // track and returns focus to its More.
 @Composable
 internal fun <T> MusicDetailsScaffold(
     state: DetailsState<T>,
-    paneTitle: String,
-    tag: String,
+    page: MusicPage,
+    title: String?,
     trackRows: List<TrackRowUi>,
-    retrySemanticLabel: String,
     onRetry: () -> Unit,
     onGoToAlbum: ((Long) -> Unit)?,
     onGoToArtist: ((Long) -> Unit)?,
     spokenAccessibilityEnabled: Boolean,
     modifier: Modifier = Modifier,
-    skeleton: @Composable (anchorRequester: FocusRequester) -> Unit,
     content: @Composable (
         loaded: T,
         entryRequester: FocusRequester,
@@ -73,20 +84,32 @@ internal fun <T> MusicDetailsScaffold(
         onOpenMore: (Int, Rect) -> Unit,
     ) -> Unit,
 ) {
+    val tag = "${page.tag}_details"
+    val label = page.fallbackTitle.lowercase()
     var trackMenu by remember(state::class) { mutableStateOf<Pair<Int, Rect>?>(null) }
     val trackRequesters = remember(trackRows.size) { List(trackRows.size) { TrackRowRequesters() } }
 
     DetailsScreenFrame(
         state = state,
-        paneTitle = paneTitle,
+        paneTitle = title ?: page.fallbackTitle,
         tag = tag,
         bodyTag = "${tag}_body",
         covered = trackMenu != null,
-        retrySemanticLabel = retrySemanticLabel,
+        retrySemanticLabel = "Retry loading $label",
         onRetry = onRetry,
         spokenAccessibilityEnabled = spokenAccessibilityEnabled,
         modifier = modifier,
-        skeleton = skeleton,
+        skeleton = { anchor ->
+            val album = page == MusicPage.Album
+            DetailsHeroSkeleton(
+                artworkAspect = IglooTheme.layout.albumAspect,
+                artworkShape = if (album) RoundedCornerShape(IglooTheme.radius.lg) else CircleShape,
+                anchorWidth = if (album) 168.dp.scaled() else 150.dp.scaled(),
+                loadingLabel = "Loading $label",
+                anchorRequester = anchor,
+                trailingStubWidths = listOf(128.dp.scaled()),
+            )
+        },
         // Restore focus in the callback, not an effect (§9.3).
         overlays = {
             trackMenu?.let { (index, bounds) ->
@@ -137,18 +160,6 @@ internal fun MusicDetailsBody(
     }
 }
 
-// One TalkBack stop: the hero reading stop already carries the full sentence.
-@Composable
-internal fun MusicMetadataChips(parts: List<String>, overMedia: Boolean) {
-    Row(
-        modifier = Modifier.clearAndSetSemantics { contentDescription = parts.joinToString(", ") },
-        horizontalArrangement = Arrangement.spacedBy(IglooTheme.spacing.sm),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        parts.forEach { DetailChip(text = it, overMedia = overMedia) }
-    }
-}
-
 // §11.4.1: under a screen reader the summary stop owns the entry anchor.
 @Stable
 internal class MusicHeroFocus(
@@ -186,58 +197,66 @@ internal fun rememberMusicHeroFocus(
 // §11.5.1
 @Composable
 internal fun MusicDetailsHeader(
-    focus: MusicHeroFocus,
+    page: MusicPage,
+    title: String,
     artworkUrl: String?,
-    artworkRadius: Dp,
-    fallbackIcon: ImageVector,
-    overMedia: Boolean,
+    description: String,
+    chips: List<String>,
+    genresLine: String?,
+    focus: MusicHeroFocus,
     playReturnRequester: FocusRequester,
     downRequester: FocusRequester,
-    primaryText: String,
-    primarySemanticLabel: String,
-    primaryTag: String,
-    shuffleSemanticLabel: String,
-    shuffleTag: String,
     onPrimary: () -> Unit,
     onShuffle: () -> Unit,
-    modifier: Modifier = Modifier,
-    info: @Composable (requester: FocusRequester, downRequester: FocusRequester) -> Unit,
+    artistName: String? = null,
 ) {
-    HeroArtworkRow(
-        imageUrl = artworkUrl,
-        aspect = IglooTheme.layout.albumAspect,
-        radius = artworkRadius,
-        fallbackIcon = fallbackIcon,
-        modifier = modifier,
-    ) {
-        info(focus.heroInfo, if (focus.hasActions) focus.primary else downRequester)
-        if (focus.hasActions) {
-            MusicHeroActionRow(
-                primaryText = primaryText,
-                primarySemanticLabel = primarySemanticLabel,
-                primaryTag = primaryTag,
-                shuffleSemanticLabel = shuffleSemanticLabel,
-                shuffleTag = shuffleTag,
+    val album = page == MusicPage.Album
+    DetailsHero(imageUrl = artworkUrl, backdropTag = "${page.tag}_backdrop") { overMedia ->
+        HeroArtworkRow(
+            imageUrl = artworkUrl,
+            aspect = IglooTheme.layout.albumAspect,
+            radius = if (album) IglooTheme.radius.lg else IglooTheme.radius.pill,
+            fallbackIcon = if (album) IglooIcons.Music else IglooIcons.Person,
+            modifier = Modifier.heroHeaderModifier(this),
+        ) {
+            HeroReadingStop(
+                enabled = focus.summaryFirst,
+                tag = "${page.tag}_hero_info",
                 overMedia = overMedia,
-                primaryRequester = focus.primary,
-                primaryReturnRequester =
-                    playReturnRequester.takeIf { focus.launchSite == PlayLaunchSite.Primary },
-                shuffleRequester = focus.shuffle,
-                shuffleReturnRequester =
-                    playReturnRequester.takeIf { focus.launchSite == PlayLaunchSite.Shuffle },
-                upRequester = if (focus.summaryFirst) focus.heroInfo else Cancel,
-                downRequester = downRequester,
-                onActionFocused = { focus.lastFocusedAction = it },
-                onPrimary = {
-                    focus.launchSite = PlayLaunchSite.Primary
-                    onPrimary()
-                },
-                onShuffle = {
-                    focus.launchSite = PlayLaunchSite.Shuffle
-                    onShuffle()
-                },
-                modifier = Modifier.padding(top = IglooTheme.spacing.sm),
-            )
+                requester = focus.heroInfo,
+                downRequester = if (focus.hasActions) focus.primary else downRequester,
+                description = description,
+            ) {
+                HeroTitle(title, overMedia)
+                if (artistName != null) {
+                    IglooText(
+                        text = artistName,
+                        style = IglooTheme.typography.bodyLarge.overMedia(overMedia),
+                        color = if (overMedia) OVER_MEDIA_SECONDARY else IglooTheme.colors.mutedForeground,
+                        maxLines = 1,
+                    )
+                }
+                HeroMetadataRow(
+                    ratingBadge = null,
+                    chips = chips,
+                    plainLine = null,
+                    overMedia = overMedia,
+                    modifier = Modifier.clearAndSetSemantics { contentDescription = chips.joinToString(", ") },
+                )
+                if (genresLine != null) HeroGenresLine(genresLine, overMedia)
+            }
+            if (focus.hasActions) {
+                MusicHeroActionRow(
+                    page = page,
+                    title = title,
+                    focus = focus,
+                    overMedia = overMedia,
+                    playReturnRequester = playReturnRequester,
+                    downRequester = downRequester,
+                    onPrimary = onPrimary,
+                    onShuffle = onShuffle,
+                )
+            }
         }
     }
 }
@@ -245,69 +264,68 @@ internal fun MusicDetailsHeader(
 // Every edge is pinned: the shell is still composed underneath, so a spatial search could land on
 // an unseen card.
 @Composable
-internal fun MusicHeroActionRow(
-    primaryText: String,
-    primarySemanticLabel: String,
-    primaryTag: String,
-    shuffleSemanticLabel: String,
-    shuffleTag: String,
+private fun MusicHeroActionRow(
+    page: MusicPage,
+    title: String,
+    focus: MusicHeroFocus,
     overMedia: Boolean,
-    primaryRequester: FocusRequester,
-    primaryReturnRequester: FocusRequester?,
-    shuffleRequester: FocusRequester,
-    shuffleReturnRequester: FocusRequester?,
-    upRequester: FocusRequester,
+    playReturnRequester: FocusRequester,
     downRequester: FocusRequester,
-    onActionFocused: (FocusRequester) -> Unit,
     onPrimary: () -> Unit,
     onShuffle: () -> Unit,
-    modifier: Modifier = Modifier,
 ) {
+    val album = page == MusicPage.Album
     val rowFocus = Modifier.focusProperties {
-        up = upRequester
+        up = if (focus.summaryFirst) focus.heroInfo else Cancel
         down = downRequester
     }
     var rowHasFocus by remember { mutableStateOf(false) }
     var primaryFocused by remember { mutableStateOf(false) }
 
     Row(
-        modifier = modifier.onFocusChanged { rowHasFocus = it.hasFocus },
+        modifier = Modifier.padding(top = IglooTheme.spacing.sm).onFocusChanged { rowHasFocus = it.hasFocus },
         horizontalArrangement = Arrangement.spacedBy(IglooTheme.spacing.md),
     ) {
         IglooButton(
-            text = primaryText,
-            onClick = onPrimary,
+            text = if (album) "Play Album" else "Play all",
+            onClick = {
+                focus.launchSite = PlayLaunchSite.Primary
+                onPrimary()
+            },
             icon = IglooIcons.Play,
-            semanticLabel = primarySemanticLabel,
+            semanticLabel = if (album) "Play Album" else "Play all tracks by $title",
             recessed = rowHasFocus && !primaryFocused,
             modifier = Modifier
-                .testTag(primaryTag)
-                .focusRequester(primaryRequester)
-                .withRequester(primaryReturnRequester)
+                .testTag(if (album) "album_play" else "musician_play_all")
+                .focusRequester(focus.primary)
+                .withRequester(playReturnRequester.takeIf { focus.launchSite == PlayLaunchSite.Primary })
                 .then(rowFocus)
                 .focusProperties {
                     left = Cancel
-                    right = shuffleRequester
+                    right = focus.shuffle
                 }
                 .onFocusChanged {
                     primaryFocused = it.isFocused
-                    if (it.isFocused) onActionFocused(primaryRequester)
+                    if (it.isFocused) focus.lastFocusedAction = focus.primary
                 },
         )
         IglooButton(
             text = "Shuffle",
-            onClick = onShuffle,
+            onClick = {
+                focus.launchSite = PlayLaunchSite.Shuffle
+                onShuffle()
+            },
             variant = IglooButtonVariant.Ghost,
             icon = IglooIcons.Shuffle,
             overMedia = overMedia,
-            semanticLabel = shuffleSemanticLabel,
+            semanticLabel = if (album) "Shuffle album" else "Shuffle all tracks by $title",
             modifier = Modifier
-                .testTag(shuffleTag)
-                .focusRequester(shuffleRequester)
-                .withRequester(shuffleReturnRequester)
+                .testTag("${page.tag}_shuffle")
+                .focusRequester(focus.shuffle)
+                .withRequester(playReturnRequester.takeIf { focus.launchSite == PlayLaunchSite.Shuffle })
                 .then(rowFocus)
                 .focusProperties { right = Cancel }
-                .onFocusChanged { if (it.isFocused) onActionFocused(shuffleRequester) },
+                .onFocusChanged { if (it.isFocused) focus.lastFocusedAction = focus.shuffle },
         )
     }
 }
@@ -344,8 +362,6 @@ internal fun rememberPlayLaunchSite(): MutableState<PlayLaunchSite> =
 
 internal fun PlayLaunchSite.rowIn(rows: List<*>): Int? =
     (this as? PlayLaunchSite.Row)?.index?.takeIf { it in rows.indices }
-
-internal val SHUFFLE_STUB_WIDTH = 128.dp
 
 @Composable
 internal fun MusicDetailsTrackList(

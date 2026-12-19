@@ -81,8 +81,7 @@ internal fun AlbumDetailsSections(
         var rowIndex = 0
         album.discs.forEach { disc ->
             if (album.hasMultipleDiscs) {
-                // A TV screen reader never reaches this; the disc is folded into its first row at
-                // mapping time.
+                // The first row announces the disc, so the visual header stays silent.
                 IglooText(
                     text = "Disc ${disc.disc}",
                     style = IglooTheme.typography.label,

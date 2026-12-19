@@ -14,8 +14,7 @@ import com.igloo.blindpenguincoder.core.ui.IglooPendingRow
 import com.igloo.blindpenguincoder.core.ui.IglooRailState
 import com.igloo.blindpenguincoder.core.ui.IglooText
 
-// §11.10.3. The settings line is plain text a TV screen reader never reaches, so Create carries it
-// as its state.
+// §11.10.3. Create announces the settings before confirmation.
 @Composable
 fun WatchTogetherDialog(state: WatchTogetherUiState, actions: WatchTogetherActions) {
     val people = (state.people as? IglooRailState.Loaded)?.items.orEmpty()

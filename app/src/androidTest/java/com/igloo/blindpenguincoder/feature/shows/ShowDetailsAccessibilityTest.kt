@@ -39,11 +39,13 @@ import com.igloo.blindpenguincoder.AnimationScaleRule
 import com.igloo.blindpenguincoder.clickActionLabel
 import com.igloo.blindpenguincoder.core.ui.IglooRailState
 import com.igloo.blindpenguincoder.feature.shared.DetailsState
+import com.igloo.blindpenguincoder.feature.shared.resumeProgressUi
 import com.igloo.blindpenguincoder.isHeading
 import com.igloo.blindpenguincoder.isPoliteLiveRegion
 import com.igloo.blindpenguincoder.setIglooContent
 import com.igloo.blindpenguincoder.testSeason
 import com.igloo.blindpenguincoder.testShowDetails
+import com.igloo.blindpenguincoder.testPlayTarget
 import com.igloo.blindpenguincoder.testShowDetailsState
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -161,6 +163,18 @@ class ShowDetailsAccessibilityTest {
         play.performSemanticsAction(SemanticsActions.OnClick)
 
         assertEquals(listOf(902L to EpisodeLaunchSite.Hero), pressed)
+    }
+
+    @Test
+    fun onlyTheEpisodeActionAnnouncesRemainingTime() {
+        val progress = resumeProgressUi(400.0, 3100.0)
+        setContent(testShowDetailsState(playTarget = testPlayTarget.copy(progress = progress)))
+
+        composeRule.onNodeWithTag("details_play")
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, progress.resumeStateDescription))
+        composeRule.onNodeWithTag("details_resume_caption")
+            .assert(hasText("45m left"))
+            .assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.HideFromAccessibility))
     }
 
     @Test
