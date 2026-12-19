@@ -2,12 +2,9 @@ package com.igloo.blindpenguincoder.feature.home
 
 import android.app.Activity
 import androidx.compose.runtime.SideEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
@@ -19,7 +16,10 @@ import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.assertWidthIsEqualTo
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.isFocused
+import androidx.compose.ui.test.isSelected
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -27,12 +27,14 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.height
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.igloo.blindpenguincoder.AnimationScaleRule
-import com.igloo.blindpenguincoder.TestIglooApp
+import com.igloo.blindpenguincoder.TestNavigationShell
+import com.igloo.blindpenguincoder.assertNavigationNodes
 import com.igloo.blindpenguincoder.core.design.IglooTheme
 import com.igloo.blindpenguincoder.core.design.UiScale
 import com.igloo.blindpenguincoder.core.navigation.IglooDestination
@@ -79,21 +81,17 @@ class NavigationRailBehaviorTest {
         composeRule.setContent {
             val context = LocalContext.current
             SideEffect { hostActivity = context.findActivity() }
-            var signOut by remember { mutableStateOf(initialSignOut) }
             IglooTheme(uiScale = uiScale) {
                 collapsedWidth = IglooTheme.layout.navRailCollapsedWidth
                 expandedWidth = IglooTheme.layout.navRailExpandedWidth
-                TestIglooApp(
-                    signOut = signOut,
+                TestNavigationShell(
+                    initialSignOut = initialSignOut,
                     // Poster-less and backdrop-less, so the placeholders render with no network.
                     home = testHomeState(
                         hero = HomeHeroState.Loaded(listOf(testHero)),
                         latestMovies = testHomeMovies,
                         latestShows = testHomeShows,
                     ),
-                    onSignOut = { signOut = SignOutUiState(confirming = true) },
-                    onSignOutConfirm = { signOut = SignOutUiState() },
-                    onSignOutDismiss = { signOut = SignOutUiState() },
                     spokenAccessibilityEnabled = spokenAccessibilityEnabled,
                 )
             }
@@ -130,6 +128,137 @@ class NavigationRailBehaviorTest {
     private val accountRows = listOf("Signed in as ${testAuthUser.name}", "Switch profile", "Sign out")
     private val hidden = SemanticsMatcher.keyIsDefined(SemanticsProperties.HideFromAccessibility)
     private val heard = SemanticsMatcher.keyNotDefined(SemanticsProperties.HideFromAccessibility)
+
+    private fun press(key: Key) = rail().performKeyInput { pressKey(key) }
+
+    private fun assertSelection(destination: IglooDestination) {
+        composeRule.onAllNodes(isSelected() and hasAnyAncestor(hasTestTag("navigation_rail")))
+            .assertCountEquals(1)
+        railRow(destination.label).assert(isSelected())
+    }
+
+    @Test
+    fun compactRailBoundaries() = checkBoundaries(UiScale.Compact)
+
+    @Test
+    fun standardRailBoundaries() = checkBoundaries(UiScale.Standard)
+
+    @Test
+    fun largeRailBoundaries() = checkBoundaries(UiScale.Large)
+
+    private fun checkBoundaries(scale: UiScale) {
+        setShellContent(uiScale = scale)
+        contentStartCard().performKeyInput { pressKey(Key.DirectionLeft) }
+        press(Key.DirectionUp)
+        press(Key.DirectionUp)
+        val rows = IglooDestination.entries.map { it.label } + listOf("Switch profile", "Sign out")
+        rows.forEach { label ->
+            press(Key.DirectionLeft)
+            railRow(label).assertIsFocused().assertIsDisplayed()
+            assertSelection(IglooDestination.Home)
+            press(Key.DirectionDown)
+        }
+        railRow("Sign out").assertIsFocused()
+        press(Key.DirectionUp)
+        railRow("Switch profile").assertIsFocused()
+        press(Key.DirectionRight)
+        contentStartCard().assertIsFocused()
+        railRow("Home").assertIsDisplayed()
+    }
+
+    @Test
+    fun activateEveryDestinationWithTheRemote() {
+        setShellContent()
+        var current = IglooDestination.Home
+        for (destination in IglooDestination.entries) {
+            composeRule.pressBack()
+            railRow(current.label).assertIsFocused()
+            walkRail(current, destination)
+            railRow(destination.label).assertIsFocused()
+            assertSelection(current)
+            press(Key.DirectionCenter)
+            assertSelection(destination)
+            railRow(destination.label).assertIsDisplayed()
+            composeRule.onNode(isFocused()).assert(hasAnyAncestor(hasTestTag("content_pane")))
+            composeRule.assertNavigationNodes(destination.label to true)
+            current = destination
+        }
+    }
+
+    @Test
+    fun movingOffTheActivatedRowAndBackCancelsTheAnnouncementHandoff() {
+        startMoviesHandoff()
+        press(Key.DirectionDown)
+        press(Key.DirectionUp)
+        composeRule.mainClock.advanceTimeBy(ANNOUNCE_WAIT_MS)
+        railRow("Movies").assertIsFocused()
+        assertSelection(IglooDestination.Movies)
+    }
+
+    @Test
+    fun rapidSwitchWaitsForTheLastDestination() {
+        startMoviesHandoff()
+        press(Key.DirectionDown)
+        press(Key.DirectionCenter)
+        composeRule.mainClock.advanceTimeBy(ANNOUNCED_FOCUS_WAIT_MS / 2)
+        railRow("TV Shows").assertIsFocused()
+        composeRule.mainClock.advanceTimeBy(ANNOUNCE_WAIT_MS)
+        composeRule.onNodeWithTag("show_card_1").assertIsFocused()
+        assertSelection(IglooDestination.TvShows)
+    }
+
+    private fun startMoviesHandoff() {
+        setShellContent(spokenAccessibilityEnabled = true)
+        contentStartCard().performKeyInput { pressKey(Key.DirectionLeft) }
+        walkRail(IglooDestination.Home, IglooDestination.Movies)
+        press(Key.DirectionCenter)
+        composeRule.mainClock.advanceTimeBy(ANNOUNCED_FOCUS_WAIT_MS / 2)
+        railRow("Movies").assertIsFocused()
+    }
+
+    @Test
+    fun talkBackRightFromAnAccountRowExposesOnlyThePaneEntryThenRestoresTheHero() {
+        setShellContent(spokenAccessibilityEnabled = true)
+        contentStartCard().performKeyInput { pressKey(Key.DirectionLeft) }
+        walkRail(IglooDestination.Home, IglooDestination.Settings, past = 2)
+        railRow("Sign out").assertIsFocused()
+        contentStartCard().assertDoesNotExist()
+
+        railRow("Home content").performSemanticsAction(SemanticsActions.RequestFocus)
+        contentStartCard().assertExists().assertIsNotFocused()
+        composeRule.mainClock.advanceTimeBy(ANNOUNCE_WAIT_MS)
+        contentStartCard().assertIsFocused()
+        railRow("Home content").assertDoesNotExist()
+    }
+
+    @Test
+    fun cancellingSignOutPreservesBackEntry() {
+        setShellContent()
+        composeRule.pressBack()
+        cancelFromRail()
+        composeRule.pressBack()
+        val host = checkNotNull(hostActivity)
+        assertTrue(host.isFinishing || host.isDestroyed)
+    }
+
+    @Test
+    fun cancellingSignOutPreservesLeftEntry() {
+        setShellContent()
+        contentStartCard().performKeyInput { pressKey(Key.DirectionLeft) }
+        cancelFromRail()
+        composeRule.pressBack()
+        contentStartCard().assertIsFocused()
+    }
+
+    private fun cancelFromRail() {
+        walkRail(IglooDestination.Home, IglooDestination.Settings, past = 2)
+        railRow("Sign out").assertIsFocused()
+        press(Key.DirectionCenter)
+        railRow("Cancel").assertIsFocused()
+        composeRule.assertNavigationNodes("Cancel" to false, "Confirm sign out" to false)
+        composeRule.pressBack()
+        railRow("Sign out").assertIsFocused()
+    }
 
     @Test
     fun railRestsCollapsedAndExpandsWhileDpadFocusIsInside() {
@@ -294,7 +423,7 @@ class NavigationRailBehaviorTest {
         composeRule.mainClock.autoAdvance = true
         composeRule.waitForIdle()
         cancel.assertIsFocused()
-        composeRule.onNodeWithTag("poster_card_1").assertIsNotFocused()
+        composeRule.onNodeWithTag("poster_card_1").assertDoesNotExist()
     }
 
     @Test

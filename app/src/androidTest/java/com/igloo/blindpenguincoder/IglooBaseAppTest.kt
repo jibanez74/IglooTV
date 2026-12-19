@@ -1,9 +1,5 @@
 package com.igloo.blindpenguincoder
 
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
@@ -11,12 +7,8 @@ import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
-import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.assertIsSelected
-import androidx.compose.ui.test.filterToOne
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
-import androidx.compose.ui.test.hasAnyAncestor
-import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.isSelected
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
@@ -56,22 +48,16 @@ class IglooBaseAppTest {
         onConfirm: () -> Unit = {},
     ) {
         composeRule.setContent {
-            var signOut by remember { mutableStateOf(initialSignOut) }
             IglooTheme(uiScale = uiScale) {
-                TestIglooApp(
-                    signOut = signOut,
+                TestNavigationShell(
+                    initialSignOut = initialSignOut,
                     // Hero hidden (§11.3.1) so both rail headings fit the viewport at once.
                     home = testHomeState(
                         latestMovies = testHomeMovies,
                         latestShows = testHomeShows,
                     ),
                     onSwitchProfile = onSwitchProfile,
-                    onSignOut = { signOut = SignOutUiState(confirming = true) },
-                    onSignOutConfirm = {
-                        onConfirm()
-                        signOut = SignOutUiState()
-                    },
-                    onSignOutDismiss = { signOut = SignOutUiState() },
+                    onConfirm = onConfirm,
                 )
             }
         }
@@ -84,9 +70,7 @@ class IglooBaseAppTest {
 
     private fun dialogTitle() = composeRule.onNodeWithText("Sign out of Igloo?")
 
-    /** The confirm button, not the rail row — both answer to "Sign out". */
-    private fun confirmButton() = composeRule.onAllNodesWithContentDescription("Sign out")
-        .filterToOne(hasAnyAncestor(hasTestTag("shell_content")).not())
+    private fun confirmButton() = composeRule.onNodeWithContentDescription("Confirm sign out")
 
     @Test
     fun shellShowsNavigationAndSignedInUser() {
@@ -206,7 +190,7 @@ class IglooBaseAppTest {
             confirmButton().assertIsFocused()
         }
 
-        composeRule.onNodeWithContentDescription("Home").assertIsNotFocused()
+        composeRule.onNodeWithContentDescription("Home").assertDoesNotExist()
     }
 
     @Test
@@ -228,9 +212,8 @@ class IglooBaseAppTest {
 
         openSignOutDialog()
 
-        // Hidden from traversal, but still in the tree — so the assertion below is meaningful.
         shell.assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.HideFromAccessibility))
-        composeRule.onNodeWithContentDescription("Home").assertIsNotFocused()
+        composeRule.onNodeWithContentDescription("Home").assertDoesNotExist()
     }
 
     @Test

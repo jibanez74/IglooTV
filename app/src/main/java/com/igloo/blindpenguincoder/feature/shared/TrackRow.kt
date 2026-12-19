@@ -18,6 +18,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -375,6 +376,9 @@ class TrackMenuState internal constructor(val returnRequester: FocusRequester) {
         returnRequester.requestFocusSafely()
     }
 }
+
+// The shell needs to isolate its sibling rail for the lifetime of a pane's menu.
+internal val LocalPaneTrackMenu = staticCompositionLocalOf<TrackMenuState?> { null }
 
 @Composable
 fun rememberTrackMenu(key: Any?): TrackMenuState {

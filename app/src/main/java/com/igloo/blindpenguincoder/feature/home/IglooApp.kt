@@ -20,7 +20,9 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
@@ -37,13 +39,17 @@ import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.focused
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.isTraversalGroup
 import androidx.compose.ui.semantics.paneTitle
+import androidx.compose.ui.semantics.requestFocus
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.constrainWidth
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.igloo.blindpenguincoder.core.design.IglooEasing
@@ -54,6 +60,7 @@ import com.igloo.blindpenguincoder.core.design.scaled
 import com.igloo.blindpenguincoder.core.error.ApiResult
 import com.igloo.blindpenguincoder.core.navigation.IglooDestination
 import com.igloo.blindpenguincoder.core.ui.AnnouncedSection
+import com.igloo.blindpenguincoder.core.ui.FocusHandoffs
 import com.igloo.blindpenguincoder.core.ui.IglooButtonVariant
 import com.igloo.blindpenguincoder.core.ui.IglooConfirmDialog
 import com.igloo.blindpenguincoder.core.ui.IglooIcons
@@ -63,10 +70,12 @@ import com.igloo.blindpenguincoder.core.ui.IglooPosterCard
 import com.igloo.blindpenguincoder.core.ui.IglooRailState
 import com.igloo.blindpenguincoder.core.ui.IglooScrim
 import com.igloo.blindpenguincoder.core.ui.IglooText
+import com.igloo.blindpenguincoder.core.ui.LocalFocusHandoffs
 import com.igloo.blindpenguincoder.core.ui.OnClosed
 import com.igloo.blindpenguincoder.core.ui.PosterCardProgress
 import com.igloo.blindpenguincoder.core.ui.SCRIM_ALPHA
 import com.igloo.blindpenguincoder.core.ui.announcedSection
+import com.igloo.blindpenguincoder.core.ui.clearedSemanticsIf
 import com.igloo.blindpenguincoder.core.ui.enumKeyedSaver
 import com.igloo.blindpenguincoder.core.ui.focusRing
 import com.igloo.blindpenguincoder.core.ui.hiddenFromAccessibilityIf
@@ -113,11 +122,14 @@ import com.igloo.blindpenguincoder.feature.search.SearchUiState
 import com.igloo.blindpenguincoder.feature.search.VoiceSearch
 import com.igloo.blindpenguincoder.feature.search.rememberSearchPaneMemory
 import com.igloo.blindpenguincoder.feature.shared.DetailsState
+import com.igloo.blindpenguincoder.feature.shared.LocalPaneTrackMenu
 import com.igloo.blindpenguincoder.feature.shared.MediaCards
 import com.igloo.blindpenguincoder.feature.shared.PosterItemCard
 import com.igloo.blindpenguincoder.feature.shared.ProgressSyncRetry
 import com.igloo.blindpenguincoder.feature.shared.RailEntry
 import com.igloo.blindpenguincoder.feature.shared.SeeAllCard
+import com.igloo.blindpenguincoder.feature.shared.TrackMenuState
+import com.igloo.blindpenguincoder.feature.shared.rememberTrackMenu
 import com.igloo.blindpenguincoder.feature.shared.withSeeAll
 import com.igloo.blindpenguincoder.feature.shows.EpisodeLaunchSite
 import com.igloo.blindpenguincoder.feature.shows.ShowDetailsActions
@@ -183,7 +195,14 @@ internal data class TrailerRequest(
     val origin: VideoLaunchSite,
 )
 
+private enum class ShellLocation { Content, RailFromLeft, RailFromBack }
+
 private class ShellFocus {
+    var location by mutableStateOf(ShellLocation.Content)
+    // Disposing the focused skeleton can park input on Search before the restore effect runs.
+    // Keep the pane exposed to TalkBack until a subsequent move really enters the rail.
+    val handoffs = FocusHandoffs { location = ShellLocation.Content }
+    var pendingEntry by mutableStateOf<(() -> Boolean)?>(null)
     val contentStart = FocusRequester()
     val signOut = FocusRequester()
     val navigation = IglooDestination.entries.associateWith { FocusRequester() }
@@ -277,9 +296,28 @@ fun IglooApp(
     var currentDestinationName by rememberSaveable { mutableStateOf(IglooDestination.Home.name) }
     val currentDestination = IglooDestination.valueOf(currentDestinationName)
     val focus = remember { ShellFocus() }
-    // Back steps outward: content -> rail -> exit; a d-pad-entered rail steps back into content.
-    var railHasFocus by remember { mutableStateOf(false) }
-    var railOpenedByBack by remember { mutableStateOf(false) }
+    val trackTab = when (currentDestination) {
+        IglooDestination.Music -> music.tab
+        IglooDestination.Search -> search.tab
+        else -> null
+    }
+    val trackMenu = rememberTrackMenu(trackTab)
+
+    fun selectDestination(destination: IglooDestination) {
+        if (currentDestinationName == destination.name && !spokenAccessibilityEnabled) {
+            focus.contentStart.requestFocusSafely()
+        } else {
+            // Accessibility activation need not give the row input focus first. Keep it on
+            // a stable node while the previous pane is disposed.
+            if (focus.location == ShellLocation.Content) {
+                focus.navigation.getValue(destination).requestFocusSafely()
+            }
+            focus.handoffs.invalidate()
+            focus.pendingEntry = focus.handoffs.checkpoint()
+            currentDestinationName = destination.name
+        }
+    }
+
     var detailsOrigin by rememberSaveable(stateSaver = DetailsOrigin.Saver) {
         mutableStateOf<DetailsOrigin?>(null)
     }
@@ -570,22 +608,23 @@ fun IglooApp(
         onLeaveRoom()
         focus.restore(roomReturnRequester(origin))
     }
-    BackHandler(enabled = !shellCovered && !signOut.confirming && !railHasFocus) {
-        railOpenedByBack = true
-        focus.navigation.getValue(currentDestination).requestFocus()
+    val shellHidden = shellCovered || signOut.confirming
+    val blocked = shellHidden || trackMenu.isOpen
+    SideEffect { focus.handoffs.covered = blocked }
+    BackHandler(enabled = !blocked && focus.location == ShellLocation.Content) {
+        if (focus.navigation.getValue(currentDestination).requestFocusSafely()) {
+            focus.handoffs.invalidate()
+            focus.location = ShellLocation.RailFromBack
+        }
     }
-    BackHandler(
-        enabled = !shellCovered && !signOut.confirming && railHasFocus && !railOpenedByBack,
-    ) {
-        focus.contentStart.requestFocus()
+    BackHandler(enabled = !blocked && focus.location == ShellLocation.RailFromLeft) {
+        selectDestination(currentDestination)
     }
-    // railHasFocus && railOpenedByBack: no handler enabled, so Back exits the app.
+    // RailFromBack deliberately falls through to the activity.
 
-    // The entry anchor's announced request must not steal focus the user already moved.
-    var appHasFocus by remember { mutableStateOf(false) }
-    val railOpen = railHasFocus || signOut.confirming
-    val shellHidden = signOut.confirming || anyDetailsOpen || roomOpen || musicPlayerOpen || playerOpen
-    Box(modifier = Modifier.fillMaxSize().onFocusChanged { appHasFocus = it.hasFocus }) {
+    val railOpen = focus.location != ShellLocation.Content || signOut.confirming
+    val showPaneEntry = railOpen && spokenAccessibilityEnabled && !blocked
+    Box(modifier = Modifier.fillMaxSize()) {
         IglooShell(
             user = user,
             serverOrigin = serverOrigin,
@@ -594,12 +633,10 @@ fun IglooApp(
             // IglooShell unmounts the scrim's draw node for the modal's lifetime.
             railOpen = railOpen,
             hiddenFromAccessibility = shellHidden,
-            onRailFocusChanged = { hasFocus ->
-                if (!hasFocus) railOpenedByBack = false
-                railHasFocus = hasFocus
-            },
+            trackMenu = trackMenu,
+            showPaneEntry = showPaneEntry,
             focus = focus,
-            onDestinationSelected = { currentDestinationName = it.name },
+            onDestinationSelected = { selectDestination(it) },
             onSwitchProfile = onSwitchProfile,
             onSignOut = onSignOut,
             signOut = signOut,
@@ -648,7 +685,7 @@ fun IglooApp(
                     if (shelf != null) {
                         if (rail == HomeRail.LatestAlbums) musicActions.onPressTab(MusicTab.Albums)
                         focus.navigation.getValue(shelf).requestFocus()
-                        currentDestinationName = shelf.name
+                        selectDestination(shelf)
                     }
                 },
                 onResumeEpisode = { episodeId, fromHero ->
@@ -658,8 +695,8 @@ fun IglooApp(
                 open = open,
                 focus = focus,
                 spokenAccessibilityEnabled = spokenAccessibilityEnabled,
-                signOutConfirming = signOut.confirming,
                 covered = shellHidden || railOpen,
+                clearPane = signOut.confirming || (showPaneEntry && focus.pendingEntry == null),
             )
         }
 
@@ -858,13 +895,9 @@ fun IglooApp(
 
     // Once only, and never over an overlay: this runs after the overlay's own effect. Under
     // TalkBack it waits to be heard (§6.3), or TalkBack for TV parks on a node of its choosing.
-    val currentShellCovered by rememberUpdatedState(shellCovered)
     LaunchedEffect(Unit) {
-        if (shellCovered) return@LaunchedEffect
-        focus.contentStart.requestFocusAnnounced(
-            screenReader = spokenAccessibilityEnabled,
-            shouldFocus = { !currentShellCovered && !appHasFocus },
-        )
+        if (blocked) return@LaunchedEffect
+        focus.contentStart.requestFocusAnnounced(spokenAccessibilityEnabled, focus.handoffs.checkpoint())
     }
 }
 
@@ -874,8 +907,9 @@ private fun IglooShell(
     serverOrigin: String,
     currentDestination: IglooDestination,
     railOpen: Boolean,
+    trackMenu: TrackMenuState,
+    showPaneEntry: Boolean,
     hiddenFromAccessibility: Boolean,
-    onRailFocusChanged: (Boolean) -> Unit,
     focus: ShellFocus,
     onDestinationSelected: (IglooDestination) -> Unit,
     onSwitchProfile: () -> Unit,
@@ -909,42 +943,68 @@ private fun IglooShell(
             .fillMaxSize()
             .background(colors.background),
     ) {
-        // hideFromAccessibility, not a clear: the nodes stay, so tests can still assert on them.
+        // A partial overlay leaves uncovered descendants reachable unless their semantics are cleared.
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .testTag("shell_content")
                 .hiddenFromAccessibilityIf(hiddenFromAccessibility),
         ) {
-            content()
-            // The modal owns the only scrim while mounted; removing this node avoids compositing
-            // the rail's animated 0.60 layer under the dialog reveal.
-            if (!signOut.confirming) {
-                IglooScrim(alpha = scrimAlpha)
+            CompositionLocalProvider(
+                LocalFocusHandoffs provides focus.handoffs,
+                LocalPaneTrackMenu provides trackMenu,
+            ) {
+                content()
+                // The modal owns the only scrim while mounted (§3.1).
+                if (!signOut.confirming) {
+                    IglooScrim(alpha = { scrimAlpha })
+                }
+                NavigationRail(
+                    user = user,
+                    serverOrigin = serverOrigin,
+                    expanded = railOpen,
+                    currentDestination = currentDestination,
+                    contentStartRequester = focus.contentStart,
+                    signOutRequester = focus.signOut,
+                    navigationRequesters = focus.navigation,
+                    onDestinationSelected = onDestinationSelected,
+                    onSwitchProfile = onSwitchProfile,
+                    onSignOut = onSignOut,
+                    modifier = Modifier
+                        .fillMaxHeight()
+                        .clearedSemanticsIf(trackMenu.isOpen || signOut.confirming)
+                        .layout { measurable, constraints ->
+                            val width = constraints.constrainWidth(railWidth.roundToPx())
+                            val child = measurable.measure(constraints.copy(minWidth = width, maxWidth = width))
+                            layout(width, child.height) { child.placeRelative(0, 0) }
+                        }
+                        .onFocusChanged {
+                            if (it.hasFocus && focus.location == ShellLocation.Content) {
+                                focus.location = ShellLocation.RailFromLeft
+                            }
+                        }
+                        .testTag("navigation_rail"),
+                )
             }
-            NavigationRail(
-                user = user,
-                serverOrigin = serverOrigin,
-                expanded = railOpen,
-                currentDestination = currentDestination,
-                contentStartRequester = focus.contentStart,
-                signOutRequester = focus.signOut,
-                navigationRequesters = focus.navigation,
-                // Same branch only: during this callback the requester still points at the outgoing
-                // branch's node. Cross-branch, ContentPane claims the anchor once composed.
-                onDestinationSelected = { destination ->
-                    val sameBranch = destination == currentDestination
-                    onDestinationSelected(destination)
-                    if (sameBranch) focus.contentStart.requestFocus()
-                },
-                onSwitchProfile = onSwitchProfile,
-                onSignOut = onSignOut,
-                modifier = Modifier
-                    .fillMaxHeight()
-                    .width(railWidth)
-                    .onFocusChanged { onRailFocusChanged(it.hasFocus) }
-                    .testTag("navigation_rail"),
-            )
+            if (showPaneEntry) {
+                // TalkBack routes physical arrows by geometry. Keep this right neighbour in
+                // the gutter until focus lands, or TalkBack repeats the row during the wait.
+                // Keep its inner edge clear of the first track’s Play button for TalkBack.
+                Box(
+                    Modifier
+                        .padding(start = layout.navRailExpandedWidth - IglooTheme.spacing.sm)
+                        .width(IglooTheme.spacing.sm)
+                        .fillMaxHeight()
+                        .semantics {
+                            contentDescription = "${currentDestination.label} content"
+                            focused = false
+                            requestFocus {
+                                onDestinationSelected(currentDestination)
+                                true
+                            }
+                        },
+                )
+            }
         }
 
         if (signOut.confirming) {
@@ -952,7 +1012,7 @@ private fun IglooShell(
                 title = "Sign out of Igloo?",
                 body = "${user.name} will be removed from this TV. You'll need to sign in " +
                     "again to watch here.",
-                confirmText = "Sign out",
+                confirmText = "Confirm sign out",
                 dismissText = "Cancel",
                 confirmVariant = IglooButtonVariant.Destructive,
                 pending = signOut.pending,
@@ -991,8 +1051,8 @@ private fun ContentPane(
     open: DetailsNavigation,
     focus: ShellFocus,
     spokenAccessibilityEnabled: Boolean,
-    signOutConfirming: Boolean,
     covered: Boolean,
+    clearPane: Boolean,
 ) {
     // Hoisted so a Home -> Movies -> Home trip restores the card (§6.3).
     val lastFocusedByRail =
@@ -1023,12 +1083,16 @@ private fun ContentPane(
         end = IglooTheme.layout.safeAreaHorizontal,
     )
 
-    var paneHasFocus by remember { mutableStateOf(false) }
     Box(
         modifier = Modifier
             .fillMaxSize()
             .testTag("content_pane")
-            .onFocusChanged { paneHasFocus = it.hasFocus }
+            .onFocusChanged {
+                if (it.hasFocus) {
+                    focus.location = ShellLocation.Content
+                    focus.handoffs.invalidate()
+                }
+            }
             .semantics {
                 // Rail and content are each a traversal group, so TalkBack does not interleave
                 // rows that share a y position.
@@ -1036,7 +1100,8 @@ private fun ContentPane(
                 // No text node names the destination any more; the platform fires a pane-title
                 // change, so this tells TalkBack the destination changed.
                 paneTitle = currentDestination.label
-            },
+            }
+            .clearedSemanticsIf(clearPane),
     ) {
         when (currentDestination) {
             IglooDestination.Home -> HomeRails(
@@ -1147,17 +1212,11 @@ private fun ContentPane(
         }
     }
 
-    // Opening sign-out mid-wait cancels a handoff that would pull focus out of the dialog.
-    var previousDestination by remember { mutableStateOf(currentDestination) }
-    LaunchedEffect(currentDestination, signOutConfirming) {
-        if (signOutConfirming) return@LaunchedEffect
-        if (currentDestination != previousDestination) {
-            previousDestination = currentDestination
-            focus.contentStart.requestFocusAnnounced(
-                screenReader = spokenAccessibilityEnabled,
-                shouldFocus = { !paneHasFocus },
-            )
-        }
+    val pending = focus.pendingEntry
+    LaunchedEffect(pending) {
+        if (pending == null) return@LaunchedEffect
+        focus.contentStart.requestFocusAnnounced(spokenAccessibilityEnabled, pending)
+        if (focus.pendingEntry === pending) focus.pendingEntry = null
     }
 }
 

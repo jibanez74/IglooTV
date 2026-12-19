@@ -30,6 +30,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
@@ -60,6 +61,7 @@ import com.igloo.blindpenguincoder.core.ui.IglooBrandMark
 import com.igloo.blindpenguincoder.core.ui.IglooGlyph
 import com.igloo.blindpenguincoder.core.ui.IglooIcons
 import com.igloo.blindpenguincoder.core.ui.IglooText
+import com.igloo.blindpenguincoder.core.ui.LocalFocusHandoffs
 import com.igloo.blindpenguincoder.core.ui.focusRing
 import com.igloo.blindpenguincoder.data.model.AuthUser
 import com.igloo.blindpenguincoder.images.serverImageUrl
@@ -91,22 +93,26 @@ fun NavigationRail(
     val labelFade = Modifier.graphicsLayer { alpha = labelAlpha }
     // Hand-wired: the first card sits closer below the last destination than the footer does.
     val switchProfileFocus = remember { FocusRequester() }
-    val lastDestination = IglooDestination.entries.last()
+    val destinations = IglooDestination.entries
+    val reveal = remember { destinations.associateWith { BringIntoViewRequester() } }
+    LaunchedEffect(expanded, currentDestination) {
+        if (!expanded) reveal.getValue(currentDestination).bringIntoView()
+    }
 
     Column(
         modifier = modifier
             .semantics { isTraversalGroup = true }
             // §8.1: the pane bleeds under the rail, so the resting ground is a scrim. The opaque
             // expanded fill rides `labelAlpha` so fill and labels never disagree.
-            .drawBehind {
-                drawRect(
-                    Brush.horizontalGradient(
-                        // Below 1.0 even at the edge: opaque, it reads as a bar down the screen.
-                        0f to colors.sidebar.copy(alpha = 0.90f),
-                        1f to colors.sidebar.copy(alpha = 0f),
-                    ),
+            .drawWithCache {
+                val gradient = Brush.horizontalGradient(
+                    0f to colors.sidebar.copy(alpha = 0.90f),
+                    1f to colors.sidebar.copy(alpha = 0f),
                 )
-                if (labelAlpha > 0f) drawRect(colors.sidebar, alpha = labelAlpha)
+                onDrawBehind {
+                    drawRect(gradient)
+                    if (labelAlpha > 0f) drawRect(colors.sidebar, alpha = labelAlpha)
+                }
             }
             .padding(
                 start = IglooTheme.layout.safeAreaHorizontal,
@@ -144,15 +150,11 @@ fun NavigationRail(
                     .verticalScroll(destinationScrollState),
                 verticalArrangement = Arrangement.spacedBy(destinationGap),
             ) {
-                IglooDestination.entries.forEachIndexed { index, destination ->
+                destinations.forEachIndexed { index, destination ->
                     val selected = destination == currentDestination
                     // Library group boundaries (§11.2).
                     val opensGroup = index > 0 &&
-                        destination.inLibrary != IglooDestination.entries[index - 1].inLibrary
-                    val bringIntoView = remember { BringIntoViewRequester() }
-                    LaunchedEffect(expanded, selected) {
-                        if (!expanded && selected) bringIntoView.bringIntoView()
-                    }
+                        destination.inLibrary != destinations[index - 1].inLibrary
                     RailRow(
                         icon = destination.icon,
                         label = destination.label,
@@ -176,10 +178,13 @@ fun NavigationRail(
                         gapAboveGroup = destinationGap.takeIf { opensGroup },
                         onClick = { onDestinationSelected(destination) },
                         modifier = Modifier
-                            .bringIntoViewRequester(bringIntoView)
+                            .bringIntoViewRequester(reveal.getValue(destination))
                             .focusRequester(navigationRequesters.getValue(destination))
                             .focusProperties {
-                                if (destination == lastDestination) down = switchProfileFocus
+                                up = destinations.getOrNull(index - 1)?.let(navigationRequesters::getValue)
+                                    ?: FocusRequester.Cancel
+                                down = destinations.getOrNull(index + 1)?.let(navigationRequesters::getValue)
+                                    ?: switchProfileFocus
                             },
                     )
                 }
@@ -220,7 +225,10 @@ fun NavigationRail(
             onClick = onSwitchProfile,
             modifier = Modifier
                 .focusRequester(switchProfileFocus)
-                .focusProperties { up = navigationRequesters.getValue(lastDestination) },
+                .focusProperties {
+                    up = navigationRequesters.getValue(destinations.last())
+                    down = signOutRequester
+                },
         )
         // No ", opens a confirmation" suffix: the dialog's pane title announces it (§11.2).
         RailRow(
@@ -231,7 +239,12 @@ fun NavigationRail(
             contentStartRequester = contentStartRequester,
             hiddenFromAccessibility = !expanded,
             onClick = onSignOut,
-            modifier = Modifier.focusRequester(signOutRequester),
+            modifier = Modifier
+                .focusRequester(signOutRequester)
+                .focusProperties {
+                    up = switchProfileFocus
+                    down = FocusRequester.Cancel
+                },
         )
     }
 }
@@ -258,6 +271,7 @@ private fun RailRow(
     /** Takes no room of its own: [NeighbourRevealingScroll] needs rows exactly one pitch apart. */
     gapAboveGroup: Dp? = null,
 ) {
+    val handoffs = LocalFocusHandoffs.current
     var focused by remember { mutableStateOf(false) }
     val separator = IglooTheme.colors.border
     val hairline = IglooTheme.focus.restWidth
@@ -289,8 +303,14 @@ private fun RailRow(
                 fill = fill(focused),
             )
             .then(modifier)
-            .focusProperties { right = contentStartRequester }
-            .onFocusChanged { focused = it.isFocused }
+            .focusProperties {
+                left = FocusRequester.Cancel
+                right = contentStartRequester
+            }
+            .onFocusChanged {
+                if (it.isFocused) handoffs?.invalidate()
+                focused = it.isFocused
+            }
             .clickable(
                 interactionSource = null,
                 indication = null,

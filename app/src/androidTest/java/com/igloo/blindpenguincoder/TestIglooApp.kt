@@ -2,7 +2,10 @@ package com.igloo.blindpenguincoder
 
 import android.content.Context
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import com.igloo.blindpenguincoder.core.error.ApiResult
 import com.igloo.blindpenguincoder.core.error.AppError
 import com.igloo.blindpenguincoder.core.ui.IglooRailState
@@ -207,6 +210,29 @@ internal fun TestIglooApp(
         onSignOutConfirm = onSignOutConfirm,
         onSignOutDismiss = onSignOutDismiss,
         trailerEngineFactory = trailerEngineFactory,
+        spokenAccessibilityEnabled = spokenAccessibilityEnabled,
+    )
+}
+
+@Composable
+internal fun TestNavigationShell(
+    home: HomeUiState,
+    initialSignOut: SignOutUiState = SignOutUiState(),
+    onSwitchProfile: () -> Unit = {},
+    onConfirm: () -> Unit = {},
+    spokenAccessibilityEnabled: Boolean = false,
+) {
+    var signOut by remember { mutableStateOf(initialSignOut) }
+    TestIglooApp(
+        home = home,
+        signOut = signOut,
+        onSwitchProfile = onSwitchProfile,
+        onSignOut = { signOut = SignOutUiState(confirming = true) },
+        onSignOutConfirm = {
+            onConfirm()
+            signOut = SignOutUiState()
+        },
+        onSignOutDismiss = { signOut = SignOutUiState() },
         spokenAccessibilityEnabled = spokenAccessibilityEnabled,
     )
 }

@@ -19,12 +19,23 @@ fun IglooScrim(
     contentAlignment: Alignment = Alignment.TopStart,
     content: @Composable () -> Unit = {},
 ) {
+    IglooScrim(alpha = { alpha }, modifier = modifier, contentAlignment = contentAlignment, content = content)
+}
+
+@Composable
+internal fun IglooScrim(
+    alpha: () -> Float,
+    modifier: Modifier = Modifier,
+    contentAlignment: Alignment = Alignment.TopStart,
+    content: @Composable () -> Unit = {},
+) {
     val scrim = IglooTheme.colors.background
     Box(
         modifier = modifier
             .fillMaxSize()
             .drawBehind {
-                if (alpha > 0f) drawRect(scrim.copy(alpha = alpha))
+                val opacity = alpha()
+                if (opacity > 0f) drawRect(scrim.copy(alpha = opacity))
             },
         contentAlignment = contentAlignment,
     ) {

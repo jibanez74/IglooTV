@@ -4,9 +4,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.focus.FocusRequester
-import com.igloo.blindpenguincoder.core.ui.ANNOUNCED_FOCUS_WAIT_MS
-import com.igloo.blindpenguincoder.core.ui.awaitAccessibilitySnapshot
-import com.igloo.blindpenguincoder.core.ui.requestFocusSafely
+import com.igloo.blindpenguincoder.core.ui.FocusHandoffs
+import com.igloo.blindpenguincoder.core.ui.LocalFocusHandoffs
+import com.igloo.blindpenguincoder.core.ui.requestFocusAnnounced
 
 interface PaneContent {
     val isPopulated: Boolean
@@ -23,6 +23,14 @@ interface PaneContent {
  * disposing and the focus system's own answer is already stale.
  */
 class PaneFocusOwnership(private val tabKeys: Set<String>) {
+    private val moves = FocusHandoffs()
+
+    internal fun checkpoint(shell: FocusHandoffs?): () -> Boolean {
+        val panePending = moves.checkpoint()
+        val shellPending = shell?.checkpoint()
+        return { panePending() && (shellPending == null || shellPending()) }
+    }
+
     internal val firstItem = FocusRequester()
     internal val cardless = FocusRequester()
     internal val selectedTab = FocusRequester()
@@ -43,6 +51,7 @@ class PaneFocusOwnership(private val tabKeys: Set<String>) {
 
     fun onItemFocusChanged(itemId: Long, focused: Boolean) {
         if (focused) {
+            moves.invalidate()
             focusedItemId = itemId
             cardlessFocused = false
             focusedChromeKey = null
@@ -53,6 +62,7 @@ class PaneFocusOwnership(private val tabKeys: Set<String>) {
 
     fun onChromeFocusChanged(key: String, focused: Boolean) {
         if (focused) {
+            moves.invalidate()
             focusedChromeKey = key
             focusedItemId = null
             cardlessFocused = false
@@ -64,6 +74,7 @@ class PaneFocusOwnership(private val tabKeys: Set<String>) {
     fun onCardlessFocusChanged(focused: Boolean) {
         cardlessFocused = focused
         if (focused) {
+            moves.invalidate()
             focusedItemId = null
             focusedChromeKey = null
         }
@@ -96,6 +107,7 @@ fun <C : PaneContent> PaneFocusHandoffCoordinator(
     val memory = remember(resetKey) {
         PaneFocusHandoffMemory(content, contentGeneration, silentReconcileGeneration)
     }
+    val handoffs = LocalFocusHandoffs.current
     val focusedItemId = focusOwnership.focusedItemId
     val cardlessFocused = focusOwnership.cardlessFocused
     val screenOwnedFocus = focusOwnership.screenOwnedFocus
@@ -108,10 +120,11 @@ fun <C : PaneContent> PaneFocusHandoffCoordinator(
         memory.content = content
         memory.contentGeneration = contentGeneration
         memory.silentReconcileGeneration = silentReconcileGeneration
+        val pending = focusOwnership.checkpoint(handoffs)
         suspend fun handOff(requester: FocusRequester) {
-            if (screenReader) awaitAccessibilitySnapshot(ANNOUNCED_FOCUS_WAIT_MS)
-            // Re-read after the wait: a tab reached meanwhile keeps focus (tabs select on focus).
-            if (!focusOwnership.tabFocused) requester.requestFocusSafely()
+            if (!pending() || focusOwnership.tabFocused) return
+            handoffs?.beginRestore()
+            requester.requestFocusAnnounced(screenReader, pending)
         }
 
         when {

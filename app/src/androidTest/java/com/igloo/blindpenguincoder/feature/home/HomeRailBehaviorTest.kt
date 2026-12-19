@@ -393,6 +393,17 @@ class HomeRailBehaviorTest {
     }
 
     @Test
+    fun backDuringASkeletonSwapCancelsTheDelayedRestore() {
+        setShellContent(IglooRailState.Loading, spokenAccessibilityEnabled = true)
+        continueState = IglooRailState.Loaded(continueMovies)
+        composeRule.waitForIdle()
+        composeRule.pressBack()
+        composeRule.onNodeWithContentDescription("Home").assertIsFocused()
+        composeRule.mainClock.advanceTimeBy(ANNOUNCED_FOCUS_WAIT_MS + FRAME_MS)
+        composeRule.onNodeWithContentDescription("Home").assertIsFocused()
+    }
+
+    @Test
     fun cardsAnnounceTitleAndYearAsOneButton() {
         setShellContent(IglooRailState.Loaded(continueMovies))
 

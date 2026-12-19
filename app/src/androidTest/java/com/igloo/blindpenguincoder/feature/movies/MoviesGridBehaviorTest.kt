@@ -207,6 +207,17 @@ class MoviesGridBehaviorTest {
     }
 
     @Test
+    fun movingToTheRailDuringASkeletonSwapCancelsTheDelayedRestore() {
+        setContent(testLibraryState(grid = IglooRailState.Loading), spokenAccessibilityEnabled = true)
+        composeRule.onNodeWithContentDescription("Loading movies").assertIsFocused()
+        moviesState = testLibraryState()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithContentDescription("Movies").requestFocus()
+        composeRule.mainClock.advanceTimeBy(ANNOUNCED_FOCUS_WAIT_MS + 100L)
+        composeRule.onNodeWithContentDescription("Movies").assertIsFocused()
+    }
+
+    @Test
     fun aFocusedSkeletonHandsFocusToTheFirstPageErrorRetry() {
         setContent(testLibraryState(grid = IglooRailState.Loading, total = null))
         composeRule.onNodeWithContentDescription("Loading movies").assertIsFocused()

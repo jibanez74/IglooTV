@@ -23,7 +23,9 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.igloo.blindpenguincoder.AnimationScaleRule
 import com.igloo.blindpenguincoder.FakeVoiceSearch
 import com.igloo.blindpenguincoder.TestIglooApp
+import com.igloo.blindpenguincoder.assertNavigationNodes
 import com.igloo.blindpenguincoder.core.navigation.IglooDestination
+import com.igloo.blindpenguincoder.core.ui.ANNOUNCED_FOCUS_WAIT_MS
 import com.igloo.blindpenguincoder.core.ui.IglooRailState
 import com.igloo.blindpenguincoder.feature.movies.MovieDetailsUiState
 import com.igloo.blindpenguincoder.feature.music.AlbumDetailsUiState
@@ -77,6 +79,7 @@ class SearchPaneBehaviorTest {
     private fun setContent(
         initial: SearchUiState = testSearchState(),
         voice: FakeVoiceSearch = FakeVoiceSearch(),
+        screenReader: Boolean = false,
     ) {
         searchState = initial
         detailsState = MovieDetailsUiState()
@@ -94,6 +97,7 @@ class SearchPaneBehaviorTest {
         composeRule.setIglooContent {
             TestIglooApp(
                 search = searchState,
+                spokenAccessibilityEnabled = screenReader,
                 searchActions = SearchActions(
                     onQueryChange = { queries += it },
                     onSearchNow = { searchNowCalls += 1 },
@@ -178,6 +182,18 @@ class SearchPaneBehaviorTest {
     }
 
     private fun node(tag: String) = composeRule.onNodeWithTag(tag)
+
+    @Test
+    fun trackMenuIsolatesTheSidebarAndRestoresTheTrigger() {
+        setContent()
+        val trigger = composeRule.onNodeWithTag("track_more_901")
+        trigger.requestFocus()
+        trigger.performKeyInput { pressKey(Key.DirectionCenter) }
+        composeRule.assertNavigationNodes("Go to album" to false, "Go to artist" to false)
+        composeRule.pressBack()
+        trigger.assertIsFocused()
+        composeRule.assertNavigationNodes("Search" to true)
+    }
 
     @Test
     fun withNothingTypedTheFieldAndVoiceSearchAreThePanesOnlyTargets() {
@@ -864,6 +880,18 @@ class SearchPaneBehaviorTest {
         searchState = testSearchState(searched = "yesterday", all = testSearchState().all.copy(contentGeneration = 2))
         composeRule.waitForIdle()
         node("poster_card_1").assertIsFocused()
+    }
+
+    @Test
+    fun enteringTheRailCancelsTheDelayedKeyboardHandoff() {
+        setContent(screenReader = true)
+        composeRule.mainClock.advanceTimeBy(ANNOUNCED_FOCUS_WAIT_MS + 100L)
+        node("search_field").requestFocus()
+        node("search_field").performImeAction()
+        composeRule.waitForIdle()
+        composeRule.pressBack()
+        composeRule.mainClock.advanceTimeBy(ANNOUNCED_FOCUS_WAIT_MS + 100L)
+        composeRule.onNodeWithContentDescription("Search").assertIsFocused()
     }
 
     @Test
