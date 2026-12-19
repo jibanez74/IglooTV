@@ -146,6 +146,23 @@ class TracksListFocusTest {
     }
 
     @Test
+    fun trackPrefetchWaitsForRefreshAndRearmsWhenAnAppendAddsNoRows() {
+        val page = PagedState(IglooRailState.Loaded(testTrackEntries), total = 500)
+        val initial = testMusicState(tab = MusicTab.Tracks, tracks = page)
+        setContent(initial.copy(refreshing = true))
+        scrollTracksTo("track_play_905")
+        composeRule.runOnIdle {
+            assertEquals(0, loadMoreCalls)
+            musicState = initial
+        }
+        composeRule.runOnIdle {
+            assertEquals(1, loadMoreCalls)
+            musicState = initial.copy(tracks = page.copy(appendGeneration = 1))
+        }
+        composeRule.runOnIdle { assertEquals(2, loadMoreCalls) }
+    }
+
+    @Test
     fun theLastRowIsPinnedUnderASkeletonTailAndThePrefetchFires() {
         setContent(
             testMusicState(

@@ -23,7 +23,6 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -46,12 +45,15 @@ import com.igloo.blindpenguincoder.core.ui.rememberAnnouncedSectionColumn
 import com.igloo.blindpenguincoder.core.ui.requestFocusAnnounced
 import com.igloo.blindpenguincoder.core.ui.requestFocusSafely
 import com.igloo.blindpenguincoder.core.ui.withRequester
-import com.igloo.blindpenguincoder.feature.music.AlbumCard
-import com.igloo.blindpenguincoder.feature.music.MusicianCard
+import com.igloo.blindpenguincoder.feature.library.LibraryKind
+import com.igloo.blindpenguincoder.feature.library.cards
 import com.igloo.blindpenguincoder.feature.music.TrackFocusMemory
 import com.igloo.blindpenguincoder.feature.music.TrackLikesUiState
 import com.igloo.blindpenguincoder.feature.music.TracksList
 import com.igloo.blindpenguincoder.feature.music.TracksListSkeleton
+import com.igloo.blindpenguincoder.feature.music.albumCards
+import com.igloo.blindpenguincoder.feature.music.musicianCards
+import com.igloo.blindpenguincoder.feature.shared.MediaCards
 import com.igloo.blindpenguincoder.feature.shared.PagedState
 import com.igloo.blindpenguincoder.feature.shared.PaneEmpty
 import com.igloo.blindpenguincoder.feature.shared.PaneFirstPageError
@@ -62,18 +64,16 @@ import com.igloo.blindpenguincoder.feature.shared.PaneGridSkeleton
 import com.igloo.blindpenguincoder.feature.shared.PaneGridWiring
 import com.igloo.blindpenguincoder.feature.shared.PaneHeader
 import com.igloo.blindpenguincoder.feature.shared.PaneTabRow
-import com.igloo.blindpenguincoder.feature.shared.PosterItem
-import com.igloo.blindpenguincoder.feature.shared.PosterItemCard
 import com.igloo.blindpenguincoder.feature.shared.RailEntry
 import com.igloo.blindpenguincoder.feature.shared.SeeAllCard
+import com.igloo.blindpenguincoder.feature.shared.TrackMenuLayer
+import com.igloo.blindpenguincoder.feature.shared.TrackMenuState
 import com.igloo.blindpenguincoder.feature.shared.TrackRow
 import com.igloo.blindpenguincoder.feature.shared.TrackRowColumn
 import com.igloo.blindpenguincoder.feature.shared.TrackRowFocus
-import com.igloo.blindpenguincoder.feature.shared.TrackMenuLayer
 import com.igloo.blindpenguincoder.feature.shared.TrackRowRequesters
-import com.igloo.blindpenguincoder.feature.shared.TrackRowUi
+import com.igloo.blindpenguincoder.feature.shared.cardlessAnchor
 import com.igloo.blindpenguincoder.feature.shared.loadedItems
-import com.igloo.blindpenguincoder.feature.shared.paneCardlessAnchor
 import com.igloo.blindpenguincoder.feature.shared.paneCountLine
 import com.igloo.blindpenguincoder.feature.shared.railEntries
 import com.igloo.blindpenguincoder.feature.shared.rememberTrackMenu
@@ -106,9 +106,6 @@ fun SearchScreen(
     val fieldRequester = remember { FocusRequester() }
     val voiceRequester = remember { FocusRequester() }
     val clearRequester = remember { FocusRequester() }
-    val tabRowRequester = remember { FocusRequester() }
-    val firstItemRequester = remember { FocusRequester() }
-    val cardlessHandoffRequester = remember { FocusRequester() }
     // Results landing while the user types must leave the keyboard where it is.
     val focusOwnership = remember { PaneFocusOwnership(SEARCH_CHROME_FOCUS_KEYS) }
     val keyboard = LocalSoftwareKeyboardController.current
@@ -147,6 +144,39 @@ fun SearchScreen(
     val spokenCount = remember { SpokenCountMemory() }
     val countDescription = if (content is SearchContent.Loading) spokenCount.last else spokenCountLine(state, content)
     spokenCount.last = countDescription
+
+    val grid = PaneGridWiring(
+        contentInset = contentInset,
+        contentStartRequester = contentStartRequester,
+        navigationRequester = navigationRequester,
+        returnRequester = returnRequester,
+        upRequester = focusOwnership.selectedTab,
+        focusOwnership = focusOwnership,
+        screenReader = spokenAccessibilityEnabled,
+        onLoadMore = actions.onLoadMore,
+        onRetryAppend = actions.onRetryAppend,
+    )
+
+    @Composable
+    fun <T> SearchGrid(
+        paged: PagedState<T>,
+        cards: MediaCards<T>,
+        onSelected: (Long) -> Unit,
+    ) {
+        val kind = requireNotNull(tab.kind)
+        grid.PaneGrid(
+            cards = cards,
+            onSelected = onSelected,
+            testTag = "search_${kind.key}_grid",
+            paged = paged,
+            gridState = memory.gridState(tab),
+            lastFocusedId = memory.lastFocusedIds[tab],
+            onItemFocused = { memory.lastFocusedIds[tab] = it },
+            retryLabel = "Retry loading more ${kind.noun(2)}",
+            cardAspect = kind.cardAspect(),
+            artworkRadius = kind.artworkRadius(),
+        )
+    }
 
     Box(modifier = Modifier.fillMaxSize()) {
         Column(
@@ -240,7 +270,7 @@ fun SearchScreen(
                 ),
                 focusRequester = fieldRequester,
                 upFocusRequester = if (voiceShown) voiceRequester else clearRequester.takeIf { clearShown },
-                downFocusRequester = if (prompt) FocusRequester.Cancel else tabRowRequester,
+                downFocusRequester = if (prompt) FocusRequester.Cancel else focusOwnership.selectedTab,
                 leftFocusRequester = navigationRequester,
                 fieldModifier = Modifier
                     .withRequester(contentStartRequester.takeIf { prompt })
@@ -267,28 +297,15 @@ fun SearchScreen(
                 return@Column
             }
 
-            PaneTabRow(
+            grid.PaneTabRow(
                 tabs = SearchTab.entries,
                 selected = tab,
                 presentation = { it.presentation },
                 testTag = "search_tabs",
-                contentInset = contentInset,
-                tabRowRequester = tabRowRequester,
-                navigationRequester = navigationRequester,
                 upRequester = fieldRequester,
                 downRequester = contentStartRequester,
                 onSelectTab = actions.onSelectTab,
                 onPressTab = actions.onPressTab,
-                onFocusChanged = focusOwnership::onChromeFocusChanged,
-            )
-
-            val cardlessAnchor = Modifier.paneCardlessAnchor(
-                contentStartRequester = contentStartRequester,
-                returnRequester = returnRequester,
-                cardlessHandoffRequester = cardlessHandoffRequester,
-                navigationRequester = navigationRequester,
-                upRequester = tabRowRequester,
-                focusOwnership = focusOwnership,
             )
 
             PaneFocusHandoffCoordinator(
@@ -297,8 +314,8 @@ fun SearchScreen(
                 contentGeneration = state.selected.contentGeneration,
                 scrollToTop = { memory.scrollToTop(tab) },
                 // All's entry rides the first section's remembered card.
-                firstItemRequester = if (tab == SearchTab.All) contentStartRequester else firstItemRequester,
-                cardlessHandoffRequester = cardlessHandoffRequester,
+                firstItemRequester = if (tab == SearchTab.All) contentStartRequester else focusOwnership.firstItem,
+                cardlessHandoffRequester = focusOwnership.cardless,
                 focusOwnership = focusOwnership,
                 screenReader = spokenAccessibilityEnabled,
             )
@@ -309,149 +326,66 @@ fun SearchScreen(
                 SearchContent.Loading -> when (tab) {
                     SearchTab.Tracks -> TracksListSkeleton(
                         contentInset = contentInset,
-                        anchorModifier = cardlessAnchor,
+                        anchorModifier = Modifier.cardlessAnchor(grid),
                     )
 
-                    else -> PaneGridSkeleton(
-                        columns = IglooTheme.layout.gridColumns,
-                        contentInset = contentInset,
+                    else -> grid.PaneGridSkeleton(
                         // Not the count line's phrase: §12 rules out two nodes speaking one phrase.
                         loadingLabel = "Loading results",
-                        anchorModifier = cardlessAnchor,
                         cardAspect = tab.kind?.cardAspect() ?: IglooTheme.layout.posterAspect,
                         artworkRadius = tab.kind?.artworkRadius() ?: IglooTheme.radius.lg,
                     )
                 }
 
-                is SearchContent.Error -> PaneFirstPageError(
+                is SearchContent.Error -> grid.PaneFirstPageError(
                     message = content.message,
                     retryLabel = "Retry the search",
                     onRetry = actions.onRetryFirstPage,
-                    anchorModifier = cardlessAnchor,
-                    contentInset = contentInset,
                 )
 
-                SearchContent.Empty -> PaneEmpty(
+                SearchContent.Empty -> grid.PaneEmpty(
                     icon = IglooIcons.Search,
                     message = emptyMessage(tab, state.searched),
-                    anchorModifier = cardlessAnchor,
-                    contentInset = contentInset,
                 )
 
-                SearchContent.Populated -> {
-                    val grid = PaneGridWiring(
-                        contentInset = contentInset,
-                        contentStartRequester = contentStartRequester,
-                        navigationRequester = navigationRequester,
-                        returnRequester = returnRequester,
-                        firstItemRequester = firstItemRequester,
-                        upRequester = tabRowRequester,
-                        focusOwnership = focusOwnership,
-                        screenReader = spokenAccessibilityEnabled,
-                        onLoadMore = actions.onLoadMore,
-                        onRetryAppend = actions.onRetryAppend,
+                SearchContent.Populated -> when (tab) {
+                    SearchTab.All -> SearchAllResults(
+                        sections = state.all.shownSections(),
+                        likes = likes,
+                        memory = memory,
+                        grid = grid,
+                        menu = trackMenu,
+                        onMovieSelected = onMovieSelected,
+                        onShowSelected = onShowSelected,
+                        onAlbumSelected = onAlbumSelected,
+                        onMusicianSelected = onMusicianSelected,
+                        onSeeAll = { kind ->
+                            // The pressed card disposes next frame and focus would fall to the
+                            // nav rail; park it on the strip (selecting nothing) until results
+                            // land.
+                            focusOwnership.selectedTab.requestFocusSafely()
+                            landOnResults()
+                            actions.onPressTab(kind.tab)
+                        },
+                        onPlayTrack = actions.onPlayTrack,
+                        onToggleLike = actions.onToggleLike,
                     )
-                    when (tab) {
-                        SearchTab.All -> SearchAllResults(
-                            sections = state.all.shownSections(),
-                            likes = likes,
-                            memory = memory,
-                            focusOwnership = focusOwnership,
-                            contentInset = contentInset,
-                            contentStartRequester = contentStartRequester,
-                            navigationRequester = navigationRequester,
-                            returnRequester = returnRequester,
-                            menuReturnRequester = trackMenu.returnRequester,
-                            menuOpenFor = trackMenu.openFor,
-                            tabRowRequester = tabRowRequester,
-                            screenReader = spokenAccessibilityEnabled,
-                            onMovieSelected = onMovieSelected,
-                            onShowSelected = onShowSelected,
-                            onAlbumSelected = onAlbumSelected,
-                            onMusicianSelected = onMusicianSelected,
-                            onSeeAll = { kind ->
-                                // The pressed card disposes next frame and focus would fall to the
-                                // nav rail; park it on the strip (selecting nothing) until results
-                                // land.
-                                tabRowRequester.requestFocusSafely()
-                                landOnResults()
-                                actions.onPressTab(kind.tab)
-                            },
-                            onPlayTrack = actions.onPlayTrack,
-                            onToggleLike = actions.onToggleLike,
-                            onOpenMore = trackMenu::open,
-                        )
 
-                        SearchTab.Movies -> SearchPosterGrid(
-                            tab = tab,
-                            paged = state.movies,
-                            memory = memory,
-                            wiring = grid,
-                            onItemSelected = onMovieSelected,
-                        )
+                    SearchTab.Movies -> SearchGrid(state.movies, LibraryKind.Movies.cards, onMovieSelected)
+                    SearchTab.Shows -> SearchGrid(state.shows, LibraryKind.Shows.cards, onShowSelected)
+                    SearchTab.Albums -> SearchGrid(state.albums, albumCards, onAlbumSelected)
+                    SearchTab.Musicians -> SearchGrid(state.musicians, musicianCards, onMusicianSelected)
 
-                        SearchTab.Shows -> SearchPosterGrid(
-                            tab = tab,
-                            paged = state.shows,
-                            memory = memory,
-                            wiring = grid,
-                            onItemSelected = onShowSelected,
-                        )
-
-                        SearchTab.Albums -> SearchGrid(
-                            tab = tab,
-                            paged = state.albums,
-                            memory = memory,
-                            wiring = grid,
-                            itemId = { it.id },
-                        ) { album, modifier ->
-                            AlbumCard(
-                                album = album,
-                                onClick = { onAlbumSelected(album.id) },
-                                width = Dp.Unspecified,
-                                modifier = modifier,
-                            )
-                        }
-
-                        SearchTab.Musicians -> SearchGrid(
-                            tab = tab,
-                            paged = state.musicians,
-                            memory = memory,
-                            wiring = grid,
-                            itemId = { it.id },
-                        ) { musician, modifier ->
-                            MusicianCard(
-                                musician = musician,
-                                onClick = { onMusicianSelected(musician.id) },
-                                width = Dp.Unspecified,
-                                modifier = modifier,
-                            )
-                        }
-
-                        SearchTab.Tracks -> TracksList(
-                            entries = state.tracks.loadedItems().orEmpty(),
-                            likes = likes,
-                            paged = state.tracks,
-                            refreshing = false,
-                            listState = memory.tracksListState,
-                            contentInset = contentInset,
-                            contentStartRequester = contentStartRequester,
-                            navigationRequester = navigationRequester,
-                            returnRequester = returnRequester,
-                            firstItemRequester = firstItemRequester,
-                            menuReturnRequester = trackMenu.returnRequester,
-                            menuOpenFor = trackMenu.openFor,
-                            upRequester = tabRowRequester,
-                            lastFocusedTrack = memory.lastFocusedTrack,
-                            onTrackFocused = { memory.lastFocusedTrack = it },
-                            focusOwnership = focusOwnership,
-                            onLoadMore = actions.onLoadMore,
-                            onRetryAppend = actions.onRetryAppend,
-                            onPlayTrack = actions.onPlayTrack,
-                            onToggleLike = actions.onToggleLike,
-                            onOpenMore = trackMenu::open,
-                        )
-                    }
+                    SearchTab.Tracks -> grid.TracksList(
+                        likes = likes,
+                        paged = state.tracks,
+                        listState = memory.tracksListState,
+                        menu = trackMenu,
+                        lastFocusedTrack = memory.lastFocusedTrack,
+                        onTrackFocused = { memory.lastFocusedTrack = it },
+                        onPlayTrack = actions.onPlayTrack,
+                        onToggleLike = actions.onToggleLike,
+                    )
                 }
             }
         }
@@ -461,77 +395,12 @@ fun SearchScreen(
 }
 
 @Composable
-private fun SearchPosterGrid(
-    tab: SearchTab,
-    paged: PagedState<PosterItem>,
-    memory: SearchPaneMemory,
-    wiring: PaneGridWiring,
-    onItemSelected: (Long) -> Unit,
-) {
-    val kind = requireNotNull(tab.kind)
-    SearchGrid(tab = tab, paged = paged, memory = memory, wiring = wiring, itemId = { it.id }) { item, modifier ->
-        PosterItemCard(
-            item = item,
-            onClick = { onItemSelected(item.id) },
-            width = Dp.Unspecified,
-            fallbackIcon = kind.icon,
-            modifier = modifier,
-        )
-    }
-}
-
-@Composable
-private fun <T> SearchGrid(
-    tab: SearchTab,
-    paged: PagedState<T>,
-    memory: SearchPaneMemory,
-    wiring: PaneGridWiring,
-    itemId: (T) -> Long,
-    card: @Composable (item: T, modifier: Modifier) -> Unit,
-) {
-    val kind = requireNotNull(tab.kind)
-    PaneGrid(
-        items = paged.loadedItems().orEmpty(),
-        itemId = itemId,
-        testTag = "search_${kind.key}_grid",
-        cardTag = { cardTag(kind, itemId(it)) },
-        paged = paged,
-        refreshing = false,
-        columns = IglooTheme.layout.gridColumns,
-        gridState = memory.gridState(tab),
-        screenReader = wiring.screenReader,
-        contentInset = wiring.contentInset,
-        contentStartRequester = wiring.contentStartRequester,
-        navigationRequester = wiring.navigationRequester,
-        returnRequester = wiring.returnRequester,
-        firstItemRequester = wiring.firstItemRequester,
-        upRequester = wiring.upRequester,
-        lastFocusedId = memory.lastFocusedIds[tab],
-        onItemFocused = { memory.lastFocusedIds[tab] = it },
-        focusOwnership = wiring.focusOwnership,
-        onLoadMore = wiring.onLoadMore,
-        onRetryAppend = wiring.onRetryAppend,
-        retryLabel = "Retry loading more ${kind.noun(2)}",
-        cardAspect = kind.cardAspect(),
-        artworkRadius = kind.artworkRadius(),
-        card = card,
-    )
-}
-
-@Composable
 private fun SearchAllResults(
     sections: List<SearchSectionUi>,
     likes: TrackLikesUiState,
     memory: SearchPaneMemory,
-    focusOwnership: PaneFocusOwnership,
-    contentInset: PaddingValues,
-    contentStartRequester: FocusRequester,
-    navigationRequester: FocusRequester,
-    returnRequester: FocusRequester,
-    menuReturnRequester: FocusRequester,
-    menuOpenFor: Long?,
-    tabRowRequester: FocusRequester,
-    screenReader: Boolean,
+    grid: PaneGridWiring,
+    menu: TrackMenuState,
     onMovieSelected: (Long) -> Unit,
     onShowSelected: (Long) -> Unit,
     onAlbumSelected: (Long) -> Unit,
@@ -539,7 +408,6 @@ private fun SearchAllResults(
     onSeeAll: (SearchKind) -> Unit,
     onPlayTrack: (Long) -> Unit,
     onToggleLike: (Long) -> Unit,
-    onOpenMore: (TrackRowUi, Rect) -> Unit,
 ) {
     val order = sections.map { it.kind }
     val firstKind = order.first()
@@ -547,10 +415,10 @@ private fun SearchAllResults(
     val returnKind = memory.lastFocusedSection?.takeIf { it in order } ?: firstKind
     val sectionColumn = rememberAnnouncedSectionColumn(
         scrollState = memory.allScrollState,
-        screenReader = screenReader,
+        screenReader = grid.screenReader,
         order = order,
         requesterFor = { column, key ->
-            if (key == firstKind) contentStartRequester else column.section(key).entry
+            if (key == firstKind) grid.contentStartRequester else column.section(key).entry
         },
     )
 
@@ -567,84 +435,46 @@ private fun SearchAllResults(
             val tools = sectionColumn.section(kind)
             val isFirst = index == 0
             val isLast = index == sections.lastIndex
-            val entryRequester = if (isFirst) contentStartRequester else tools.entry
-            val returnHere = returnRequester.takeIf { kind == returnKind }
+            val entryRequester = if (isFirst) grid.contentStartRequester else tools.entry
+            val returnHere = grid.returnRequester.takeIf { kind == returnKind }
             // A key per section, so a new search replacing the view under a focused card is a
             // hand-off the coordinator makes, not focus dropped on the floor.
             val sectionKey = "search_section_${kind.key}"
             val sectionModifier = Modifier
                 .announcedSection(tools)
-                .onFocusChanged { focusOwnership.onChromeFocusChanged(sectionKey, it.hasFocus) }
+                .onFocusChanged { grid.focusOwnership.onChromeFocusChanged(sectionKey, it.hasFocus) }
                 .testTag(sectionKey)
-            val railUp = tabRowRequester.takeIf { isFirst }
+            val railUp = grid.upRequester.takeIf { isFirst }
             val railDown = FocusRequester.Cancel.takeIf { isLast }
             val rail = SearchRailWiring(
                 section = section,
-                contentInset = contentInset,
+                contentInset = grid.contentInset,
                 entryRequester = entryRequester,
-                navigationRequester = navigationRequester,
+                navigationRequester = grid.navigationRequester,
                 returnRequester = returnHere,
                 upRequester = railUp,
                 downRequester = railDown,
                 memory = memory,
-                screenReader = screenReader,
+                screenReader = grid.screenReader,
                 onSeeAll = onSeeAll,
                 modifier = sectionModifier,
             )
             when (section) {
-                is SearchSectionUi.Movies -> SearchRail(rail, section.items, { it.id }) { movie, itemModifier, aspect ->
-                    PosterItemCard(
-                        item = movie,
-                        onClick = { onMovieSelected(movie.id) },
-                        aspect = aspect,
-                        modifier = itemModifier.testTag(cardTag(kind, movie.id)),
-                    )
-                }
-
-                is SearchSectionUi.Shows -> SearchRail(rail, section.items, { it.id }) { show, itemModifier, aspect ->
-                    PosterItemCard(
-                        item = show,
-                        onClick = { onShowSelected(show.id) },
-                        aspect = aspect,
-                        fallbackIcon = IglooIcons.TvShows,
-                        modifier = itemModifier.testTag(cardTag(kind, show.id)),
-                    )
-                }
-
-                is SearchSectionUi.Albums -> SearchRail(rail, section.items, { it.id }) { album, itemModifier, aspect ->
-                    AlbumCard(
-                        album = album,
-                        onClick = { onAlbumSelected(album.id) },
-                        aspect = aspect,
-                        modifier = itemModifier.testTag(cardTag(kind, album.id)),
-                    )
-                }
-
-                is SearchSectionUi.Musicians -> SearchRail(rail, section.items, { it.id }) { musician, itemModifier, _ ->
-                    MusicianCard(
-                        musician = musician,
-                        onClick = { onMusicianSelected(musician.id) },
-                        modifier = itemModifier.testTag(cardTag(kind, musician.id)),
-                    )
-                }
-
+                is SearchSectionUi.Movies ->
+                    SearchRail(rail, section.items, LibraryKind.Movies.cards, onMovieSelected)
+                is SearchSectionUi.Shows ->
+                    SearchRail(rail, section.items, LibraryKind.Shows.cards, onShowSelected)
+                is SearchSectionUi.Albums ->
+                    SearchRail(rail, section.items, albumCards, onAlbumSelected)
+                is SearchSectionUi.Musicians ->
+                    SearchRail(rail, section.items, musicianCards, onMusicianSelected)
                 is SearchSectionUi.Tracks -> SearchTracksSection(
                     section = section,
                     likes = likes,
-                    memory = memory,
-                    contentInset = contentInset,
-                    entryRequester = entryRequester,
-                    navigationRequester = navigationRequester,
-                    returnRequester = returnHere,
-                    menuReturnRequester = menuReturnRequester,
-                    menuOpenFor = menuOpenFor,
-                    upRequester = railUp,
-                    pinDown = isLast,
-                    onSeeAll = { onSeeAll(SearchKind.Tracks) },
+                    wiring = rail,
+                    menu = menu,
                     onPlayTrack = onPlayTrack,
                     onToggleLike = onToggleLike,
-                    onOpenMore = onOpenMore,
-                    modifier = sectionModifier,
                 )
             }
         }
@@ -670,14 +500,14 @@ private class SearchRailWiring(
 private fun <T> SearchRail(
     wiring: SearchRailWiring,
     items: List<T>,
-    itemKey: (T) -> Long,
-    card: @Composable (item: T, itemModifier: Modifier, cardAspect: Float) -> Unit,
+    cards: MediaCards<T>,
+    onSelected: (Long) -> Unit,
 ) {
     val section = wiring.section
     val kind = section.kind
     val memory = wiring.memory
     val entries = remember(items, section.hasMore) {
-        railEntries(items, itemKey, seeAll = section.hasMore)
+        railEntries(items, cards.id, seeAll = section.hasMore)
     }
     IglooMediaRail(
         title = sectionTitle(kind, section.total),
@@ -700,7 +530,7 @@ private fun <T> SearchRail(
         cardAspect = kind.cardAspect(),
     ) { entry, itemModifier, cardAspect ->
         when (entry) {
-            is RailEntry.Item -> card(entry.item, itemModifier, cardAspect)
+            is RailEntry.Item -> cards.Card(entry.item, onSelected, itemModifier)
             RailEntry.SeeAll -> SeeAllCard(
                 subtitle = "${formatCount(section.total)} ${kind.noun(section.total)}",
                 label = seeAllLabel(kind, section.total),
@@ -720,21 +550,13 @@ private fun <T> SearchRail(
 private fun SearchTracksSection(
     section: SearchSectionUi.Tracks,
     likes: TrackLikesUiState,
-    memory: SearchPaneMemory,
-    contentInset: PaddingValues,
-    entryRequester: FocusRequester,
-    navigationRequester: FocusRequester,
-    returnRequester: FocusRequester?,
-    menuReturnRequester: FocusRequester,
-    menuOpenFor: Long?,
-    upRequester: FocusRequester?,
-    pinDown: Boolean,
-    onSeeAll: () -> Unit,
+    wiring: SearchRailWiring,
+    menu: TrackMenuState,
     onPlayTrack: (Long) -> Unit,
     onToggleLike: (Long) -> Unit,
-    onOpenMore: (TrackRowUi, Rect) -> Unit,
-    modifier: Modifier,
 ) {
+    val memory = wiring.memory
+    val menuOpenFor = menu.openFor
     val rows = section.rows
     val requesters = remember(rows) { rows.map { TrackRowRequesters() } }
     val seeAllRequester = remember { FocusRequester() }
@@ -743,16 +565,12 @@ private fun SearchTracksSection(
     val entryId = remembered?.id?.takeIf { it in trackIds } ?: trackIds.first()
     val entryColumn = remembered?.column?.takeIf { remembered.id == entryId } ?: TrackRowColumn.Play
     val lastIndex = rows.lastIndex
-    val floor = when {
-        section.hasMore -> seeAllRequester
-        pinDown -> FocusRequester.Cancel
-        else -> null
-    }
+    val floor = if (section.hasMore) seeAllRequester else wiring.downRequester
 
     Column(
-        modifier = modifier
+        modifier = wiring.modifier
             .fillMaxWidth()
-            .padding(contentInset),
+            .padding(wiring.contentInset),
         verticalArrangement = Arrangement.spacedBy(IglooTheme.spacing.sm),
     ) {
         SectionHeading(sectionTitle(SearchKind.Tracks, section.total))
@@ -761,19 +579,19 @@ private fun SearchTracksSection(
             // Every requester the riders name is a key: the return requester comes and goes with
             // the section focus last rested in, and a stale capture would attach it to no node.
             val focus = remember(
-                requesters, index, isEntry, entryColumn, menuOpenFor, upRequester, floor,
-                entryRequester, returnRequester, navigationRequester, menuReturnRequester,
+                requesters, index, isEntry, entryColumn, menuOpenFor, wiring.upRequester, floor,
+                wiring.entryRequester, wiring.returnRequester, wiring.navigationRequester, menu.returnRequester,
             ) {
                 TrackRowFocus(
                     requesters = requesters[index],
-                    up = { column -> requesters.getOrNull(index - 1)?.get(column) ?: upRequester },
+                    up = { column -> requesters.getOrNull(index - 1)?.get(column) ?: wiring.upRequester },
                     down = { column -> requesters.getOrNull(index + 1)?.get(column) ?: floor },
-                    left = navigationRequester,
+                    left = wiring.navigationRequester,
                     riders = { column ->
                         listOfNotNull(
-                            entryRequester.takeIf { isEntry && column == TrackRowColumn.Play },
-                            returnRequester?.takeIf { isEntry && column == entryColumn },
-                            menuReturnRequester.takeIf { menuOpenFor == track.id && column == TrackRowColumn.More },
+                            wiring.entryRequester.takeIf { isEntry && column == TrackRowColumn.Play },
+                            wiring.returnRequester?.takeIf { isEntry && column == entryColumn },
+                            menu.returnRequester.takeIf { menuOpenFor == track.id && column == TrackRowColumn.More },
                         )
                     },
                 )
@@ -785,7 +603,7 @@ private fun SearchTracksSection(
                 focus = focus,
                 onPlay = { onPlayTrack(track.id) },
                 onToggleLike = { onToggleLike(track.id) },
-                onOpenMore = { bounds -> onOpenMore(track, bounds) },
+                onOpenMore = { bounds -> menu.open(track, bounds) },
                 onColumnFocused = { column ->
                     memory.lastFocusedAllTrack = TrackFocusMemory(track.id, column)
                     memory.lastFocusedSection = SearchKind.Tracks
@@ -795,29 +613,20 @@ private fun SearchTracksSection(
         if (section.hasMore) {
             IglooButton(
                 text = seeAllLabel(SearchKind.Tracks, section.total),
-                onClick = onSeeAll,
+                onClick = { wiring.onSeeAll(SearchKind.Tracks) },
                 variant = IglooButtonVariant.Ghost,
                 modifier = Modifier
                     .testTag("search_see_all_tracks")
                     .focusRequester(seeAllRequester)
                     .focusProperties {
-                        left = navigationRequester
+                        left = wiring.navigationRequester
                         right = FocusRequester.Cancel
                         up = requesters[lastIndex].play
-                        if (pinDown) down = FocusRequester.Cancel
+                        wiring.downRequester?.let { down = it }
                     },
             )
         }
     }
-}
-
-/** The home panes' own tags, so a result card is addressed exactly as it is there. */
-private fun cardTag(kind: SearchKind, id: Long): String = when (kind) {
-    SearchKind.Movies -> "poster_card_$id"
-    SearchKind.Shows -> "show_card_$id"
-    SearchKind.Albums -> "album_card_$id"
-    SearchKind.Musicians -> "musician_card_$id"
-    SearchKind.Tracks -> "track_$id"
 }
 
 @Composable

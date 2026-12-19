@@ -13,45 +13,35 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.platform.testTag
 import com.igloo.blindpenguincoder.core.design.IglooTheme
-import com.igloo.blindpenguincoder.core.ui.AnnouncedSection
 import com.igloo.blindpenguincoder.core.ui.IglooIcons
 import com.igloo.blindpenguincoder.core.ui.IglooNotice
-import com.igloo.blindpenguincoder.core.ui.IglooRailState
 import com.igloo.blindpenguincoder.core.ui.SectionHeading
-import com.igloo.blindpenguincoder.core.ui.announcedSection
 import com.igloo.blindpenguincoder.core.ui.insetHorizontally
 import com.igloo.blindpenguincoder.feature.shared.ChipSpec
 import com.igloo.blindpenguincoder.feature.shared.DetailsRailSection
 import com.igloo.blindpenguincoder.feature.shared.SelectableChipRow
+import com.igloo.blindpenguincoder.feature.shared.VideoFocus
+import com.igloo.blindpenguincoder.feature.shared.VideoSection
 
-// §11.4.3. The rail is keyed by season and by [landing], so a rebuild finds the landed card as its
+// §11.4.3. The rail is keyed by season and by the landing, so a rebuild finds the landed card as its
 // entry even when it had scrolled off.
 @Composable
 internal fun ShowSeasonsSection(
     seasons: List<SeasonUi>,
-    selectedSeason: Long?,
-    episodes: IglooRailState<EpisodeUi>,
+    state: ShowDetailsUiState,
     contentInset: PaddingValues,
     screenReader: Boolean,
-    chipsRequester: FocusRequester,
-    chipsUpRequester: FocusRequester?,
-    chipsDownRequester: FocusRequester?,
-    episodesRequester: FocusRequester,
-    episodesUpRequester: FocusRequester?,
-    episodesDownRequester: FocusRequester?,
+    focus: VideoFocus,
     episodesReturnRequester: FocusRequester,
-    chipsSection: AnnouncedSection,
-    episodesSection: AnnouncedSection,
     onEpisodesFocusChanged: (Boolean) -> Unit,
     onPressSeason: (Long) -> Unit,
     onRetrySeason: () -> Unit,
     onPlayEpisode: (Long) -> Unit,
     onOpenEpisodeMenu: (EpisodeUi, Rect) -> Unit,
     onSetEpisodeWatched: (episodeId: Long, watched: Boolean) -> Unit,
-    landing: EpisodeLanding? = null,
-    watchedNotice: String? = null,
 ) {
     if (seasons.size >= 2) {
+        val chipFocus = focus[VideoSection.Seasons]
         val chips = remember(seasons) {
             seasons.map { season ->
                 ChipSpec(
@@ -64,16 +54,16 @@ internal fun ShowSeasonsSection(
             }
         }
         Column(
-            modifier = Modifier.announcedSection(chipsSection),
+            modifier = chipFocus.modifier,
             verticalArrangement = Arrangement.spacedBy(IglooTheme.spacing.sm),
         ) {
             SectionHeading("Seasons", Modifier.insetHorizontally(contentInset))
             SelectableChipRow(
                 chips = chips,
-                selectedKey = selectedSeason,
-                anchorRequester = chipsRequester,
-                upRequester = chipsUpRequester ?: Cancel,
-                downRequester = chipsDownRequester ?: Cancel,
+                selectedKey = state.selectedSeason,
+                anchorRequester = chipFocus.entry,
+                upRequester = chipFocus.up ?: Cancel,
+                downRequester = chipFocus.down ?: Cancel,
                 leftRequester = Cancel,
                 contentInset = contentInset,
                 rowTag = "show_season_row",
@@ -82,21 +72,17 @@ internal fun ShowSeasonsSection(
         }
     }
 
-    val season = seasons.firstOrNull { it.number == selectedSeason } ?: return
-    key(season.number, landing) {
+    val season = seasons.firstOrNull { it.number == state.selectedSeason } ?: return
+    key(season.number, state.landing) {
         DetailsRailSection(
             title = season.label,
-            state = episodes,
+            state = state.episodes,
             itemKey = { it.id },
             contentInset = contentInset,
-            entryRequester = episodesRequester,
-            upRequester = episodesUpRequester,
-            downRequester = episodesDownRequester,
+            focus = focus[VideoSection.Episodes],
             returnRequester = episodesReturnRequester,
-            initialFocusedId = landing?.episodeId,
-            modifier = Modifier
-                .announcedSection(episodesSection)
-                .onFocusChanged { onEpisodesFocusChanged(it.hasFocus) },
+            initialFocusedId = state.landing?.episodeId,
+            modifier = Modifier.onFocusChanged { onEpisodesFocusChanged(it.hasFocus) },
             cardAspect = IglooTheme.layout.wideAspect,
             cardWidth = IglooTheme.layout.wideCardWidth,
             screenReader = screenReader,
@@ -115,9 +101,9 @@ internal fun ShowSeasonsSection(
             )
         }
     }
-    if (watchedNotice != null) {
+    if (state.watchedNotice != null) {
         IglooNotice(
-            text = watchedNotice,
+            text = state.watchedNotice,
             modifier = Modifier
                 .insetHorizontally(contentInset)
                 .testTag("episode_watched_notice"),

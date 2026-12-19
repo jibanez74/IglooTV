@@ -37,8 +37,8 @@ import com.igloo.blindpenguincoder.feature.auth.ProfilePickerScreen
 import com.igloo.blindpenguincoder.feature.auth.ProfilePickerViewModel
 import com.igloo.blindpenguincoder.feature.auth.QuickConnectViewModel
 import com.igloo.blindpenguincoder.feature.auth.ServerSetupScreen
-import com.igloo.blindpenguincoder.feature.auth.SignInScreen
 import com.igloo.blindpenguincoder.feature.auth.ServerSetupViewModel
+import com.igloo.blindpenguincoder.feature.auth.SignInScreen
 import com.igloo.blindpenguincoder.feature.auth.WelcomeScreen
 import com.igloo.blindpenguincoder.feature.boot.SplashScreen
 import com.igloo.blindpenguincoder.feature.home.HomeViewModel
@@ -51,10 +51,6 @@ import com.igloo.blindpenguincoder.feature.movies.MovieDetailsViewModel
 import com.igloo.blindpenguincoder.feature.movies.TheaterMovieDetailsViewModel
 import com.igloo.blindpenguincoder.feature.movies.movieLibrarySource
 import com.igloo.blindpenguincoder.feature.music.AlbumDetailsViewModel
-import com.igloo.blindpenguincoder.feature.shared.DetailsState
-import com.igloo.blindpenguincoder.feature.shows.ShowDetailsActions
-import com.igloo.blindpenguincoder.feature.shows.EpisodePlayPreparer
-import com.igloo.blindpenguincoder.feature.shows.ShowDetailsViewModel
 import com.igloo.blindpenguincoder.feature.music.MusicViewModel
 import com.igloo.blindpenguincoder.feature.music.MusicianDetailsViewModel
 import com.igloo.blindpenguincoder.feature.music.TrackLikesViewModel
@@ -62,18 +58,22 @@ import com.igloo.blindpenguincoder.feature.music.actions
 import com.igloo.blindpenguincoder.feature.player.VideoPlayerViewModel
 import com.igloo.blindpenguincoder.feature.search.SearchViewModel
 import com.igloo.blindpenguincoder.feature.search.actions
+import com.igloo.blindpenguincoder.feature.shared.DetailsState
+import com.igloo.blindpenguincoder.feature.shows.EpisodePlayPreparer
+import com.igloo.blindpenguincoder.feature.shows.ShowDetailsActions
+import com.igloo.blindpenguincoder.feature.shows.ShowDetailsViewModel
 import com.igloo.blindpenguincoder.feature.shows.showLibrarySource
 import com.igloo.blindpenguincoder.feature.watchrooms.WATCH_TOGETHER_UNAVAILABLE_NOTICE
 import com.igloo.blindpenguincoder.feature.watchrooms.WatchRoomViewModel
 import com.igloo.blindpenguincoder.feature.watchrooms.WatchRoomsViewModel
 import com.igloo.blindpenguincoder.feature.watchrooms.WatchTogetherViewModel
 import com.igloo.blindpenguincoder.feature.watchrooms.actions
+import com.igloo.blindpenguincoder.playback.media3.ExoMusicPlayerEngine
+import com.igloo.blindpenguincoder.playback.media3.ExoVideoPlayerEngine
 import com.igloo.blindpenguincoder.playback.media3.VideoPlaybackServices
 import com.igloo.blindpenguincoder.playback.media3.deviceCanDecodeVideoMime
 import com.igloo.blindpenguincoder.playback.media3.deviceCanPlayAudioMime
 import com.igloo.blindpenguincoder.playback.media3.deviceHlsVideoCodecs
-import com.igloo.blindpenguincoder.playback.media3.ExoMusicPlayerEngine
-import com.igloo.blindpenguincoder.playback.media3.ExoVideoPlayerEngine
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -185,7 +185,6 @@ fun IglooRoot(container: IglooAppContainer) {
                     val signOutViewModel = viewModel(key = "sign-out") {
                         SignOutViewModel(sessionManager)
                     }
-                    val signOut by signOutViewModel.uiState.collectAsStateWithLifecycle()
                     val appContext = LocalContext.current.applicationContext
                     val canPlayAudioMime: (String, Int?) -> Boolean = { mimeType, channels ->
                         deviceCanPlayAudioMime(appContext, mimeType, channels)
@@ -341,31 +340,22 @@ fun IglooRoot(container: IglooAppContainer) {
                         refreshOnStart.forEach { it() }
                         onStopOrDispose { }
                     }
-                    val home by homeViewModel.uiState.collectAsStateWithLifecycle()
-                    val movies by moviesViewModel.uiState.collectAsStateWithLifecycle()
                     val moviesActions = remember(moviesViewModel) { moviesViewModel.actions() }
-                    val shows by showsViewModel.uiState.collectAsStateWithLifecycle()
                     val showsActions = remember(showsViewModel) { showsViewModel.actions() }
-                    val music by musicViewModel.uiState.collectAsStateWithLifecycle()
                     val musicActions = remember(musicViewModel, trackLikesViewModel) {
                         musicViewModel.actions(onToggleLike = trackLikesViewModel::toggle)
                     }
-                    val search by searchViewModel.uiState.collectAsStateWithLifecycle()
                     val searchActions = remember(searchViewModel, trackLikesViewModel) {
                         searchViewModel.actions(onToggleLike = trackLikesViewModel::toggle)
                     }
-                    val watchRooms by watchRoomsViewModel.uiState.collectAsStateWithLifecycle()
                     val watchRoomsActions = remember(watchRoomsViewModel) {
                         watchRoomsViewModel.actions()
                     }
-                    val watchRoom by watchRoomViewModel.uiState.collectAsStateWithLifecycle()
                     val watchRoomActions = remember(watchRoomViewModel) { watchRoomViewModel.actions() }
-                    val watchTogether by watchTogetherViewModel.uiState.collectAsStateWithLifecycle()
                     val watchTogetherActions = remember(watchTogetherViewModel) { watchTogetherViewModel.actions() }
                     val libraryDetails by detailsViewModel.uiState.collectAsStateWithLifecycle()
                     val theaterDetails by theaterDetailsViewModel.uiState
                         .collectAsStateWithLifecycle()
-                    val showDetails by showDetailsViewModel.uiState.collectAsStateWithLifecycle()
                     val showDetailsActions = remember(showDetailsViewModel) {
                         ShowDetailsActions(
                             onRetry = showDetailsViewModel::retry,
@@ -374,33 +364,29 @@ fun IglooRoot(container: IglooAppContainer) {
                             onSetEpisodeWatched = showDetailsViewModel::setEpisodeWatched,
                         )
                     }
-                    val albumDetails by albumDetailsViewModel.uiState
-                        .collectAsStateWithLifecycle()
-                    val musicianDetails by musicianDetailsViewModel.uiState.collectAsStateWithLifecycle()
-                    val trackLikes by trackLikesViewModel.uiState.collectAsStateWithLifecycle()
                     // Two view models because a library id and a TMDB id are both plain numbers.
                     val theaterOpen = theaterDetails.openMovieId != null
                     IglooApp(
                         user = state.user,
                         serverOrigin = state.serverAddress.origin,
-                        signOut = signOut,
-                        home = home,
-                        movies = movies,
+                        signOut = signOutViewModel.uiState.collectAsStateWithLifecycle().value,
+                        home = homeViewModel.uiState.collectAsStateWithLifecycle().value,
+                        movies = moviesViewModel.uiState.collectAsStateWithLifecycle().value,
                         moviesActions = moviesActions,
-                        shows = shows,
+                        shows = showsViewModel.uiState.collectAsStateWithLifecycle().value,
                         showsActions = showsActions,
-                        music = music,
+                        music = musicViewModel.uiState.collectAsStateWithLifecycle().value,
                         musicActions = musicActions,
-                        search = search,
+                        search = searchViewModel.uiState.collectAsStateWithLifecycle().value,
                         searchActions = searchActions,
-                        watchRooms = watchRooms,
+                        watchRooms = watchRoomsViewModel.uiState.collectAsStateWithLifecycle().value,
                         watchRoomsActions = watchRoomsActions,
-                        watchRoom = watchRoom,
+                        watchRoom = watchRoomViewModel.uiState.collectAsStateWithLifecycle().value,
                         watchRoomActions = watchRoomActions,
                         onRoomSelected = watchRoomViewModel::open,
                         onLeaveRoom = watchRoomViewModel::leave,
                         roomPlayRequests = watchRoomViewModel.playRequests,
-                        watchTogether = watchTogether,
+                        watchTogether = watchTogetherViewModel.uiState.collectAsStateWithLifecycle().value,
                         watchTogetherActions = watchTogetherActions,
                         onOpenWatchTogether = {
                             val movie = (libraryDetails.details as? DetailsState.Loaded)?.value
@@ -467,12 +453,12 @@ fun IglooRoot(container: IglooAppContainer) {
                         },
                         musicQueueFetcher = container.musicRepository,
                         musicPlayRequests = musicViewModel.playRequests,
-                        albumDetails = albumDetails,
+                        albumDetails = albumDetailsViewModel.uiState.collectAsStateWithLifecycle().value,
                         onRetryAlbumDetails = albumDetailsViewModel::retry,
-                        musicianDetails = musicianDetails,
+                        musicianDetails = musicianDetailsViewModel.uiState.collectAsStateWithLifecycle().value,
                         onRetryMusicianDetails = musicianDetailsViewModel::retry,
                         onMusicianSelected = openDetails(musicianDetailsViewModel::open),
-                        trackLikes = trackLikes,
+                        trackLikes = trackLikesViewModel.uiState.collectAsStateWithLifecycle().value,
                         onToggleTrackLike = trackLikesViewModel::toggle,
                         onRetryRail = homeViewModel::retry,
                         homePlayRequests = homeViewModel.playRequests,
@@ -480,7 +466,7 @@ fun IglooRoot(container: IglooAppContainer) {
                         onMovieSelected = openDetails(detailsViewModel::open),
                         onTheaterMovieSelected = openDetails(theaterDetailsViewModel::open),
                         onAlbumSelected = openDetails(albumDetailsViewModel::open),
-                        showDetails = showDetails,
+                        showDetails = showDetailsViewModel.uiState.collectAsStateWithLifecycle().value,
                         showDetailsActions = showDetailsActions,
                         onShowSelected = openDetails(showDetailsViewModel::open),
                         showPlayRequests = showDetailsViewModel.playRequests,

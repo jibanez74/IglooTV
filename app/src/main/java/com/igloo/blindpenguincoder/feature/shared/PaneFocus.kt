@@ -23,6 +23,10 @@ interface PaneContent {
  * disposing and the focus system's own answer is already stale.
  */
 class PaneFocusOwnership(private val tabKeys: Set<String>) {
+    internal val firstItem = FocusRequester()
+    internal val cardless = FocusRequester()
+    internal val selectedTab = FocusRequester()
+
     var focusedItemId: Long? = null
     var cardlessFocused: Boolean = false
     private var focusedChromeKey: String? = null

@@ -5,15 +5,18 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.test.requestFocus
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.igloo.blindpenguincoder.AnimationScaleRule
 import com.igloo.blindpenguincoder.TestIglooApp
+import com.igloo.blindpenguincoder.core.design.IglooTheme
 import com.igloo.blindpenguincoder.core.navigation.IglooDestination
 import com.igloo.blindpenguincoder.core.ui.IglooRailState
 import com.igloo.blindpenguincoder.feature.library.LibraryActions
@@ -199,6 +202,24 @@ class ShowsGridBehaviorTest {
 
         composeRule.onNodeWithTag("show_details").assertDoesNotExist()
         card(2).assertIsFocused()
+    }
+
+    @Test
+    fun recreationKeepsSeparateMovieAndShowCardsEvenWhenTheirIdsOverlap() {
+        val restoration = StateRestorationTester(composeRule)
+        restoration.setContent { IglooTheme { TestIglooApp() } }
+        composeRule.openDestination(IglooDestination.Movies)
+        val movie = composeRule.onNodeWithTag("poster_card_2")
+        movie.requestFocus()
+        movie.assertIsFocused()
+        composeRule.openDestination(IglooDestination.TvShows)
+        card(3).requestFocus()
+        card(3).assertIsFocused()
+
+        restoration.emulateSavedInstanceStateRestore()
+        card(3).assertIsFocused()
+        composeRule.openDestination(IglooDestination.Movies)
+        movie.assertIsFocused()
     }
 
     @Test

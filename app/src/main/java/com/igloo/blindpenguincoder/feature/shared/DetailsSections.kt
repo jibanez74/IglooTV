@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -42,10 +43,8 @@ import com.igloo.blindpenguincoder.core.ui.rememberSpokenAccessibilityEnabled
 internal fun OverviewSection(
     overview: String?,
     readingStop: Boolean,
-    requester: FocusRequester,
-    upRequester: FocusRequester?,
-    downRequester: FocusRequester?,
-    modifier: Modifier = Modifier,
+    focus: SectionFocus,
+    contentInset: PaddingValues,
 ) {
     val colors = IglooTheme.colors
     // Rendered even with nothing to say (web parity).
@@ -53,11 +52,11 @@ internal fun OverviewSection(
     ReadingStopColumn(
         enabled = readingStop,
         tag = "details_overview_stop",
-        requester = requester,
-        upRequester = upRequester,
-        downRequester = downRequester,
+        requester = focus.entry,
+        upRequester = focus.up,
+        downRequester = focus.down,
         description = "Overview. $text",
-        modifier = modifier,
+        modifier = focus.modifier.padding(contentInset),
     ) {
         SectionHeading("Overview")
         FadeClampedText(
@@ -115,20 +114,18 @@ internal fun FadeClampedText(
 internal fun KeyCrewSection(
     crew: List<CrewEntry>,
     readingStop: Boolean,
-    requester: FocusRequester,
-    upRequester: FocusRequester?,
-    downRequester: FocusRequester?,
-    modifier: Modifier = Modifier,
+    focus: SectionFocus,
+    contentInset: PaddingValues,
 ) {
     val colors = IglooTheme.colors
     ReadingStopColumn(
         enabled = readingStop,
         tag = "details_key_crew_stop",
-        requester = requester,
-        upRequester = upRequester,
-        downRequester = downRequester,
+        requester = focus.entry,
+        upRequester = focus.up,
+        downRequester = focus.down,
         description = "Key Crew. " + crew.joinToString(". ") { "${it.job}: ${it.name}" },
-        modifier = modifier,
+        modifier = focus.modifier.padding(contentInset),
     ) {
         SectionHeading("Key Crew")
         crew.chunked(CREW_COLUMNS).forEach { rowEntries ->
@@ -174,9 +171,7 @@ internal fun <T> DetailsRailSection(
     state: IglooRailState<T>,
     itemKey: (T) -> Long,
     contentInset: PaddingValues,
-    entryRequester: FocusRequester,
-    upRequester: FocusRequester?,
-    downRequester: FocusRequester?,
+    focus: SectionFocus,
     modifier: Modifier = Modifier,
     returnRequester: FocusRequester? = null,
     cardAspect: Float = IglooTheme.layout.posterAspect,
@@ -199,13 +194,13 @@ internal fun <T> DetailsRailSection(
         title = title,
         state = state,
         itemKey = itemKey,
-        entryRequester = entryRequester,
+        entryRequester = focus.entry,
         leftFocusRequester = Cancel,
-        upFocusRequester = upRequester ?: Cancel,
-        downFocusRequester = downRequester ?: Cancel,
+        upFocusRequester = focus.up ?: Cancel,
+        downFocusRequester = focus.down ?: Cancel,
         lastFocusedKey = lastFocusedId,
         onItemFocused = { lastFocusedId = it },
-        modifier = modifier,
+        modifier = focus.modifier.then(modifier),
         contentInset = contentInset,
         loadingLabel = loadingLabel,
         emptyIcon = emptyIcon,
@@ -224,20 +219,14 @@ internal fun <T> DetailsRailSection(
 internal fun CastSection(
     cast: List<CastMemberUi>,
     contentInset: PaddingValues,
-    entryRequester: FocusRequester,
-    upRequester: FocusRequester?,
-    downRequester: FocusRequester?,
-    modifier: Modifier = Modifier,
+    focus: SectionFocus,
 ) {
     DetailsRailSection(
         title = "Cast",
         state = IglooRailState.Loaded(cast),
         itemKey = { it.id },
         contentInset = contentInset,
-        entryRequester = entryRequester,
-        upRequester = upRequester,
-        downRequester = downRequester,
-        modifier = modifier,
+        focus = focus,
     ) { member, itemModifier, aspect ->
         IglooPosterCard(
             title = member.name,
@@ -257,22 +246,16 @@ internal fun CastSection(
 internal fun ExtraVideosSection(
     videos: List<ExtraVideoUi>,
     contentInset: PaddingValues,
-    entryRequester: FocusRequester,
-    upRequester: FocusRequester?,
-    downRequester: FocusRequester?,
+    focus: SectionFocus,
     returnRequester: FocusRequester?,
     onPlayExtra: ((ExtraVideoUi) -> Unit)?,
-    modifier: Modifier = Modifier,
 ) {
     DetailsRailSection(
         title = "Extra Videos",
         state = IglooRailState.Loaded(videos),
         itemKey = { it.id },
         contentInset = contentInset,
-        entryRequester = entryRequester,
-        upRequester = upRequester,
-        downRequester = downRequester,
-        modifier = modifier,
+        focus = focus,
         returnRequester = returnRequester,
         cardAspect = IglooTheme.layout.wideAspect,
         cardWidth = IglooTheme.layout.wideCardWidth,
@@ -294,19 +277,18 @@ internal fun ExtraVideosSection(
 internal fun AboutSection(
     title: String,
     facts: List<FactUi>,
-    requester: FocusRequester,
-    upRequester: FocusRequester?,
-    modifier: Modifier = Modifier,
+    focus: SectionFocus,
+    contentInset: PaddingValues,
 ) {
     FactsSection(
         heading = "About $title",
         tag = "details_about",
         facts = facts,
         description = "About $title. " + facts.joinToString(". ") { "${it.label}: ${it.value}" },
-        requester = requester,
-        upRequester = upRequester,
+        requester = focus.entry,
+        upRequester = focus.up,
         valueMaxLines = 2,
-        modifier = modifier,
+        modifier = focus.modifier.padding(contentInset),
     )
 }
 

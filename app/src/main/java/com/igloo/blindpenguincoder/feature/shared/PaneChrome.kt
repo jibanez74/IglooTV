@@ -155,19 +155,15 @@ internal fun PaneRefreshButton(
 
 /** The header and the rows below are the strip's siblings, so both vertical edges are wired. */
 @Composable
-internal fun <T> PaneTabRow(
+internal fun <T> PaneGridWiring.PaneTabRow(
     tabs: List<T>,
     selected: T,
     presentation: (T) -> TabPresentation,
     testTag: String,
-    contentInset: PaddingValues,
-    tabRowRequester: FocusRequester,
-    navigationRequester: FocusRequester,
     upRequester: FocusRequester,
     downRequester: FocusRequester,
     onSelectTab: (T) -> Unit,
     onPressTab: (T) -> Unit,
-    onFocusChanged: (String, Boolean) -> Unit,
 ) {
     IglooTabRow(
         modifier = Modifier
@@ -184,8 +180,8 @@ internal fun <T> PaneTabRow(
                 semanticLabel = spec.semanticLabel,
                 actionLabel = "Show ${spec.semanticLabel.lowercase()}",
                 modifier = Modifier
-                    .withRequester(tabRowRequester.takeIf { tab == selected })
-                    .onFocusChanged { onFocusChanged(spec.key, it.isFocused) }
+                    .withRequester(focusOwnership.selectedTab.takeIf { tab == selected })
+                    .onFocusChanged { focusOwnership.onChromeFocusChanged(spec.key, it.isFocused) }
                     .focusProperties {
                         up = upRequester
                         down = downRequester
@@ -202,55 +198,40 @@ internal fun <T> PaneTabRow(
  * Carries every requester: an overlay can outlive its card, and a detached return requester
  * silently no-ops, so the overlay's disposal would drop focus into the navigation rail.
  */
-internal fun Modifier.paneCardlessAnchor(
-    contentStartRequester: FocusRequester,
-    returnRequester: FocusRequester,
-    cardlessHandoffRequester: FocusRequester,
-    navigationRequester: FocusRequester,
-    upRequester: FocusRequester,
-    focusOwnership: PaneFocusOwnership,
-): Modifier = this
-    .withRequester(contentStartRequester)
-    .withRequester(returnRequester)
-    .withRequester(cardlessHandoffRequester)
+internal fun Modifier.cardlessAnchor(grid: PaneGridWiring): Modifier = this
+    .withRequester(grid.contentStartRequester)
+    .withRequester(grid.returnRequester)
+    .withRequester(grid.focusOwnership.cardless)
     .focusProperties {
-        left = navigationRequester
-        up = upRequester
+        left = grid.navigationRequester
+        up = grid.upRequester
         right = FocusRequester.Cancel
     }
-    .onFocusChanged { focusOwnership.onCardlessFocusChanged(it.isFocused) }
+    .onFocusChanged { grid.focusOwnership.onCardlessFocusChanged(it.isFocused) }
 
-// The anchor's modifier, not this composable's; lint's naming rule is about the latter.
-@Suppress("ModifierParameter")
 @Composable
-internal fun PaneFirstPageError(
+internal fun PaneGridWiring.PaneFirstPageError(
     message: String,
     retryLabel: String,
     onRetry: () -> Unit,
-    anchorModifier: Modifier,
-    contentInset: PaddingValues,
 ) {
     IglooInlineError(
         message = message,
         actionText = "Retry",
         actionSemanticLabel = retryLabel,
         onAction = onRetry,
-        actionModifier = anchorModifier,
+        actionModifier = Modifier.cardlessAnchor(this),
         modifier = Modifier.padding(contentInset),
     )
 }
 
-// The anchor's modifier, not this composable's; lint's naming rule is about the latter.
-@Suppress("ModifierParameter")
 @Composable
-internal fun PaneEmpty(
+internal fun PaneGridWiring.PaneEmpty(
     icon: ImageVector,
     message: String,
-    anchorModifier: Modifier,
-    contentInset: PaddingValues,
 ) {
     IglooFocusableEmpty(
-        anchorModifier = anchorModifier,
+        anchorModifier = Modifier.cardlessAnchor(this),
         icon = icon,
         message = message,
         contentPadding = IglooTheme.spacing.lg,

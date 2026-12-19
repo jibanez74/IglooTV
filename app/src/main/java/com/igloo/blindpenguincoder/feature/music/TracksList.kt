@@ -10,57 +10,42 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.derivedStateOf
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.dp
 import com.igloo.blindpenguincoder.core.design.IglooTheme
-import com.igloo.blindpenguincoder.core.ui.IglooInlineError
 import com.igloo.blindpenguincoder.core.ui.IglooText
+import com.igloo.blindpenguincoder.feature.shared.AppendError
 import com.igloo.blindpenguincoder.feature.shared.AppendState
 import com.igloo.blindpenguincoder.feature.shared.PagedState
-import com.igloo.blindpenguincoder.feature.shared.PaneFocusOwnership
+import com.igloo.blindpenguincoder.feature.shared.PaneGridWiring
+import com.igloo.blindpenguincoder.feature.shared.Prefetch
+import com.igloo.blindpenguincoder.feature.shared.TrackMenuState
 import com.igloo.blindpenguincoder.feature.shared.TrackRow
 import com.igloo.blindpenguincoder.feature.shared.TrackRowColumn
 import com.igloo.blindpenguincoder.feature.shared.TrackRowFocus
 import com.igloo.blindpenguincoder.feature.shared.TrackRowRequesters
 import com.igloo.blindpenguincoder.feature.shared.TrackRowSkeleton
-import com.igloo.blindpenguincoder.feature.shared.TrackRowUi
 import com.igloo.blindpenguincoder.feature.shared.asScrollPadding
+import com.igloo.blindpenguincoder.feature.shared.loadedItems
 
 @Composable
-internal fun TracksList(
-    entries: List<TracksEntry>,
+internal fun PaneGridWiring.TracksList(
     likes: TrackLikesUiState,
     paged: PagedState<TracksEntry>,
-    refreshing: Boolean,
     listState: LazyListState,
-    contentInset: PaddingValues,
-    contentStartRequester: FocusRequester,
-    navigationRequester: FocusRequester,
-    returnRequester: FocusRequester,
-    firstItemRequester: FocusRequester,
-    menuReturnRequester: FocusRequester,
-    menuOpenFor: Long?,
-    upRequester: FocusRequester,
+    menu: TrackMenuState,
     lastFocusedTrack: TrackFocusMemory?,
     onTrackFocused: (TrackFocusMemory) -> Unit,
-    focusOwnership: PaneFocusOwnership,
-    onLoadMore: () -> Unit,
-    onRetryAppend: () -> Unit,
     onPlayTrack: (Long) -> Unit,
     onToggleLike: (Long) -> Unit,
-    onOpenMore: (TrackRowUi, Rect) -> Unit,
 ) {
+    val entries = paged.loadedItems().orEmpty()
+    val menuOpenFor = menu.openFor
     val trackIds = remember(entries) { entries.mapNotNull { (it as? TracksEntry.Track)?.track?.id } }
     val entryId = remember(trackIds, lastFocusedTrack) {
         lastFocusedTrack?.id?.takeIf { it in trackIds } ?: trackIds.first()
@@ -70,16 +55,8 @@ internal fun TracksList(
     val firstTrackIndex = entries.indexOfFirst { it is TracksEntry.Track }
     val append = paged.append
 
-    val loadedCount = entries.size
-    val shouldPrefetch by remember(listState, loadedCount) {
-        derivedStateOf {
-            val last = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index
-                ?: return@derivedStateOf false
-            last >= loadedCount - LIST_PREFETCH_ROWS
-        }
-    }
-    LaunchedEffect(shouldPrefetch, append, paged.appendGeneration, paged.contentGeneration, refreshing) {
-        if (shouldPrefetch && append == AppendState.Idle && !refreshing) onLoadMore()
+    Prefetch(paged, entries.size - LIST_PREFETCH_ROWS) {
+        listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index
     }
 
     LazyColumn(
@@ -119,7 +96,7 @@ internal fun TracksList(
                     val isEntry = track.id == entryId
                     val requesters = remember { TrackRowRequesters() }
                     val focus = remember(
-                        requesters, index, isEntry, entryColumn, menuOpenFor, upRequester, append,
+                        requesters, index, isEntry, entryColumn, menu, menuOpenFor, upRequester, append,
                         firstTrackIndex, lastTrackIndex,
                     ) {
                         TrackRowFocus(
@@ -135,10 +112,10 @@ internal fun TracksList(
                             left = navigationRequester,
                             riders = { column ->
                                 listOfNotNull(
-                                    firstItemRequester.takeIf { index == firstTrackIndex && column == TrackRowColumn.Play },
+                                    focusOwnership.firstItem.takeIf { index == firstTrackIndex && column == TrackRowColumn.Play },
                                     contentStartRequester.takeIf { isEntry && column == TrackRowColumn.Play },
                                     returnRequester.takeIf { isEntry && column == entryColumn },
-                                    menuReturnRequester.takeIf { menuOpenFor == track.id && column == TrackRowColumn.More },
+                                    menu.returnRequester.takeIf { menuOpenFor == track.id && column == TrackRowColumn.More },
                                 )
                             },
                         )
@@ -150,7 +127,7 @@ internal fun TracksList(
                         focus = focus,
                         onPlay = { onPlayTrack(track.id) },
                         onToggleLike = { onToggleLike(track.id) },
-                        onOpenMore = { bounds -> onOpenMore(track, bounds) },
+                        onOpenMore = { bounds -> menu.open(track, bounds) },
                         onColumnFocused = { column ->
                             focusOwnership.onItemFocusChanged(track.id, true)
                             onTrackFocused(TrackFocusMemory(track.id, column))
@@ -172,17 +149,7 @@ internal fun TracksList(
             }
 
             is AppendState.Error -> item(key = "tail_error") {
-                IglooInlineError(
-                    message = append.message,
-                    actionText = "Retry",
-                    actionSemanticLabel = "Retry loading more tracks",
-                    onAction = onRetryAppend,
-                    actionModifier = Modifier.focusProperties {
-                        left = navigationRequester
-                        right = FocusRequester.Cancel
-                    },
-                    liveRegionMode = LiveRegionMode.Polite,
-                )
+                AppendError(append, "Retry loading more tracks")
             }
 
             AppendState.End -> Unit

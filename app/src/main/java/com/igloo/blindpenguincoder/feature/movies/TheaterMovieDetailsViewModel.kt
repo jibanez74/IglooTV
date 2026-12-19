@@ -6,12 +6,12 @@ import com.igloo.blindpenguincoder.core.network.ServerUrlProvider
 import com.igloo.blindpenguincoder.core.ui.formatReleaseDate
 import com.igloo.blindpenguincoder.core.ui.joinedLine
 import com.igloo.blindpenguincoder.core.ui.ratingBadgeSpecOrNull
+import com.igloo.blindpenguincoder.data.model.ExtraVideo
 import com.igloo.blindpenguincoder.data.model.TmdbMovie
 import com.igloo.blindpenguincoder.data.repository.MovieRepository
 import com.igloo.blindpenguincoder.feature.shared.CastCredit
 import com.igloo.blindpenguincoder.feature.shared.ExtraVideoUi
 import com.igloo.blindpenguincoder.feature.shared.ReadOnlyDetailsLoader
-import com.igloo.blindpenguincoder.feature.shared.VideoSource
 import com.igloo.blindpenguincoder.feature.shared.castMembers
 import com.igloo.blindpenguincoder.feature.shared.normalizedVideoValue
 import com.igloo.blindpenguincoder.feature.shared.youTubeExtraVideos
@@ -93,9 +93,9 @@ class TheaterMovieDetailsViewModel(
     }
 
     /** TMDB has no video id, so keys are payload positions, assigned before the sort. */
-    private fun videoSources(movie: TmdbMovie): List<VideoSource> =
+    private fun videoSources(movie: TmdbMovie): List<ExtraVideo> =
         movie.videos.results.orEmpty().mapIndexed { index, video ->
-            VideoSource(
+            ExtraVideo(
                 id = (index + 1).toLong(),
                 title = video.name,
                 type = video.type,

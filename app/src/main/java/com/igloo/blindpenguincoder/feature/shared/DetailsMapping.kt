@@ -55,17 +55,6 @@ internal data class CastCredit(
     val episodeCount: Long? = null,
 )
 
-internal data class VideoSource(
-    val id: Long,
-    val title: String,
-    val type: String,
-    val site: String,
-    val key: String,
-)
-
-internal fun List<ExtraVideo>.toVideoSources(): List<VideoSource> =
-    map { VideoSource(id = it.id, title = it.title, type = it.type, site = it.site, key = it.key) }
-
 internal fun castMembers(cast: List<CastCredit>, apiBaseUrl: String): List<CastMemberUi> = cast
     .sortedBy { it.order }
     .take(CAST_LIMIT)
@@ -85,12 +74,12 @@ internal fun castMembers(cast: List<CastCredit>, apiBaseUrl: String): List<CastM
  * `ORDER BY type, title` puts trailers last, so the rail re-sorts them first.
  */
 internal fun youTubeExtraVideos(
-    videos: List<VideoSource>,
+    videos: List<ExtraVideo>,
     apiBaseUrl: String,
 ): List<ExtraVideoUi> = videos
     .filter { normalizedVideoValue(it.site) == "youtube" }
     .sortedWith(
-        compareBy<VideoSource> { extraVideoSortRank(it.type) }
+        compareBy<ExtraVideo> { extraVideoSortRank(it.type) }
             .thenBy(String.CASE_INSENSITIVE_ORDER) { it.title },
     )
     .map {

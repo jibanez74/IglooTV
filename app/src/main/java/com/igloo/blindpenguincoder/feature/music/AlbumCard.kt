@@ -6,6 +6,14 @@ import androidx.compose.ui.unit.Dp
 import com.igloo.blindpenguincoder.core.design.IglooTheme
 import com.igloo.blindpenguincoder.core.ui.IglooIcons
 import com.igloo.blindpenguincoder.core.ui.IglooPosterCard
+import com.igloo.blindpenguincoder.feature.shared.MediaCards
+
+internal val albumCards = MediaCards(
+    id = AlbumCardUi::id,
+    tag = { "album_card_$it" },
+) { item, onClick, modifier, width ->
+    AlbumCard(item, onClick, modifier, width = width)
+}
 
 // [width] is [Dp.Unspecified] in a grid cell, which is already sized.
 @Composable

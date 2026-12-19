@@ -16,54 +16,45 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.testTag
 import com.igloo.blindpenguincoder.core.design.IglooTheme
 import com.igloo.blindpenguincoder.core.design.scaled
-import com.igloo.blindpenguincoder.core.ui.AnnouncedSection
 import com.igloo.blindpenguincoder.core.ui.IglooIcons
-import com.igloo.blindpenguincoder.core.ui.IglooNotice
 import com.igloo.blindpenguincoder.core.ui.IglooRailState
-import com.igloo.blindpenguincoder.core.ui.announcedSection
 import com.igloo.blindpenguincoder.feature.shared.DetailsHeroInfo
-import com.igloo.blindpenguincoder.feature.shared.DetailsProgressSyncRetry
 import com.igloo.blindpenguincoder.feature.shared.HERO_ACTION_STUB_WIDTH
-import com.igloo.blindpenguincoder.feature.shared.HeroArtworkRow
 import com.igloo.blindpenguincoder.feature.shared.HeroSingleActionRow
 import com.igloo.blindpenguincoder.feature.shared.ResumeProgress
+import com.igloo.blindpenguincoder.feature.shared.VideoDetailsHero
+import com.igloo.blindpenguincoder.feature.shared.VideoFocus
+import com.igloo.blindpenguincoder.feature.shared.VideoSection
 
 // §11.4.3. The action slot keeps one footprint in every state, so the bottom-anchored hero never
 // reflows when a season switch retargets it.
 @Composable
 internal fun ShowDetailsHeader(
     show: ShowDetailsUi,
-    episodes: IglooRailState<EpisodeUi>,
-    playTarget: PlayTargetUi?,
-    playbackNotice: String?,
+    state: ShowDetailsUiState,
     progressSyncError: String?,
-    overMedia: Boolean,
     spokenAccessibilityEnabled: Boolean,
     onPlay: () -> Unit,
     onRetryProgressSync: () -> Unit,
-    heroInfoRequester: FocusRequester,
-    heroInfoDownRequester: FocusRequester?,
-    actionRequester: FocusRequester,
-    actionUpRequester: FocusRequester?,
-    actionDownRequester: FocusRequester?,
+    focus: VideoFocus,
     playReturnRequester: FocusRequester,
-    progressRetryRequester: FocusRequester,
-    progressRetryUpRequester: FocusRequester?,
-    progressRetryDownRequester: FocusRequester?,
-    heroInfoSection: AnnouncedSection,
-    actionSection: AnnouncedSection,
-    progressRetrySection: AnnouncedSection,
     onActionFocusChanged: (Boolean) -> Unit,
     onProgressRetryFocusChanged: (Boolean) -> Unit,
-    modifier: Modifier = Modifier,
 ) {
-    HeroArtworkRow(
-        imageUrl = show.posterUrl,
-        aspect = IglooTheme.layout.posterAspect,
-        radius = IglooTheme.radius.lg,
+    val playTarget = state.playTarget
+    val info = focus[VideoSection.HeroInfo]
+    val action = focus[VideoSection.Action]
+    val retry = focus[VideoSection.ProgressRetry]
+    VideoDetailsHero(
+        backdropUrl = show.backdropUrl,
+        posterUrl = show.posterUrl,
         fallbackIcon = IglooIcons.TvShows,
-        modifier = modifier,
-    ) {
+        playbackNotice = state.playbackNotice,
+        progressSyncError = progressSyncError,
+        onRetryProgressSync = onRetryProgressSync,
+        retry = retry,
+        onProgressRetryFocusChanged = onProgressRetryFocusChanged,
+    ) { overMedia ->
         DetailsHeroInfo(
             title = show.title,
             tagline = show.tagline,
@@ -75,14 +66,13 @@ internal fun ShowDetailsHeader(
             readingStopDescription = show.heroInfoDescription,
             overMedia = overMedia,
             readingStop = spokenAccessibilityEnabled,
-            requester = heroInfoRequester,
-            downRequester = heroInfoDownRequester ?: Cancel,
-            modifier = Modifier.announcedSection(heroInfoSection),
+            requester = info.entry,
+            downRequester = info.down ?: Cancel,
+            modifier = info.modifier,
         )
         if (show.seasons.isNotEmpty()) {
             Box(
-                modifier = Modifier
-                    .announcedSection(actionSection)
+                modifier = action.modifier
                     .onFocusChanged { onActionFocusChanged(it.hasFocus) }
                     .padding(top = IglooTheme.spacing.sm),
             ) {
@@ -92,10 +82,10 @@ internal fun ShowDetailsHeader(
                         semanticLabel = playTarget.spokenLabel,
                         onClick = onPlay,
                         tag = "details_play",
-                        requester = actionRequester,
+                        requester = action.entry,
                         returnRequester = playReturnRequester,
-                        upRequester = actionUpRequester ?: Cancel,
-                        downRequester = actionDownRequester,
+                        upRequester = action.up ?: Cancel,
+                        downRequester = action.down,
                         stateDescription = playTarget.progress?.resumeStateDescription,
                         actionLabel = playTarget.actionLabel,
                         belowButton = {
@@ -109,7 +99,7 @@ internal fun ShowDetailsHeader(
                                 .width(HERO_ACTION_STUB_WIDTH.scaled())
                                 .heightIn(min = IglooTheme.sizes.controlHeight)
                                 .then(
-                                    if (episodes is IglooRailState.Loading) {
+                                    if (state.episodes is IglooRailState.Loading) {
                                         Modifier
                                             .testTag("details_play_stub")
                                             .background(
@@ -125,23 +115,6 @@ internal fun ShowDetailsHeader(
                     }
                 }
             }
-        }
-        if (playbackNotice != null) {
-            IglooNotice(
-                text = playbackNotice,
-                modifier = Modifier.testTag("details_playback_notice"),
-            )
-        }
-        if (progressSyncError != null) {
-            DetailsProgressSyncRetry(
-                message = progressSyncError,
-                onRetry = onRetryProgressSync,
-                requester = progressRetryRequester,
-                upRequester = progressRetryUpRequester,
-                downRequester = progressRetryDownRequester,
-                onFocusChanged = onProgressRetryFocusChanged,
-                modifier = Modifier.announcedSection(progressRetrySection),
-            )
         }
     }
 }
