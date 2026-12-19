@@ -31,7 +31,7 @@ data class ExtraVideoUi(
 )
 
 /**
- * [resumeStateDescription] rides Play's state: TV TalkBack never reaches the caption's plain text.
+ * Play announces [resumeStateDescription] once. The compact caption is hidden from accessibility.
  */
 data class ProgressUi(
     val fraction: Float,

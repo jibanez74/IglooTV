@@ -253,8 +253,7 @@ fun SearchScreen(
             )
 
             if (prompt) {
-                // Decorative: TV TalkBack never reaches plain text; the field's label carries it
-                // (§12).
+                // The field's label already announces the prompt (§12).
                 IglooEmpty(
                     icon = IglooIcons.Search,
                     message = FIELD_LABEL,

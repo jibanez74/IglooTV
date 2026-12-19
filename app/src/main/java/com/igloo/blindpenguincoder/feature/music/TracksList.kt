@@ -100,8 +100,7 @@ internal fun TracksList(
             },
         ) { index, entry ->
             when (entry) {
-                // A TV screen reader never reaches this; the letter is folded into the next row at
-                // mapping time.
+                // The next row announces the letter, so the visual header stays silent.
                 is TracksEntry.Letter -> IglooText(
                     text = entry.letter,
                     style = IglooTheme.typography.titleMedium,

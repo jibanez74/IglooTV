@@ -128,8 +128,7 @@ private fun discs(
                     toTrackUi(
                         track = track,
                         genres = trackGenres[track.id].orEmpty(),
-                        // The header is never reached by a TV screen reader, so the disc is spoken
-                        // in its first row.
+                        // The disc header has cleared semantics.
                         discSpoken = disc.takeIf { hasMultipleDiscs && indexInDisc == 0 },
                     )
                 },

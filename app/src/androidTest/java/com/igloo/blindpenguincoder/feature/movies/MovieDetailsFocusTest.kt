@@ -308,8 +308,7 @@ class MovieDetailsFocusTest {
         play.assertIsFocused()
     }
 
-    // TV TalkBack follows input focus and never reaches plain text, hence the reading stops; entry
-    // lands on the hero prose, where TalkBack settles once the skeleton gives way.
+    // This checks Compose input focus. TalkBack handles remote arrows through its own tree.
     @Test
     fun theReadingStopsJoinTheChainWhileAScreenReaderRuns() {
         setShellContent(loadedState(), spokenAccessibilityEnabled = true)

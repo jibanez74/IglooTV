@@ -9,11 +9,13 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -36,6 +38,7 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.hideFromAccessibility
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontStyle
@@ -200,10 +203,7 @@ internal fun HeroArtworkRow(
     }
 }
 
-/**
- * TV TalkBack follows input focus and never traverses plain text, so under a screen reader the
- * prose block becomes one focus target that speaks [description] in a single announcement.
- */
+/** Group the prose into one explicit reading stop while a spoken service is active. */
 @Composable
 internal fun HeroReadingStop(
     enabled: Boolean,
@@ -213,8 +213,28 @@ internal fun HeroReadingStop(
     downRequester: FocusRequester,
     description: String,
     modifier: Modifier = Modifier,
+    alignWithPlay: Boolean = false,
     content: @Composable ColumnScope.() -> Unit,
 ) {
+    if (enabled && alignWithPlay) {
+        // TalkBack searches from the node's centre. Keep the ring around all the prose,
+        // but put the accessibility target above Play, clear of Watch and Like.
+        var focused by remember { mutableStateOf(false) }
+        Box(modifier.readingStopRing(focused, IglooTheme.radius.lg, overMedia)) {
+            Column(
+                modifier = Modifier.clearAndSetSemantics {},
+                verticalArrangement = Arrangement.spacedBy(IglooTheme.spacing.sm),
+                content = content,
+            )
+            Spacer(
+                Modifier.matchParentSize()
+                    .wrapContentWidth(Alignment.Start)
+                    .width(IglooTheme.sizes.controlHeight * 2)
+                    .readingStopFocus(tag, requester, null, downRequester, { focused = it }, description),
+            )
+        }
+        return
+    }
     ReadingStopColumn(
         enabled = enabled,
         tag = tag,
@@ -266,6 +286,7 @@ internal fun DetailsHeroInfo(
     requester: FocusRequester,
     downRequester: FocusRequester,
     modifier: Modifier = Modifier,
+    alignWithPlay: Boolean = false,
 ) {
     val colors = IglooTheme.colors
     HeroReadingStop(
@@ -275,6 +296,7 @@ internal fun DetailsHeroInfo(
         requester = requester,
         downRequester = downRequester,
         description = readingStopDescription,
+        alignWithPlay = alignWithPlay,
         modifier = modifier,
     ) {
         HeroTitle(title, overMedia)
@@ -509,7 +531,7 @@ internal fun ResumeProgress(
                     } else {
                         colors.mutedForeground
                     },
-                    modifier = Modifier.testTag("details_resume_caption"),
+                    modifier = Modifier.testTag("details_resume_caption").semantics { hideFromAccessibility() },
                     maxLines = 1,
                     softWrap = false,
                 )

@@ -87,6 +87,7 @@ internal fun MovieDetailsHeader(
             readingStopDescription = movie.heroInfoDescription,
             overMedia = overMedia,
             readingStop = spokenAccessibilityEnabled,
+            alignWithPlay = actions is MovieDetailsActions.Library,
             requester = heroInfoRequester,
             downRequester = if (hasActionRow) primaryRequester else downRequester ?: Cancel,
         )
@@ -198,8 +199,7 @@ private fun LibraryActionRow(
                 text = "Play",
                 onClick = onPlay,
                 icon = IglooIcons.Play,
-                // The resume caption is plain text a TV screen reader can never reach, so Play
-                // carries the resume point as state.
+                // Play speaks both times. The compact caption is visual only.
                 semanticLabel = if (movie.progress != null) "Play" else "Play ${movie.title}",
                 stateDescription = movie.progress?.resumeStateDescription,
                 actionLabel = "Play",

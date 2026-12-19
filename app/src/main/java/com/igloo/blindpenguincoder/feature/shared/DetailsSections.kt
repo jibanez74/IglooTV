@@ -35,8 +35,8 @@ import com.igloo.blindpenguincoder.core.ui.IglooText
 import com.igloo.blindpenguincoder.core.ui.SectionHeading
 import com.igloo.blindpenguincoder.core.ui.rememberSpokenAccessibilityEnabled
 
-// Past the backdrop's fade, on the token canvas: no §3.2 treatment. TV TalkBack never reaches plain
-// text, so under a screen reader the prose sections join the focus chain as reading stops.
+// Past the backdrop's fade, the prose uses the token canvas. Each reading stop groups its
+// heading and text so the announcement is complete from either direction.
 
 @Composable
 internal fun OverviewSection(

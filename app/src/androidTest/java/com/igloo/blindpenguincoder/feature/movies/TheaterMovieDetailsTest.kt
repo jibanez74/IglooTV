@@ -172,7 +172,7 @@ class TheaterMovieDetailsTest {
         setShellContent()
         openFromTheatersRail()
 
-        // Heading folded in: TV TalkBack never reaches the heading's own text node.
+        // The panel includes the heading for users who land directly on it.
         composeRule.onNodeWithTag("details_about")
             .performScrollTo()
             .assertContentDescriptionEquals(

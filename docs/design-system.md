@@ -2008,15 +2008,18 @@ the user's eye if the slot came and went with it. The skeleton's Play stub reser
 so the loading→loaded swap does not move the anchor focus is sitting on.
 
 **Focus.** Play takes entry focus, including through the loading→loaded swap, where the
-skeleton's Play-slot stub holds the anchor. **Under a screen reader the hero summary stop takes
-it instead** (see Reading stops below): traced on the Google TV emulator, the skeleton giving
-way leaves focus with no owner for a moment, Android hands it to the first focusable — the
-summary, which exists only under a screen reader — and TalkBack settles there; the move to Play
-that followed about 0.8 s after the pane-title change was ignored, leaving TalkBack's cursor on
-the summary while input focus sat on Play, so the next Down skipped Play's announcement. Landing
-on the summary on purpose keeps the two together and says what the page is before what it can
-do; Play is one press down. The same rule holds on every details page (§11.4.2, §11.4.3,
-§11.5.1, §11.5.2). The vertical chain — actions → cast → extra videos
+skeleton's Play-slot stub holds the anchor. **With a screen reader, the hero summary is the entry
+stop** on all details pages (§11.4.2, §11.4.3, §11.5.1, §11.5.2). TalkBack can settle on that
+first focusable node during the transition from the skeleton and miss a later move to Play.
+
+On a library movie, keep the visible summary and focus ring at their natural width. Align the
+accessibility target with the start of the action row and limit its width to twice
+`sizes.controlHeight`. This puts its centre over Play. A full-width node can put Watch closer
+to the centre and send the first Down there. With the remote, check **summary → Play →
+Overview** when all three stops are present. The compact remaining-time caption stays visible
+and uses `hideFromAccessibility()` on movies and shows. The action already announces both times.
+
+**Ordinary d-pad navigation.** The vertical chain — actions → cast → extra videos
 → about — is **hand-wired end to end**, with each section skipped when empty and its neighbours
 wired straight through, and every edge that would leave the screen is pinned to
 `FocusRequester.Cancel`: the shell underneath is still composed, and an unpinned edge lets a
@@ -2161,12 +2164,10 @@ action: it sits below the last rail, and content a d-pad can never scroll to may
 on the page. Its heading sits **above** the focusable panel, aligned with the other section
 headings — inside the panel it would inherit the inner padding's indent and be erased by the
 cleared semantics. The panel announces its rows as one node **with the heading folded in**
-("About {title}. Production: …"): TV TalkBack follows input focus (§12), so the heading's own
-text node above is never reached by a screen reader.
+("About {title}. Production: …") so that entering the panel directly gives the listener context.
 
-**Reading stops (screen reader only).** TalkBack for TV moves with **input focus** — it never
-traverses plain text the way handset TalkBack's linear navigation does, so any prose that is not
-a focus target simply does not exist for a TV screen reader. While
+**Reading stops (screen reader only).** TalkBack can land on plain text or skip it depending on
+the surrounding nodes (§12). Give important prose a predictable place in the chain. While
 `rememberSpokenAccessibilityEnabled()` reports a spoken service (`core/ui/SpokenAccessibility.kt`,
 live-updating — it re-reads after each reported change once the service has had time to bind,
 and on every resume, because TalkBack switched on while the app runs reports its change before
@@ -2185,7 +2186,7 @@ Without a spoken service the stops are not composed as targets and the chain is 
 paragraph above — two extra presses between the actions and the cast rail would tax the most
 common path for no sighted benefit. Two companions to the same rule: Play carries its exact
 "Resume from …" position plus fully spoken remaining time as one `stateDescription` (the compact
-caption's text node is unreachable), and the pane title becomes the movie's own title once Loaded
+caption is hidden from accessibility), and the pane title becomes the movie's own title once Loaded
 — a pane-title change is announced (§12), so the page names the film on arrival instead of the
 generic "Movie details" the loading and error states keep.
 
@@ -2530,7 +2531,7 @@ the page shipped with before playback existed: index gutter, then Play — carry
 sentence, "Disc 1. Track 1. Yesterday. Rock, Pop. 2 minutes and 5 seconds." — title and genre
 line, duration, Like, More. A row's Play starts the album queue **at that row**. More offers
 "Go to artist" only (the row already sits on its album). Multi-disc albums get plain-text
-"Disc N" headers, and — since TV TalkBack never reaches plain text — each disc's **first row
+"Disc N" headers with cleared semantics. Each disc's **first row
 folds "Disc N." into its own sentence**, the §11.4.1 heading-folding rule at row scale. The
 vertical chain is hand-wired end to end and **column-stable** (actions → artist chips → every
 row in disc/index order → facts panel, each control knowing the row above and below in its own
@@ -2663,8 +2664,8 @@ and the older resurfaces when it clears. A recogniser that does not support the 
 language says so ("…doesn't support this device's language"): no retry would help.
 
 **Prompt.** With nothing searched the field is the pane's only focus target — no strip, no
-results — over a decorative hint. The hint is plain text a TV screen reader never reaches, so
-the field's own label is the whole prompt ("Search movies, TV shows, albums, musicians and
+results — over a decorative hint. The hint is hidden from accessibility.
+The field's own label is the whole prompt ("Search movies, TV shows, albums, musicians and
 tracks"), spoken only; the heading names the pane.
 
 **All.** One `IglooMediaRail` per category with at least one match, in category order, titled
@@ -3098,8 +3099,7 @@ requester rides the entry card, so leaving a room lands on the card that opened 
 **What TalkBack hears.** The destination through `paneTitle` (§12). The count as a polite live
 region: "Loading your watch rooms", "3 watch rooms", "Watch rooms unavailable". The button as
 "Refresh watch rooms", with "Refreshing" as its state while the request is out. The empty scene
-is hidden from accessibility — a d-pad user's screen reader follows focus and would never visit
-its text — and its copy is the Refresh button's state description instead, so it is read on
+is hidden from accessibility. Its copy is the Refresh button's state description, read on
 every entry, after the load that found nothing, and again when a Refresh comes back empty.
 
 **Tags.** `watch_rooms_grid`, `watch_room_card_{id}`, `watch_rooms_count`, `watch_rooms_notice`,
@@ -3252,8 +3252,8 @@ semantics under it:
   load people: …", with Create turned to **Retry**) and nobody else on the server are prose in
   the dialog, no rows.
 - **Cancel and Create and join room.** Cancel at its own width, Create taking the rest; Create
-  speaks the settings line as its state, the one place TalkBack hears it, since TV TalkBack
-  never reaches plain text. With nobody chosen, Create says "Select at least one person to
+  speaks the settings line as its state so users hear it before confirming. With nobody chosen,
+  Create says "Select at least one person to
   invite." (the web's words) in a polite line above the buttons and sends nothing.
 - **Pending.** The buttons give way to §9.3's focusable pending line, "Creating room…" — the
   server starts the room's stream before it answers, up to half a minute. A server whose transcode
@@ -3285,14 +3285,15 @@ Non-negotiable. This section covers the design-system side.
   continue-watching card needs title, year, and fully spoken remaining time even though it stays
   visually bar-only. Decorative images are hidden from the accessibility tree.
 - **No focus traps**, and no custom focus handling that breaks screen-reader traversal.
-- **TalkBack for TV follows input focus.** It does not linearly traverse non-focusable text the
-  way handset TalkBack does — a plain text node is unreachable, and unspoken, on a TV. Text a
-  screen-reader user must hear either rides a focusable node's semantics (the metadata sentence,
-  Play's resume state) or becomes a **reading stop**: a focus target with no action, composed
-  only while `rememberSpokenAccessibilityEnabled()` reports a spoken service, announcing the
-  prose in one cleared node with its section heading folded in (§11.4.1 Reachability is the
-  as-built example). Heading, live-region and traversal-order semantics still matter for the
-  platform's other surfaces, but none of them make text reachable by d-pad.
+- **TalkBack for TV chooses neighbours by accessibility bounds.** It handles the arrows on a
+  physical or virtual HID remote before the app sees them. Its cursor can reach non-focusable
+  text and diverge from input focus. Compose focus requesters and pins govern ordinary d-pad
+  input. Check both paths separately. Injecting keys with `adb shell input keyevent` bypasses
+  TalkBack's input filter. See the [remote verification notes](known-issues.md#talkback-with-a-physical-remote-bypasses-the-apps-d-pad-wiring).
+- Give important text a deliberate home on a control or a **reading stop**. A reading stop
+  groups a heading and its prose in a single focusable node without an action while
+  `rememberSpokenAccessibilityEnabled()` reports a spoken service (§11.4.1). Hide redundant
+  captions from accessibility so users hear the information once.
 - **State changes are announced**: loading → loaded, empty results, errors, and action failures.
 - **A long-press affordance is mirrored as a named custom action on the same node.** TalkBack for
   TV has no long-click idiom; the episode card's held Center and its "Mark watched" custom action

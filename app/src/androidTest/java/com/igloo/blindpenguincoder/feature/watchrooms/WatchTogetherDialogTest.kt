@@ -135,7 +135,7 @@ class WatchTogetherDialogTest {
         composeRule.onNodeWithTag("watch_together_cancel").assertIsFocused()
             .performKeyInput { pressKey(Key.DirectionRight) }
         val create = composeRule.onNodeWithTag("watch_together_create").assertIsFocused()
-        // The settings line is text TalkBack never reaches; Create carries it.
+        // Create announces the settings even when focus skips the settings line.
         create.assert(
             SemanticsMatcher.expectValue(
                 SemanticsProperties.StateDescription,
