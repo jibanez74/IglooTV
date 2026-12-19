@@ -214,6 +214,13 @@ private class ShellFocus {
     fun restore(requester: FocusRequester?) {
         if (requester == null || !requester.requestFocusSafely()) contentStart.requestFocusSafely()
     }
+
+    // Per row, not the rail's hasFocus: a restore cancelled while focus is parked on a row
+    // leaves the rail focused with location still Content, and its hasFocus never changes.
+    fun onRailRowFocused() {
+        handoffs.invalidate()
+        if (location == ShellLocation.Content) location = ShellLocation.RailFromLeft
+    }
 }
 
 private class DetailsNavigation(
@@ -970,6 +977,7 @@ private fun IglooShell(
                     onDestinationSelected = onDestinationSelected,
                     onSwitchProfile = onSwitchProfile,
                     onSignOut = onSignOut,
+                    onRowFocused = focus::onRailRowFocused,
                     modifier = Modifier
                         .fillMaxHeight()
                         .clearedSemanticsIf(trackMenu.isOpen || signOut.confirming)
@@ -977,11 +985,6 @@ private fun IglooShell(
                             val width = constraints.constrainWidth(railWidth.roundToPx())
                             val child = measurable.measure(constraints.copy(minWidth = width, maxWidth = width))
                             layout(width, child.height) { child.placeRelative(0, 0) }
-                        }
-                        .onFocusChanged {
-                            if (it.hasFocus && focus.location == ShellLocation.Content) {
-                                focus.location = ShellLocation.RailFromLeft
-                            }
                         }
                         .testTag("navigation_rail"),
                 )

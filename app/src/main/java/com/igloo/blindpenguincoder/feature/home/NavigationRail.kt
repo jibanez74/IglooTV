@@ -61,7 +61,6 @@ import com.igloo.blindpenguincoder.core.ui.IglooBrandMark
 import com.igloo.blindpenguincoder.core.ui.IglooGlyph
 import com.igloo.blindpenguincoder.core.ui.IglooIcons
 import com.igloo.blindpenguincoder.core.ui.IglooText
-import com.igloo.blindpenguincoder.core.ui.LocalFocusHandoffs
 import com.igloo.blindpenguincoder.core.ui.focusRing
 import com.igloo.blindpenguincoder.data.model.AuthUser
 import com.igloo.blindpenguincoder.images.serverImageUrl
@@ -81,6 +80,7 @@ fun NavigationRail(
     onDestinationSelected: (IglooDestination) -> Unit,
     onSwitchProfile: () -> Unit,
     onSignOut: () -> Unit,
+    onRowFocused: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val colors = IglooTheme.colors
@@ -175,6 +175,7 @@ fun NavigationRail(
                         },
                         labelFade = labelFade,
                         contentStartRequester = contentStartRequester,
+                        onFocused = onRowFocused,
                         gapAboveGroup = destinationGap.takeIf { opensGroup },
                         onClick = { onDestinationSelected(destination) },
                         modifier = Modifier
@@ -221,6 +222,7 @@ fun NavigationRail(
             iconTint = { focused -> if (focused) colors.ring else colors.mutedForeground },
             labelFade = labelFade,
             contentStartRequester = contentStartRequester,
+            onFocused = onRowFocused,
             hiddenFromAccessibility = !expanded,
             onClick = onSwitchProfile,
             modifier = Modifier
@@ -237,6 +239,7 @@ fun NavigationRail(
             iconTint = { focused -> if (focused) colors.destructive else colors.mutedForeground },
             labelFade = labelFade,
             contentStartRequester = contentStartRequester,
+            onFocused = onRowFocused,
             hiddenFromAccessibility = !expanded,
             onClick = onSignOut,
             modifier = Modifier
@@ -259,6 +262,7 @@ private fun RailRow(
     iconTint: (focused: Boolean) -> Color,
     labelFade: Modifier,
     contentStartRequester: FocusRequester,
+    onFocused: () -> Unit,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     actionLabel: String = label,
@@ -271,7 +275,6 @@ private fun RailRow(
     /** Takes no room of its own: [NeighbourRevealingScroll] needs rows exactly one pitch apart. */
     gapAboveGroup: Dp? = null,
 ) {
-    val handoffs = LocalFocusHandoffs.current
     var focused by remember { mutableStateOf(false) }
     val separator = IglooTheme.colors.border
     val hairline = IglooTheme.focus.restWidth
@@ -308,7 +311,7 @@ private fun RailRow(
                 right = contentStartRequester
             }
             .onFocusChanged {
-                if (it.isFocused) handoffs?.invalidate()
+                if (it.isFocused) onFocused()
                 focused = it.isFocused
             }
             .clickable(

@@ -4,6 +4,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotFocused
@@ -215,6 +218,24 @@ class MoviesGridBehaviorTest {
         composeRule.onNodeWithContentDescription("Movies").requestFocus()
         composeRule.mainClock.advanceTimeBy(ANNOUNCED_FOCUS_WAIT_MS + 100L)
         composeRule.onNodeWithContentDescription("Movies").assertIsFocused()
+    }
+
+    // The swap parks focus on Search, whose hasFocus then never changes as the user moves on.
+    @Test
+    fun aRailMoveDuringASkeletonSwapOpensTheRailAndBackReturnsToTheGrid() {
+        setContent(testLibraryState(grid = IglooRailState.Loading), spokenAccessibilityEnabled = true)
+        composeRule.onNodeWithContentDescription("Loading movies").assertIsFocused()
+        moviesState = testLibraryState()
+        composeRule.waitForIdle()
+        val search = composeRule.onNodeWithContentDescription("Search").assertIsFocused()
+        search.performKeyInput { pressKey(Key.DirectionDown) }
+        composeRule.mainClock.advanceTimeBy(ANNOUNCED_FOCUS_WAIT_MS + 100L)
+        composeRule.onNodeWithContentDescription("Home").assertIsFocused()
+        composeRule.onNodeWithContentDescription("Switch profile")
+            .assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.HideFromAccessibility))
+        composeRule.pressBack()
+        composeRule.mainClock.advanceTimeBy(ANNOUNCED_FOCUS_WAIT_MS + 100L)
+        card(1).assertIsFocused()
     }
 
     @Test
@@ -1236,6 +1257,31 @@ class MoviesGridBehaviorTest {
             silentReconcileGeneration = 1,
         )
         composeRule.waitForIdle()
+
+        card(2).assertIsFocused()
+    }
+
+    // The dropped card parks focus on the Search row before the hand-off's checkpoint is taken.
+    @Test
+    fun reconcileDroppingTheFocusedCardHandsFocusToTheFirstCardForScreenReader() {
+        setContent(
+            testLibraryState(
+                tab = LibraryTab.Liked,
+                grid = IglooRailState.Loaded(testMovieGridItems.take(3)),
+                total = 3,
+            ),
+            spokenAccessibilityEnabled = true,
+        )
+        card(1).assertIsFocused()
+
+        moviesState = testLibraryState(
+            tab = LibraryTab.Liked,
+            grid = IglooRailState.Loaded(testMovieGridItems.drop(1).take(2)),
+            total = 2,
+            silentReconcileGeneration = 1,
+        )
+        composeRule.waitForIdle()
+        composeRule.mainClock.advanceTimeBy(ANNOUNCED_FOCUS_WAIT_MS + 100L)
 
         card(2).assertIsFocused()
     }
