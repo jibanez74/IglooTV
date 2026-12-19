@@ -622,8 +622,9 @@ it for a ≤1.5:1 effect.
   remote (`/system/bin/hid`, a uhid consumer-control device). So the spine rule above holds for
   TalkBack by geometry: the collapsed rail lets TalkBack hear only the current destination's row
   (§11.2), so it is the one target left of the content, and the hero's node starts at the pane's
-  gutter (§11.3.1), so the rail is to its left at all. Everything else hand-wired is still
-  bypassed; see `docs/known-issues.md`.
+  gutter (§11.3.1), so the rail is to its left at all. While expanded, the rail exposes a single
+  route back into the pane (§11.2). Within content, geometry can still bypass focus memory.
+  See `docs/known-issues.md`.
 - **No traps.** Every focusable region has a reachable exit in every direction that looks like
   it should work.
 - **Skeletons are grid-matched** (§10) so focus does not jump when content arrives.
@@ -647,8 +648,11 @@ it for a ≤1.5:1 effect.
   the profile avatar. And so does every state-swap handoff: a rail or details page whose focused
   skeleton gives way to content (`rememberRefocusAfterSwap`), and a pane grid whose content is
   replaced or resolves out of its skeleton (`PaneFocusHandoffCoordinator`), re-land focus on the
-  new anchor after the same wait; nothing holds focus in the meantime. Overlays that
-  cover part of the screen solve the same problem another way (§9.3).
+  new anchor after the same wait. Compose may temporarily park input focus on Search when the
+  previous anchor disappears. Keep the pane exposed during restoration. A subsequent move to a
+  row, a different content target, another destination or an overlay cancels the pending request,
+  even if the user returns to the original row. This also applies to Search result handoffs.
+  Overlays that cover part of the screen solve the announcement problem another way (§9.3).
 - **No live region on a focus target reached through an announced handoff.** Compose reports
   every focus change as a content change on the node, and TalkBack speaks any content change on
   a live-region node — so a focusable empty state or skeleton anchor that was also a polite
@@ -1045,9 +1049,11 @@ local half of a destructive action is committed before the network call, so the 
 confirmation would offer a Cancel that undoes nothing, seconds before the screen changes under the
 user. Dismiss stops *showing* the work; it does not recall it.
 
-**TalkBack.** The card carries `paneTitle` and `isTraversalGroup`; the shell behind it carries
-`hideFromAccessibility()` while the dialog is open. That hides it from *traversal* while keeping
-the nodes in the semantics tree, so tests can still assert the rail is not focused.
+**TalkBack.** The card carries `paneTitle` and `isTraversalGroup`. For sign-out, clear the
+semantics of both the rail and the controls inside the content pane. Keep the pane title in place
+so its reappearance cannot redirect accessibility focus on dismissal. The rail row says “Sign out”
+and the dialog button says “Confirm sign out”. With identical labels, TalkBack for TV can move
+from the trigger straight to the destructive action. Cancel must receive both kinds of focus.
 
 **A partial overlay must go further: it clears the content it covers.** `hideFromAccessibility`
 is only enough when the overlay is a full-screen semantics node, because what such a node covers
@@ -1061,7 +1067,8 @@ the pane appearing does not move TalkBack either while the node it is focused on
 tree. The reader goes silent, the remote looks dead, and Back is the only way out. So a partial overlay puts an empty
 `clearAndSetSemantics { }` on the content it covers, taking those controls out of the tree
 entirely — with the covered node's own `testTag` left *outside* the clear so it survives, the same
-ordering rule the reading stops follow (§12).
+ordering rule the reading stops follow (§12). Music and Search track menus also clear the sibling
+navigation rail. Back restores the track's More control.
 This applies to the movie details page under its More menu and Playback Settings dialog, to the
 show page's body under an episode card's menu (§11.4.3), and to the video player's controls
 (`movie_chrome`) under its chapter, audio, subtitle and quality menus.
@@ -1451,13 +1458,21 @@ content pane opens the rail on the current destination's row (§6.3); Back again
 rail entered by d-pad left instead returns focus to the content. Activating a destination hands
 focus to the content pane — that focus move is also what collapses the rail. When the switch
 composes a different pane and a screen reader is running, the handoff waits 700ms so that
-TalkBack announces the incoming card after the pane title (§6.3).
+TalkBack announces the incoming card after the pane title (§6.3). A sign-out confirmation keeps
+the rail's entry history. Cancelling returns to Sign out, and the next Back still follows the
+original entry method. Left is pinned on every row, Up on Search and Down on Sign out. Each
+vertical move has an explicit neighbour, including the step from Settings to Switch profile.
 
 TalkBack: the rail and the content pane are separate traversal groups. The brand lockup is
 decorative and silent; the footer's avatar and name read as one node, "Signed in as {name}"; the
 group hairlines are paint and say nothing; the
 active destination announces through the `selected` semantics property, not a label suffix —
 never announce text the collapsed rail has faded out.
+
+**Expanded with a screen reader**, the dimmed pane has one accessibility target in the rail's
+trailing gutter. TalkBack sends `ACTION_FOCUS` there on Right. This exposes the pane's controls
+for the announcement wait before requesting its normal entry anchor. Keep the target available
+until the handoff completes so TalkBack does not repeat the row. The target adds no D-pad stop.
 
 **Collapsed, TalkBack hears one row: the current destination's.** Every other row, the "Signed
 in as" node and both account rows are `hideFromAccessibility` until the rail expands, which it does

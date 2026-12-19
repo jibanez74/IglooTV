@@ -30,6 +30,7 @@ import com.igloo.blindpenguincoder.core.ui.clearedSemanticsIf
 import com.igloo.blindpenguincoder.core.ui.countNoun
 import com.igloo.blindpenguincoder.core.ui.jsonSaver
 import com.igloo.blindpenguincoder.feature.shared.AppendState
+import com.igloo.blindpenguincoder.feature.shared.LocalPaneTrackMenu
 import com.igloo.blindpenguincoder.feature.shared.PaneEmpty
 import com.igloo.blindpenguincoder.feature.shared.PaneFirstPageError
 import com.igloo.blindpenguincoder.feature.shared.PaneFocusHandoffCoordinator
@@ -110,7 +111,7 @@ fun MusicScreen(
     var lastFocusedTrackAction by remember { mutableStateOf(playAllRequester) }
     val contentUp = if (trackActionsShown) lastFocusedTrackAction else focusOwnership.selectedTab
     // The menu is the pane's last child, over everything.
-    val trackMenu = rememberTrackMenu(tab)
+    val trackMenu = LocalPaneTrackMenu.current ?: rememberTrackMenu(tab)
     val headerNotice = state.notice ?: likes.notice
 
     val grid = PaneGridWiring(

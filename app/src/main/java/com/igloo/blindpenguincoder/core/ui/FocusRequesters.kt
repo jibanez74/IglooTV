@@ -7,6 +7,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.snapshots.SnapshotStateMap
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -21,7 +22,39 @@ internal fun Modifier.withRequester(requester: FocusRequester?): Modifier =
  * elsewhere beats the crash `requestFocus()` would raise (§9.3).
  */
 internal fun FocusRequester.requestFocusSafely(): Boolean =
-    runCatching { requestFocus() }.isSuccess
+    try {
+        requestFocus()
+    } catch (_: IllegalStateException) {
+        false
+    }
+
+/**
+ * A disappearing anchor may leave focus empty. Only a new owner or a cover invalidates a pending
+ * handoff, even if the user returns to the original row before the announcement finishes.
+ */
+internal class FocusHandoffs(private val onRestoreStart: () -> Unit = {}) {
+    private var generation = 0L
+    var covered = false
+        set(value) {
+            if (value && !field) invalidate()
+            field = value
+        }
+
+    fun beginRestore() {
+        if (!covered) onRestoreStart()
+    }
+
+    fun invalidate() {
+        generation++
+    }
+
+    fun checkpoint(): () -> Boolean {
+        val start = generation
+        return { start == generation && !covered }
+    }
+}
+
+internal val LocalFocusHandoffs = staticCompositionLocalOf<FocusHandoffs?> { null }
 
 /** For an overlay its view model can end, so no dismiss callback restores focus (§9.3). */
 @Composable
@@ -59,7 +92,7 @@ internal const val ANNOUNCED_LINE_WAIT_MS = 250L
 
 /**
  * Re-lands focus after [key] swaps what a subtree shows, if it owned focus going in: without this a
- * focused node disposing drops focus. It can't yield to a press during the wait (stale `hasFocus`).
+ * focused node disposing drops focus. Another owner can supersede it during the wait.
  */
 @Composable
 internal fun rememberRefocusAfterSwap(
@@ -68,13 +101,21 @@ internal fun rememberRefocusAfterSwap(
     refocus: () -> Unit,
 ): (Boolean) -> Unit {
     val ownsFocus = remember { mutableStateOf(false) }
+    val handoffs = LocalFocusHandoffs.current
     val ownedFocusAtSwap = remember(key) { ownsFocus.value }
     LaunchedEffect(key) {
         if (!ownedFocusAtSwap) return@LaunchedEffect
+        handoffs?.beginRestore()
+        val pending = handoffs?.checkpoint()
         if (screenReader) awaitAccessibilitySnapshot(ANNOUNCED_FOCUS_WAIT_MS)
-        refocus()
+        if (pending == null || pending()) refocus()
     }
-    return remember { { focused -> ownsFocus.value = focused } }
+    return remember(handoffs) {
+        { focused ->
+            if (focused && !ownsFocus.value) handoffs?.invalidate()
+            ownsFocus.value = focused
+        }
+    }
 }
 
 /** A key a newer build renamed loses its memory. */

@@ -36,6 +36,7 @@ import com.igloo.blindpenguincoder.core.ui.IglooIcons
 import com.igloo.blindpenguincoder.core.ui.IglooMediaRail
 import com.igloo.blindpenguincoder.core.ui.IglooRailState
 import com.igloo.blindpenguincoder.core.ui.IglooTextField
+import com.igloo.blindpenguincoder.core.ui.LocalFocusHandoffs
 import com.igloo.blindpenguincoder.core.ui.SectionHeading
 import com.igloo.blindpenguincoder.core.ui.announcedSection
 import com.igloo.blindpenguincoder.core.ui.clearedSemanticsIf
@@ -53,6 +54,7 @@ import com.igloo.blindpenguincoder.feature.music.TracksList
 import com.igloo.blindpenguincoder.feature.music.TracksListSkeleton
 import com.igloo.blindpenguincoder.feature.music.albumCards
 import com.igloo.blindpenguincoder.feature.music.musicianCards
+import com.igloo.blindpenguincoder.feature.shared.LocalPaneTrackMenu
 import com.igloo.blindpenguincoder.feature.shared.MediaCards
 import com.igloo.blindpenguincoder.feature.shared.PagedState
 import com.igloo.blindpenguincoder.feature.shared.PaneEmpty
@@ -111,14 +113,18 @@ fun SearchScreen(
     val keyboard = LocalSoftwareKeyboardController.current
     // The results node composes in the next frame, so the request waits one frame, and under a
     // screen reader until it can be heard.
-    var pendingContentHandoff by remember { mutableStateOf(false) }
-    LaunchedEffect(pendingContentHandoff) {
-        if (!pendingContentHandoff) return@LaunchedEffect
-        withFrameNanos { }
-        contentStartRequester.requestFocusAnnounced(screenReader = spokenAccessibilityEnabled)
-        pendingContentHandoff = false
+    val handoffs = LocalFocusHandoffs.current
+    val trackMenu = LocalPaneTrackMenu.current ?: rememberTrackMenu(tab)
+    var pendingContentHandoff by remember { mutableStateOf<(() -> Boolean)?>(null) }
+    LaunchedEffect(pendingContentHandoff, covered, trackMenu.isOpen) {
+        val pending = pendingContentHandoff ?: return@LaunchedEffect
+        if (!covered && !trackMenu.isOpen) {
+            withFrameNanos { }
+            contentStartRequester.requestFocusAnnounced(spokenAccessibilityEnabled, pending)
+        }
+        pendingContentHandoff = null
     }
-    val landOnResults = { pendingContentHandoff = true }
+    val landOnResults = { pendingContentHandoff = focusOwnership.checkpoint(handoffs) }
     var likeNoticeIsNewer by remember { mutableStateOf(false) }
     val voiceSession = voiceSearch.rememberSession { event ->
         actions.onVoiceSearch(event)
@@ -133,7 +139,6 @@ fun SearchScreen(
     // Typing, Clear or entering the field closes the microphone first, so nothing it hears
     // afterwards can write over the text or move the keyboard's cursor.
     val cancelVoiceSearch = { if (state.voiceActive) voiceSession.cancel() }
-    val trackMenu = rememberTrackMenu(tab)
     // A phrase heard under a cover or the menu would hand focus to results nobody can see.
     val menuOpen = trackMenu.isOpen
     LaunchedEffect(covered, menuOpen) { if (covered || menuOpen) cancelVoiceSearch() }

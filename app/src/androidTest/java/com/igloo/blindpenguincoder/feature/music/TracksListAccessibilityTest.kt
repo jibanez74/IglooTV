@@ -9,6 +9,7 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertHasNoClickAction
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.hasTestTag
@@ -21,12 +22,14 @@ import androidx.compose.ui.test.requestFocus
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.igloo.blindpenguincoder.AnimationScaleRule
 import com.igloo.blindpenguincoder.TestIglooApp
+import com.igloo.blindpenguincoder.assertNavigationNodes
 import com.igloo.blindpenguincoder.core.navigation.IglooDestination
 import com.igloo.blindpenguincoder.core.ui.IglooRailState
 import com.igloo.blindpenguincoder.feature.shared.AppendState
 import com.igloo.blindpenguincoder.feature.shared.PagedState
 import com.igloo.blindpenguincoder.isPoliteLiveRegion
 import com.igloo.blindpenguincoder.openDestination
+import com.igloo.blindpenguincoder.pressBack
 import com.igloo.blindpenguincoder.setIglooContent
 import com.igloo.blindpenguincoder.testMusicState
 import com.igloo.blindpenguincoder.testTrackEntries
@@ -58,6 +61,18 @@ class TracksListAccessibilityTest {
         }
         composeRule.waitForIdle()
         composeRule.openDestination(IglooDestination.Music)
+    }
+
+    @Test
+    fun trackMenuIsolatesTheSidebarAndRestoresTheTrigger() {
+        setContent(testMusicState(tab = MusicTab.Tracks))
+        val trigger = composeRule.onNodeWithTag("track_more_901")
+        trigger.requestFocus()
+        trigger.performKeyInput { pressKey(Key.DirectionCenter) }
+        composeRule.assertNavigationNodes("Go to album" to false, "Go to artist" to false)
+        composeRule.pressBack()
+        trigger.assertIsFocused()
+        composeRule.assertNavigationNodes("Music" to true)
     }
 
     @Test

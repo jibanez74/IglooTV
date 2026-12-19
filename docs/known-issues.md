@@ -9,8 +9,18 @@ without rediscovering them. Delete an entry when it lands.
 
 **Found:** 2026-11-10, tracing "Left from Home always reaches Sign out" on the Shield with its own
 remote (TalkBack 14.2 leanback; the Google TV emulator behaves the same).
-**Status:** open. The spine entry and the hero's node were fixed on `fix/talkback-rail-entry`
-(design-system §6.3, §11.2, §11.3.1); everything below is not.
+**Status:** open for navigation inside content. See design-system §6.3, §11.2 and §11.3.1
+for the spine and hero geometry.
+
+On 2026-12-19 a virtual HID remote on Google TV API 34 with TalkBack 14.0 reproduced Right
+from Switch profile leaving the rail expanded while reading a Home heading. The expanded rail now
+exposes one route to the pane entry. Right from both account actions returned to the Home hero.
+The sign-out dialog previously let the cursor escape to the rail. With the covered controls cleared
+and distinct trigger and confirmation labels, TalkBack entered on Cancel and returned to Sign out
+on Back at Compact, Standard and Large. The Search and Music track menus kept the rail out of
+reach and returned to More on dismissal. The first track was announced on entry with the pane
+target confined to the outer edge of the rail. These checks used a test profile and local data.
+The SHIELD physical remote still needs a separate pass.
 
 TalkBack for TV takes Up, Down, Left and Right from a real remote itself
 (`Pipeline ... focusDirection= action=NAVIGATE direction=N ... inputMode=2`). It searches the
@@ -27,14 +37,11 @@ Seen so far:
 
 - **The hero's pages never turn.** Right on the hero finds nothing to its right and fails, so a
   TalkBack user cannot reach the second page.
-- **Right from the spine lands on whatever is level with the row.** From Sign out that is the
-  "Recently Added Shows" heading, not the pane's entry anchor.
 - **Rails and grids ignore focus memory.** Down from the hero reads the Continue Watching heading,
   then the card under it, not the remembered card. `AnnouncedSectionMove` and `AnnouncedLazyMove`
   never run: TalkBack scrolls lists itself.
 - **Input focus and TalkBack's cursor drift apart.** When the cursor moves onto a node that is not
-  input-focusable (a rail heading, "Signed in as …"), input focus stays where it was. Seen: input
-  focus on the Settings row while the cursor was on the Continue Watching heading.
+  input-focusable (a rail heading, "Signed in as …"), input focus stays where it was.
   Back from movie details can also restore input focus to the original card while TalkBack
   reads the Continue Watching heading. This happened before and after aligning the summary
   with Play on Google TV API 34 with TalkBack 14.0 and a virtual HID remote.

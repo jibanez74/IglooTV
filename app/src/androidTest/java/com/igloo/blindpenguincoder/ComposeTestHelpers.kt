@@ -185,3 +185,21 @@ internal fun <T> ComposeTestRule.assertPlatformTree(
     } while (SystemClock.uptimeMillis() < deadline)
     assertEquals(expected, found)
 }
+
+/** Only visible, actionable navigation and overlay nodes in the platform tree. */
+internal fun ComposeTestRule.assertNavigationNodes(vararg expected: Pair<String, Boolean>) {
+    val labels = IglooDestination.entries.map { it.label } +
+        listOf("Switch profile", "Sign out", "Cancel", "Confirm sign out", "Go to album", "Go to artist")
+    fun collect(node: AccessibilityNodeInfo, into: MutableList<Pair<String, Boolean>>) {
+        val label = node.contentDescription?.toString()
+        // Search has a Movies tab with the same label as the rail button.
+        val button = node.className == android.widget.Button::class.java.name
+        if (button && node.isVisibleToUser && node.isClickable && label != null && label in labels) {
+            // Compose exposes selected on a button through Android's checked state.
+            @Suppress("DEPRECATION")
+            into += label to node.isChecked
+        }
+        repeat(node.childCount) { node.getChild(it)?.let { child -> collect(child, into) } }
+    }
+    assertPlatformTree(expected.toList(), collect = ::collect)
+}
