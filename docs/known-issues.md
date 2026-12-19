@@ -153,4 +153,7 @@ On Google TV API 34, the subtitle 404 fixture continued playback in the same HLS
 in 30 consecutive runs. Hardware verification is pending. On a SHIELD, switch subtitles
 during HLS playback, then select an unavailable track. Check that the player reports the
 failure once, preserves the playhead and audio choice, and continues in the same session.
-Repeat while paused and check that playback stays paused.
+Repeat while paused and check that playback stays paused. The emulator regression test
+also covers a subtitle failure during a seek outside the session followed immediately by
+a seek back into range. On the SHIELD, check that the final seek completes and playback
+can resume from that position.

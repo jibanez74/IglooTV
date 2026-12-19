@@ -306,7 +306,9 @@ internal class ExoVideoPlayerEngine(
                 holdRebase(seconds)
             else -> {
                 dropHeldRebase()
-                player.seekTo((seconds - timelineOffsetSec).secToMs())
+                val positionMs = (seconds - timelineOffsetSec).secToMs()
+                // Cancelling the rebase also cancels the source swap a failed subtitle was waiting for.
+                if (subtitles.needsReplacement) rebuildHlsSourceInPlace(positionMs) else player.seekTo(positionMs)
             }
         }
     }
@@ -395,11 +397,11 @@ internal class ExoVideoPlayerEngine(
     }
 
     /** Same server session, so a subtitle change cannot fail for want of transcode capacity. */
-    private fun rebuildHlsSourceInPlace() {
+    private fun rebuildHlsSourceInPlace(positionMs: Long = player.currentPosition) {
         if (pendingRestart != null || heldRebaseTargetSec != null || pendingMode != null) return
         val start = preparedHlsStart ?: return
         initialSelectionApplied = false
-        prepareSource(hlsMediaSource(start, recovering = subtitles.needsReplacement), player.currentPosition)
+        prepareSource(hlsMediaSource(start, recovering = subtitles.needsReplacement), positionMs)
     }
 
     override fun selectPlaybackMode(optionId: String) {

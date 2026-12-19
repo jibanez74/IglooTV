@@ -1045,6 +1045,33 @@ class ExoVideoPlayerEngineTest {
 
     @Test
     fun aFailedSubtitleChangeKeepsThePausedPositionAndAudio() {
+        assertPausedSubtitleRecovery(expectedPositionMs = 62_000L) { engine ->
+            onMain { engine.selectSubtitleTrack("sub:2") }
+        }
+    }
+
+    @Test
+    fun aFailedSubtitleDuringACancelledRebaseKeepsTheFinalSeek() {
+        assertPausedSubtitleRecovery(expectedPositionMs = 64_000L) { engine ->
+            onMain {
+                engine.selectSubtitleTrack("sub:2")
+                engine.seekTo(0.0)
+            }
+            // Keep stepping outside the session until the failure lands, then step back into range.
+            waitFor("subtitle failure during the held seek") {
+                readOnMain {
+                    val dropped = engine.currentSubtitleTypeIndex == null
+                    engine.seekTo(if (dropped) 64.0 else 0.0)
+                    dropped
+                }
+            }
+        }
+    }
+
+    private fun assertPausedSubtitleRecovery(
+        expectedPositionMs: Long,
+        changeSubtitle: (ExoVideoPlayerEngine) -> Unit,
+    ) {
         val server = SubtitleFixtureServer()
         val api = FakeHlsApi(pathPrefix = "/api").apply {
             result = HlsManifestResult.Ready("remux", 60.25)
@@ -1060,7 +1087,7 @@ class ExoVideoPlayerEngineTest {
         }
 
         server.subtitleFailure = 404
-        onMain { engine.selectSubtitleTrack("sub:2") }
+        changeSubtitle(engine)
         waitFor("the replacement to be ready", timeoutMs = 15_000) {
             readOnMain {
                 engine.currentSubtitleTypeIndex == null && engine.sessionPlayer.playbackState == Player.STATE_READY
@@ -1068,7 +1095,7 @@ class ExoVideoPlayerEngineTest {
         }
         onMain {
             assertFalse(engine.sessionPlayer.playWhenReady)
-            assertEquals(62_000L, engine.sessionPlayer.currentPosition)
+            assertEquals(expectedPositionMs, engine.sessionPlayer.currentPosition)
         }
         assertEquals(1, engine.currentAudioTypeIndex)
         assertEquals(1, api.fetched.single().audioTypeIndex)
