@@ -16,12 +16,16 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.text.TextMeasurer
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.igloo.blindpenguincoder.AnimationScaleRule
 import com.igloo.blindpenguincoder.ReferenceTvPanel
 import com.igloo.blindpenguincoder.core.design.IglooTheme
 import com.igloo.blindpenguincoder.core.design.UiScale
+import com.igloo.blindpenguincoder.core.error.AppError
 import com.igloo.blindpenguincoder.clickActionLabelled
 import com.igloo.blindpenguincoder.core.ui.ANNOUNCED_FOCUS_WAIT_MS
 import com.igloo.blindpenguincoder.data.model.ProfileSummary
@@ -47,6 +51,9 @@ class PinEntryContentTest {
     val composeRule = createComposeRule(tvTestConfig)
 
     private var safeAreaVertical: Dp = Dp.Unspecified
+    private var statusInset: Dp = Dp.Unspecified
+    private var statusStyle = TextStyle.Default
+    private lateinit var textMeasurer: TextMeasurer
     private var uiScale by mutableStateOf(UiScale.Standard)
     private var uiState by mutableStateOf(PinEntryUiState())
 
@@ -54,6 +61,9 @@ class PinEntryContentTest {
         composeRule.setContent {
             ReferenceTvPanel(uiScale = uiScale) {
                 safeAreaVertical = IglooTheme.layout.safeAreaVertical
+                statusInset = IglooTheme.spacing.md
+                statusStyle = IglooTheme.typography.bodyMedium
+                textMeasurer = rememberTextMeasurer()
                 PinEntryContent(
                     profile = ProfileSummary(userId = 1, name = "Jose", avatarUrl = null, hasPin = true),
                     serverOrigin = "https://igloo.test",
@@ -105,9 +115,30 @@ class PinEntryContentTest {
         setScreen(spokenAccessibilityEnabled = false)
         val resting = key("1").fetchSemanticsNode().boundsInRoot
 
-        listOf(PinEntryUiState(enteredCount = PIN_LENGTH, isVerifying = true), REJECTED).forEach { state ->
+        listOf(
+            PinEntryUiState(enteredCount = PIN_LENGTH, isVerifying = true),
+            REJECTED,
+            REJECTED.copy(error = "$BACKEND_RATE_LIMIT. ".repeat(3)),
+        ).forEach { state ->
             show(state)
             assertEquals("$state", resting, key("1").fetchSemanticsNode().boundsInRoot)
+        }
+    }
+
+    @Test
+    fun everyKnownWordingFitsTheStatusLineAtEveryScale() {
+        setScreen(spokenAccessibilityEnabled = false)
+        val wordings = listOf(AppError.Network, AppError.Timeout, AppError.TlsVerification, AppError.Unexpected(null))
+            .map { it.toPinDisplayMessage() } + REJECTED.error!! + BACKEND_RATE_LIMIT
+
+        UiScale.entries.forEach { scale ->
+            show(PinEntryUiState(), scale)
+            val inset = with(composeRule.density) { statusInset.toPx() }
+            val room = status().fetchSemanticsNode().size.width - 2 * inset
+            wordings.forEach { wording ->
+                val width = textMeasurer.measure(wording, statusStyle, maxLines = 1).size.width
+                assertTrue("at $scale \"$wording\" needs $width px of $room", width <= room)
+            }
         }
     }
 
@@ -180,4 +211,6 @@ class PinEntryContentTest {
 }
 
 private val REJECTED = PinEntryUiState(error = "Incorrect PIN.", rejections = 1)
+// `tooManyAttemptsMessage` in the backend's response_messages.go: the 429 a run of wrong PINs earns.
+private const val BACKEND_RATE_LIMIT = "too many attempts, please try again later"
 private val NOT_LIVE = SemanticsMatcher.keyNotDefined(SemanticsProperties.LiveRegion)

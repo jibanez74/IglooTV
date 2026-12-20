@@ -1374,7 +1374,12 @@ already names the person.
   `bodyMedium`: empty at rest, "Checking…" in `mutedForeground` while the server is asked, the
   rejection in `destructive` after it. The line's height is always there, so **nothing below it
   ever moves** — the old `IglooInlineError` card appeared above the pad and pushed the key under
-  focus down the screen.
+  focus down the screen. It is **one line and never wraps**: the wordings the app writes are
+  short enough to fit it at every UI scale (`toPinDisplayMessage()` — "Couldn't reach the
+  server.", "The server took too long.", "Couldn't verify the certificate.", "Something went
+  wrong. Try again."), the node is up to 360dp wide so the backend's rate-limit sentence fits
+  too, and a server message longer than that ends in an ellipsis on screen while the node's
+  description carries all of it to a screen reader.
 - **The pad.** 3×4 and **complete**: 1–9, then Delete, 0, Clear. Each key is a 60dp circle
   (`radius.pill`, `muted @ 0.5` at rest, the one focus treatment of §6.1), 12dp apart. Digits are
   `titleMedium`; Delete is the backspace glyph; Clear is the word. Sixty is what lets four rows,

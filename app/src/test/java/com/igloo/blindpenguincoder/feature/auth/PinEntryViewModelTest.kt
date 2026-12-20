@@ -8,6 +8,7 @@ import com.igloo.blindpenguincoder.data.repository.signInAsStored
 import com.igloo.blindpenguincoder.data.repository.testStoredProfile
 import io.ktor.client.engine.mock.MockRequestHandler
 import io.ktor.http.HttpStatusCode
+import java.io.IOException
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.runTest
@@ -120,6 +121,18 @@ class PinEntryViewModelTest {
             fixture.viewModel.uiState.first { it.error != null }.error,
         )
         assertEquals(2, fixture.http.profileStore.vault.profiles.size)
+    }
+
+    @Test
+    fun `an unreachable server is reported in the one line the keypad reserves`() = runTest {
+        val fixture = fixture { throw IOException("connection refused") }
+
+        fixture.viewModel.enter("1234")
+
+        val state = fixture.viewModel.uiState.first { it.error != null }
+        assertEquals("Couldn't reach the server.", state.error)
+        assertEquals(0, state.enteredCount)
+        assertTrue(fixture.sessionManager.state.value is AppAuthState.NeedsPin)
     }
 
     @Test

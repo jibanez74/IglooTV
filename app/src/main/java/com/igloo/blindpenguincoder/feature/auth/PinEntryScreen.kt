@@ -56,7 +56,6 @@ import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.igloo.blindpenguincoder.core.design.IglooMotion
@@ -306,7 +305,8 @@ private fun PinProfileMark(profile: ProfileSummary, serverOrigin: String) {
 
 /**
  * The dots and the line under them are one node: the count is useful, the digits are not for
- * sharing. The line's height is reserved, so a rejection never moves the key under focus.
+ * sharing. The line's height is reserved, so a rejection never moves the key under focus; a
+ * message too long for it is cut on screen and spoken whole.
  */
 @Composable
 private fun PinStatus(
@@ -336,7 +336,7 @@ private fun PinStatus(
     Column(
         modifier = modifier
             .testTag("pin_status")
-            .widthIn(max = 320.dp.scaled())
+            .widthIn(max = 360.dp.scaled())
             .fillMaxWidth()
             .clearAndSetSemantics {
                 contentDescription = description
@@ -372,7 +372,7 @@ private fun PinStatus(
             style = IglooTheme.typography.bodyMedium.copy(textAlign = TextAlign.Center),
             color = if (uiState.error != null) colors.destructive else colors.mutedForeground,
             modifier = Modifier.fillMaxWidth(),
-            overflow = TextOverflow.Visible,
+            maxLines = 1,
         )
     }
 }

@@ -72,7 +72,7 @@ class PinEntryViewModel(
                 is ApiResult.Failure -> if (result.error == AppError.Unauthorized) {
                     sessionManager.onActiveSessionRevoked()
                 } else {
-                    reject(result.error.toDisplayMessage())
+                    reject(result.error.toPinDisplayMessage())
                 }
             }
         }
@@ -83,7 +83,7 @@ class PinEntryViewModel(
         when (val result = sessionManager.completeSignIn()) {
             SignInResult.Authenticated, SignInResult.PinRequired -> Unit
             SignInResult.Revoked -> sessionManager.onActiveSessionRevoked()
-            is SignInResult.Failed -> reject(result.error.toDisplayMessage())
+            is SignInResult.Failed -> reject(result.error.toPinDisplayMessage())
         }
     }
 

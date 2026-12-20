@@ -20,6 +20,15 @@ fun AppError.toQuickConnectDisplayMessage(): String = when (this) {
     else -> toDisplayMessage()
 }
 
+/** The PIN status is one reserved line (§11.1.2), so the fixed wordings must fit it. */
+fun AppError.toPinDisplayMessage(): String = when (this) {
+    AppError.Network -> "Couldn't reach the server."
+    AppError.Timeout -> "The server took too long."
+    AppError.TlsVerification -> "Couldn't verify the certificate."
+    is AppError.Unexpected -> "Something went wrong. Try again."
+    else -> toDisplayMessage()
+}
+
 /** With a session in hand, [AppError.Unauthorized] means the device token was rejected. */
 fun AppError.toLibraryDisplayMessage(): String = when (this) {
     AppError.Unauthorized -> "Your session has expired. Sign in again to see your library."
