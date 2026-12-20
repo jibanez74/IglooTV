@@ -42,6 +42,7 @@ class IglooDimensTest {
             assertEquals(56.dp, fieldHeight)
             assertEquals(44.dp, navItemHeight)
             assertEquals(48.dp, brandTile)
+            assertEquals(96.dp, avatar)
             assertEquals(10.dp, dot)
         }
         assertEquals(24.dp, standard.icons.md)
@@ -142,7 +143,7 @@ class IglooDimensTest {
             { it.spacing.md }, { it.spacing.lg }, { it.spacing.xl }, { it.spacing.xxl },
             { it.radius.lg }, { it.radius.xl },
             { it.sizes.controlHeight }, { it.sizes.fieldHeight }, { it.sizes.navItemHeight },
-            { it.sizes.brandTile },
+            { it.sizes.brandTile }, { it.sizes.avatar },
             { it.icons.md }, { it.icons.lg },
             { it.layout.navRailCollapsedWidth }, { it.layout.navRailExpandedWidth },
             { it.layout.posterWidth }, { it.layout.wideCardWidth },

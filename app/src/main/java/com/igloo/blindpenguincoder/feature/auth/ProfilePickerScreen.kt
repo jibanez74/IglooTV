@@ -179,7 +179,7 @@ private fun ProfileTile(
         IglooAvatar(
             name = profile.name,
             avatarUrl = serverImageUrl(serverOrigin, profile.avatarUrl),
-            size = AVATAR_SIZE.scaled(),
+            size = IglooTheme.sizes.avatar,
         )
     }
 }
@@ -203,7 +203,7 @@ private fun AddProfileTile(
     ) {
         Box(
             modifier = Modifier
-                .size(AVATAR_SIZE.scaled())
+                .size(IglooTheme.sizes.avatar)
                 .clip(CircleShape)
                 .background(colors.muted),
             contentAlignment = Alignment.Center,
@@ -294,5 +294,4 @@ private fun Tile(
     }
 }
 
-private val AVATAR_SIZE = 96.dp
 private val TILE_WIDTH = 160.dp

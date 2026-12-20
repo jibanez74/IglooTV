@@ -28,6 +28,10 @@ class LocalApiServer(private val hasPin: Boolean = true) {
     @Volatile
     var pinValid: Boolean = false
 
+    /** Holds each verify open this long, so a test can look at the keypad mid-request. */
+    @Volatile
+    var pinVerifyDelayMillis: Long = 0
+
     @Volatile
     var quickConnectInitiate: QuickConnectInitiate = QuickConnectInitiate.Hang
 
@@ -68,7 +72,10 @@ class LocalApiServer(private val hasPin: Boolean = true) {
         requested += path
         val body = when {
             path.endsWith("/auth/user") -> authUserJson()
-            path.endsWith("/user/pin/verify") -> """{"error":false,"data":{"valid":$pinValid}}"""
+            path.endsWith("/user/pin/verify") -> {
+                Thread.sleep(pinVerifyDelayMillis)
+                """{"error":false,"data":{"valid":$pinValid}}"""
+            }
             path.endsWith("/quick-connect/initiate") -> when (val behavior = quickConnectInitiate) {
                 QuickConnectInitiate.Hang -> {
                     closed.await()

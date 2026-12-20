@@ -475,6 +475,7 @@ expected, not a bug.
 | `fieldHeight` | 56dp | Text fields — as `heightIn(min=)` |
 | `navItemHeight` | 44dp | Nav spine rows — as `heightIn(min=)` |
 | `brandTile` | 48dp | The "I" logo tile |
+| `avatar` | 96dp | A profile's face: the picker's tiles and the PIN screen's mark (§11.1.1, §11.1.2) |
 | `dot` | 10dp | Status / active indicator |
 
 Every height here is a **minimum**, never a fixed height (§2.6).
@@ -662,7 +663,9 @@ it for a ≤1.5:1 effect.
   a live region still rides a focus target is an overlay that focuses its skeleton or pending
   line in its first frame (`DetailsHero`, `TrackRowSkeleton`, `IglooConfirmDialog`), where it is
   what makes that unannounced focus heard. Live regions otherwise stay on text that cannot take
-  focus (`IglooInlineError`'s message, `IglooNotice`).
+  focus (`IglooInlineError`'s message, `IglooNotice`). §11.1.2's indicator is both a reading stop
+  and the only voice a key press has, so it drops the region at the state TalkBack has already
+  read and takes it back when that state changes.
 - Order matters: `Modifier.clickable` and `Modifier.onFocusChanged` are order-sensitive. Put
   focus observation *outside* the clickable so it sees the same focus state the indication does.
 
@@ -735,6 +738,12 @@ A staggered section enter animates `alpha` and `translationY` through
 rect mid-animation, which the paragraph above forbids) and never `AnimatedVisibility` (a node
 added late cannot be focused at frame 1, leaving the screen dead to the remote for the duration).
 Every focusable is composed immediately; only its paint is delayed.
+
+**A rejection may shake, once.** §11.1.2's indicator answers a wrong PIN with one damped swing:
+`translationX` through `graphicsLayer`, `PAGE_MS`, three swings decaying to rest, keyed on the
+count of rejections so a second miss swings again. It moves the dots and nothing else — never the
+key under focus — and under reduced motion the tween snaps, leaving the red rings and the line
+beneath them to carry the message.
 
 ---
 
@@ -1144,7 +1153,7 @@ screen's content actually is:
 
 | `AuthCanvas` | Shape | Used by |
 |---|---|---|
-| `Split` | Identity left, a `weight(1f)` column of controls right | §11.1.1's PIN, §11.1.3's password path, the server prompt |
+| `Split` | Identity left, a `weight(1f)` column of controls right | §11.1.2's PIN, §11.1.3's password path, the server prompt |
 | `Stacked` | Identity across the top, content spanning the full inset measure below | the profile picker, quick connect — both are *rows*, and neither fits a half-panel column |
 
 `Split` at Standard on the reference viewport: 960 − 96 (safe area) − 48 (`spacing.xxl` gutter)
@@ -1157,6 +1166,11 @@ taller form costs ~80dp — enough to push quick connect's own header off a 540d
 
 Both `Split` columns are traversal groups, or TalkBack's geometric sort interleaves the identity
 block with the form rows sharing its y position (§12).
+
+The mark is a slot, the brand tile by default: a screen about one person shows that person
+instead (§11.1.2). `headlineModifier` lands on the identity block for a screen that makes it a
+reading stop (§12); the traversal group stays outside it, where a stop's cleared semantics cannot
+remove it.
 
 ⚑ *Until 2026-08-19 this was a **card form**: a 480dp card centred on a 960dp panel, with 840dp
 for the two row screens. Half the panel's width was empty background. It is the single clearest
@@ -1292,11 +1306,11 @@ way to sign out.
 This screen is also where a sign-out lands, so it carries the `IglooNotice` slot for anything the
 gate has to say about the action that just happened (§10) — above the row, announced.
 
-- Avatar: 96dp circle. The stored value is resolved against the server origin by
+- Avatar: a `sizes.avatar` circle. The stored value is resolved against the server origin by
   `serverImageUrl` before it reaches the composable: an absolute `http(s)` URL passes through,
   and an uploaded `/api/static/avatars/...` path gets the origin prepended so the image loader
   recognises it as ours and attaches the bearer that route requires. A missing or
-  unresolvable value falls back to the initial on `primary`.
+  unresolvable value, or a picture that fails to load, falls back to the initial on `primary`.
 - Focus ring: the one treatment (§6.1) at `radius.pill`, which on a square box reads as the
   circle it wraps. The tile's own `card @ 0.72` fill sits on the caption column and **rounds
   without clipping** (`background(color, shape)`, not `clip` + `background`) — a clip there
@@ -1341,26 +1355,88 @@ saved bundle instead — `uiMode`, `locale` and `fontScale` are deliberately lef
 `configChanges` — and keeps the session it had, as does a return to the foreground on an Activity
 that was never destroyed. Neither is a resumed token; both are the mid-session case above.
 
-**Remotes have no number keys.** This is the constraint the screen is designed around: a 3×4
-on-screen keypad (1–9, delete, 0) plus four masked indicator cells, in the `Split` canvas's form
-column (§11.1). Indicator, pad and footer share one bounded 320dp measure — the keys are
-`weight(1f)` over a `controlHeight` minimum, so across the full column they stretch into squat
-slabs, and at 320dp a key is about as wide as it is tall. The old 480dp card gave them that shape
-by accident; the bound makes it deliberate. Hardware
-digits are accepted where they exist. An `IglooTextField` is wrong here — it would summon the
-IME, which §11.6 reserves for search and login.
+**Remotes have no number keys.** This is the constraint the screen is designed around: an
+on-screen keypad in the `Split` canvas's form column (§11.1), under four masked dots. Hardware
+digits and Backspace are accepted where they exist, and are read on the canvas, so they land
+whichever control holds focus. An `IglooTextField` is wrong here — it would summon the IME, which
+§11.6 reserves for search and login.
 
-- The entered digits are never rendered and **never enter the accessibility tree**. The
-  indicator row is a single node reading "PIN, N of 4 digits entered" as a polite live region;
-  the cells themselves are hidden. Keypad keys announce their own label, not the PIN.
+**The identity block says whose PIN.** The mark is the profile's own avatar at `sizes.avatar`
+(§11.1.1's resolution and fallback), with a 36dp lock badge in the `aurora @ 0.16 / 0.48` pair
+(§3.1) on its lower corner, over an opaque `background` disc so the picture does not show through
+the tint. Then "Enter {name}'s PIN" and the server origin. The mark is decorative: the heading
+already names the person.
+
+**The form is one centred stack**, top to bottom:
+
+- **The indicator.** Four 18dp dots, `spacing.md` apart: a 2dp `mutedForeground` ring that fills
+  with `foreground` over `MICRO_MS` as a digit lands. Under them, one reserved line of
+  `bodyMedium`: empty at rest, "Checking…" in `mutedForeground` while the server is asked, the
+  rejection in `destructive` after it. The line's height is always there, so **nothing below it
+  ever moves** — the old `IglooInlineError` card appeared above the pad and pushed the key under
+  focus down the screen.
+- **The pad.** 3×4 and **complete**: 1–9, then Delete, 0, Clear. Each key is a 60dp circle
+  (`radius.pill`, `muted @ 0.5` at rest, the one focus treatment of §6.1), 12dp apart. Digits are
+  `titleMedium`; Delete is the backspace glyph; Clear is the word. Sixty is what lets four rows,
+  the indicator and the footer fit 486dp at `UiScale.Large` without scrolling.
+- **The footer.** A ghost **Back to profiles** at the pad's width (`IntrinsicSize.Max`, so it
+  never takes the column's).
+
+**Every direction has one answer.** A full grid has no hole for a focus search to guess across
+— the old pad had no key under 9, so Down from 9 fell to 0 and Up from 0 went to 8. Each key
+names all four neighbours:
+
+| From | Up | Down | Left | Right |
+|---|---|---|---|---|
+| A key | the key above; the top row holds | the key below; the last row → **Back to profiles** | the key before; the first column holds | the key after; the last column holds |
+| Back to profiles | the key the pad was left on | holds | holds | holds |
+
+"Holds" is `FocusRequester.Cancel`: an edge with nothing beyond it must not send focus hunting
+across the canvas. The screen opens on **1**.
+
+**A key never leaves the focus system.** Delete and Clear with nothing entered, and every key
+while a verify is in flight, are *inert*: dimmed where that is their resting state, announced as
+disabled, ignored by the view model — and still focusable. Disabling them took the ring off the
+screen for the length of the request and had to hand it back afterwards. So focus **stays on the
+key that sent the PIN**, through "Checking…" and through a rejection; yanking it back to "1"
+after every miss is hostile with a remote.
+
+- The entered digits are never rendered and **never enter the accessibility tree**. The dots and
+  the line beneath them are a single node: "PIN, N of 4 digits entered", "Checking PIN", or the
+  rejection followed by the count ("Incorrect PIN. PIN, 0 of 4 digits entered"). Keypad keys
+  announce their own label — "7", "Delete last digit", "Clear PIN" — with an action that
+  completes TalkBack's hint ("Press select to enter 7"), not the PIN.
 - The fourth digit submits automatically.
-- A wrong PIN clears the cells and shows an assertive `IglooInlineError`; **focus stays put** —
-  yanking it back to "1" after every miss is hostile with a remote.
+- A wrong PIN empties the dots, turns their rings `destructive`, shows the message on the
+  reserved line and swings the row once (§7.2).
 - A rate limit surfaces the backend's own message; the app invents no cooldown of its own.
 - Back returns to the picker with the profile still paired, and is **handled by this screen** —
   unhandled it reaches the Activity and closes Igloo, which is right for a top-level gate and
   wrong for one sitting below the picker. It stays live while a verify is in flight: a request the
   user no longer wants is exactly when they reach for Back, and the profile survives either way.
+
+**With a screen reader.** TalkBack for TV moves by the geometry of the accessibility tree, not by
+the table above (§12), and its cursor can land on any labelled node — on one that cannot take
+focus, Select presses the key the cursor has just left. So while a spoken reader runs, the two
+pieces of text become **reading stops** (§12), drawn with no resting hairline so the canvas stays
+bare until focus arrives:
+
+- **The identity block**, a heading reading "Enter {name}'s PIN. {origin}": Left from the first
+  column and from the footer, Right back to the key the pad was left on.
+- **The indicator**: Up from the top row, Down back to the key the pad was left on, Left to the
+  identity block.
+
+Arrival is the canvas's **pane title**, "Enter {name}'s PIN", then the announced focus on **1**
+(§6.3). Two things keep it to that:
+
+- The identity stop joins `ANNOUNCED_FOCUS_WAIT_MS` *after* the announced focus. TalkBack for TV
+  answers a window's first focus by sending its own to the first target in the tree; the heading
+  precedes the pad, and while it was focusable from the first frame the screen opened on it.
+- The indicator is a live region — polite, assertive for a rejection — **only once its state has
+  changed**. TalkBack reads a live region as it appears and again whenever focus comes or goes
+  (§6.3), so the node is quiet at the state the screen opened on, and from the moment its stop is
+  focused until what was read there changes. A digit, "Checking PIN" and a rejection are each
+  heard once.
 
 #### 11.1.3 Sign in
 
@@ -3427,6 +3503,19 @@ forgot to change the code.**
 ---
 
 ## Changelog
+
+**2026-12-19 — PIN entry redesigned (§5.3, §6.3, §7.2, §11.1, §11.1.1, §11.1.2).**
+
+- **§11.1.2** — the profile's avatar with a lock badge replaces the brand tile; four dots and a
+  reserved status line replace the indicator cells and the `IglooInlineError` card, so a rejection
+  moves nothing; the pad is a complete 3×4 of 60dp circles with a new **Clear** key, every edge
+  named; keys go inert instead of unfocusable, so focus stays on the key that sent the PIN. Under
+  a screen reader the identity block and the indicator are reading stops, arrival is the pane
+  title then "1", and the indicator is a live region only once its state has changed.
+- **§5.3** — `sizes.avatar` (96dp), shared by the picker and the PIN screen.
+- **§7.2** — the one-shot rejection shake.
+- **§11.1** — `AuthSurface` takes a `mark` slot and a `headlineModifier`.
+- **§11.1.1** — an avatar that fails to load falls back to the initial.
 
 **2026-11-20 — The web's redesign, part 3: the Home hero, missing backdrops, See all and the players (§3.2, §9.1, §11.3.1, §11.3.2, §11.4.1, §11.8, Appendix A).**
 

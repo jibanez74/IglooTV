@@ -418,6 +418,55 @@ object IglooIcons {
         }
     }
 
+    /** The key's silhouette with the cross cut out, so it reads at ten feet. */
+    val Backspace: ImageVector by lazy {
+        icon("Backspace") {
+            path(fill = SolidColor(Color.White), pathFillType = PathFillType.EvenOdd) {
+                moveTo(8.4f, 4.8f)
+                lineTo(21.2f, 4.8f)
+                lineTo(21.2f, 19.2f)
+                lineTo(8.4f, 19.2f)
+                lineTo(2.2f, 12f)
+                close()
+                moveTo(14.4f, 10.9f)
+                lineTo(16.7f, 8.6f)
+                lineTo(17.8f, 9.7f)
+                lineTo(15.5f, 12f)
+                lineTo(17.8f, 14.3f)
+                lineTo(16.7f, 15.4f)
+                lineTo(14.4f, 13.1f)
+                lineTo(12.1f, 15.4f)
+                lineTo(11f, 14.3f)
+                lineTo(13.3f, 12f)
+                lineTo(11f, 9.7f)
+                lineTo(12.1f, 8.6f)
+                close()
+            }
+        }
+    }
+
+    val Lock: ImageVector by lazy {
+        icon("Lock") {
+            path(fill = SolidColor(Color.White)) {
+                moveTo(5.6f, 10.6f)
+                lineTo(18.4f, 10.6f)
+                lineTo(18.4f, 20.6f)
+                lineTo(5.6f, 20.6f)
+                close()
+                // The shackle: an outer arc and the inner one back, closed on the body's top edge.
+                moveTo(7.4f, 10.6f)
+                lineTo(7.4f, 8f)
+                arcTo(4.6f, 4.6f, 0f, isMoreThanHalf = false, isPositiveArc = true, x1 = 16.6f, y1 = 8f)
+                lineTo(16.6f, 10.6f)
+                lineTo(14.4f, 10.6f)
+                lineTo(14.4f, 8f)
+                arcTo(2.4f, 2.4f, 0f, isMoreThanHalf = false, isPositiveArc = false, x1 = 9.6f, y1 = 8f)
+                lineTo(9.6f, 10.6f)
+                close()
+            }
+        }
+    }
+
     private inline fun icon(name: String, block: ImageVector.Builder.() -> Unit): ImageVector =
         ImageVector.Builder(
             name = "Igloo.$name",

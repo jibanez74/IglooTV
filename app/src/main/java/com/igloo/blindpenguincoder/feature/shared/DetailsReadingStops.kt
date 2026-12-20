@@ -51,7 +51,12 @@ internal fun Modifier.readingStopTarget(
 }
 
 @Composable
-internal fun Modifier.readingStopRing(focused: Boolean, radius: Dp, overMedia: Boolean): Modifier {
+internal fun Modifier.readingStopRing(
+    focused: Boolean,
+    radius: Dp,
+    overMedia: Boolean,
+    restBorder: Boolean = true,
+): Modifier {
     val colors = IglooTheme.colors
     return focusRing(
         focused = focused,
@@ -62,6 +67,7 @@ internal fun Modifier.readingStopRing(focused: Boolean, radius: Dp, overMedia: B
             else -> colors.focusFill()
         },
         scaleOnFocus = false,
+        restBorder = restBorder,
     )
 }
 

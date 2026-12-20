@@ -32,6 +32,7 @@ data class IglooSizes(
     val fieldHeight: Dp,
     val navItemHeight: Dp,
     val brandTile: Dp,
+    val avatar: Dp,
     val dot: Dp,
 )
 
@@ -118,6 +119,7 @@ private fun iglooDimens(
         fieldHeight = 56.dp.at(scale),
         navItemHeight = 44.dp.at(scale),
         brandTile = 48.dp.at(scale),
+        avatar = 96.dp.at(scale),
         dot = 10.dp.at(scale),
     ),
     icons = IglooIcons(

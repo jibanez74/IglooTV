@@ -38,18 +38,22 @@ enum class AuthCanvas {
 /**
  * In [AuthCanvas.Split] both columns are traversal groups, or TalkBack's geometric sort
  * interleaves the identity block with the form rows that share its y position (§12).
+ * [headlineModifier] lands on the identity block, for a screen that makes it a reading stop.
  */
 @Composable
 fun AuthSurface(
     title: String,
     subtitle: String,
+    modifier: Modifier = Modifier,
     canvas: AuthCanvas = AuthCanvas.Split,
+    mark: @Composable () -> Unit = { AuthBrandMark() },
+    headlineModifier: Modifier = Modifier,
     content: @Composable () -> Unit,
 ) {
     val ambient = rememberAmbientProgress()
 
     Box(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxSize()
             .iglooAuroraBackdrop(ambient)
             .testTag("auth_surface"),
@@ -67,7 +71,8 @@ fun AuthSurface(
                     title = title,
                     subtitle = subtitle,
                     stacked = true,
-                    modifier = Modifier.weight(1f),
+                    mark = mark,
+                    modifier = Modifier.weight(1f).then(headlineModifier),
                 )
                 AuthFormColumn(modifier = Modifier.weight(1f), content = content)
             }
@@ -87,7 +92,8 @@ fun AuthSurface(
                     title = title,
                     subtitle = subtitle,
                     stacked = false,
-                    modifier = Modifier.fillMaxWidth(),
+                    mark = mark,
+                    modifier = Modifier.fillMaxWidth().then(headlineModifier),
                 )
                 content()
             }
@@ -101,6 +107,7 @@ private fun AuthHeadline(
     title: String,
     subtitle: String,
     stacked: Boolean,
+    mark: @Composable () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val colors = IglooTheme.colors
@@ -117,11 +124,9 @@ private fun AuthHeadline(
             color = colors.mutedForeground,
         )
     }
-    val mark: @Composable () -> Unit = { AuthBrandMark() }
-
     if (stacked) {
         Column(
-            modifier = modifier.semantics { isTraversalGroup = true },
+            modifier = Modifier.semantics { isTraversalGroup = true }.then(modifier),
             verticalArrangement = Arrangement.spacedBy(IglooTheme.spacing.md),
         ) {
             mark()
@@ -129,7 +134,7 @@ private fun AuthHeadline(
         }
     } else {
         Row(
-            modifier = modifier.semantics { isTraversalGroup = true },
+            modifier = Modifier.semantics { isTraversalGroup = true }.then(modifier),
             horizontalArrangement = Arrangement.spacedBy(IglooTheme.spacing.md),
             verticalAlignment = Alignment.CenterVertically,
         ) {

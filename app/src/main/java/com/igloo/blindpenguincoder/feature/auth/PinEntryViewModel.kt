@@ -15,7 +15,7 @@ data class PinEntryUiState(
     val enteredCount: Int = 0,
     val isVerifying: Boolean = false,
     val error: String? = null,
-    /** Keys the focus hand-back after a rejection; [error] alone cannot re-fire on a repeat. */
+    /** Keys the indicator's shake; [error] alone cannot re-fire on a repeated rejection. */
     val rejections: Int = 0,
 )
 
@@ -42,9 +42,13 @@ class PinEntryViewModel(
         if (pin.length == PIN_LENGTH) verify()
     }
 
-    fun delete() {
+    fun delete() = replacePin { it.dropLast(1) }
+
+    fun clear() = replacePin { "" }
+
+    private fun replacePin(edit: (String) -> String) {
         if (_uiState.value.isVerifying || pin.isEmpty()) return
-        pin = pin.dropLast(1)
+        pin = edit(pin)
         _uiState.update { it.copy(enteredCount = pin.length, error = null) }
     }
 
