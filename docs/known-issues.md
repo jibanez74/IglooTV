@@ -154,6 +154,23 @@ Fix when a light theme ships: either end the fade above the header's text (the p
 the canvas at a hard edge, or the fade moves below the header), or give the text column a ground
 in light. Both change every details page, so they belong with the light theme's own pass.
 
+## TalkBack opens the profile picker on its heading, not on the focused tile
+
+**Found:** 2026-12-19, walking picker → PIN with a virtual HID remote (Google TV API 34,
+TalkBack 14.0) while redesigning the PIN screen (design-system §11.1.2).
+**Status:** open. Not seen on a SHIELD or Fire TV yet.
+
+The picker (§11.1.1) focuses the last-used tile, but TalkBack reads "Heading. Who's watching?"
+and leaves its cursor there, both on launch and on Back from the PIN screen. The heading and the
+server origin under it are labelled text that cannot take focus, so Select on either does
+nothing, and it takes two Downs (heading → origin → tile) before "Jose, PIN required. Button" is
+heard and Select signs in.
+
+The PIN screen had the same shape and is fixed: its pane title carries the heading, its first
+focus is announced (`requestFocusAnnounced`), and its text is a reading stop only after that
+(§11.1.2 "With a screen reader"). The picker, the sign-in screen and the server prompt share
+`AuthSurface` and should get the same pass together.
+
 ## SHIELD subtitle recovery verification
 
 On Google TV API 34, the subtitle 404 fixture continued playback in the same HLS session
