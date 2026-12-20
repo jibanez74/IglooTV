@@ -8,11 +8,13 @@ import com.igloo.blindpenguincoder.data.repository.signInAsStored
 import com.igloo.blindpenguincoder.data.repository.testStoredProfile
 import io.ktor.client.engine.mock.MockRequestHandler
 import io.ktor.http.HttpStatusCode
+import java.io.IOException
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -122,6 +124,18 @@ class PinEntryViewModelTest {
     }
 
     @Test
+    fun `an unreachable server is reported in the one line the keypad reserves`() = runTest {
+        val fixture = fixture { throw IOException("connection refused") }
+
+        fixture.viewModel.enter("1234")
+
+        val state = fixture.viewModel.uiState.first { it.error != null }
+        assertEquals("Couldn't reach the server.", state.error)
+        assertEquals(0, state.enteredCount)
+        assertTrue(fixture.sessionManager.state.value is AppAuthState.NeedsPin)
+    }
+
+    @Test
     fun `input takes only digits and stops at four`() = runTest {
         val fixture = fixture { error("no request expected") }
 
@@ -135,6 +149,22 @@ class PinEntryViewModelTest {
 
         fixture.viewModel.delete()
         assertEquals(1, fixture.viewModel.uiState.value.enteredCount)
+    }
+
+    @Test
+    fun `clear empties the entry and a stale rejection with it`() = runTest {
+        val fixture = fixture { jsonResponse("""{"error":false,"data":{"valid":false}}""") }
+        fixture.viewModel.enter("1234")
+        fixture.viewModel.uiState.first { it.error != null }
+
+        fixture.viewModel.clear()
+        assertNotNull("nothing entered, so nothing to clear", fixture.viewModel.uiState.value.error)
+
+        fixture.viewModel.enter("56")
+        fixture.viewModel.clear()
+
+        assertEquals(0, fixture.viewModel.uiState.value.enteredCount)
+        assertNull(fixture.viewModel.uiState.value.error)
     }
 
     @Test

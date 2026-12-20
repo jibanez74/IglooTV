@@ -5,6 +5,10 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -14,8 +18,9 @@ import coil3.compose.AsyncImage
 import com.igloo.blindpenguincoder.core.design.IglooTheme
 
 /**
- * §11.1.1. The absolute-URL check is a backstop against an unresolved path reaching Coil. No
- * content description: the containing labelled node announces identity.
+ * §11.1.1. The absolute-URL check is a backstop against an unresolved path reaching Coil, and a
+ * picture that fails to load gives way to the initial. No content description: the containing
+ * labelled node announces identity.
  */
 @Composable
 fun IglooAvatar(
@@ -32,11 +37,13 @@ fun IglooAvatar(
     val url = avatarUrl?.takeIf {
         it.startsWith("http://", ignoreCase = true) || it.startsWith("https://", ignoreCase = true)
     }
-    if (url != null) {
+    var failed by remember(url) { mutableStateOf(false) }
+    if (url != null && !failed) {
         AsyncImage(
             model = url,
             contentDescription = null,
             modifier = frame.background(colors.muted),
+            onError = { failed = true },
         )
     } else {
         Box(
