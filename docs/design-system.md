@@ -3305,7 +3305,7 @@ The room's player is §11.8's, given a `PlayerRoom`. What changes:
   While the link is down a press only moves this player, and the room's state wins when it is back,
   unless the server forgot the room meanwhile and this TV is the only one back (§11.10.1). This is
   deliberate: sending the presses later would replay a viewer's pauses onto a room that moved on
-  without them.
+  without them. Only a seek still inside its 400 ms goes out if the link is back first.
 - **Following the room.** On each new room state — another member's command, a snapshot, or the
   server's echo of this viewer's own — and again once a new engine can take commands, the player
   matches the room: it seeks only when it is more than **1.5 s** off where the room is now (the
@@ -3313,8 +3313,8 @@ The room's player is §11.8's, given a `PlayerRoom`. What changes:
   Following calls the engine directly, never the transport above, so the room's moves never go
   back out as this viewer's. The server sends a command back to its sender too; the tolerance makes
   that harmless, and the last echo is followed anyway, so a command that crossed someone else's
-  settles on the order the server ran them. Drift between commands is not corrected
-  ([#53](https://github.com/jibanez74/IglooTV/issues/53)).
+  settles on the order the server ran them. The player also matches the room when it leaves
+  Buffering. Drift during unbroken playback is not corrected.
 - **No menus.** The room fixes the tracks and the quality for everyone, so Audio, Subtitles and
   Quality are gone; Chapters, Up Next and the resume prompt never apply.
 - **No progress.** A shared showing is no one's own: nothing is saved to Continue Watching or
