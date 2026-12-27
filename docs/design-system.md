@@ -3305,8 +3305,8 @@ The room's player is §11.8's, given a `PlayerRoom`. What changes:
   out as one once it has been quiet for 400 ms, so the others are not dragged through every step;
   a play or pause sends the pending seek first. The end of the movie pauses the room, as on the web.
   While the link is down a press only moves this player, and the room's state wins when it is back,
-  except in the restore case of §11.10.1. This is deliberate: sending the presses later would replay a viewer's pauses onto a room that moved on
-  without them. Only a seek still inside its 400 ms goes out if the link is back first.
+  except in the restore case of §11.10.1. This is deliberate: sending the presses later would replay
+  a viewer's pauses onto a room that moved on without them. Only a seek still inside its 400 ms goes out if the link is back first.
 - **Following the room.** On each new room state — another member's command, a snapshot, or the
   server's echo of this viewer's own — and again once a new engine can take commands, the player
   matches the room: it seeks only when it is more than **1.5 s** off where the room is now (the
