@@ -620,7 +620,7 @@ it for a ≤1.5:1 effect.
   four arrows itself and moves to whichever node lies geometrically next to its cursor; only Back
   and Select reach the app. `adb shell input keyevent` is injected past TalkBack, so a pass
   driven by adb tests the app's path, not a TalkBack user's. Drive TalkBack checks with a virtual
-  remote (`/system/bin/hid`, a uhid consumer-control device). So the spine rule above holds for
+  remote (§12.2). So the spine rule above holds for
   TalkBack by geometry: the collapsed rail lets TalkBack hear only the current destination's row
   (§11.2), so it is the one target left of the content, and the hero's node starts at the pane's
   gutter (§11.3.1), so the rail is to its left at all. While expanded, the rail exposes a single
@@ -3292,7 +3292,8 @@ The room's player is §11.8's, given a `PlayerRoom`. What changes:
   interface as a personal session, so its capacity waits, lost-session recovery and keepalive all
   apply; but nothing of the player's own spec is sent, the keepalive is the same plain request,
   the session is never stopped from here (it is everyone's), and a seek never rebases it — it
-  covers the movie from 0, so a far seek waits on the room's encoder instead. Subtitles are the
+  covers the movie from 0, so a far seek waits on the room's encoder instead
+  ([Igloo #500](https://github.com/jibanez74/Igloo/issues/500)). Subtitles are the
   movie's own stream, at the room's track. A 409 on any room route means the movie's file was
   replaced under the room: "This room's movie file was replaced. The room has to be closed and
   created again."
@@ -3302,8 +3303,9 @@ The room's player is §11.8's, given a `PlayerRoom`. What changes:
   out as one once it has been quiet for 400 ms, so the others are not dragged through every step;
   a play or pause sends the pending seek first. The end of the movie pauses the room, as on the web.
   While the link is down a press only moves this player, and the room's state wins when it is back,
-  unless this TV was alone in the room (§11.10.1). This is deliberate: sending the presses later would
-  replay a viewer's pauses onto a room that moved on without them.
+  unless the server forgot the room meanwhile and this TV is the only one back (§11.10.1). This is
+  deliberate: sending the presses later would replay a viewer's pauses onto a room that moved on
+  without them.
 - **Following the room.** On each new room state — another member's command, a snapshot, or the
   server's echo of this viewer's own — and again once a new engine can take commands, the player
   matches the room: it seeks only when it is more than **1.5 s** off where the room is now (the
@@ -3387,8 +3389,8 @@ Non-negotiable. This section covers the design-system side.
   physical or virtual HID remote before the app sees them. Its cursor can reach non-focusable
   text and diverge from input focus. Compose focus requesters and pins govern ordinary d-pad
   input. Check both paths separately. Injecting keys with `adb shell input keyevent` bypasses
-  TalkBack's input filter. Use a virtual remote instead (§12.2). What
-  the arrows still bypass is in [#50](https://github.com/jibanez74/IglooTV/issues/50).
+  TalkBack's input filter. Use a virtual remote instead (§12.2). What the arrows still bypass is in
+  [#50](https://github.com/jibanez74/IglooTV/issues/50).
 - Give important text a deliberate home on a control or a **reading stop**. A reading stop
   groups a heading and its prose in a single focusable node without an action while
   `rememberSpokenAccessibilityEnabled()` reports a spoken service (§11.4.1). Hide redundant
