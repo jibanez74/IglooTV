@@ -3261,7 +3261,9 @@ The app going to the background takes the link down — the others see this view
 web's page hide does — and the foreground brings it back. The server forgets an empty room's
 position and starts it again paused at 0
 ([Igloo #529](https://github.com/jibanez74/Igloo/issues/529)); a viewer who comes back to such a
-room alone puts it back where it was.
+room alone puts it back where it was. The app takes "paused at 0" as the sign, when its own position
+is later and no other user is connected, so a room that somebody paused at 0 looks the same
+([#47](https://github.com/jibanez74/IglooTV/issues/47)).
 
 **Focus.** Watch is the entry anchor; under a screen reader the hero's summary stop takes it, as
 on every details page, with Watch one press down. The action row walks left and right between its
@@ -3303,8 +3305,7 @@ The room's player is §11.8's, given a `PlayerRoom`. What changes:
   out as one once it has been quiet for 400 ms, so the others are not dragged through every step;
   a play or pause sends the pending seek first. The end of the movie pauses the room, as on the web.
   While the link is down a press only moves this player, and the room's state wins when it is back,
-  unless the server forgot the room meanwhile and this TV is the only one back (§11.10.1). This is
-  deliberate: sending the presses later would replay a viewer's pauses onto a room that moved on
+  except in the restore case of §11.10.1. This is deliberate: sending the presses later would replay a viewer's pauses onto a room that moved on
   without them. Only a seek still inside its 400 ms goes out if the link is back first.
 - **Following the room.** On each new room state — another member's command, a snapshot, or the
   server's echo of this viewer's own — and again once a new engine can take commands, the player
@@ -3313,8 +3314,8 @@ The room's player is §11.8's, given a `PlayerRoom`. What changes:
   Following calls the engine directly, never the transport above, so the room's moves never go
   back out as this viewer's. The server sends a command back to its sender too; the tolerance makes
   that harmless, and the last echo is followed anyway, so a command that crossed someone else's
-  settles on the order the server ran them. The player also matches the room when it leaves
-  Buffering. Drift during unbroken playback is not corrected.
+  settles on the order the server ran them. The player also matches the room when it enters
+  or leaves Buffering. Drift during unbroken playback is not corrected.
 - **No menus.** The room fixes the tracks and the quality for everyone, so Audio, Subtitles and
   Quality are gone; Chapters, Up Next and the resume prompt never apply.
 - **No progress.** A shared showing is no one's own: nothing is saved to Continue Watching or
@@ -3528,6 +3529,11 @@ forgot to change the code.**
 ---
 
 ## Changelog
+
+**2026-12-26 — Known issues move to GitHub (§6.3, §11.10, §12.2).**
+
+- `docs/known-issues.md` is gone; its open entries are GitHub issues. The virtual-remote steps for
+  TalkBack are now §12.2. §11.10 says when a room's player corrects drift and when it restores a room.
 
 **2026-12-19 — PIN entry redesigned (§5.3, §6.3, §7.2, §11.1, §11.1.1, §11.1.2).**
 
