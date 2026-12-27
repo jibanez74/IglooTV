@@ -451,7 +451,7 @@ class NavigationRailBehaviorTest {
         assertEquals(restingTop, search.getUnclippedBoundsInRoot().top)
     }
 
-    // TalkBack for TV only follows focus onto a row already on screen (docs/known-issues.md).
+    // TalkBack for TV only follows focus onto a row already on screen (design system §11.2).
     @Test
     fun theDestinationTheDpadReachesNextIsAlreadyWholeOnScreen() {
         setShellContent()

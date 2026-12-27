@@ -139,12 +139,13 @@ adb -s "${serial:?Set the target serial}" uninstall com.igloo.blindpenguincoder.
 
 **Current limitations.** Settings is a placeholder. Playback for TV show extras is pending.
 Playlists, music play-stat reporting, and background music playback are unfinished.
-[Known TalkBack navigation gaps](docs/known-issues.md#talkback-with-a-physical-remote-bypasses-the-apps-d-pad-wiring)
+[Known TalkBack navigation gaps](https://github.com/jibanez74/IglooTV/issues/50)
 
 ## Project links
 
 - [Design system](docs/design-system.md)
-- [Known issues](docs/known-issues.md)
+- [Known issues](https://github.com/jibanez74/IglooTV/issues). Server problems belong in the
+  [Igloo repository](https://github.com/jibanez74/Igloo/issues).
 
 ## License
 
