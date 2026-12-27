@@ -666,6 +666,13 @@ it for a ≤1.5:1 effect.
   focus (`IglooInlineError`'s message, `IglooNotice`). §11.1.2's indicator is both a reading stop
   and the only voice a key press has, so it drops the region at the state TalkBack has already
   read and takes it back when that state changes.
+- **Scrolling must not repeat the accessibility-focus event.** Compose 1.13 sends
+  `TYPE_VIEW_ACCESSIBILITY_FOCUSED` for the focused node again on every scroll tick, about 100ms
+  apart. TalkBack for TV takes each one as a new landing: it clicks and starts the card over, two
+  to five times for one press in a rail or a grid. `IglooApplication` turns that off
+  (`AndroidComposeUiFlags.isScrollAccessibilityFocusEventEnabled`); TalkBack's box still follows
+  the card. Compose ignores `UiAutomation` as a screen reader, so no instrumented test sees these
+  events: check a rail and a grid with a virtual remote after a Compose upgrade.
 - Order matters: `Modifier.clickable` and `Modifier.onFocusChanged` are order-sensitive. Put
   focus observation *outside* the clickable so it sees the same focus state the indication does.
 
@@ -3529,6 +3536,11 @@ forgot to change the code.**
 ---
 
 ## Changelog
+
+**2026-12-27 — TalkBack reads a card once per press again (§6.3).**
+
+- **§6.3** — Compose 1.13's repeated accessibility-focus event during a scroll is turned off for
+  the whole app.
 
 **2026-12-26 — Known issues move to GitHub (§6.3, §11.10, §12.2).**
 
