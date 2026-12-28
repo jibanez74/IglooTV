@@ -60,6 +60,10 @@ private class YouTubeIFrameEngine(
     private val _events = MutableSharedFlow<TrailerPlayerEvent>(replay = ENGINE_EVENT_REPLAY)
     override val events: SharedFlow<TrailerPlayerEvent> = _events
 
+    /** Asked by the page once YouTube's player exists: until then a command has nothing to act on. */
+    @Volatile
+    private var playWanted = true
+
     @SuppressLint("SetJavaScriptEnabled")
     private var webView: WebView? = WebView(context).apply {
         settings.javaScriptEnabled = true
@@ -116,9 +120,15 @@ private class YouTubeIFrameEngine(
 
     override fun surface(): View = container
 
-    override fun play() = command("igloo.play()")
+    override fun play() {
+        playWanted = true
+        command("igloo.play()")
+    }
 
-    override fun pause() = command("igloo.pause()")
+    override fun pause() {
+        playWanted = false
+        command("igloo.pause()")
+    }
 
     override fun seekTo(seconds: Double) = command("igloo.seek($seconds)")
 
@@ -158,6 +168,9 @@ private class YouTubeIFrameEngine(
     }
 
     private inner class Bridge {
+        @JavascriptInterface
+        fun playWanted(): Boolean = playWanted
+
         @JavascriptInterface
         fun onReady(durationSec: Double) = post(TrailerPlayerEvent.Ready(durationSec))
 
@@ -217,11 +230,19 @@ private class YouTubeIFrameEngine(
                   width: '100%',
                   height: '100%',
                   playerVars: {
-                    autoplay: 1, controls: 0, playsinline: 1, rel: 0, modestbranding: 1,
+                    autoplay: $JS_INTERFACE.playWanted() ? 1 : 0, controls: 0, playsinline: 1, rel: 0, modestbranding: 1,
                     enablejsapi: 1, disablekb: 1, fs: 0, origin: '$embedOrigin'
                   },
                   events: {
-                    onReady: function (e) { $JS_INTERFACE.onReady(e.target.getDuration()); },
+                    onReady: function (e) {
+                      $JS_INTERFACE.onReady(e.target.getDuration());
+                      if ($JS_INTERFACE.playWanted()) {
+                        e.target.playVideo();
+                      } else {
+                        e.target.pauseVideo();
+                        $JS_INTERFACE.onStateChange(2);
+                      }
+                    },
                     onStateChange: function (e) {
                       if (e.data === 1) startTicks(); else stopTicks();
                       $JS_INTERFACE.onStateChange(e.data);
