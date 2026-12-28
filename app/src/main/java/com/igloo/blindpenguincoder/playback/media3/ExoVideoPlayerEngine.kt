@@ -332,8 +332,10 @@ internal class ExoVideoPlayerEngine(
     override fun followRoomStream(stream: WatchRoomStream, positionSec: Double) {
         if (!playbackIntent.acceptsCommands) return
         val known = roomStream
+        // The server measured this window's true start after it answered the playlist without one.
+        val startsEarlier = stream.window == known?.window && pendingRestart == null && positionSec < timelineOffsetSec
         // A 404 can teach the engine a window before that window's own event arrives.
-        if (known == null || stream.window > known.window) {
+        if (known == null || stream.window > known.window || startsEarlier) {
             roomStream = stream
             restartInPlace(pendingMode ?: committedRequestedMode, currentAudioTypeIndex, positionSec)
         } else if (awaitingRoom) {

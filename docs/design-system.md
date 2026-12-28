@@ -3551,7 +3551,7 @@ forgot to change the code.**
 
 ## Changelog
 
-**2026-12-27 — A room's stream starts where the room is (§11.10.2).**
+**2026-12-28 — A room's stream starts where the room is (§11.10.2).**
 
 - **§11.10.2** — The player follows the stream window the room names: late joins and far seeks no
   longer wait for the encoder, and an own seek outside the loaded stream rests at its target until

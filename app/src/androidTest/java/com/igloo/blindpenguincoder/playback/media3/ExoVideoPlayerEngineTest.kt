@@ -1282,4 +1282,18 @@ class ExoVideoPlayerEngineTest {
         }
         assertTrue("${engine.errors()}", engine.errors().isEmpty())
     }
+
+    @Test
+    fun aRoomBeforeTheAssumedStartOfItsWindowMakesThePlayerAskForTheMeasuredOne() {
+        val api = FakeHlsApi(pathPrefix = "/api")
+        api.result = HlsManifestResult.Ready("remux", actualStartSec = 3_590.0)
+        val engine = roomEngine(SubtitleFixtureServer(), api, startSec = 3_594.0)
+        engine.waitForTimeIn(3_594.5..3_602.0)
+
+        api.result = HlsManifestResult.Ready("remux", actualStartSec = 3_584.0)
+        onMain { engine.followRoomStream(roomWindow, 3_587.0) }
+
+        engine.waitForTimeIn(3_587.0..3_589.9)
+        assertEquals(listOf(roomWindow, roomWindow), api.fetched.map { it.roomStream })
+    }
 }
