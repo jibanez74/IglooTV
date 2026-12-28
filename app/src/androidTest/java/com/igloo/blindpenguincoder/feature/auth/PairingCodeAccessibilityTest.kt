@@ -35,7 +35,6 @@ import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.igloo.blindpenguincoder.core.design.IglooTheme
-import com.igloo.blindpenguincoder.core.ui.ANNOUNCED_FOCUS_WAIT_MS
 import com.igloo.blindpenguincoder.setIglooContent
 import com.igloo.blindpenguincoder.tvTestConfig
 import org.junit.Rule
@@ -275,7 +274,7 @@ class PairingCodeAccessibilityTest {
         awaitFirstCharacterFocus()
         val identity = composeRule.onNodeWithContentDescription("Sign in to Igloo. https://example.test")
         identity.assertDoesNotExist()
-        composeRule.mainClock.advanceTimeBy(ANNOUNCED_FOCUS_WAIT_MS + 100L)
+        composeRule.mainClock.advanceTimeBy(HEADLINE_STOP_WAIT_MS + 100L)
         composeRule.onNodeWithTag(characterTag(0)).assertIsFocused()
             .performKeyInput { pressKey(Key.DirectionLeft) }
         val stops = listOf(identity) + (0..5).map { composeRule.onNodeWithTag(characterTag(it)) } + listOf(
@@ -319,7 +318,7 @@ class PairingCodeAccessibilityTest {
         }
         val identity = composeRule.onNodeWithContentDescription("Sign in to Igloo. https://example.test")
         awaitFirstCharacterFocus()
-        composeRule.mainClock.advanceTimeBy(ANNOUNCED_FOCUS_WAIT_MS + 100L)
+        composeRule.mainClock.advanceTimeBy(HEADLINE_STOP_WAIT_MS + 100L)
         identity.assertExists()
 
         composeRule.runOnIdle { code = "XYZ789" }
@@ -327,7 +326,7 @@ class PairingCodeAccessibilityTest {
         identity.assertDoesNotExist()
         awaitFirstCharacterFocus()
         identity.assertDoesNotExist()
-        composeRule.mainClock.advanceTimeBy(ANNOUNCED_FOCUS_WAIT_MS + 100L)
+        composeRule.mainClock.advanceTimeBy(HEADLINE_STOP_WAIT_MS + 100L)
         identity.assertExists()
         composeRule.onNodeWithTag(characterTag(0)).assertIsFocused()
     }

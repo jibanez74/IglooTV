@@ -68,8 +68,12 @@ class AuthArrivalTest {
         composeRule.waitForIdle()
     }
 
-    private fun waitForAnnouncement() {
-        composeRule.mainClock.advanceTimeBy(ANNOUNCED_FOCUS_WAIT_MS + 100L)
+    private fun waitForAnnouncement() = advance(ANNOUNCED_FOCUS_WAIT_MS + 100L)
+
+    private fun waitForTheStop() = advance(ANNOUNCED_FOCUS_WAIT_MS + HEADLINE_STOP_WAIT_MS + 100L)
+
+    private fun advance(millis: Long) {
+        composeRule.mainClock.advanceTimeBy(millis)
         composeRule.waitForIdle()
     }
 
@@ -89,7 +93,7 @@ class AuthArrivalTest {
         button("Sign in").assertIsFocused()
         identity().assertDoesNotExist()
 
-        waitForAnnouncement()
+        waitForTheStop()
         button("Sign in").assertIsFocused()
         identity().assert(isHeading())
     }
@@ -97,7 +101,7 @@ class AuthArrivalTest {
     @Test
     fun theStackedIdentityHandsFocusBackDownToTheScreensAnchor() {
         setScreen(AuthCanvas.Stacked, spokenAccessibilityEnabled = true)
-        repeat(2) { waitForAnnouncement() }
+        waitForTheStop()
 
         button("Sign in").performKeyInput { pressKey(Key.DirectionUp) }
         button("Retry").assertIsFocused().performKeyInput { pressKey(Key.DirectionUp) }
@@ -108,7 +112,7 @@ class AuthArrivalTest {
     @Test
     fun theSplitIdentityHandsFocusBackRightToTheScreensAnchor() {
         setScreen(AuthCanvas.Split, spokenAccessibilityEnabled = true)
-        repeat(2) { waitForAnnouncement() }
+        waitForTheStop()
 
         button("Sign in").performKeyInput { pressKey(Key.DirectionLeft) }
         identity().assertIsFocused().performKeyInput { pressKey(Key.DirectionRight) }
@@ -119,7 +123,7 @@ class AuthArrivalTest {
     @Test
     fun theIdentityIsNoStopWhileTheScreenIsBusy() {
         setScreen(AuthCanvas.Split, spokenAccessibilityEnabled = true)
-        repeat(2) { waitForAnnouncement() }
+        waitForTheStop()
         identity().assertExists()
 
         busy = true
@@ -132,7 +136,7 @@ class AuthArrivalTest {
         setScreen(AuthCanvas.Stacked, spokenAccessibilityEnabled = false)
         button("Sign in").assertIsFocused()
 
-        repeat(2) { waitForAnnouncement() }
+        waitForTheStop()
         identity().assertDoesNotExist()
     }
 }

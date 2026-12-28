@@ -39,7 +39,6 @@ import com.igloo.blindpenguincoder.core.design.iglooSafeArea
 import com.igloo.blindpenguincoder.core.design.rememberAmbientProgress
 import com.igloo.blindpenguincoder.core.design.scaled
 import com.igloo.blindpenguincoder.core.error.AppError
-import com.igloo.blindpenguincoder.core.ui.ANNOUNCED_FOCUS_WAIT_MS
 import com.igloo.blindpenguincoder.core.ui.IglooBrandMark
 import com.igloo.blindpenguincoder.core.ui.IglooInlineError
 import com.igloo.blindpenguincoder.core.ui.IglooText
@@ -54,6 +53,12 @@ enum class AuthCanvas {
 
     Stacked,
 }
+
+/**
+ * Outlasts TalkBack for TV's answer to a window's first focus, which is late when a text field opens
+ * the keyboard at the same moment: up to 2.6 s on a busy emulator.
+ */
+internal const val HEADLINE_STOP_WAIT_MS = 3_000L
 
 /**
  * How an auth screen opens (§11.1): on its own first control, spoken, with the identity block as a
@@ -82,7 +87,7 @@ internal class AuthArrival(val spokenAccessibilityEnabled: Boolean) {
         target.requestFocusAnnounced(spokenAccessibilityEnabled)
         onFocused()
         if (spokenAccessibilityEnabled) {
-            delay(ANNOUNCED_FOCUS_WAIT_MS)
+            delay(HEADLINE_STOP_WAIT_MS)
             headlineIsStop = true
         }
     }

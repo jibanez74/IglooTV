@@ -1190,10 +1190,11 @@ field. With no screen reader that is all, and focus moves at once. While a spoke
   in `Split`, Down in `Stacked`. As plain text it could hold TalkBack's cursor but not input focus,
   so Select did nothing on it.
 
-The stop joins `ANNOUNCED_FOCUS_WAIT_MS` *after* the announced focus. TalkBack for TV answers a
-window's first focus by sending its own to the first target in the tree. The identity block precedes
-the controls, and the PIN screen opened on it while it was focusable from the first frame. A screen
-that takes focus away and gives it back (a failed attempt, a new pairing code) withdraws the stop
+The stop joins `HEADLINE_STOP_WAIT_MS` (3 s) *after* the announced focus. TalkBack for TV answers a
+window's first focus by sending its own to the first target in the tree, and the identity block
+precedes the controls. The PIN screen opened on it while it was focusable from the first frame, and
+the password form while the stop joined after 700 ms: a field that opens the keyboard makes TalkBack
+late. A screen that takes focus away and gives it back (a failed attempt, a new pairing code) withdraws the stop
 and lets it join again the same way. While a form is **busy** and every control in it is disabled,
 the block is no stop: it would take the focus they lose and talk over "Signing in…".
 
