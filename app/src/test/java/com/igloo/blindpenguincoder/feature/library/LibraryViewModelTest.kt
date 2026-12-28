@@ -1705,7 +1705,7 @@ class LibraryViewModelTest {
         assertTrue(pending.refreshing)
         assertEquals(expectedPendingTotal, pending.paged.total)
         if (expectedPendingTotal != null) assertEquals(
-            "Showing 3 of $expectedPendingTotal movies",
+            "$expectedPendingTotal movies",
             showingCountLine(
                 loadedCount = pending.gridIds().size,
                 total = expectedPendingTotal,

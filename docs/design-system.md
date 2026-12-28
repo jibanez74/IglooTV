@@ -3406,6 +3406,13 @@ Non-negotiable. This section covers the design-system side.
   `rememberSpokenAccessibilityEnabled()` reports a spoken service (§11.4.1). Hide redundant
   captions from accessibility so users hear the information once.
 - **State changes are announced**: loading → loaded, empty results, errors, and action failures.
+- **A pane's count never speaks ahead of the card being landed on.** TalkBack may let a live region
+  finish before it reads the next card, so while a card or a track row has focus a changed count
+  waits until focus has rested for `ITEM_REST_MS` (`PaneFocusOwnership.awaitItemRest`). Away from
+  the cards (a first load, another tab or genre) it is spoken at once. The line itself changes
+  only when there is news: "96 shows" while pages keep landing, "Loading more shows" for a page
+  still on its way after the rest, "Showing 96 of 96 shows" at the end, and "Showing 48 of 96
+  shows" when a page fails (`showingCountLine`).
 - **A long-press affordance is mirrored as a named custom action on the same node.** TalkBack for
   TV has no long-click idiom; the episode card's held Center and its "Mark watched" custom action
   are the as-built pair (§11.4.3).
@@ -3538,6 +3545,11 @@ forgot to change the code.**
 ---
 
 ## Changelog
+
+**2026-12-27 — TalkBack reads the card before the pane's count (§12).**
+
+- **§12** — A count that changes while a card has focus waits for focus to rest, and pages that land
+  midway no longer change it.
 
 **2026-12-27 — A seek in a room no longer jumps back first (§11.10.2).**
 

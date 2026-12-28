@@ -11,6 +11,11 @@ import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -66,8 +71,8 @@ const val GRID_PREFETCH_ROWS = 2
 const val SKELETON_ROWS = 3
 
 /**
- * §12: the count line is a polite live region that re-announces on every appended page, so it
- * speaks counts only, never titles.
+ * §12: the count line is a polite live region, so it speaks counts only, never titles, and a
+ * change waits for the focused card to be heard first ([PaneFocusOwnership.awaitItemRest]).
  */
 @Composable
 internal fun PaneHeader(
@@ -77,10 +82,16 @@ internal fun PaneHeader(
     countTag: String,
     notice: String?,
     contentInset: PaddingValues,
+    focusOwnership: PaneFocusOwnership,
     noticeTag: String? = null,
     actions: @Composable RowScope.() -> Unit,
 ) {
     val colors = IglooTheme.colors
+    var spokenCount by remember { mutableStateOf(countDescription) }
+    LaunchedEffect(countDescription) {
+        if (countDescription != spokenCount) focusOwnership.awaitItemRest()
+        spokenCount = countDescription
+    }
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -115,7 +126,7 @@ internal fun PaneHeader(
                         color = colors.mutedForeground,
                         modifier = Modifier.semantics { hideFromAccessibility() },
                     )
-                    PoliteAnnouncement(countDescription, Modifier.testTag(countTag))
+                    PoliteAnnouncement(spokenCount, Modifier.testTag(countTag))
                 }
             }
             if (notice != null) {
@@ -245,13 +256,18 @@ internal fun PaneGridWiring.PaneEmpty(
 internal fun paneCountLine(total: Long?, noun: (Long) -> String): String =
     if (total == null) "—" else "${formatCount(total)} ${noun(total)}"
 
+/**
+ * How far the list got is said only once paging stops. A live region speaks every change, so a
+ * page landing midway must leave this line alone.
+ */
 internal fun showingCountLine(
     loadedCount: Int,
     total: Long,
     noun: String,
     pluralNoun: String,
     append: AppendState,
-): String = buildString {
-    append("Showing $loadedCount of ${formatCount(total)} $noun")
-    if (append == AppendState.Loading) append(". Loading more $pluralNoun.")
+): String = when (append) {
+    AppendState.Loading -> "Loading more $pluralNoun"
+    AppendState.Idle -> "${formatCount(total)} $noun"
+    AppendState.End, is AppendState.Error -> "Showing $loadedCount of ${formatCount(total)} $noun"
 }
