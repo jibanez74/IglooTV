@@ -164,7 +164,8 @@ internal class ExoVideoPlayerEngine(
         override fun onPlaybackStateChanged(playbackState: Int) {
             loadControl.playerNeedsData = playbackState == Player.STATE_BUFFERING
             when (playbackState) {
-                Player.STATE_READY -> emit(VideoPlayerEvent.Ready(durationSec()))
+                // A resting picture is ready, but the viewer still waits for the room.
+                Player.STATE_READY -> if (!awaitingRoom) emit(VideoPlayerEvent.Ready(durationSec()))
                 Player.STATE_BUFFERING -> emit(VideoPlayerEvent.Buffering)
                 Player.STATE_ENDED -> emit(VideoPlayerEvent.Ended)
                 else -> Unit
