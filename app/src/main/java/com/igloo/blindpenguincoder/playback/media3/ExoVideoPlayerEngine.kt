@@ -33,6 +33,7 @@ import androidx.media3.ui.SubtitleView
 import androidx.media3.ui.compose.ContentFrame
 import androidx.media3.ui.compose.SURFACE_TYPE_SURFACE_VIEW
 import com.igloo.blindpenguincoder.data.model.PlaybackMode
+import com.igloo.blindpenguincoder.data.model.WatchRoomStream
 import com.igloo.blindpenguincoder.playback.hls.HLS_SEEK_SETTLE_MS
 import com.igloo.blindpenguincoder.playback.hls.HlsSessionController
 import com.igloo.blindpenguincoder.playback.hls.HlsSessionStart
@@ -124,9 +125,13 @@ internal class ExoVideoPlayerEngine(
     private var initialSelectionApplied = false
     private val playbackIntent = PlaybackIntent()
 
-    // A watch room's shared session covers the whole movie and is everyone's: never rebase a seek
-    // or rewind a resume.
+    // A watch room's shared session is everyone's and the server alone moves it: never rebase a
+    // seek or rewind a resume.
     private val roomSession = request.watchRoomId != null
+    /** The window of that session in use or being opened; null when the server names none. */
+    private var roomStream: WatchRoomStream? = null
+    /** A held seek only the room can place; the picture rests until its answer. */
+    private val awaitingRoom: Boolean get() = roomStream != null && heldRebaseTargetSec != null
 
     private val loadControl = heapBoundedLoadControl()
 
@@ -197,6 +202,8 @@ internal class ExoVideoPlayerEngine(
 
         override fun onPlayerError(error: PlaybackException) {
             if (!playbackIntent.acceptsCommands) return
+            // Asking for the room's new window ends the one still on screen.
+            if (roomStream != null && pendingRestart != null) return
             subtitleFailureStream(error)?.let { stream ->
                 recoverSubtitle(stream, playerIdle = player.playbackState == Player.STATE_IDLE)
                 return
@@ -257,8 +264,10 @@ internal class ExoVideoPlayerEngine(
         startPositionSec: Double?,
         initialPlayWhenReady: Boolean,
         rewindOnResume: Boolean,
+        roomStream: WatchRoomStream?,
     ) {
         if (!playbackIntent.start(initialPlayWhenReady)) return
+        this.roomStream = roomStream
         emitDesiredPlayWhenReady()
         // A step from before playback started was dropped; it must not swallow the first tick.
         sessionStepInFlight = false
@@ -278,8 +287,9 @@ internal class ExoVideoPlayerEngine(
     override fun play() {
         if (!playbackIntent.play()) return
         emitDesiredPlayWhenReady()
-        // A pending switch holds the outgoing source frozen; prepareSource applies the intent.
-        if (pendingMode != null) return
+        // A pending switch holds the outgoing source frozen; prepareSource applies the intent. A
+        // seek waiting for the room does too, until it is placed.
+        if (pendingMode != null || awaitingRoom) return
         player.play()
     }
 
@@ -289,7 +299,7 @@ internal class ExoVideoPlayerEngine(
         player.pause()
     }
 
-    override fun seekTo(seconds: Double) {
+    override fun seekTo(seconds: Double, awaitsRoom: Boolean) {
         sessionStepInFlight = false
         if (!playbackIntent.acceptsCommands) return
         val pending = pendingRestart
@@ -302,16 +312,41 @@ internal class ExoVideoPlayerEngine(
                 pendingRestart = pending.copy(targetSec = seconds)
             }
             !isHls -> player.seekTo(seconds.secToMs())
+            roomStream != null && (seconds < timelineOffsetSec || awaitsRoom && seconds > loadedEndSec()) ->
+                awaitRoom(seconds)
             !roomSession && shouldRebaseHlsSeek(seconds, timelineOffsetSec, settledAbsoluteSec) ->
                 holdRebase(seconds)
             else -> {
+                val rested = awaitingRoom
                 dropHeldRebase()
                 val positionMs = (seconds - timelineOffsetSec).secToMs()
                 // Cancelling the rebase also cancels the source swap a failed subtitle was waiting for.
                 if (subtitles.needsReplacement) rebuildHlsSourceInPlace(positionMs) else player.seekTo(positionMs)
+                if (rested) player.playWhenReady = playbackIntent.shouldPlay
             }
         }
     }
+
+    override fun followRoomStream(stream: WatchRoomStream, positionSec: Double) {
+        if (!playbackIntent.acceptsCommands) return
+        val known = roomStream
+        // A 404 can teach the engine a window before that window's own event arrives.
+        if (known == null || stream.window > known.window) {
+            roomStream = stream
+            restartInPlace(pendingMode ?: committedRequestedMode, currentAudioTypeIndex, positionSec)
+        } else if (awaitingRoom) {
+            seekTo(positionSec)
+        }
+    }
+
+    private fun awaitRoom(targetSec: Double) {
+        heldRebaseTargetSec = targetSec
+        player.pause()
+        emit(VideoPlayerEvent.Buffering)
+    }
+
+    /** A copied stream's playlist ends at what is written so far. */
+    private fun loadedEndSec(): Double = timelineOffsetSec + (player.durationSecOrNull() ?: 0.0)
 
     private fun holdRebase(targetSec: Double) {
         heldRebaseTargetSec = targetSec
@@ -509,6 +544,7 @@ internal class ExoVideoPlayerEngine(
                     audioTypeIndex = audioTypeIndex ?: request.effectiveAudioTypeIndex,
                     audioProfile = conversionFor(audioTypeIndex),
                     startSec = startSec,
+                    roomStream = roomStream,
                 ) { message ->
                     if (isRestartCurrent(generation)) {
                         emit(VideoPlayerEvent.StatusMessage(message))
@@ -517,6 +553,7 @@ internal class ExoVideoPlayerEngine(
                 if (!isRestartCurrent(generation)) return@launch
                 effectiveMode = effectivePlaybackMode(mode, start.effectiveProfileId)
                 timelineOffsetSec = start.actualStartSec
+                roomStream = start.roomStream
                 // Seeks made during the preflight may have moved the target within the session.
                 val targetSec = pendingRestart?.targetSec ?: targetAbsoluteSec
                 val relativeMs = (targetSec - start.actualStartSec).coerceAtLeast(0.0).secToMs()

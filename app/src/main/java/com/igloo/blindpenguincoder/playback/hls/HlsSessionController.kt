@@ -1,5 +1,6 @@
 package com.igloo.blindpenguincoder.playback.hls
 
+import com.igloo.blindpenguincoder.data.model.WatchRoomStream
 import com.igloo.blindpenguincoder.playback.model.HLS_AUDIO_CONVERSION_UNAVAILABLE_MESSAGE
 import com.igloo.blindpenguincoder.playback.model.HLS_RECONNECTING_MESSAGE
 import com.igloo.blindpenguincoder.playback.model.HLS_WAITING_FOR_CAPACITY_MESSAGE
@@ -57,6 +58,7 @@ class HlsSessionController(
         audioTypeIndex: Int?,
         audioProfile: HlsAudioProfile?,
         startSec: Int,
+        roomStream: WatchRoomStream? = null,
         onStatus: (String?) -> Unit = {},
     ): HlsSessionStart {
         reserveGeneration()
@@ -68,7 +70,7 @@ class HlsSessionController(
             withTimeout(HLS_START_TOTAL_BUDGET_MS) {
                 startLoop(
                     startGeneration, startUuid, profileId, audioTypeIndex, audioProfile,
-                    startSec, onStatus,
+                    startSec, roomStream, onStatus,
                 )
             }
         } catch (_: TimeoutCancellationException) {
@@ -83,11 +85,13 @@ class HlsSessionController(
         audioTypeIndex: Int?,
         requestedAudioProfile: HlsAudioProfile?,
         startSec: Int,
+        requestedRoomStream: WatchRoomStream?,
         onStatus: (String?) -> Unit,
     ): HlsSessionStart {
         var busyAttempts = 0
         var lostAttempts = 0
         var audioProfile = requestedAudioProfile
+        var roomStream = requestedRoomStream
         while (true) {
             ensureCurrent(startGeneration, startUuid)
             val spec = HlsSessionSpec(
@@ -99,6 +103,7 @@ class HlsSessionController(
                 reload = reload,
                 audioProfile = audioProfile,
                 videoCodecs = videoCodecs,
+                roomStream = roomStream,
             )
             manifestRequestIssued = true
             val result = api.fetchHlsManifest(spec)
@@ -111,6 +116,7 @@ class HlsSessionController(
                         effectiveProfileId = result.effectiveProfileId,
                         actualStartSec = result.actualStartSec,
                         playlistUrl = api.hlsPlaylistUrl(spec),
+                        roomStream = roomStream,
                     )
                 }
                 is HlsManifestResult.Busy -> {
@@ -127,6 +133,12 @@ class HlsSessionController(
                         ?: throw HlsStartException(PLAYBACK_SESSION_LOST_MESSAGE)
                     onStatus(HLS_RECONNECTING_MESSAGE)
                     delay(delayMs)
+                }
+                is HlsManifestResult.Moved -> {
+                    if (++lostAttempts > HLS_SESSION_LOST_MAX_ATTEMPTS) {
+                        throw HlsStartException(PLAYBACK_SESSION_LOST_MESSAGE)
+                    }
+                    roomStream = result.stream
                 }
                 is HlsManifestResult.Failed ->
                     // A 400/422 on the conversion pair: retry once with legacy audio. The

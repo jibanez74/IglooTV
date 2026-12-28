@@ -540,6 +540,7 @@ internal const val ROOM_SEEK_SETTLE_MS = 400L
 // §11.10.2
 fun WatchRoomUiState.toPlayerRoom(actions: WatchRoomActions) = PlayerRoom(
     playhead = sync.playhead.takeUnless { startingAlone },
+    stream = sync.stream,
     followGeneration = sync.followGeneration,
     notice = sync.notice,
     startPlaying = startPlaying,

@@ -50,6 +50,7 @@ import com.igloo.blindpenguincoder.core.error.ApiResult
 import com.igloo.blindpenguincoder.core.error.AppError
 import com.igloo.blindpenguincoder.data.model.PlaybackMode
 import com.igloo.blindpenguincoder.data.model.UpdateWatchProgressRequest
+import com.igloo.blindpenguincoder.data.model.WatchRoomStream
 import com.igloo.blindpenguincoder.data.model.WatchedData
 import com.igloo.blindpenguincoder.feature.auth.toFailureNotice
 import com.igloo.blindpenguincoder.findActivity
@@ -287,9 +288,16 @@ class VideoPlayerScreenTest {
         }
     }
 
-    private fun roomAt(playhead: RoomPlayhead?, generation: Long, notice: RoomNotice? = null, startPlaying: Boolean = true) =
+    private fun roomAt(
+        playhead: RoomPlayhead?,
+        generation: Long,
+        notice: RoomNotice? = null,
+        startPlaying: Boolean = true,
+        stream: WatchRoomStream? = null,
+    ) =
         PlayerRoom(
             playhead = playhead,
+            stream = stream,
             followGeneration = generation,
             notice = notice,
             startPlaying = startPlaying,
@@ -298,11 +306,15 @@ class VideoPlayerScreenTest {
             onPlaybackStarted = { roomStarts += it },
         )
 
-    private fun setRoomContent(playhead: RoomPlayhead? = RoomPlayhead(false, 100.0, atMs = 0), startPlaying: Boolean = true) {
+    private fun setRoomContent(
+        playhead: RoomPlayhead? = RoomPlayhead(false, 100.0, atMs = 0),
+        startPlaying: Boolean = true,
+        stream: WatchRoomStream? = null,
+    ) {
         roomClockMs = 0L
         roomReports.clear()
         roomStarts.clear()
-        room = roomAt(playhead, generation = 1, startPlaying = startPlaying)
+        room = roomAt(playhead, generation = 1, startPlaying = startPlaying, stream = stream)
         setContent(
             testVideoPlayRequest(resumeAtSec = playhead?.positionSec)
                 .copy(watchRoomId = 7, promptForResume = false),
@@ -668,6 +680,26 @@ class VideoPlayerScreenTest {
         composeRule.waitForIdle()
         assertEquals(joined + listOf("play", "seek:3600.0", "pause"), engine.playbackCommands)
         assertTrue("following must not be sent back as this viewer's", roomReports.isEmpty())
+    }
+
+    @Test
+    fun theRoomsStreamIsPlayedFromTheStartAndFollowedWhenItMoves() {
+        val first = WatchRoomStream(window = 10, startSec = 90.0)
+        val second = WatchRoomStream(window = 11, startSec = 3_590.0)
+        setRoomContent(stream = first)
+        startPlaying()
+        assertEquals(listOf<WatchRoomStream?>(first), engine.startRoomStreams)
+
+        // This viewer's own seek leaves it to the engine whether it has to wait for the room.
+        composeRule.onNodeWithTag("movie_play_pause").performKeyInput { pressKey(Key.MediaRewind) }
+        composeRule.waitForIdle()
+        assertEquals(listOf(90.0), engine.seeksAwaitingRoom)
+
+        roomClockMs = 5_000
+        room = roomAt(RoomPlayhead(false, 3_600.0, atMs = 3_000), generation = 2, stream = second)
+        composeRule.waitForIdle()
+        assertEquals(second to 3_602.0, engine.roomStreams.last())
+        assertEquals("following never waits for the room", listOf(90.0), engine.seeksAwaitingRoom)
     }
 
     @Test

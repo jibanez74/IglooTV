@@ -1,5 +1,6 @@
 package com.igloo.blindpenguincoder.playback.hls
 
+import com.igloo.blindpenguincoder.data.model.WatchRoomStream
 import com.igloo.blindpenguincoder.playback.model.HlsAudioProfile
 import com.igloo.blindpenguincoder.playback.model.PlaybackMediaRef
 import com.igloo.blindpenguincoder.playback.model.PLAYBACK_UNAUTHORIZED_MESSAGE
@@ -21,6 +22,8 @@ data class HlsSessionSpec(
      * Codecs besides H.264 this device decodes from fMP4 (only `hevc` exists); null = H.264 only.
      */
     val videoCodecs: String? = null,
+    /** The window of a watch room's shared session; null from a server that has none. */
+    val roomStream: WatchRoomStream? = null,
 )
 
 /** [actualStartSec]: copy-video sessions cut at the keyframe at or before the requested start. */
@@ -28,6 +31,7 @@ data class HlsSessionStart(
     val effectiveProfileId: String,
     val actualStartSec: Double,
     val playlistUrl: String,
+    val roomStream: WatchRoomStream?,
 )
 
 sealed interface HlsManifestResult {
@@ -37,6 +41,9 @@ sealed interface HlsManifestResult {
 
     /** For a keepalive ping the 404 is the eviction itself, not a stale-start recreation. */
     data object Lost : HlsManifestResult
+
+    /** The watch room plays another window than the one asked for. */
+    data class Moved(val stream: WatchRoomStream) : HlsManifestResult
 
     /** [rejectedRequest]: the server refused what was asked (400/422), not how or when. */
     data class Failed(

@@ -40,6 +40,22 @@ data class WatchRoomDetail(
     @SerialName("audio_track") val audioTrack: Long,
     /** Zero-based position in the movie's subtitle list, or null for none. */
     @SerialName("subtitle_track") val subtitleTrack: Long?,
+    /** The room's limit on a position. Null when the server does not know it or is older. */
+    @SerialName("movie_duration_sec") val movieDurationSec: Double? = null,
+    /** Null for a direct room, and from an older server. */
+    val stream: WatchRoomStream? = null,
+)
+
+/**
+ * The part of the film the room's shared HLS session covers. The server alone chooses it; a client
+ * plays the one the room names.
+ */
+@Serializable
+data class WatchRoomStream(
+    /** A newer window has the larger number. */
+    val window: Long,
+    /** Where it was asked to start; copied video starts at the keyframe at or before this. */
+    @SerialName("start_sec") val startSec: Double,
 )
 
 /**
@@ -84,6 +100,7 @@ data class UserSummary(
 data class WatchRoomServerEvent(
     val type: WatchRoomEventType,
     val playback: WatchRoomPlaybackState? = null,
+    val stream: WatchRoomStream? = null,
     val member: UserSummary? = null,
     val members: List<UserSummary>? = null,
     @SerialName("connected_user_ids") val connectedUserIds: List<Long>? = null,
@@ -95,6 +112,9 @@ enum class WatchRoomEventType {
 
     /** Includes the sender's own, without saying whose it was. */
     @SerialName("playback_changed") PlaybackChanged,
+
+    /** The window moved without a command, for example because its FFmpeg failed. */
+    @SerialName("stream_changed") StreamChanged,
 
     @SerialName("member_joined") MemberJoined,
 

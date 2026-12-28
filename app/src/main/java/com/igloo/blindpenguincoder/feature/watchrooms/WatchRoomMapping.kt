@@ -129,7 +129,7 @@ internal fun toWatchRoomPageUi(
                 PlayableSubtitleTrack(label = subtitleTrackLabel(subtitle, index))
             },
             resumeAtSec = null,
-            durationSec = movie?.duration?.orNull(),
+            durationSec = room.movieDurationSec ?: movie?.duration?.orNull(),
             promptForResume = false,
             watchRoomId = room.id,
         ),

@@ -1,6 +1,7 @@
 package com.igloo.blindpenguincoder.feature.player
 
 import androidx.compose.runtime.Immutable
+import com.igloo.blindpenguincoder.data.model.WatchRoomStream
 import com.igloo.blindpenguincoder.playback.model.RoomNotice
 import com.igloo.blindpenguincoder.playback.model.RoomPlayhead
 import com.igloo.blindpenguincoder.playback.model.TransportCommand
@@ -9,6 +10,8 @@ import com.igloo.blindpenguincoder.playback.model.TransportCommand
 @Immutable
 data class PlayerRoom(
     val playhead: RoomPlayhead?,
+    /** Null for a direct room, and from a server that names no stream. */
+    val stream: WatchRoomStream?,
     /** Moves whenever the player must check itself against [playhead]. */
     val followGeneration: Long,
     val notice: RoomNotice?,

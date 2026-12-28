@@ -1,8 +1,10 @@
 package com.igloo.blindpenguincoder.playback.hls
 
+import com.igloo.blindpenguincoder.data.model.WatchRoomStream
 import com.igloo.blindpenguincoder.playback.model.HLS_AUDIO_CONVERSION_UNAVAILABLE_MESSAGE
 import com.igloo.blindpenguincoder.playback.model.HLS_VIDEO_CODEC_HEVC
 import com.igloo.blindpenguincoder.playback.model.HlsAudioProfile
+import com.igloo.blindpenguincoder.playback.model.PLAYBACK_SESSION_LOST_MESSAGE
 import com.igloo.blindpenguincoder.playback.model.PlaybackMediaRef
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CancellationException
@@ -548,5 +550,38 @@ class HlsSessionControllerTest {
 
         assertEquals(episode, api.fetchedSpecs.single().media)
         assertEquals(listOf(episode to firstUuid), api.stops)
+    }
+
+    private val oldWindow = WatchRoomStream(window = 10, startSec = 0.0)
+    private val newWindow = WatchRoomStream(window = 11, startSec = 3_590.0)
+
+    @Test
+    fun `a watch room that moved is followed to its new window at once`() = runTest {
+        val api = FakeHlsApi()
+        api.queuedResults += HlsManifestResult.Moved(newWindow)
+        api.queuedResults += HlsManifestResult.Ready("remux", 3_588.2)
+        val controller = HlsSessionController(movie, api, backgroundScope, backgroundScope)
+
+        val start = controller.start("remux", 0, null, 3_600, roomStream = oldWindow)
+
+        assertEquals(listOf(oldWindow, newWindow), api.fetchedSpecs.map { it.roomStream })
+        assertEquals(newWindow, start.roomStream)
+        assertEquals(3_588.2, start.actualStartSec, 0.0)
+        assertEquals("no wait before the new window", 0L, currentTime)
+    }
+
+    @Test
+    fun `a watch room that keeps moving away is given up on`() = runTest {
+        val api = FakeHlsApi()
+        api.fetchOverride = { HlsManifestResult.Moved(newWindow) }
+        val controller = HlsSessionController(movie, api, backgroundScope, backgroundScope)
+
+        try {
+            controller.start("remux", 0, null, 0, roomStream = oldWindow)
+            fail("expected the start to fail")
+        } catch (failure: HlsStartException) {
+            assertEquals(PLAYBACK_SESSION_LOST_MESSAGE, failure.message)
+        }
+        assertEquals(1 + HLS_SESSION_LOST_MAX_ATTEMPTS, api.fetchedSpecs.size)
     }
 }
