@@ -24,13 +24,6 @@ internal const val FIRST_PAGE = 1L
 internal fun AppendState.resetIfLoading(): AppendState =
     if (this == AppendState.Loading) AppendState.Idle else this
 
-/**
- * `total_pages` is authoritative, but an empty page stops the list regardless: a library
- * shrinking between requests can return nothing for page N while still claiming more exist.
- */
-internal fun pageAppendState(page: Long, totalPages: Long, empty: Boolean): AppendState =
-    if (page >= totalPages || empty) AppendState.End else AppendState.Idle
-
 data class PagedState<T>(
     val content: IglooRailState<T> = IglooRailState.Loading,
     val append: AppendState = AppendState.Idle,

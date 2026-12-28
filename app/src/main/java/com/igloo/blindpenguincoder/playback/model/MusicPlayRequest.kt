@@ -54,7 +54,11 @@ sealed interface MusicQueueSource {
 
     @Serializable
     @SerialName("library")
-    data class LibraryInOrder(val nextOffset: Long, val total: Long) : MusicQueueSource {
+    data class LibraryInOrder(
+        /** Where the queue goes on in the library, or null when it holds the rest of it. */
+        val nextCursor: String?,
+        val total: Long,
+    ) : MusicQueueSource {
         override val title: String get() = "All tracks"
         override val sessionKey: String get() = "library"
     }

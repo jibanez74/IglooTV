@@ -101,14 +101,14 @@ class MusicMappingTest {
     }
 
     @Test
-    fun `play all starts at the top and continues from the loaded count`() {
+    fun `play all starts at the top and continues from the list's cursor`() {
         val loaded = listOf(trackListItem(1, "A"), trackListItem(2, "B"))
 
-        val request = playAllRequest(loaded, total = 120)!!
+        val request = playAllRequest(loaded, nextCursor = "2:B", total = 120)!!
 
-        assertEquals(MusicQueueSource.LibraryInOrder(nextOffset = 2, total = 120), request.source)
+        assertEquals(MusicQueueSource.LibraryInOrder(nextCursor = "2:B", total = 120), request.source)
         assertEquals(0, request.startIndex)
-        assertNull(playAllRequest(emptyList(), total = 0))
+        assertNull(playAllRequest(emptyList(), nextCursor = null, total = 0))
     }
 
     @Test

@@ -238,20 +238,19 @@ class MusicRepositoryTest {
                         ),
                     ),
                     total = 150,
-                    offset = 50,
                     limit = 50,
-                    hasMore = true,
+                    nextCursor = "OTAxOkhlbHAh",
                 ),
             )
         }
         http.profiles.setPending("igd_test")
 
-        val result = http.musicRepository.tracks(limit = 50, offset = 50)
+        val result = http.musicRepository.tracks(limit = 50, after = "NTpZZXN0ZXJkYXk")
 
         val captured = requireNotNull(request)
         assertEquals("/api/music/tracks", captured.url.encodedPath)
         assertEquals("50", captured.url.parameters["limit"])
-        assertEquals("50", captured.url.parameters["offset"])
+        assertEquals("NTpZZXN0ZXJkYXk", captured.url.parameters["after"])
         assertNull(captured.url.parameters["page"])
         assertEquals("Bearer igd_test", captured.headers[HttpHeaders.Authorization])
         val data = (result as ApiResult.Success).value
@@ -265,7 +264,7 @@ class MusicRepositoryTest {
         assertNull(data.tracks[1].albumId.orNull())
         assertNull(data.tracks[1].albumCover.orNull())
         assertEquals(150L, data.total)
-        assertTrue(data.hasMore)
+        assertEquals("OTAxOkhlbHAh", data.nextCursor)
     }
 
     @Test

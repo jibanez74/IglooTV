@@ -847,6 +847,14 @@ the pane replays it. The item list itself lives in the view model and never in `
 — a five-thousand-item library would exceed the saved-state `Bundle` limit and crash on process
 death.
 
+**A list that pages by number checks its place.** A page number counts rows, so a scan that adds or
+deletes titles between two requests moves the rows that follow. Rows that come again are dropped by
+id. Rows a deletion pulled onto a page already read are on no later page, so when a page's `total`
+is not the one before it, `fetchUnseen` reads back to a page that starts with a loaded row and
+appends what was missed. Rows are only ever added at the end, so focus never moves. Two things stay
+until Refresh: rows deleted or added above the end of the list, and a shift that leaves the total
+the same, which only a cursor from the server could show. The Tracks tab has that cursor (§11.5).
+
 **Under a screen reader, a grid reveals a row before focusing into it, and holds its scroll
 while it does.** Compose's own Down from the bottom visible row composes the next row and focuses
 its card in the same frame, so the card was never in an accessibility snapshot and no focus
@@ -925,7 +933,7 @@ the way the cut card at the panel's end reads as it continuing right (§8.2).
 | `PoliteAnnouncement` | Words for TalkBack wherever its focus is, drawn nowhere: a 1dp cleared node with `liveRegion = Polite` whose description is the text, and nothing at all while the text is null. The players' play-state flips driven by media keys (§11.8), and what another member of a watch room did (§11.10.1). |
 | `IglooIconButton` | The square icon-only control for row ends (the detail hero's More trigger, a track row's three actions): `controlHeight` both ways, radius `lg`, focus per §6.1, glyph at `icons.md`. `semanticLabel` is mandatory — the glyph alone says nothing to TalkBack. With a null `onClick` it stays a focus target but announces no action, the inert-poster-card contract. Takes `overMedia` for the §3.2 over-media ground like `IglooButton`, and `IglooButton`'s toggle semantics — `stateDescription`, `actionLabel` — plus `iconTint` for a glyph that changes weight while the ground stays. |
 | `TrackRow` | §11.5's three-action row (`feature/shared`): Play, Like, More as `IglooIconButton`s, all focusable, none hidden until focus, the row itself never a target and painting `muted @ 0.50` at `radius.lg` while a child holds focus. Between Play and the title, a row with no track number wears its album's cover (§11.5). Play is the entry column and speaks the row's one sentence with "Liked" as its state; Like carries the like state and an action naming the track; More names the track, or says "None available." while inert. `TrackRowFocus` answers up/down **per column** so vertical moves keep their column, a null answer leaving the direction to the spatial search (a lazy list wires only its edges); `riders` park a host's requesters on one control of one row. `TrackRowSkeleton` is the row-shaped placeholder; `TrackRowMenu` the row's `IglooMenu` ("Go to album" / "Go to artist"). |
-| `PagedLoader` | One infinite list's paging machine (`feature/shared`): cursor, loaded rows, job and generation, writing its `PagedState` into one field of a view model's state through `read`/`write`, with `fetch` the only place `page`/`per_page` and `limit`/`offset` lists differ. `ensureLoaded`, `loadFirstPage(userInitiated)`, `loadMore`, `retryAppend` and `reset` (back to the skeleton, late answers dropped, generations kept monotonic). First-page hooks let a view model keep whole-state flags in step (Music's `refreshing`/`notice`). The Music and Search panes keep one per tab. |
+| `PagedLoader` | One infinite list's paging machine (`feature/shared`): cursor, loaded rows, job and generation, writing its `PagedState` into one field of a view model's state through `read`/`write`, with `fetch`, the cursor's type and `before` (the page to read back to, §8.3) the only places a list paged by number and one paged by cursor differ. `ensureLoaded`, `loadFirstPage(userInitiated)`, `loadMore`, `retryAppend` and `reset` (back to the skeleton, late answers dropped, generations kept monotonic). First-page hooks let a view model keep whole-state flags in step (Music's `refreshing`/`notice`). The Music and Search panes keep one per tab. |
 | `TracksList` | The flat track list (`feature/music`): letter headers the eye reads, `TrackRow`s with per-column vertical moves, the paging tail, the Tracks tab's and the Search pane's. `TracksListSkeleton` is its row-shaped wait. |
 | `MusicianCard` | The circular musician card (`feature/music`), the Music grid's and a search result's: `IglooPosterCard` at `radius.pill`, text centred, speaking the mapping's one sentence. |
 | `IglooScrim` | The paint-only dim: `background @ 0.60` by default (§3.1), no `clickable`/`focusable`/`semantics`, so it can never intercept the d-pad and TalkBack does not know it exists. Used by the rail (§8.1) and the modal (§9.3) — **never both at once**. |
@@ -2523,10 +2531,12 @@ with its content staying on screen; the host's START effect re-reads the stats a
 the selected tab if it is empty.
 
 **Paging.** Musicians and albums page by `page`/`per_page` at the contract's 48; the track list
-by `limit`/`offset` at 50 with `has_more` as the cursor, an empty page stopping the walk
-regardless (a library shrinking between requests). Prefetch fires two grid rows or six list rows
-from the end; the tail is skeleton geometry matching the real cells (circles, squares, rows) on
-Idle and Loading, a full-width Retry on failure, nothing at the end.
+by cursor at 50: `after` is empty for the first page and then each answer's `next_cursor`, which
+names the last track sent and not a row count, so a scan neither skips nor repeats tracks. No
+`next_cursor` is the end. The count is never shown as fewer than the rows on screen. Prefetch
+fires two grid rows or six list rows from the end; the tail is skeleton geometry matching the
+real cells (circles, squares, rows) on Idle and Loading, a full-width Retry on failure, nothing
+at the end.
 
 **Musicians** are `IglooPosterCard`s with `artworkRadius = radius.pill` — §8.2's circle is a
 radius, not a component — the Person glyph as fallback, text centred beneath, and one sentence:
@@ -3041,12 +3051,13 @@ what it changes:
 are finite and fully known at launch — **Album** (Play Album, Shuffle, or a row's Play, §11.5.1),
 **Musician** (§11.5.2), **TrackList** (a Tracks-tab row: every track loaded so far, starting at
 that row) — and two are **endless**: **LibraryInOrder** (Play all: the loaded rows, then pages
-of `GET /music/tracks` appended in order until the library's total) and **LibraryShuffle**
-(Shuffle all: `GET /music/tracks/shuffle` batches). Display metadata rides **per track**
+of `GET /music/tracks` from the list's own cursor, appended in order until there is no
+`next_cursor`) and **LibraryShuffle** (Shuffle all: `GET /music/tracks/shuffle` batches). Display metadata rides **per track**
 (artist, album, cover), because a library queue crosses albums; an album queue repeats its own
 on every entry. The source names the top bar, the session id (`music-album-<id>-<n>`,
 `music-musician-<id>-<n>`, `music-tracks-<n>`, `music-library-<n>`, `music-shuffle-<n>`) and
-the position line: "Track N of M" for a finite queue, "Track N of <library total>" for Play all,
+the position line: "Track N of M" for a finite queue, "Track N of <library total>" for Play all
+(or of the queue's length, when deleted tracks make it the longer),
 "Track N" for a shuffle with no end to count to, then `· artist`, then `· album` unless the
 source is the album.
 
@@ -3057,8 +3068,8 @@ fetched, deduplicated within itself and against the whole queue, and appended to
 ever in flight — the loop is sequential — and leaving the screen cancels it, which is the
 generation guard. Shuffle excludes the newest 200 queued ids. An empty shuffle response latches
 exhaustion with one notice ("That's every track in the library."); the in-order queue latches
-silently at `has_more = false`; a batch of only known tracks appends nothing and does not latch,
-the next track change retrying. A failed refill keeps the queue and shows "Couldn't load more
+silently when an answer has no `next_cursor`; a batch of only known tracks appends nothing and
+does not latch, the next track change retrying. A failed refill keeps the queue and shows "Couldn't load more
 tracks. The queue will play out." — an `IglooNotice` in the bottom block, polite, never a focus
 stop, cleared by the next success (§10). **Nothing is trimmed from the queue's head** — a
 deliberate deviation from the spec's 50-track history cap: trimming shifts ExoPlayer indices
@@ -3538,6 +3549,12 @@ forgot to change the code.**
 ---
 
 ## Changelog
+
+**2026-12-27 — Lists keep their place while the server scans (§8.3, §9.1, §11.5, §11.8.2).**
+
+- **§11.5, §11.8.2** — the Tracks tab and Play all page by the server's cursor.
+- **§8.3** — a list paged by number reads back when the total changed between two pages, so rows a
+  deletion moved up are not left out.
 
 **2026-12-27 — A seek in a room no longer jumps back first (§11.10.2).**
 

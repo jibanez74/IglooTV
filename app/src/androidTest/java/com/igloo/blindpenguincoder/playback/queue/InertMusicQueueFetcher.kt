@@ -7,7 +7,7 @@ import com.igloo.blindpenguincoder.data.model.ShuffleTracksData
 import com.igloo.blindpenguincoder.data.model.TracksData
 
 object InertMusicQueueFetcher : MusicQueueFetcher {
-    override suspend fun tracks(limit: Long, offset: Long): ApiResult<TracksData> =
+    override suspend fun tracks(limit: Long, after: String): ApiResult<TracksData> =
         ApiResult.Failure(AppError.Unexpected("inert fetcher"))
 
     override suspend fun shuffleTracks(limit: Long, exclude: List<Long>): ApiResult<ShuffleTracksData> =

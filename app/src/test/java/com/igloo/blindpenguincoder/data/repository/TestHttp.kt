@@ -591,11 +591,11 @@ fun trackListItemJson(
 fun tracksJson(
     tracks: List<String>,
     total: Long = tracks.size.toLong(),
-    offset: Long = 0,
     limit: Long = 50,
-    hasMore: Boolean = false,
+    nextCursor: String? = null,
 ): String = """{"error":false,"message":"tracks","data":{"tracks":[${tracks.joinToString(",")}],""" +
-    """"total":$total,"offset":$offset,"limit":$limit,"has_more":$hasMore}}"""
+    """"total":$total,"offset":0,"limit":$limit,"has_more":${nextCursor != null}""" +
+    nextCursor?.let { ""","next_cursor":"$it"""" }.orEmpty() + "}}"
 
 fun shuffleTracksJson(vararg tracks: String): String =
     """{"error":false,"message":"shuffle","data":{"tracks":[${tracks.joinToString(",")}]}}"""

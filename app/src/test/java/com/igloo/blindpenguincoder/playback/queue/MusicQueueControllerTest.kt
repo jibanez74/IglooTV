@@ -33,18 +33,18 @@ import org.junit.Test
 class MusicQueueControllerTest {
 
     private class Scripted : MusicQueueFetcher {
-        val pageOffsets = mutableListOf<Long>()
+        val pageCursors = mutableListOf<String>()
         val excludes = mutableListOf<List<Long>>()
-        var pages: (Long) -> ApiResult<TracksData> = {
-            ApiResult.Success(TracksData(emptyList(), total = 0, hasMore = false))
+        var pages: (String) -> ApiResult<TracksData> = {
+            ApiResult.Success(TracksData(emptyList(), total = 0))
         }
         var shuffle: suspend (List<Long>) -> ApiResult<ShuffleTracksData> = {
             ApiResult.Success(ShuffleTracksData(emptyList()))
         }
 
-        override suspend fun tracks(limit: Long, offset: Long): ApiResult<TracksData> {
-            pageOffsets += offset
-            return pages(offset)
+        override suspend fun tracks(limit: Long, after: String): ApiResult<TracksData> {
+            pageCursors += after
+            return pages(after)
         }
 
         override suspend fun shuffleTracks(limit: Long, exclude: List<Long>): ApiResult<ShuffleTracksData> {
@@ -60,12 +60,11 @@ class MusicQueueControllerTest {
     private fun shuffleQueue(ids: LongRange = 1L..20L) =
         MusicPlayRequest(MusicQueueSource.LibraryShuffle, 0, tracks(ids))
 
-    private fun inOrderQueue(ids: LongRange = 1L..20L, total: Long = 100) =
-        MusicPlayRequest(MusicQueueSource.LibraryInOrder(nextOffset = ids.count().toLong(), total = total), 0, tracks(ids))
+    private fun inOrderQueue(nextCursor: String?, total: Long) =
+        MusicPlayRequest(MusicQueueSource.LibraryInOrder(nextCursor, total), 0, tracks(1L..20L))
 
-    private fun page(ids: LongRange, total: Long, hasMore: Boolean) = { _: Long ->
-        ApiResult.Success(TracksData(ids.map(::row), total = total, hasMore = hasMore))
-    }
+    private fun page(ids: LongRange, total: Long, nextCursor: String?) =
+        ApiResult.Success(TracksData(ids.map(::row), total, nextCursor))
 
     /** The loop under test, on the unconfined dispatcher so an index change is handled inline. */
     private fun TestScope.running(controller: MusicQueueController, index: MutableStateFlow<Int>): Job =
@@ -101,7 +100,7 @@ class MusicQueueControllerTest {
             index.value = 2
             job.cancel()
         }
-        assertTrue(fetcher.pageOffsets.isEmpty())
+        assertTrue(fetcher.pageCursors.isEmpty())
         assertTrue(fetcher.excludes.isEmpty())
     }
 
@@ -178,16 +177,16 @@ class MusicQueueControllerTest {
     @Test
     fun `an in-order page advances the cursor and latches silently at the end of the library`() = runTest {
         val fetcher = Scripted()
-        fetcher.pages = page(21L..30L, total = 30, hasMore = false)
-        val controller = MusicQueueController(inOrderQueue(1L..20L, total = 30), fetcher)
+        fetcher.pages = { page(21L..30L, total = 30, nextCursor = null) }
+        val controller = MusicQueueController(inOrderQueue("after 20", total = 30), fetcher)
         val index = MutableStateFlow(0)
         val job = running(controller, index)
 
         index.value = 15
 
-        assertEquals(listOf(20L), fetcher.pageOffsets)
+        assertEquals(listOf("after 20"), fetcher.pageCursors)
         val source = controller.state.value.request.source as MusicQueueSource.LibraryInOrder
-        assertEquals(30L, source.nextOffset)
+        assertNull(source.nextCursor)
         assertEquals(30L, source.total)
         assertEquals(30, controller.state.value.request.tracks.size)
         assertTrue(controller.state.value.exhausted)
@@ -198,8 +197,11 @@ class MusicQueueControllerTest {
     @Test
     fun `an in-order page with more to come keeps fetching on the next threshold`() = runTest {
         val fetcher = Scripted()
-        fetcher.pages = { offset -> page((offset + 1)..(offset + 50), total = 1000, hasMore = true)(offset) }
-        val controller = MusicQueueController(inOrderQueue(1L..20L, total = 1000), fetcher)
+        fetcher.pages = { after ->
+            if (after == "after 20") page(21L..70L, total = 1000, nextCursor = "after 70")
+            else page(71L..120L, total = 1000, nextCursor = "after 120")
+        }
+        val controller = MusicQueueController(inOrderQueue("after 20", total = 1000), fetcher)
         val index = MutableStateFlow(0)
         val job = running(controller, index)
 
@@ -208,8 +210,21 @@ class MusicQueueControllerTest {
         assertFalse(controller.state.value.exhausted)
 
         index.value = 65
-        assertEquals(listOf(20L, 70L), fetcher.pageOffsets)
+        assertEquals(listOf("after 20", "after 70"), fetcher.pageCursors)
         assertEquals(120, controller.state.value.request.tracks.size)
+        job.cancel()
+    }
+
+    @Test
+    fun `a queue that already holds the rest of the library never fetches`() = runTest {
+        val fetcher = Scripted()
+        val controller = MusicQueueController(inOrderQueue(nextCursor = null, total = 20), fetcher)
+        val index = MutableStateFlow(0)
+        val job = running(controller, index)
+
+        index.value = 19
+
+        assertTrue(fetcher.pageCursors.isEmpty())
         job.cancel()
     }
 

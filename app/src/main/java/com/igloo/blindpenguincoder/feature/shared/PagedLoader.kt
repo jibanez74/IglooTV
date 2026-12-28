@@ -11,27 +11,62 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
-class LoadedPage<T>(
+/** [nextCursor] is where the following page starts, or null on the last one. */
+class LoadedPage<C : Any, T>(
     val rows: List<T>,
     val total: Long,
-    val nextCursor: Long,
-    val append: AppendState,
-)
-
-internal fun <T> pageNumberedPage(rows: List<T>, page: Long, total: Long, totalPages: Long): LoadedPage<T> =
-    LoadedPage(rows, total, page + 1, pageAppendState(page, totalPages, rows.isEmpty()))
-
-/**
- * A library mid-rescan can repeat a page. Back off before advancing an idle tail.
- * Callers recheck the generation in case a refresh landed during the delay.
- */
-internal suspend fun <T> LoadedPage<T>.freshRows(seenIds: Set<Long>, id: (T) -> Long): List<T> {
-    val fresh = rows.filterNot { id(it) in seenIds }
-    if (fresh.isEmpty() && append == AppendState.Idle) delay(DUPLICATE_PAGE_BACKOFF_MS)
-    return fresh
+    val nextCursor: C?,
+) {
+    val append: AppendState get() = if (nextCursor == null) AppendState.End else AppendState.Idle
 }
 
-internal fun <T> PagedState<T>.withFirstPage(page: LoadedPage<*>, items: List<T>, silent: Boolean = false) =
+/**
+ * `total_pages` is authoritative, but an empty page stops the list regardless: a library
+ * shrinking between requests can return nothing for page N while still claiming more exist.
+ */
+internal fun <T> pageNumberedPage(rows: List<T>, page: Long, total: Long, totalPages: Long): LoadedPage<Long, T> =
+    LoadedPage(rows, total, nextCursor = (page + 1).takeIf { page < totalPages && rows.isNotEmpty() })
+
+internal fun previousPage(page: Long): Long? = (page - 1).takeIf { it >= FIRST_PAGE }
+
+/**
+ * The page at [cursor], cut down to the rows not in [seenIds].
+ *
+ * A page number counts rows, so deleting loaded rows pulls the next ones onto an earlier page, where
+ * no later request finds them. A total that is no longer [knownTotal] gives that away: read back
+ * through [before] to a page that starts with a loaded row. A cursor that names a place needs none.
+ *
+ * A library mid-rescan can also repeat a whole page. Back off before advancing an idle tail.
+ */
+internal suspend fun <C : Any, T> fetchUnseen(
+    cursor: C,
+    knownTotal: Long?,
+    seenIds: Set<Long>,
+    id: (T) -> Long,
+    before: (C) -> C?,
+    fetch: suspend (C) -> ApiResult<LoadedPage<C, T>>,
+): ApiResult<LoadedPage<C, T>> {
+    val page = when (val result = fetch(cursor)) {
+        is ApiResult.Success -> result.value
+        is ApiResult.Failure -> return result
+    }
+    var rows = page.rows
+    if (page.total != knownTotal) {
+        var earlier = before(cursor)
+        while (earlier != null && rows.firstOrNull()?.let { id(it) in seenIds } != true) {
+            rows = when (val result = fetch(earlier)) {
+                is ApiResult.Success -> result.value.rows + rows
+                is ApiResult.Failure -> return result
+            }
+            earlier = before(earlier)
+        }
+    }
+    val unseen = rows.distinctBy(id).filterNot { id(it) in seenIds }
+    if (unseen.isEmpty() && page.append == AppendState.Idle) delay(DUPLICATE_PAGE_BACKOFF_MS)
+    return ApiResult.Success(LoadedPage(unseen, page.total, page.nextCursor))
+}
+
+internal fun <T> PagedState<T>.withFirstPage(page: LoadedPage<*, *>, items: List<T>, silent: Boolean = false) =
     copy(
         content = IglooRailState.Loaded(items),
         append = page.append,
@@ -39,7 +74,7 @@ internal fun <T> PagedState<T>.withFirstPage(page: LoadedPage<*>, items: List<T>
         contentGeneration = if (silent) contentGeneration else contentGeneration + 1,
     )
 
-internal fun <T> PagedState<T>.withAppend(page: LoadedPage<*>, items: List<T>) = copy(
+internal fun <T> PagedState<T>.withAppend(page: LoadedPage<*, *>, items: List<T>) = copy(
     content = IglooRailState.Loaded(items),
     append = page.append,
     total = page.total,
@@ -50,21 +85,24 @@ internal fun <T> PagedState<T>.withAppend(page: LoadedPage<*>, items: List<T>) =
  * [present] derives what the list draws from every loaded row (a track list adds letter headings),
  * which is why an append re-presents the whole list rather than growing it.
  */
-class PagedLoader<S, T, R>(
+class PagedLoader<S, C : Any, T, R>(
     private val scope: CoroutineScope,
     private val state: MutableStateFlow<S>,
     private val read: (S) -> PagedState<R>,
     private val write: (S, PagedState<R>) -> S,
     private val id: (T) -> Long,
     private val present: (List<T>) -> List<R>,
-    private val firstCursor: Long,
-    private val fetch: suspend (cursor: Long) -> ApiResult<LoadedPage<T>>,
+    private val firstCursor: C,
+    private val fetch: suspend (cursor: C) -> ApiResult<LoadedPage<C, T>>,
+    /** [previousPage] for an endpoint that pages by number, see [fetchUnseen]. */
+    private val before: (C) -> C?,
     private val onFirstPageStarted: (S, userInitiated: Boolean) -> S = { s, _ -> s },
     private val onFirstPageLoaded: (S) -> S = { it },
     private val onFirstPageFailed: (S, message: String, hadContent: Boolean) -> S = { s, _, _ -> s },
 ) {
-    /** The next `page` (1-based) or the next `offset`, whichever the endpoint pages by. */
-    private var cursor = firstCursor
+    /** Null once the last page is loaded. */
+    var cursor: C? = firstCursor
+        private set
     private val seenIds = mutableSetOf<Long>()
     private var job: Job? = null
     private var generation = 0
@@ -158,21 +196,21 @@ class PagedLoader<S, T, R>(
     }
 
     private fun appendNextPage() {
+        val next = cursor ?: return
+        val knownTotal = paged.total
         val startedIn = generation
         update({ it.copy(append = AppendState.Loading) })
         job = scope.launch {
-            val result = fetch(cursor)
+            val result = fetchUnseen(next, knownTotal, seenIds, id, before, fetch)
             // A refresh can land between the request and its response; appending then would
             // resurrect a page belonging to a list that no longer exists.
             if (startedIn != generation) return@launch
             when (result) {
                 is ApiResult.Success -> {
                     val page = result.value
-                    val fresh = page.freshRows(seenIds, id)
-                    if (startedIn != generation) return@launch
                     cursor = page.nextCursor
-                    seenIds += fresh.map(id)
-                    loaded = loaded + fresh
+                    seenIds += page.rows.map(id)
+                    loaded = loaded + page.rows
                     update({ it.withAppend(page, present(loaded)) })
                 }
 
@@ -189,12 +227,12 @@ class TabbedPagers<Tab, S>(
     private val state: MutableStateFlow<S>,
     private val tabOf: (S) -> Tab,
     private val withTab: (S, Tab) -> S,
-    private val loaders: Map<Tab, PagedLoader<S, *, *>>,
+    private val loaders: Map<Tab, PagedLoader<S, *, *, *>>,
     private val canLoad: () -> Boolean = { true },
 ) {
     private var tabJob: Job? = null
 
-    val selected: PagedLoader<S, *, *> get() = loaders.getValue(tabOf(state.value))
+    val selected: PagedLoader<S, *, *, *> get() = loaders.getValue(tabOf(state.value))
 
     fun select(tab: Tab) {
         tabJob?.cancel()

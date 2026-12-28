@@ -27,11 +27,14 @@ class MusicApi(
     suspend fun musicianDetails(id: Long): HttpResponse =
         client.get(serverUrl.api("/music/musicians/$id"))
 
-    /** Pages by `limit`/`offset`, unlike albums and musicians; the server clamps `limit` to 100. */
-    suspend fun tracks(limit: Long, offset: Long): HttpResponse =
+    /**
+     * [after] is empty for the first page, then each answer's `next_cursor`. The server clamps
+     * `limit` to 100.
+     */
+    suspend fun tracks(limit: Long, after: String): HttpResponse =
         client.get(serverUrl.api("/music/tracks")) {
             parameter("limit", limit)
-            parameter("offset", offset)
+            parameter("after", after)
         }
 
     /** The server honours only the first [SHUFFLE_MAX_EXCLUDE] ids of [exclude]. */

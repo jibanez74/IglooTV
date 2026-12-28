@@ -33,8 +33,8 @@ class MusicRepository(
     suspend fun musicianDetails(id: Long): ApiResult<MusicianDetailsData> =
         envelopeData("musician details") { api.musicianDetails(id) }
 
-    override suspend fun tracks(limit: Long, offset: Long): ApiResult<TracksData> =
-        envelopeData("tracks") { api.tracks(limit, offset) }
+    override suspend fun tracks(limit: Long, after: String): ApiResult<TracksData> =
+        envelopeData("tracks") { api.tracks(limit, after) }
 
     override suspend fun shuffleTracks(limit: Long, exclude: List<Long>): ApiResult<ShuffleTracksData> =
         envelopeData("shuffle tracks") { api.shuffleTracks(limit, exclude) }

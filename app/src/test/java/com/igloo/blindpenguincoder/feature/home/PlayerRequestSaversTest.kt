@@ -70,7 +70,7 @@ class PlayerRequestSaversTest {
         val sources = listOf(
             MusicQueueSource.Musician(musicianId = 4, title = "The Beatles"),
             MusicQueueSource.TrackList,
-            MusicQueueSource.LibraryInOrder(nextOffset = 150, total = 1234),
+            MusicQueueSource.LibraryInOrder(nextCursor = "150:Help!", total = 1234),
             MusicQueueSource.LibraryShuffle,
         )
         sources.forEach { source ->

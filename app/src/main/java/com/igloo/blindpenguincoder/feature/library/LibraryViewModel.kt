@@ -3,7 +3,9 @@ package com.igloo.blindpenguincoder.feature.library
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.igloo.blindpenguincoder.core.error.ApiResult
+import com.igloo.blindpenguincoder.core.error.map
 import com.igloo.blindpenguincoder.core.network.ServerUrlProvider
+import com.igloo.blindpenguincoder.core.network.withApiBaseUrl
 import com.igloo.blindpenguincoder.core.ui.IglooRailState
 import com.igloo.blindpenguincoder.core.ui.orKeepContent
 import com.igloo.blindpenguincoder.data.api.MAX_LIBRARY_PER_PAGE
@@ -15,9 +17,10 @@ import com.igloo.blindpenguincoder.feature.shared.LoadedPage
 import com.igloo.blindpenguincoder.feature.shared.PagedState
 import com.igloo.blindpenguincoder.feature.shared.PosterItem
 import com.igloo.blindpenguincoder.feature.shared.TAB_SWITCH_DEBOUNCE_MS
-import com.igloo.blindpenguincoder.feature.shared.freshRows
+import com.igloo.blindpenguincoder.feature.shared.fetchUnseen
 import com.igloo.blindpenguincoder.feature.shared.loadedItems
 import com.igloo.blindpenguincoder.feature.shared.pageNumberedPage
+import com.igloo.blindpenguincoder.feature.shared.previousPage
 import com.igloo.blindpenguincoder.feature.shared.resetIfLoading
 import com.igloo.blindpenguincoder.feature.shared.withAppend
 import com.igloo.blindpenguincoder.feature.shared.withFirstPage
@@ -38,7 +41,11 @@ class LibraryViewModel(
     private val _uiState = MutableStateFlow(LibraryUiState(kind = source.kind, tabs = source.tabs))
     val uiState: StateFlow<LibraryUiState> = _uiState.asStateFlow()
 
-    private var nextPage = FIRST_PAGE
+    /** Null once the last page is loaded. */
+    private var nextPage: Long? = FIRST_PAGE
+
+    /** The total the last loaded page came with; [committedTotal] can also be the stat's. */
+    private var pagedTotal: Long? = null
 
     /** The page-1 tab, genre and sort the grid actually shows; appends page these. */
     private var committedTab: LibraryTab = LibraryTab.All
@@ -205,14 +212,15 @@ class LibraryViewModel(
             if (startedIn != generation) return@launch
             when (result) {
                 is ApiResult.Success -> {
-                    val first = result.value.toPage(FIRST_PAGE) ?: return@launch
+                    val first = result.value
                     nextPage = first.nextCursor
+                    pagedTotal = first.total
                     seenIds.clear()
                     seenIds += first.rows.map { it.id }
                     committedTab = tab
                     committedGenre = genre
                     committedSort = sort
-                    committedTotal = result.value.total
+                    committedTotal = first.total
                     _uiState.update {
                         it.copy(
                             paged = it.paged.withFirstPage(first, first.rows, silent),
@@ -291,26 +299,27 @@ class LibraryViewModel(
     }
 
     private fun appendNextPage() {
-        val page = nextPage
+        val page = nextPage ?: return
         val startedIn = generation
         // Appends page the committed list, never a requested switch that hasn't landed.
         val filter = filterFor(committedTab, committedGenre) ?: return
         _uiState.update { it.copy(paged = it.paged.copy(append = AppendState.Loading)) }
         pageJob = viewModelScope.launch {
-            val result = fetchPage(filter, committedSort, page)
+            val result = fetchUnseen(page, pagedTotal, seenIds, { it.id }, ::previousPage) {
+                fetchPage(filter, committedSort, it)
+            }
             // A refresh can land in between; appending would resurrect a list that is gone.
             if (startedIn != generation) return@launch
             when (result) {
                 is ApiResult.Success -> {
-                    val loadedPage = result.value.toPage(page) ?: return@launch
-                    val fresh = loadedPage.freshRows(seenIds) { it.id }
-                    if (startedIn != generation) return@launch
+                    val loadedPage = result.value
                     val loaded = _uiState.value.paged.loadedItems() ?: return@launch
                     // The cursor moves only once the write below is guaranteed.
                     nextPage = loadedPage.nextCursor
-                    seenIds += fresh.map { it.id }
+                    pagedTotal = loadedPage.total
+                    seenIds += loadedPage.rows.map { it.id }
                     committedTotal = loadedPage.total
-                    _uiState.update { it.copy(paged = it.paged.withAppend(loadedPage, loaded + fresh)) }
+                    _uiState.update { it.copy(paged = it.paged.withAppend(loadedPage, loaded + loadedPage.rows)) }
                 }
                 is ApiResult.Failure -> _uiState.update {
                     val failed = AppendState.Error(result.error.toLibraryDisplayMessage())
@@ -324,13 +333,15 @@ class LibraryViewModel(
         filter: LibraryFilter,
         sort: SortOrder,
         page: Long,
-    ): ApiResult<LibraryPage> = when (filter) {
+    ): ApiResult<LoadedPage<Long, PosterItem>> = when (filter) {
         LibraryFilter.All -> source.all(page, MAX_LIBRARY_PER_PAGE, sort)
         LibraryFilter.Liked -> {
             val liked = checkNotNull(source.liked) { "${source.kind} keeps no liked list" }
             liked(page, MAX_LIBRARY_PER_PAGE, sort)
         }
         is LibraryFilter.Genre -> source.genre(filter.id, page, MAX_LIBRARY_PER_PAGE, sort)
+    }.withApiBaseUrl(serverUrl).map { (data, apiBaseUrl) ->
+        pageNumberedPage(data.rows.map { it.toPosterItem(apiBaseUrl) }, page, data.total, data.totalPages)
     }
 
     /**
@@ -406,11 +417,6 @@ class LibraryViewModel(
     /** A superseded request's Loading tail must not outlive the request it belonged to. */
     private fun LibraryUiState.withTailSettled(): LibraryUiState =
         copy(paged = paged.copy(append = paged.append.resetIfLoading()))
-
-    private fun LibraryPage.toPage(page: Long): LoadedPage<PosterItem>? {
-        val baseUrl = apiBaseUrlOrNull() ?: return null
-        return pageNumberedPage(rows.map { it.toPosterItem(baseUrl) }, page, total, totalPages)
-    }
 }
 
 fun LibraryViewModel.actions(): LibraryActions = LibraryActions(

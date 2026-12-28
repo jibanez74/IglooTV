@@ -541,7 +541,7 @@ class MusicPlayerScreenTest {
         )
         setContent(
             request = testAlbumPlayRequest(
-                source = MusicQueueSource.LibraryInOrder(nextOffset = 3, total = 53),
+                source = MusicQueueSource.LibraryInOrder(nextCursor = "903:Yesterday", total = 53),
             ),
             queueFetcher = fetcher,
         )
@@ -553,7 +553,7 @@ class MusicPlayerScreenTest {
         composeRule.waitForIdle()
 
         assertEquals(1, fetcher.pageRequests.size)
-        assertEquals(3L, fetcher.pageRequests.single())
+        assertEquals("903:Yesterday", fetcher.pageRequests.single())
         assertTrue(engine.commands.single { it.startsWith("append:") }.startsWith("append:904,905,"))
         composeRule.onNodeWithTag("music_track_position", useUnmergedTree = true)
             .assertTextEquals("Track 1 of 53 · The Beatles · Help!")
@@ -586,7 +586,7 @@ class MusicPlayerScreenTest {
         )
         setContent(
             request = testAlbumPlayRequest(
-                source = MusicQueueSource.LibraryInOrder(nextOffset = 3, total = 53),
+                source = MusicQueueSource.LibraryInOrder(nextCursor = "903:Yesterday", total = 53),
             ),
             queueFetcher = fetcher,
         )
@@ -626,16 +626,16 @@ class MusicPlayerScreenTest {
     private class ScriptedFetcher(
         private val pages: MutableList<List<TrackListItem>>,
     ) : MusicQueueFetcher {
-        val pageRequests = mutableListOf<Long>()
+        val pageRequests = mutableListOf<String>()
 
-        override suspend fun tracks(limit: Long, offset: Long): ApiResult<TracksData> {
-            pageRequests += offset
+        override suspend fun tracks(limit: Long, after: String): ApiResult<TracksData> {
+            pageRequests += after
             val page = pages.removeFirstOrNull().orEmpty()
             return ApiResult.Success(
                 TracksData(
                     tracks = page,
                     total = 53,
-                    hasMore = pages.isNotEmpty(),
+                    nextCursor = "more".takeIf { pages.isNotEmpty() },
                 ),
             )
         }

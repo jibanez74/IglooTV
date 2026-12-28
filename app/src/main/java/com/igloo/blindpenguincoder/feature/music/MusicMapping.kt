@@ -93,10 +93,10 @@ internal fun trackListPlayRequest(loaded: List<TrackListItem>, trackId: Long): M
     )
 }
 
-internal fun playAllRequest(loaded: List<TrackListItem>, total: Long): MusicPlayRequest? {
+internal fun playAllRequest(loaded: List<TrackListItem>, nextCursor: String?, total: Long): MusicPlayRequest? {
     if (loaded.isEmpty()) return null
     return MusicPlayRequest(
-        source = MusicQueueSource.LibraryInOrder(nextOffset = loaded.size.toLong(), total = total),
+        source = MusicQueueSource.LibraryInOrder(nextCursor, total),
         startIndex = 0,
         tracks = loaded.map { it.toMusicPlayTrack() },
     )

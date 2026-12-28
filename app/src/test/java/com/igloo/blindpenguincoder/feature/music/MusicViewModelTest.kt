@@ -32,7 +32,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 
-/** The grids page by `page`/`per_page`, the track list by `limit`/`offset`. */
+/** The grids page by `page`/`per_page`, the track list by cursor. */
 @OptIn(ExperimentalCoroutinesApi::class)
 class MusicViewModelTest {
     @get:Rule
@@ -41,7 +41,7 @@ class MusicViewModelTest {
     private class RoutedHttp {
         val musicianPages = mutableListOf<String>()
         val albumPages = mutableListOf<String>()
-        val trackOffsets = mutableListOf<String>()
+        val trackCursors = mutableListOf<String>()
         val perPages = mutableListOf<String>()
         var shuffleCalls = 0
         var statsCalls = 0
@@ -53,7 +53,7 @@ class MusicViewModelTest {
             { jsonResponse(musiciansPage(1, totalPages = 1, ids = 1L..3L)) },
         albums: MockRequestHandler = { jsonResponse(albumsPage(1, totalPages = 1, ids = 1L..3L)) },
         tracks: MockRequestHandler =
-            { jsonResponse(tracksPage(0, ids = 1L..3L, total = 3, hasMore = false)) },
+            { jsonResponse(tracksPage(ids = 1L..3L, total = 3)) },
         shuffle: MockRequestHandler =
             { jsonResponse(shuffleTracksJson(trackListItemJson(id = 7, title = "Seven"))) },
     ): RoutedHttp {
@@ -76,7 +76,7 @@ class MusicViewModelTest {
                     albums(request)
                 }
                 "/api/music/tracks" -> {
-                    routed.trackOffsets += request.url.parameters["offset"].orEmpty()
+                    routed.trackCursors += request.url.parameters["after"] ?: "no cursor"
                     tracks(request)
                 }
                 "/api/music/tracks/shuffle" -> {
@@ -95,8 +95,8 @@ class MusicViewModelTest {
     private fun albumsPage(number: Long, totalPages: Long, ids: LongRange) =
         albumsJson(ids.map { simpleAlbumJson(id = it, title = "Album $it") }, 90, number, 48, totalPages)
 
-    private fun tracksPage(offset: Long, ids: LongRange, total: Long, hasMore: Boolean) =
-        tracksJson(ids.map { trackListItemJson(id = it, title = "Track $it") }, total, offset, 50, hasMore)
+    private fun tracksPage(ids: LongRange, total: Long, nextCursor: String? = null) =
+        tracksJson(ids.map { trackListItemJson(id = it, title = "Track $it") }, total, nextCursor = nextCursor)
 
     /** The host's start effect fires the first load; `init` fetches nothing. */
     private fun loaded(http: RoutedHttp) = MusicViewModel(http.test.musicRepository).also { it.refresh() }
@@ -131,7 +131,7 @@ class MusicViewModelTest {
         assertEquals(listOf("1", "2"), http.albumPages)
 
         afterTabDebounce { actions.onSelectTab(MusicTab.Tracks) }
-        assertEquals(listOf("0"), http.trackOffsets)
+        assertEquals(listOf(""), http.trackCursors)
 
         actions.onPlayTrack(2)
         assertEquals(2L, requests.single().let { it.tracks[it.startIndex].id })
@@ -157,7 +157,7 @@ class MusicViewModelTest {
         assertEquals(listOf("1"), http.musicianPages)
         assertEquals(listOf("48"), http.perPages)
         assertTrue(http.albumPages.isEmpty())
-        assertTrue(http.trackOffsets.isEmpty())
+        assertTrue(http.trackCursors.isEmpty())
         assertEquals(listOf(1L, 2L, 3L), model.uiState.value.musicians.items().map { it.id })
         assertEquals(60L, model.uiState.value.musicians.total)
         assertEquals(AppendState.End, model.uiState.value.musicians.append)
@@ -201,7 +201,7 @@ class MusicViewModelTest {
         landOn(model, MusicTab.Tracks)
 
         assertTrue(http.albumPages.isEmpty())
-        assertEquals(listOf("0"), http.trackOffsets)
+        assertEquals(listOf(""), http.trackCursors)
     }
 
     @Test
@@ -210,14 +210,14 @@ class MusicViewModelTest {
         val model = loaded(http)
 
         model.pressTab(MusicTab.Tracks)
-        assertEquals(listOf("0"), http.trackOffsets)
+        assertEquals(listOf(""), http.trackCursors)
 
         landOn(model, MusicTab.Musicians)
         landOn(model, MusicTab.Tracks)
         model.pressTab(MusicTab.Musicians)
 
         assertEquals(listOf("1"), http.musicianPages)
-        assertEquals(listOf("0"), http.trackOffsets)
+        assertEquals(listOf(""), http.trackCursors)
         assertEquals(MusicTab.Musicians, model.uiState.value.tab)
     }
 
@@ -264,11 +264,11 @@ class MusicViewModelTest {
     }
 
     @Test
-    fun `the track list pages by offset and rebuilds its letter headers across the boundary`() = runTest {
+    fun `the track list pages by cursor and rebuilds its letter headers across the boundary`() = runTest {
         val http = routedHttp(tracks = {
-            when (it.url.parameters["offset"]) {
-                "0" -> jsonResponse(tracksJson(listOf(trackListItemJson(1, "Abbey Road"), trackListItemJson(2, "Across")), 4, 0, 50, true))
-                else -> jsonResponse(tracksJson(listOf(trackListItemJson(3, "Act"), trackListItemJson(4, "Blackbird")), 4, 2, 50, false))
+            when (it.url.parameters["after"]) {
+                "" -> jsonResponse(tracksJson(listOf(trackListItemJson(1, "Abbey Road"), trackListItemJson(2, "Across")), 4, nextCursor = "2:Across"))
+                else -> jsonResponse(tracksJson(listOf(trackListItemJson(3, "Act"), trackListItemJson(4, "Blackbird")), 4))
             }
         })
         val model = loaded(http)
@@ -276,7 +276,7 @@ class MusicViewModelTest {
 
         model.loadMore()
 
-        assertEquals(listOf("0", "2"), http.trackOffsets)
+        assertEquals(listOf("", "2:Across"), http.trackCursors)
         val entries = model.uiState.value.tracks.items()
         assertEquals(
             listOf("A", "Abbey Road", "Across", "Act", "B", "Blackbird"),
@@ -284,6 +284,25 @@ class MusicViewModelTest {
         )
         assertEquals(AppendState.End, model.uiState.value.tracks.append)
         assertEquals(4L, model.uiState.value.tracks.total)
+    }
+
+    @Test
+    fun `the count is never fewer than the tracks on screen when some were deleted since`() = runTest {
+        val http = routedHttp(tracks = {
+            when (it.url.parameters["after"]) {
+                "" -> jsonResponse(tracksPage(ids = 1L..3L, total = 6, nextCursor = "3:Track 3"))
+                else -> jsonResponse(tracksPage(ids = 4L..6L, total = 3))
+            }
+        })
+        val model = loaded(http)
+        model.pressTab(MusicTab.Tracks)
+
+        model.loadMore()
+
+        // A cursor keeps its place, so the changed total asks for nothing again.
+        assertEquals(listOf("", "3:Track 3"), http.trackCursors)
+        assertEquals(6, model.uiState.value.selectedLoadedCount)
+        assertEquals(6L, model.uiState.value.selectedTotal)
     }
 
     @Test
@@ -340,15 +359,15 @@ class MusicViewModelTest {
     }
 
     @Test
-    fun `play all queues the loaded rows and continues from their count`() = runTest {
-        val http = routedHttp(tracks = { jsonResponse(tracksPage(0, ids = 1L..3L, total = 120, hasMore = true)) })
+    fun `play all queues the loaded rows and continues from their cursor`() = runTest {
+        val http = routedHttp(tracks = { jsonResponse(tracksPage(ids = 1L..3L, total = 120, nextCursor = "3:Track 3")) })
         val model = loaded(http)
         model.pressTab(MusicTab.Tracks)
         val (requests, job) = collectPlayRequests(model.playRequests)
 
         model.playAll()
 
-        assertEquals(MusicQueueSource.LibraryInOrder(nextOffset = 3, total = 120), requests.single().source)
+        assertEquals(MusicQueueSource.LibraryInOrder(nextCursor = "3:Track 3", total = 120), requests.single().source)
         job.cancel()
     }
 

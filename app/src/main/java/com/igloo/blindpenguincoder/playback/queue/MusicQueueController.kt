@@ -65,18 +65,18 @@ class MusicQueueController(
     }
 
     private suspend fun refillInOrder(source: MusicQueueSource.LibraryInOrder) {
-        when (val result = fetcher.tracks(BATCH_SIZE.toLong(), source.nextOffset)) {
+        val after = source.nextCursor ?: return
+        when (val result = fetcher.tracks(BATCH_SIZE.toLong(), after)) {
             is ApiResult.Success -> {
                 val page = result.value
                 val fresh = freshTracks(page.tracks.map { it.toMusicPlayTrack() })
-                val nextOffset = source.nextOffset + page.tracks.size
                 _state.update {
                     it.copy(
                         request = it.request.copy(
-                            source = source.copy(nextOffset = nextOffset, total = page.total),
+                            source = source.copy(nextCursor = page.nextCursor, total = page.total),
                             tracks = it.request.tracks + fresh,
                         ),
-                        exhausted = !page.hasMore || page.tracks.isEmpty() || nextOffset >= page.total,
+                        exhausted = page.nextCursor == null,
                         notice = null,
                     )
                 }
