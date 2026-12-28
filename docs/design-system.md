@@ -877,6 +877,16 @@ a per-item `FocusRequester` for this, the way the rails already do. The horizont
 need the move: parking the focused card 30% in keeps the next two cards placed, so Right never
 reaches a card TalkBack has not seen (checked on the same Shield).
 
+**A screen reader's scroll ends at the last loaded row.** TalkBack for TV scrolls the list a page
+when it finds no stop in the direction pressed. Past the last loaded row that page held only
+placeholders, which are no stops: the next Down left the grid for a tab, and Right from the rail
+found no card to land on. So while placeholders follow the last loaded line, a grid and the Tracks
+list tell accessibility services that they end there (`screenReaderScrollEnd`): Down on that line
+does nothing until the page arrives. When the page fails, the range runs on to the error's Retry.
+This changes only the scroll a screen reader asks for. A reload can also drop every row on screen
+while focus is on the rail; the list then returns to its top (`ReturnToTopWhenLinesAreDropped`), so
+Right still finds a card.
+
 **Rails pad their content and let the scroll surface bleed past it.** `IglooMediaRail` takes the
 pane's `contentInset` and splits it by node:
 
@@ -3538,6 +3548,13 @@ forgot to change the code.**
 ---
 
 ## Changelog
+
+**2026-12-28 — A list never rests on placeholders alone (§8.3).**
+
+- **§8.3** — TalkBack can no longer scroll a paged grid or the Tracks list to a screen of
+  placeholders, where Down left the pane and Right from the rail found nothing to focus.
+- **§8.3** — When a reload drops every row on screen, the grid and the Tracks list return to their
+  top.
 
 **2026-12-27 — A seek in a room no longer jumps back first (§11.10.2).**
 

@@ -28,6 +28,7 @@ import com.igloo.blindpenguincoder.playback.model.MusicQueueSource
 import com.igloo.blindpenguincoder.pressBack
 import com.igloo.blindpenguincoder.setIglooContent
 import com.igloo.blindpenguincoder.testAlbumDetails
+import com.igloo.blindpenguincoder.testLibraryTrack
 import com.igloo.blindpenguincoder.testMusicState
 import com.igloo.blindpenguincoder.testTrackEntries
 import com.igloo.blindpenguincoder.tvTestConfig
@@ -178,6 +179,24 @@ class TracksListFocusTest {
         last.performKeyInput { pressKey(Key.DirectionDown) }
         last.assertIsFocused()
         assertTrue("the prefetch should fire within six rows of the end", loadMoreCalls > 0)
+    }
+
+    @Test
+    fun aRefreshThatDropsTheRowsOnScreenStillLeavesAWayBackFromTheRail() {
+        val loaded = tracksEntries((1L..40L).map { testLibraryTrack(id = it, title = "Track $it") })
+        setContent(testMusicState(tab = MusicTab.Tracks, tracks = PagedState(IglooRailState.Loaded(loaded), total = 500)))
+        scrollTracksTo("track_play_40")
+        composeRule.onNodeWithTag("track_play_40").requestFocus()
+        composeRule.onNodeWithTag("track_play_40").performKeyInput { pressKey(Key.DirectionLeft) }
+
+        musicState = testMusicState(
+            tab = MusicTab.Tracks,
+            tracks = PagedState(IglooRailState.Loaded(loaded.take(10)), total = 500, contentGeneration = 1),
+        )
+        composeRule.waitForIdle()
+        composeRule.onNodeWithContentDescription("Music").performKeyInput { pressKey(Key.DirectionRight) }
+
+        composeRule.onNodeWithTag("track_play_1").assertIsFocused()
     }
 
     @Test

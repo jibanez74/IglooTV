@@ -35,6 +35,7 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.unit.dp
@@ -96,6 +97,19 @@ internal fun clickActionLabelled(label: String) = SemanticsMatcher("click action
 internal fun ComposeTestRule.openDestination(destination: IglooDestination) {
     onNodeWithContentDescription(destination.label).performScrollTo().performClick()
     waitForIdle()
+}
+
+/** A page at a time for as long as the node offers it: what `ACTION_SCROLL_FORWARD` does. */
+internal fun ComposeTestRule.scrollToEndLikeAScreenReader(tag: String) {
+    val node = onNodeWithTag(tag)
+    val page = node.fetchSemanticsNode().size.height.toFloat()
+    fun canScroll() = node.fetchSemanticsNode().config[SemanticsProperties.VerticalScrollAxisRange]
+        .let { it.value() < it.maxValue() }
+    assertTrue("$tag has nothing to scroll", canScroll())
+    while (canScroll()) {
+        node.performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, page) }
+        waitForIdle()
+    }
 }
 
 internal fun ComposeTestRule.focusAndPress(tag: String) {

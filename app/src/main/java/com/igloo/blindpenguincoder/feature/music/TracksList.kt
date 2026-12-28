@@ -11,6 +11,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.onFocusChanged
@@ -24,6 +25,7 @@ import com.igloo.blindpenguincoder.feature.shared.AppendState
 import com.igloo.blindpenguincoder.feature.shared.PagedState
 import com.igloo.blindpenguincoder.feature.shared.PaneGridWiring
 import com.igloo.blindpenguincoder.feature.shared.Prefetch
+import com.igloo.blindpenguincoder.feature.shared.ReturnToTopWhenLinesAreDropped
 import com.igloo.blindpenguincoder.feature.shared.TrackMenuState
 import com.igloo.blindpenguincoder.feature.shared.TrackRow
 import com.igloo.blindpenguincoder.feature.shared.TrackRowColumn
@@ -32,6 +34,7 @@ import com.igloo.blindpenguincoder.feature.shared.TrackRowRequesters
 import com.igloo.blindpenguincoder.feature.shared.TrackRowSkeleton
 import com.igloo.blindpenguincoder.feature.shared.asScrollPadding
 import com.igloo.blindpenguincoder.feature.shared.loadedItems
+import com.igloo.blindpenguincoder.feature.shared.screenReaderScrollEnd
 
 @Composable
 internal fun PaneGridWiring.TracksList(
@@ -54,10 +57,13 @@ internal fun PaneGridWiring.TracksList(
     val lastTrackIndex = entries.indexOfLast { it is TracksEntry.Track }
     val firstTrackIndex = entries.indexOfFirst { it is TracksEntry.Track }
     val append = paged.append
+    val scope = rememberCoroutineScope()
 
     Prefetch(paged, entries.size - LIST_PREFETCH_ROWS) {
         listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index
     }
+
+    ReturnToTopWhenLinesAreDropped(entries, { listState.firstVisibleItemIndex }) { listState.scrollToItem(0) }
 
     LazyColumn(
         state = listState,
@@ -65,6 +71,18 @@ internal fun PaneGridWiring.TracksList(
         verticalArrangement = Arrangement.spacedBy(IglooTheme.spacing.xs),
         modifier = Modifier
             .fillMaxWidth()
+            .screenReaderScrollEnd(
+                enabled = append !is AppendState.Error,
+                scrollable = listState,
+                scope = scope,
+                firstVisibleItemIndex = { listState.firstVisibleItemIndex },
+                firstVisibleItemScrollOffset = { listState.firstVisibleItemScrollOffset },
+                remaining = {
+                    val info = listState.layoutInfo
+                    info.visibleItemsInfo.firstOrNull { it.index == lastTrackIndex }
+                        ?.let { (it.offset + it.size - info.viewportEndOffset).coerceAtLeast(0).toFloat() }
+                },
+            )
             .testTag("tracks_list"),
     ) {
         itemsIndexed(

@@ -9,6 +9,7 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertHasNoClickAction
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -30,6 +31,7 @@ import com.igloo.blindpenguincoder.feature.shared.PagedState
 import com.igloo.blindpenguincoder.isPoliteLiveRegion
 import com.igloo.blindpenguincoder.openDestination
 import com.igloo.blindpenguincoder.pressBack
+import com.igloo.blindpenguincoder.scrollToEndLikeAScreenReader
 import com.igloo.blindpenguincoder.setIglooContent
 import com.igloo.blindpenguincoder.testMusicState
 import com.igloo.blindpenguincoder.testTrackEntries
@@ -145,6 +147,20 @@ class TracksListAccessibilityTest {
         composeRule.onNodeWithTag("track_play_902").assertDoesNotExist()
         composeRule.onNodeWithContentDescription("Go to album").assertExists()
         composeRule.onNodeWithContentDescription("Go to artist").assertExists()
+    }
+
+    @Test
+    fun aScreenReaderCannotScrollTheLastLoadedTrackAwayWhileItsNextPageIsOut() {
+        val tracks = testTrackEntries.filterIsInstance<TracksEntry.Track>()
+        setContent(
+            testMusicState(
+                tab = MusicTab.Tracks,
+                tracks = PagedState(IglooRailState.Loaded(testTrackEntries), total = 500, append = AppendState.Loading),
+            ),
+        )
+        composeRule.scrollToEndLikeAScreenReader("tracks_list")
+
+        composeRule.onNodeWithTag("track_play_${tracks.last().track.id}").assertIsDisplayed()
     }
 
     @Test

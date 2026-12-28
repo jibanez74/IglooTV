@@ -1,5 +1,7 @@
 package com.igloo.blindpenguincoder.feature.shared
 
+import androidx.compose.foundation.gestures.ScrollableState
+import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -30,6 +32,10 @@ import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.ScrollAxisRange
+import androidx.compose.ui.semantics.scrollBy
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.verticalScrollAxisRange
 import androidx.compose.ui.unit.Dp
 import com.igloo.blindpenguincoder.core.design.IglooTheme
 import com.igloo.blindpenguincoder.core.ui.AnnouncedLazyMove
@@ -38,6 +44,8 @@ import com.igloo.blindpenguincoder.core.ui.IglooSkeletonAnchorCell
 import com.igloo.blindpenguincoder.core.ui.IglooSkeletonTextureCell
 import com.igloo.blindpenguincoder.core.ui.requestFocusSafely
 import com.igloo.blindpenguincoder.core.ui.withRequester
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
 
 /** A rail and its full grid use the same identity, test tag and click target. */
 internal class MediaCards<T>(
@@ -94,6 +102,48 @@ internal fun PaneGridWiring.Prefetch(
         refreshing,
     ) {
         if (shouldPrefetch && paged.append == AppendState.Idle && !refreshing) onLoadMore()
+    }
+}
+
+/**
+ * Ends a screen reader's scroll at the last loaded line (§8.3). TalkBack for TV scrolls a page when
+ * it finds no stop ahead, and a page of placeholders holds none: its next move left the pane, and
+ * the pane had no card to take focus back.
+ *
+ * [remaining] is how far that line still reaches below the viewport, null while it is not laid out.
+ */
+internal fun Modifier.screenReaderScrollEnd(
+    enabled: Boolean,
+    scrollable: ScrollableState,
+    scope: CoroutineScope,
+    firstVisibleItemIndex: () -> Int,
+    firstVisibleItemScrollOffset: () -> Int,
+    remaining: () -> Float?,
+): Modifier = if (!enabled) this else semantics {
+    // The lazy layout's own pseudo-offset, so only where the range ends differs from its default.
+    val position = { firstVisibleItemIndex() * 500f + firstVisibleItemScrollOffset() }
+    verticalScrollAxisRange = ScrollAxisRange(
+        value = position,
+        maxValue = { position() + if (remaining() == 0f) 0f else 100f },
+    )
+    scrollBy { _, y ->
+        scope.launch { scrollable.animateScrollBy(minOf(y, remaining() ?: y)) }
+        true
+    }
+}
+
+/**
+ * A reload can drop every line on screen while focus is outside the list, and the placeholders left
+ * there give the rail no way back in.
+ */
+@Composable
+internal fun ReturnToTopWhenLinesAreDropped(
+    items: List<*>,
+    firstVisibleItemIndex: () -> Int,
+    scrollToTop: suspend () -> Unit,
+) {
+    LaunchedEffect(items) {
+        if (firstVisibleItemIndex() > items.lastIndex) scrollToTop()
     }
 }
 
@@ -216,6 +266,13 @@ private fun LazyGridLayoutInfo.onScreenItems(): List<LazyGridItemInfo> =
         it.offset.y + it.size.height > viewportStartOffset && it.offset.y < viewportEndOffset
     }
 
+/** How far the row of [index] reaches below the viewport, or null while it is not laid out. */
+private fun LazyGridLayoutInfo.rowBelowViewport(index: Int): Float? {
+    val row = visibleItemsInfo.firstOrNull { it.index == index }?.row ?: return null
+    val bottom = visibleItemsInfo.filter { it.row == row }.maxOf { it.offset.y + it.size.height }
+    return (bottom - viewportEndOffset).coerceAtLeast(0).toFloat()
+}
+
 private fun cardKey(id: Long): String = "item_$id"
 
 private fun <T> List<T>.rememberedId(lastFocusedId: Long?, itemId: (T) -> Long): Long? =
@@ -308,8 +365,7 @@ internal fun <T> PaneGridWiring.PaneCardGrid(
                 val row = visible.filter { it.row == focused?.row }
                 when {
                     focused == null -> 0f
-                    forward -> (row.maxOf { it.offset.y + it.size.height } - info.viewportEndOffset)
-                        .coerceAtLeast(0).toFloat()
+                    forward -> info.rowBelowViewport(index) ?: 0f
                     else -> (row.minOf { it.offset.y } - info.viewportStartOffset)
                         .coerceAtMost(0).toFloat()
                 }
@@ -324,6 +380,8 @@ internal fun <T> PaneGridWiring.PaneCardGrid(
         )
     }
 
+    ReturnToTopWhenLinesAreDropped(items, { gridState.firstVisibleItemIndex }) { gridState.scrollToItem(0) }
+
     LazyVerticalGrid(
         columns = GridCells.Fixed(columns),
         state = gridState,
@@ -337,6 +395,14 @@ internal fun <T> PaneGridWiring.PaneCardGrid(
             .onPreviewKeyEvent {
                 rowMove.onPreviewKey(it, Key.DirectionDown, Key.DirectionUp, columns)
             }
+            .screenReaderScrollEnd(
+                enabled = lastRowPinsDown,
+                scrollable = gridState,
+                scope = scope,
+                firstVisibleItemIndex = { gridState.firstVisibleItemIndex },
+                firstVisibleItemScrollOffset = { gridState.firstVisibleItemScrollOffset },
+                remaining = { gridState.layoutInfo.rowBelowViewport(currentItems.lastIndex) },
+            )
             .testTag(testTag),
     ) {
         // Unpinned, spatial search leaves the pane for the navigation rail's lower section.
