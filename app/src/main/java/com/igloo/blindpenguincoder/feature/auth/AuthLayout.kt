@@ -56,7 +56,7 @@ enum class AuthCanvas {
 
 /**
  * Outlasts TalkBack for TV's answer to a window's first focus, which is late when a text field opens
- * the keyboard at the same moment: up to 2.6 s on a busy emulator.
+ * the keyboard at the same moment: 0.7 to 3 s on a busy emulator.
  */
 internal const val HEADLINE_STOP_WAIT_MS = 3_000L
 
