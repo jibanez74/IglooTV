@@ -14,6 +14,7 @@ import com.igloo.blindpenguincoder.core.network.createIglooHttpClient
 import com.igloo.blindpenguincoder.core.network.createServerProbeHttpClient
 import com.igloo.blindpenguincoder.core.storage.AndroidKeystoreCipher
 import com.igloo.blindpenguincoder.core.storage.DataStoreProfileStore
+import com.igloo.blindpenguincoder.core.storage.PlaybackPreferencesStore
 import com.igloo.blindpenguincoder.core.storage.SecretCipher
 import com.igloo.blindpenguincoder.core.storage.ServerSettingsStore
 import com.igloo.blindpenguincoder.core.storage.UiPreferencesStore
@@ -54,6 +55,7 @@ class IglooAppContainer(
 
     val serverSettingsStore by lazy { ServerSettingsStore(appContext.settingsDataStore) }
     val uiPreferencesStore by lazy { UiPreferencesStore(appContext.settingsDataStore) }
+    val playbackPreferencesStore by lazy { PlaybackPreferencesStore(appContext.settingsDataStore) }
     val serverUrlProvider by lazy { ServerUrlProvider() }
     private val secretCipher: SecretCipher by lazy { AndroidKeystoreCipher() }
     val credentials: DeviceCredentialSource by lazy { tokenProvider }

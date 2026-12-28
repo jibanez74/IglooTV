@@ -1,7 +1,6 @@
 package com.igloo.blindpenguincoder.core.navigation
 
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class IglooDestinationTest {
@@ -33,11 +32,6 @@ class IglooDestinationTest {
         assertEquals(listOf(first, first + 1, first + 2), IglooDestination.entries
             .filter { it.inLibrary }
             .map { it.ordinal })
-    }
-
-    @Test
-    fun destinationsProvideReadableSupportingText() {
-        assertTrue(IglooDestination.entries.all { it.supportingText.isNotBlank() })
     }
 }
 

@@ -7,6 +7,8 @@ import android.hardware.display.DisplayManager
 import android.media.MediaCodecInfo.CodecProfileLevel
 import android.media.MediaCodecList
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.view.Display
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.util.UnstableApi
@@ -15,6 +17,13 @@ import androidx.media3.exoplayer.mediacodec.MediaCodecUtil
 import com.igloo.blindpenguincoder.playback.model.HLS_VIDEO_CODEC_HEVC
 import com.igloo.blindpenguincoder.playback.model.HevcDecoderInfo
 import com.igloo.blindpenguincoder.playback.model.canDeclareHevcCopy
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.conflate
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
 
 /** By MIME type alone: a size or profile check would second-guess Media3's decoder selection. */
 fun deviceCanDecodeVideoMime(mimeType: String): Boolean = runCatching {
@@ -32,6 +41,30 @@ fun deviceHlsVideoCodecs(context: Context): String? = runCatching {
         .mapNotNull { runCatching { hevcDecoderInfo(it) }.getOrNull() }
     HLS_VIDEO_CODEC_HEVC.takeIf { canDeclareHevcCopy(decoders, displaySupportsHdr10(context)) }
 }.getOrNull()
+
+/** [deviceHlsVideoCodecs] now and after every display change: HDMI can move to another screen. */
+fun deviceHlsVideoCodecsUpdates(context: Context): Flow<String?> = callbackFlow {
+    val displays = context.getSystemService(DisplayManager::class.java)
+    val listener = object : DisplayManager.DisplayListener {
+        override fun onDisplayAdded(displayId: Int) {
+            trySend(Unit)
+        }
+
+        override fun onDisplayRemoved(displayId: Int) {
+            trySend(Unit)
+        }
+
+        override fun onDisplayChanged(displayId: Int) {
+            trySend(Unit)
+        }
+    }
+    displays.registerDisplayListener(listener, Handler(Looper.getMainLooper()))
+    send(Unit)
+    awaitClose { displays.unregisterDisplayListener(listener) }
+}
+    .conflate()
+    .map { deviceHlsVideoCodecs(context) }
+    .flowOn(Dispatchers.Default)
 
 /**
  * Media3's own `hardwareAccelerated` (name-inferred before API 29), so this agrees with the
