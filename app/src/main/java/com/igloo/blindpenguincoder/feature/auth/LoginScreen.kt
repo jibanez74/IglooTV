@@ -32,17 +32,21 @@ fun LoginScreen(
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val emailFocus = remember { FocusRequester() }
     val passwordFocus = remember { FocusRequester() }
+    val arrival = rememberAuthArrival()
     val keyboard = LocalSoftwareKeyboardController.current
     val submit = {
         keyboard?.hide()
+        arrival.expectFocusToMove()
         viewModel.submit()
     }
 
     AuthSurface(
         title = "Sign in to Igloo",
         subtitle = serverOrigin,
+        arrival = arrival,
+        busy = state.isSubmitting,
     ) {
-        RestoreErrorRetry(restoreError, viewModel::retryRestore)
+        RestoreErrorRetry(restoreError, arrival, viewModel::retryRestore)
         state.error?.let { message ->
             IglooInlineError(message = message)
         }
@@ -110,7 +114,5 @@ fun LoginScreen(
 
     // Submitting disables every control, so focus is cleared and a failure would leave nothing
     // focused. Keyed on an attempt counter (see ServerSetupUiState.completedAttempts).
-    LaunchedEffect(state.completedAttempts) {
-        emailFocus.requestFocus()
-    }
+    LaunchedEffect(arrival, state.completedAttempts, arrival.returns) { arrival.land(emailFocus) }
 }
