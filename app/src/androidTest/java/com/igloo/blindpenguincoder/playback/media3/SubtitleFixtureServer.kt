@@ -37,6 +37,12 @@ internal class SubtitleFixtureServer(private val directFile: String = "direct.mk
     @Volatile
     var segmentFailure: Int? = null
 
+    /** The answer to every segment while set, once [segmentHold] is open: the film has ended before it. */
+    @Volatile
+    var segmentPastEnd: Boolean = false
+
+    val segmentHold = CountDownLatch(1)
+
     /** An EVENT playlist without its end tag, as while FFmpeg runs; Media3 plays it as live. */
     @Volatile
     var eventPlaylist: Boolean = false
@@ -64,13 +70,15 @@ internal class SubtitleFixtureServer(private val directFile: String = "direct.mk
             val subtitle = SUBTITLE_STREAM.find(path)
             if (subtitle != null) subtitleGate?.await()
             val failure = if (subtitle != null) subtitleFailure else segmentFailure.takeIf { path.endsWith(".m4s") }
-            if (failure != null) {
+            val pastEnd = segmentPastEnd && path.endsWith(".m4s")
+            if (pastEnd) segmentHold.await()
+            if (failure != null || pastEnd) {
                 if (subtitle != null) subtitleRefusals.release()
                 throw HttpDataSource.InvalidResponseCodeException(
-                    failure,
+                    failure ?: 404,
                     /* responseMessage= */ null,
                     /* cause= */ null,
-                    emptyMap(),
+                    if (pastEnd) mapOf("X-Igloo-Segment" to listOf("past-end")) else emptyMap(),
                     dataSpec,
                     ByteArray(0),
                 )

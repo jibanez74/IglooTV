@@ -909,6 +909,17 @@ a per-item `FocusRequester` for this, the way the rails already do. The horizont
 need the move: parking the focused card 30% in keeps the next two cards placed, so Right never
 reaches a card TalkBack has not seen (checked on the same Shield).
 
+**A screen reader's scroll ends at the last loaded row.** TalkBack for TV scrolls the list a page
+when it finds no stop in the direction pressed. Past the last loaded row that page held only
+placeholders, which are no stops: the next Down left the grid for a tab, and Right from the rail
+found no card to land on. So while placeholders follow the last loaded line, a grid and the Tracks
+list tell accessibility services that they end there (`screenReaderScrollEnd`): Down on that line
+does nothing until the page arrives. When the page fails, the range runs on to the error's Retry,
+which is the pane's entry while its message leaves no loaded line on screen.
+This changes only the scroll a screen reader asks for. A reload can also drop every row on screen
+while focus is on the rail. Whenever placeholders are all a list shows, it returns to the line the
+rail leads to (`KeepALoadedLineOnScreen`): the remembered one if it is still there, else the first.
+
 **Rails pad their content and let the scroll surface bleed past it.** `IglooMediaRail` takes the
 pane's `contentInset` and splits it by node:
 
@@ -2621,7 +2632,8 @@ boundary keeps exactly one fold. Above a populated list sit **Play all** (Primar
 **Shuffle all** (Ghost, label swapping to "Shuffling…" with a `Loading` state while its first
 batch is out; never disabled, so the focused node survives the request; a second press cancels
 the first). The first row's up returns to the **last-focused action button**; the buttons' down
-lands on the entry row's Play.
+lands on the entry row's Play. The entry row is one on screen, chosen as a grid's entry card is
+(§11.4).
 
 **The row.** `TrackRow` (§9.1): Play, Like, More — all focusable, none hidden until focus, the
 row itself never a target. Between Play and the title sits **the track's album cover**, as on the
@@ -3488,10 +3500,11 @@ The room's player is §11.8's, given a `PlayerRoom`. What changes:
   a play or pause sends the pending seek first. This player keeps the new place as its own from the
   press until it follows the room, so neither the Buffering check below nor the room's answer to an
   earlier seek can pull it back while the seek waits. The end of the movie pauses the room, as on
-  the web. While the link is down a press only moves this player, and the room's state wins when it
-  is back, except in the restore case of §11.10.1. This is deliberate: sending the presses later
-  would replay a viewer's pauses onto a room that moved on without them. Only a seek still inside
-  its 400 ms goes out if the link is back first.
+  the web, unless the room or this viewer has just left that place for another window. While the
+  link is down a press only moves this player, and the room's state wins when it is back, except in
+  the restore case of §11.10.1. This is deliberate: sending the presses later would replay a
+  viewer's pauses onto a room that moved on without them. Only a seek still inside its 400 ms goes
+  out if the link is back first.
 - **Following the room.** On each new room state — another member's command, a snapshot, or the
   server's echo of this viewer's own — and again once a new engine can take commands, the player
   matches the room: it seeks only when it is more than **1.5 s** off where the room is now (the
@@ -3736,6 +3749,15 @@ forgot to change the code.**
 - **§11.10.2** — The player follows the stream window the room names: late joins and far seeks no
   longer wait for the encoder, and an own seek outside the loaded stream rests at its target until
   the room answers. An older server's rooms play as before.
+
+**2026-12-28 — A list never rests on placeholders alone (§8.3, §11.5).**
+
+- **§8.3** — TalkBack can no longer scroll a paged grid or the Tracks list to a screen of
+  placeholders, where Down left the pane and Right from the rail found nothing to focus.
+- **§8.3** — When a reload leaves only placeholders on screen, the grid and the Tracks list return to
+  the remembered line, or to their top when it is gone.
+- **§8.3** — Right from the rail reaches a failed page's Retry when its message fills the list alone.
+- **§11.5** — The Tracks list's entry row is one on screen, as a grid's entry card already was.
 
 **2026-12-28 — Trailers before a movie (§11.8.3).**
 

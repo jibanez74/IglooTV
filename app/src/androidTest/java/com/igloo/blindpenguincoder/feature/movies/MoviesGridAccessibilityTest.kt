@@ -7,6 +7,7 @@ import com.igloo.blindpenguincoder.core.navigation.IglooDestination
 import com.igloo.blindpenguincoder.feature.shared.AppendState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
@@ -14,13 +15,18 @@ import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsNotDisplayed
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.requestFocus
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.igloo.blindpenguincoder.AnimationScaleRule
@@ -33,6 +39,7 @@ import com.igloo.blindpenguincoder.feature.library.LibraryUiState
 import com.igloo.blindpenguincoder.isPoliteLiveRegion
 import com.igloo.blindpenguincoder.letFocusRest
 import com.igloo.blindpenguincoder.openDestination
+import com.igloo.blindpenguincoder.scrollToEndLikeAScreenReader
 import com.igloo.blindpenguincoder.setIglooContent
 import com.igloo.blindpenguincoder.testLibraryState
 import com.igloo.blindpenguincoder.testMovieGridItems
@@ -122,9 +129,7 @@ class MoviesGridAccessibilityTest {
         setContent()
         showOneRow(AppendState.Loading)
 
-        repeat(columns * 2) { index ->
-            composeRule.onNodeWithTag("movies_grid")
-                .performScrollToNode(hasTestTag("tail_skeleton_$index"))
+        repeat(columns) { index ->
             composeRule.onNodeWithTag("tail_skeleton_$index", useUnmergedTree = true)
                 .assert(
                     SemanticsMatcher.keyIsDefined(
@@ -132,6 +137,34 @@ class MoviesGridAccessibilityTest {
                     ),
                 )
         }
+    }
+
+    // TalkBack for TV scrolls a page when it finds no stop below, and placeholders hold none.
+    @Test
+    fun aScreenReaderCannotScrollTheLastLoadedRowAwayWhileItsNextPageIsOut() {
+        setContent(testLibraryState(append = AppendState.Loading))
+        composeRule.scrollToEndLikeAScreenReader("movies_grid")
+
+        composeRule.onNodeWithTag("poster_card_${testMovieGridItems.size}").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("Movies")
+            .requestFocus()
+            .performKeyInput { pressKey(Key.DirectionRight) }
+        composeRule.onNode(isFocused()).assert(hasClickAction() and hasAnyAncestor(hasTestTag("movies_grid")))
+    }
+
+    @Test
+    fun aFailedPagesRetryStaysReachableWhenItsMessageFillsTheGrid() {
+        setContent(testLibraryState(append = AppendState.Error("The server is unreachable. ".repeat(60))))
+        composeRule.scrollToEndLikeAScreenReader("movies_grid")
+
+        composeRule.onNodeWithTag("poster_card_${testMovieGridItems.size}").assertIsNotDisplayed()
+        val retry = composeRule.onNodeWithContentDescription("Retry loading more movies")
+        retry.assertIsDisplayed()
+        retry.requestFocus().performKeyInput { pressKey(Key.DirectionLeft) }
+        composeRule.onNodeWithContentDescription("Movies")
+            .assertIsFocused()
+            .performKeyInput { pressKey(Key.DirectionRight) }
+        retry.assertIsFocused()
     }
 
     @Test

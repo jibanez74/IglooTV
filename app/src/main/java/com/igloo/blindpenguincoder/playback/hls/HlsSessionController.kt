@@ -44,8 +44,18 @@ class HlsSessionController(
     /** What was spent on retries and on waiting for the server; see [start] for how long it counts. */
     private class StartBudget {
         var spentMs = 0L
+            private set
         var busyAttempts = 0
         var lostAttempts = 0
+        private var runningStarts = 0
+        private var countedUntilMs = 0L
+
+        /** A replaced start can still be unwinding when the next one begins; time both ran counts once. */
+        fun noteRunning(change: Int, nowMs: Long) {
+            if (runningStarts > 0) spentMs += nowMs - countedUntilMs
+            countedUntilMs = nowMs
+            runningStarts += change
+        }
     }
 
     private var sessionUuid: String = sessionUuid
@@ -84,9 +94,9 @@ class HlsSessionController(
         reserveGeneration()
         val startGeneration = generation
         val startUuid = sessionUuid
-        val startedAtMs = elapsedMs()
         val budget = unfinishedStart?.takeIf { roomStream != null } ?: StartBudget()
         unfinishedStart = budget
+        budget.noteRunning(+1, elapsedMs())
         // Attempt budgets bound retries, not time: a server that never answers spends the
         // request timeout on each one.
         return try {
@@ -99,7 +109,7 @@ class HlsSessionController(
         } catch (_: TimeoutCancellationException) {
             throw HlsStartException(PLAYBACK_SERVER_BUSY_MESSAGE)
         } finally {
-            budget.spentMs += elapsedMs() - startedAtMs
+            budget.noteRunning(-1, elapsedMs())
         }
     }
 

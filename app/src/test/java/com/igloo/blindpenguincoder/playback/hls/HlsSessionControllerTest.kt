@@ -656,7 +656,8 @@ class HlsSessionControllerTest {
             HlsSessionController(movie, api, backgroundScope, backgroundScope, elapsedMs = { currentTime })
         val replaced = launch { controller.start("remux", 0, null, 0, roomStream = oldWindow) }
         advanceTimeBy(100_000)
-        replaced.cancelAndJoin()
+        // As the engine does it: the next start does not wait for this one to unwind.
+        replaced.cancel()
 
         try {
             controller.start("remux", 0, null, 0, roomStream = newWindow)

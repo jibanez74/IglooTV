@@ -112,9 +112,11 @@ internal class ExoVideoPlayerEngine(
         private set
     override var currentSubtitleTypeIndex: Int? = request.subtitleTypeIndex
         private set
+    /** The session in use; its source can still be waiting for the room, see [sourceAwaitsRoom]. */
     private var preparedHlsStart: HlsSessionStart? = null
+    private val sessionStartSec: Double get() = preparedHlsStart?.actualStartSec ?: 0.0
     private val subtitles = SubtitleFailureRecovery()
-    /** Absolute movie second where the prepared source's own zero sits; 0 for direct play. */
+    /** Absolute movie second where the installed source's own zero sits; 0 for direct play. */
     private var timelineOffsetSec = 0.0
     private var restartJob: Job? = null
     private var restartGeneration = 0L
@@ -151,8 +153,9 @@ internal class ExoVideoPlayerEngine(
     private val awaitingRoom: Boolean get() = roomStream != null && heldRebaseTargetSec != null
     /** The window is open but not on screen: the viewer sought while it loaded. */
     private var sourceAwaitsRoom = false
-    /** The source on screen is frozen: the next one is on its way, or waits for the room. */
-    private val sourceOutgoing: Boolean get() = pendingRestart != null || sourceAwaitsRoom
+    /** The source in the player is not the room's window any more, or not yet. */
+    private val roomSourceOutgoing: Boolean
+        get() = roomStream != null && (pendingRestart != null || sourceAwaitsRoom)
     /** The window already loaded a second time for its start; see [seekTo]. */
     private var startCheckedWindow: Long? = null
 
@@ -182,15 +185,15 @@ internal class ExoVideoPlayerEngine(
     private val listener = object : Player.Listener {
         override fun onPlaybackStateChanged(playbackState: Int) {
             loadControl.playerNeedsData = playbackState == Player.STATE_BUFFERING
+            // Left by the room or its viewer: that it ends or is ready says nothing about the film.
+            val left = roomSourceOutgoing || awaitingRoom
             when (playbackState) {
                 Player.STATE_READY -> {
-                    // During a restart it is the outgoing source that is ready.
-                    if (!sourceOutgoing) controller.notePlayable()
-                    // A resting picture is ready, but the viewer still waits for the room.
-                    if (!awaitingRoom) emit(VideoPlayerEvent.Ready(durationSec()))
+                    if (!roomSourceOutgoing) controller.notePlayable()
+                    if (!left) emit(VideoPlayerEvent.Ready(durationSec()))
                 }
                 Player.STATE_BUFFERING -> emit(VideoPlayerEvent.Buffering)
-                Player.STATE_ENDED -> emit(VideoPlayerEvent.Ended)
+                Player.STATE_ENDED -> if (!left) emit(VideoPlayerEvent.Ended)
                 else -> Unit
             }
         }
@@ -233,7 +236,7 @@ internal class ExoVideoPlayerEngine(
         override fun onPlayerError(error: PlaybackException) {
             if (!playbackIntent.acceptsCommands) return
             // Asking for the room's new window ends the one still on screen.
-            if (roomStream != null && sourceOutgoing) return
+            if (roomSourceOutgoing) return
             subtitleFailureStream(error)?.let { stream ->
                 recoverSubtitle(stream, playerIdle = player.playbackState == Player.STATE_IDLE)
                 return
@@ -358,7 +361,7 @@ internal class ExoVideoPlayerEngine(
             else -> {
                 val rested = awaitingRoom
                 dropHeldRebase()
-                val positionMs = (seconds - timelineOffsetSec).secToMs()
+                val positionMs = (seconds - sessionStartSec).secToMs()
                 // Cancelling the rebase also cancels the source swap a failed subtitle was waiting for.
                 if (subtitles.needsReplacement || sourceAwaitsRoom) {
                     rebuildHlsSourceInPlace(positionMs)
@@ -414,7 +417,7 @@ internal class ExoVideoPlayerEngine(
         val window = roomStream?.window ?: return RoomStreamStep.Play
         return roomStreamStep(
             targetSec = seconds,
-            startSec = timelineOffsetSec,
+            startSec = sessionStartSec,
             endSec = loadedEndSec(),
             ownSeek = awaitsRoom,
             startChecked = window == startCheckedWindow,
@@ -508,7 +511,7 @@ internal class ExoVideoPlayerEngine(
      * one is told apart. A source on its way takes the choice with its own first tracks.
      */
     private fun settleRoomSubtitle(tracks: Tracks) {
-        if (!initialSelectionApplied || sourceOutgoing) return
+        if (!initialSelectionApplied || roomSourceOutgoing) return
         val open = tracks.isTypeSelected(C.TRACK_TYPE_TEXT)
         when {
             currentSubtitleTypeIndex == null -> disableText()
@@ -635,7 +638,6 @@ internal class ExoVideoPlayerEngine(
             // Leaving HLS ends and rotates that generation before Direct can later start HLS.
             controller.releaseAndStop()
             effectiveMode = PlaybackMode.Direct
-            timelineOffsetSec = 0.0
             preparedHlsStart = null
             subtitles.changeSource(null)
             prepareSource(directMediaSource(), targetAbsoluteSec.secToMs())
@@ -668,7 +670,6 @@ internal class ExoVideoPlayerEngine(
                 }
                 if (!isRestartCurrent(generation)) return@launch
                 effectiveMode = effectivePlaybackMode(mode, start.effectiveProfileId)
-                timelineOffsetSec = start.actualStartSec
                 roomStream = start.roomStream
                 // Seeks made during the preflight may have moved the target within the session.
                 val pending = pendingRestart
@@ -709,6 +710,7 @@ internal class ExoVideoPlayerEngine(
     private fun prepareSource(source: MediaSource, positionMs: Long) {
         if (!playbackIntent.acceptsCommands) return
         sourceAwaitsRoom = false
+        timelineOffsetSec = sessionStartSec
         initialSelectionApplied = false
         noteSourceSettings()
         // No subtitle: renderer off and stale overrides cleared, so Media3 never auto-selects
@@ -836,7 +838,7 @@ internal class ExoVideoPlayerEngine(
     }
 
     private fun dropRoomSubtitle(start: HlsSessionStart) {
-        if (!playbackIntent.acceptsCommands || sourceOutgoing || start !== preparedHlsStart) return
+        if (!playbackIntent.acceptsCommands || roomSourceOutgoing || start !== preparedHlsStart) return
         // Closed, or about to be, for a newer choice.
         if (textDisabled || openedRoomSubtitleChoice != roomSubtitleChoice) return
         rememberRoomSubtitle(null, isBitmap = false)
@@ -944,7 +946,8 @@ internal class ExoVideoPlayerEngine(
         if (!isPastEndHlsSegment(http?.responseCode, http?.requestPath, http?.headerFields)) {
             return false
         }
-        emit(VideoPlayerEvent.Ended)
+        // The viewer has left that place already: the room's answer installs the source again.
+        if (awaitingRoom) sourceAwaitsRoom = true else emit(VideoPlayerEvent.Ended)
         return true
     }
 
