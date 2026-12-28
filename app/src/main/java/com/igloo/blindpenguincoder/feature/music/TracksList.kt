@@ -74,6 +74,7 @@ internal fun PaneGridWiring.TracksList(
 
     KeepALoadedLineOnScreen(
         items = entries,
+        append = append,
         scrollable = listState,
         loadedLineOnScreen = { listState.layoutInfo.onScreenTrackIds(entries).isNotEmpty() },
         scrollToEntry = {

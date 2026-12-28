@@ -14,6 +14,7 @@ import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasTestTag
@@ -155,6 +156,15 @@ class MoviesGridAccessibilityTest {
         setContent(testLibraryState(append = AppendState.Error("Something went wrong")))
         composeRule.scrollToEndLikeAScreenReader("movies_grid")
 
+        composeRule.onNodeWithContentDescription("Retry loading more movies").assertIsDisplayed()
+    }
+
+    @Test
+    fun aFailedPagesRetryStaysInViewWhenItsMessageFillsTheGrid() {
+        setContent(testLibraryState(append = AppendState.Error("The server is unreachable. ".repeat(60))))
+        composeRule.scrollToEndLikeAScreenReader("movies_grid")
+
+        composeRule.onNodeWithTag("poster_card_${testMovieGridItems.size}").assertIsNotDisplayed()
         composeRule.onNodeWithContentDescription("Retry loading more movies").assertIsDisplayed()
     }
 

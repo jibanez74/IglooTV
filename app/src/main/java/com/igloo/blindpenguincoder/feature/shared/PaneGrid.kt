@@ -141,12 +141,16 @@ internal fun Modifier.screenReaderScrollEnd(
 @Composable
 internal fun KeepALoadedLineOnScreen(
     items: List<*>,
+    append: AppendState,
     scrollable: ScrollableState,
     loadedLineOnScreen: () -> Boolean,
     scrollToEntry: suspend () -> Unit,
 ) {
     val currentScrollToEntry by rememberUpdatedState(scrollToEntry)
-    LaunchedEffect(items) {
+    // A tall error may fill the list alone: its Retry takes focus, so it must stay.
+    val placeholders = append.showsPlaceholders
+    LaunchedEffect(items, placeholders) {
+        if (!placeholders) return@LaunchedEffect
         // Until these items are laid out, the layout still describes the ones they replaced.
         withFrameNanos { }
         snapshotFlow { scrollable.isScrollInProgress || loadedLineOnScreen() }
@@ -390,6 +394,7 @@ internal fun <T> PaneGridWiring.PaneCardGrid(
 
     KeepALoadedLineOnScreen(
         items = items,
+        append = append,
         scrollable = gridState,
         loadedLineOnScreen = { gridState.layoutInfo.onScreenIds(items, itemId).isNotEmpty() },
         scrollToEntry = { gridState.scrollToItem(items.indexOfFirst { itemId(it) == rememberedId }.coerceAtLeast(0)) },

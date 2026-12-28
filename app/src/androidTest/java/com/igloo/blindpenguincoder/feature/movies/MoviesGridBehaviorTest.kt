@@ -310,12 +310,15 @@ class MoviesGridBehaviorTest {
     @Test
     fun aScrollThatEndsOnPlaceholdersComesBackToTheRememberedCard() {
         setContent()
-        card(1).assertIsFocused()
+        val grid = composeRule.onNodeWithTag("movies_grid")
+        val remembered = 3 * columns
+        grid.performScrollToIndex(remembered)
+        card(remembered + 1L).requestFocus()
 
-        composeRule.onNodeWithTag("movies_grid").performScrollToIndex(testMovieGridItems.size + columns)
+        grid.performScrollToIndex(testMovieGridItems.size + columns)
         composeRule.waitForIdle()
 
-        card(1).assertIsDisplayed()
+        card(remembered + 1L).assertIsDisplayed()
     }
 
     @Test
