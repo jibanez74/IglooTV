@@ -965,6 +965,7 @@ the way the cut card at the panel's end reads as it continuing right (§8.2).
 | `IglooMenu` | The anchored menu: a `card` surface of focusable rows placed against the trigger's root-coordinate bounds — right-aligned, below it, flipping above when the bottom safe area would be breached. In-tree for §9.3's four reasons and hosted as the last child of the screen that owns the trigger; **unscrimmed**, unlike the modal — an anchored menu is local chrome, not a page-blocking decision, and §9.1 gives the scrim to the rail and the modal only. One `standard` alpha reveal, no exit animation. Focus is trapped (up/down walk the rows, everything else `Cancel`), the first row takes focus on reveal, the caller restores focus in `onDismiss` and gates its own Back (§9.3). `paneTitle` + one cleared Button node per row; a `destructive` row wears the destructive token pair, and `separatorBefore` draws a silent hairline. The covered screen leaves the semantics tree via an empty `clearAndSetSemantics { }` — the partial-overlay rule (§9.3), since an anchored card occludes nothing and a merely-hidden node keeps TalkBack's focus. |
 | `IglooRadioRow` | One option row of a radio list on a card ground: the `IglooMenu` row recipe (`navItemHeight` minimum, `muted` focused fill, `spacing.md` padding, focus per §6.1) plus a drawn-only leading radio glyph — outer ring on `border` (`primary` when selected), `primary` dot when selected, unscaled 2dp stroke so the hairline stays a hairline. One cleared `RadioButton` node per row announcing label and selected state with a "Select" action. A null `onSelect` is the inert variant: still **focusable** — an unfocusable row mid-list punches a hole in a hand-wired up/down chain, the §9.3 pending-row argument — but announced disabled with no action; the label carries the reason it cannot be chosen. Optional `detail` is trailing muted text (a timecode), drawn-only; optional `semanticLabel` replaces the spoken label when the drawn one is not the sentence to read, the `IglooButton` contract. Focus wiring is the caller's, like the menu's rows. |
 | `IglooCheckRow` | One row of a checklist on a card ground, the Watch Together dialog's invitees (§11.10.3): `IglooRadioRow`'s body — they share it — with a drawn check glyph in place of the radio (a `border` hairline square, filled `primary` with a `primaryForeground` tick when checked) and an optional leading slot (an avatar) before the label. One cleared `Checkbox` node with its toggleable state and the caller's `actionLabel` ("Invite" / "Don't invite"). |
+| `IglooSwitchRow` | One on/off setting on the pane's canvas (§11.7): the same row body as `IglooRadioRow`, with a label (`bodyLarge`) over a description (`bodyMedium`, `mutedForeground`) and a trailing drawn switch whose thumb changes side, so colour is never the only cue. One cleared `Switch` node speaking "label. description" with its toggleable state and a "Turn on" / "Turn off" action; after a press the new state is also spoken from a live node of its own, gone once the row loses focus, because TalkBack 14.2 speaks a change on one node at most every 30 seconds and would leave the flip silent. A null `onToggle` is the inert radio row's contract: focusable, announced disabled, no action, the description carrying the reason. |
 | `FocusRing` | The one focus treatment (§6.1) as one modifier: glow, scale, fill, clip, ring, separator. **Owns the fill; call sites pass `fill =` and must not clip.** |
 | `IglooQrCode` | Pairing-code QR |
 | `IglooBrandMark` | The "I" tile. Always radius `lg`; hidden from accessibility, since the glyph is not a word. Size and text style are the only parameters. |
@@ -2862,7 +2863,27 @@ in `SearchPaneMemory`, held by the host like the Music pane's trio.
 
 ### 11.7 Settings
 
-Tabbed child routes: General / Account / Libraries / Playback / Users (admin only).
+One pane with one section so far, **Playback**, holding one switch. The plan is the web's child
+routes — General / Account / Libraries / Playback / Users (admin only) — and a tab or a section
+appears only with a setting in it.
+
+The pane is `PaneTitleHeader` (`PaneHeader` without the count), a `SectionHeading`, and
+`IglooSwitchRow`s (§9.1) in a column of at most 560dp. The row is the pane's entry anchor: left to
+the spine, every other edge pinned.
+
+**Keep the original HEVC picture.** Whether a remuxed stream may carry the source's HEVC video
+untouched, or the server converts it to H.264 without HDR.
+
+- **The device check is the default and the gate.** The app declares HEVC only with a hardware
+  Main 10 decoder at 4K and a display reporting HDR10. The switch can withdraw that declaration,
+  never add one. Direct play, the converted qualities and watch rooms are not affected.
+- **Where the check fails the row stays**, off and dimmed, with the reason in place of the
+  description and disabled to TalkBack. Left out, it would leave the page empty and the viewer
+  without an answer. The check runs again when the app returns to the foreground and when the
+  display changes; the stored choice survives a screen that fails it.
+- **It is this TV's setting, not a profile's** (`PlaybackPreferencesStore`, the `igloo_settings`
+  store), since it describes the hardware. Each HLS session start waits for the stored value, so a
+  change holds from the next video and a player restored at launch cannot run ahead of it.
 
 **General must expose the `UiScale` picker (§2.3) and the light/dark toggle** — without the
 picker, the scale model is inert.
@@ -3603,7 +3624,7 @@ players' primary Play/Pause (§11.8).
 | The `popover` surface | Menus and dialogs draw on `card`; the focused row is the §6.1 fill, so no highlight colour can collide with the surface. |
 | Button sizes (`sm`…`xl`) and `shape="pill"` | One control height (§5.3), sized for a remote. |
 | `Tooltip`, the sidebar collapse control | Pointer and keyboard affordances. The rail expands on focus (§8.1), which is its tooltip. |
-| Field variants, `Switch`, `RadioCard`, the Settings page layout | No Settings forms here yet (§11.7). |
+| Field variants, `RadioCard`, the Settings page layout | No Settings forms here yet; the one switch is `IglooSwitchRow` (§11.7). |
 | Playlist cards and their artwork collage | Playlists are deferred (§11.5). |
 
 **Web-side styling issues are tracked in the Igloo repo, not here.** That repo is a sibling
@@ -3628,6 +3649,7 @@ when syncing, and update the "Last verified" stamp at the top of this document.
 | The `background @ 0.60` scrim (§3.1, §9.3) | `core/ui/IglooScrim.kt` |
 | `IglooTheme` accessors, `iglooSafeArea()`, `Dp.scaled()` | `core/design/IglooTheme.kt` |
 | `UiScale` persistence (§2.3) | `core/storage/UiPreferencesStore.kt` |
+| Playback settings persistence (§11.7) | `core/storage/PlaybackPreferencesStore.kt` |
 
 Unit tests in `app/src/test/java/.../core/design/` assert that the Standard values in §4 and §5
 match the code exactly. **If you change a number in this document and the tests still pass, you
@@ -3649,6 +3671,13 @@ forgot to change the code.**
 - **§11.10.2** — The player follows the stream window the room names: late joins and far seeks no
   longer wait for the encoder, and an own seek outside the loaded stream rests at its target until
   the room answers. An older server's rooms play as before.
+
+**2026-12-28 — The first real Settings page: a switch for original HEVC video (§9.1, §11.7, Appendix A, Appendix B).**
+
+- **§11.7** — Settings opens on a Playback section with one switch, stored for this TV: whether the
+  server may send HEVC video untouched. The device check stays the default and the gate, and where
+  it fails the row says why. The placeholder pane is gone.
+- **§9.1** — `IglooSwitchRow` is new.
 
 **2026-12-28 — TalkBack stops at the end of a row (§6.3).**
 
