@@ -533,7 +533,6 @@ private fun <T> SearchRail(
         downFocusRequester = wiring.downRequester,
         contentInset = wiring.contentInset,
         returnRequester = wiring.returnRequester,
-        announceSectionTitle = true,
         screenReader = wiring.screenReader,
         cardAspect = kind.cardAspect(),
     ) { entry, itemModifier, cardAspect ->

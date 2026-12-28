@@ -39,6 +39,7 @@ import com.igloo.blindpenguincoder.core.ui.IglooText
 import com.igloo.blindpenguincoder.core.ui.PoliteAnnouncement
 import com.igloo.blindpenguincoder.core.ui.endsRowForAccessibility
 import com.igloo.blindpenguincoder.core.ui.formatCount
+import com.igloo.blindpenguincoder.core.ui.hiddenFromAccessibilityIf
 import com.igloo.blindpenguincoder.core.ui.insetHorizontally
 import com.igloo.blindpenguincoder.core.ui.withRequester
 
@@ -197,9 +198,11 @@ internal fun <T> PaneGridWiring.PaneTabRow(
     onSelectTab: (T) -> Unit,
     onPressTab: (T) -> Unit,
 ) {
+    var hasFocus by remember { mutableStateOf(false) }
     IglooTabRow(
         modifier = Modifier
             .insetHorizontally(contentInset)
+            .onFocusChanged { hasFocus = it.hasFocus }
             .testTag(testTag),
     ) {
         tabs.forEachIndexed { index, tab ->
@@ -212,6 +215,8 @@ internal fun <T> PaneGridWiring.PaneTabRow(
                 semanticLabel = spec.semanticLabel,
                 actionLabel = "Show ${spec.semanticLabel.lowercase()}",
                 modifier = (if (index == tabs.lastIndex) Modifier.endsRowForAccessibility() else Modifier)
+                    // §6.3: a tab selects on focus, so TalkBack's geometry must not enter on another.
+                    .hiddenFromAccessibilityIf(screenReader && !hasFocus && tab != selected)
                     .withRequester(focusOwnership.selectedTab.takeIf { tab == selected })
                     .onFocusChanged { focusOwnership.onChromeFocusChanged(spec.key, it.isFocused) }
                     .focusProperties {

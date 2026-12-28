@@ -373,8 +373,7 @@ fun VideoPlayerScreen(
     BackHandler {
         when {
             upNextOffer != null -> upNextDismissed = true
-            chrome.visible && playing && progressSyncError == null -> chrome.visible = false
-            else -> closeAndRelease()
+            !chrome.hide() -> closeAndRelease()
         }
     }
 
@@ -457,14 +456,14 @@ fun VideoPlayerScreen(
                 onTogglePlayPause = togglePlayPause,
                 onSeekBy = seekBy,
                 onOpenMenu = { playerMenu = it },
-                // An open menu clears the controls it covers from semantics, or TalkBack stays on
-                // its opener (§9.3), and refuses focus entry, or a touch-opened menu's first key
-                // wandered to Back and Select closed the player.
+                // A menu or the resume prompt clears the controls it covers from semantics, or
+                // TalkBack stays on them (§9.3). An open menu also refuses focus entry, or a
+                // touch-opened menu's first key wandered to Back and Select closed the player.
                 modifier = Modifier
                     .testTag("movie_chrome")
                     .focusProperties { onEnter = { if (playerMenu != null) cancelFocusChange() } }
                     .focusGroup()
-                    .clearedSemanticsIf(playerMenu != null),
+                    .clearedSemanticsIf(modalUp),
             )
         }
 

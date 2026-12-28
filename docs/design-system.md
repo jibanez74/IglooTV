@@ -624,8 +624,16 @@ it for a ≤1.5:1 effect.
   TalkBack by geometry: the collapsed rail lets TalkBack hear only the current destination's row
   (§11.2), so it is the one target left of the content, and the hero's node starts at the pane's
   gutter (§11.3.1), so the rail is to its left at all. While expanded, the rail exposes a single
-  route back into the pane (§11.2). Within content, geometry can still bypass focus memory.
-  See [#50](https://github.com/jibanez74/IglooTV/issues/50).
+  route back into the pane (§11.2). Focus memory holds the same way: while a rail, a grid, a chip
+  row or a tab row has no focus, TalkBack finds only the item the d-pad would enter on, so
+  whatever it comes from, that one is the nearest. In a tab row that also keeps the selection,
+  which follows focus. A rail or a chip row left scrolled away from that item shows every item,
+  so there is always one on screen to land on. Between Home's or Search's rails the d-pad is
+  spatial, so there every card stays. A section heading whose name the cards or stops below it
+  speak is hidden: it cannot take focus, and TalkBack's cursor would stay on it while input focus
+  stayed behind. While a rail's entry card is off screen its heading is the way in: it takes
+  focus, brings the rail up and hands focus on to the card (`railEntry` in `IglooMediaRail.kt`),
+  unless the user has moved on by then.
 - **The last item of a row ends the row for TalkBack too.** `FocusRequester.Cancel` pins Right for
   the d-pad only. TalkBack answers Right with any visible node whose right edge lies farther right,
   so past the last card or chip it jumped to a card in another row, or scrolled that row to look
@@ -633,17 +641,19 @@ it for a ≤1.5:1 effect.
   accessibility bounds on past the end of the screen while it has focus, so nothing lies farther.
   Only the bounds grow, and TalkBack's box with them; size, drawing and d-pad focus do not.
   `IglooMediaRail`, `SelectableChipRow` and `PaneTabRow` apply it, the rail also to its loading cell
-  and empty card. Not to Retry, whose card clips the bounds. Rows of buttons do not have it yet
-  ([#50](https://github.com/jibanez74/IglooTV/issues/50)).
+  and empty card. Not to Retry, whose card clips the bounds. Rows of buttons do
+  not need it so far: nothing lies farther right of a details page's, a room's, a pane header's or
+  the player's last one.
 - **A section past the edge needs a neighbour on screen.** TalkBack searches only the nodes on
   screen, and from a card in a row that scrolls sideways it does not scroll the column. Search's
-  All view, where one section can fill the viewport, is therefore wrapped in `SectionEdgeTargets`
-  (§11.6). While a screen reader runs, it puts undrawn nodes, 1dp high, above and below the
-  scroller, only while the next section that way is off screen or shows too little to land in.
-  The one TalkBack moves to hands focus to that section through the announced move below. The
-  same wrapper tells TalkBack that the column does not scroll. From a heading TalkBack would
-  otherwise scroll a whole page and skip a section. Never hide the scroll range without the edge
-  targets: Home and the show page have none, and keep TalkBack's own scroll.
+  All view and Home, where one section can fill the viewport (on Home at Large with two-line
+  titles), are therefore wrapped in `SectionEdgeTargets` (§11.6). While a screen reader runs, it
+  puts undrawn nodes, 1dp high, above and below the scroller, only while the next section that
+  way is off screen or shows too little to land in. The one TalkBack moves to hands focus to that
+  section through the announced move below. The same wrapper tells TalkBack that the column does
+  not scroll. From a heading TalkBack would otherwise scroll a whole page and skip a section.
+  Never hide the scroll range without the edge targets: the details pages have none, and keep
+  TalkBack's own scroll.
 - **No traps.** Every focusable region has a reachable exit in every direction that looks like
   it should work.
 - **Skeletons are grid-matched** (§10) so focus does not jump when content arrives.
@@ -671,6 +681,9 @@ it for a ≤1.5:1 effect.
   previous anchor disappears. Keep the pane exposed during restoration. A subsequent move to a
   row, a different content target, another destination or an overlay cancels the pending request,
   even if the user returns to the original row. This also applies to Search result handoffs.
+  A closing layer restores focus into a shell still hidden from TalkBack, and TalkBack for TV may
+  answer the change of pane by focusing the pane's first control instead, so with a screen reader
+  the shell asks for the restored target once more after the same wait.
   Overlays that cover part of the screen solve the announcement problem another way (§9.3).
 - **No live region on a focus target reached through an announced handoff.** Compose reports
   every focus change as a content change on the node, and TalkBack speaks any content change on
@@ -994,7 +1007,7 @@ the way the cut card at the panel's end reads as it continuing right (§8.2).
 
 The details overlays share their hero from `feature/shared` — `DetailsHero` (the full-bleed
 backdrop, its two scrims and the decode-gated `overMedia` flag), `HeroArtwork`, `HeroArtworkRow` (the artwork beside the hero's text column),
-`HeroReadingStop` (a `ReadingStopColumn`, like the Overview and Key Crew stops), `HeroTitle`, `DetailChip`, `DetailsHeroSkeleton`, `DetailsHeroInfo` (title,
+`HeroReadingStop` (the summary's reading stop, its target over the first action, §11.4.1), `HeroTitle`, `DetailChip`, `DetailsHeroSkeleton`, `DetailsHeroInfo` (title,
 tagline, the metadata row of rating badge, chips and plain line spoken as one sentence, and the
 genres line inside the summary stop), `HeroSingleActionRow` (one Primary button, nullable press,
 optional state and an under-button slot), `ResumeProgress` (the resume strip and its reserved
@@ -1773,7 +1786,7 @@ Over media: `Color.White` with a shadow (§3.2). Top to bottom:
 - **Progress strip**, the lead page only (above).
 - **Overview**: `bodyMedium`, `maxLines = 3` (§4.1).
 
-**Focus and semantics.** The hero is **one focus target**, whichever page shows, and owns the
+**Focus and semantics.** For the d-pad the hero is **one focus target**, whichever page shows, and owns the
 pane's entry anchor (`contentStartRequester`) whenever it is visible; the Continue Watching rail
 takes the anchor back when it is not — the two must never hold it in the same composition. A
 page turn changes what the target says, not where focus is. Which page shows is hoisted beside
@@ -1792,6 +1805,14 @@ first page exits to the spine; down is hand-wired to the first rail's entry anch
 — spatial resolution from a pane-wide surface is heuristic, and the wire means the rail's focus
 memory applies, the same as spine re-entry. The one exception is a progress Retry (§11.8): it
 stands between the hero and that rail while it shows, and down goes to it.
+
+**TalkBack turns the pages with the same Right and Left.** It moves to the node beside its cursor
+and never sends the app the key (§6.3), so while a spoken service runs and the hero has focus, the
+pages either side have a node of their own: 8dp slivers beside the text column, undrawn, each
+speaking its own page. Focus landing on one makes it the hero: the same node grows to the
+column and the one it came from shrinks, so TalkBack's cursor stays on what it has just read. They
+sit beside the column and never over it, which is what the two stacked targets got wrong. From
+elsewhere only the shown page's node is there, or Up from a rail could turn a page.
 
 **The art bleeds; the node does not.** The backdrop, fade, plates and dots are one paint-only
 surface out to the physical edges. The focus target and its single node lie over the text column
@@ -1868,8 +1889,8 @@ movies"), then the row as focus lands on it ("Selected. Movies. Button"), the pa
 ("Movies"), and the card focus settles on ("12 Angry Men, 1957. Button"). A press on the row
 itself differs only in not re-reading the row, which TalkBack was already on.
 
-**The section is spoken once, on entry.** The visible heading is not reachable through TV
-screen-reader input focus (§12), so the rail's title rides the description of the node focus
+**The section is spoken once, on entry.** The visible heading cannot take input focus and is
+hidden from TalkBack (§6.3), so the rail's title rides the description of the node focus
 enters the rail on: the card the d-pad, the spine or a closing overlay lands on reads
 "Recently Added Movies. Heat, 1995" (Continue Watching keeps its progress description), and the
 empty state always reads "Continue Watching. Nothing in progress yet…". A sideways move inside
@@ -1877,14 +1898,13 @@ the rail reaches a card that speaks itself alone — "Arrival, 2016" — because
 reads a card as focus lands on it and afterwards speaks only a change to the node under its
 cursor: `IglooMediaRail` keeps the title on every card while none of its cards is focused, keeps
 it on the entry card alone once one is, and puts it back everywhere when focus leaves, so each
-change lands on an unfocused node and is silent (`announceSectionTitle`). "Unfocused" is
+change lands on an unfocused node and is silent. "Unfocused" is
 measured by TalkBack's cursor, not by input focus: the cursor follows some tens of milliseconds
 behind, and a description changed in that gap is read out as if the card were new (and can
 swallow the next card's announcement — seen on the emulator), so the card focus most recently
 left keeps the description it was read with for one accessibility batch
 (`ANNOUNCED_LINE_WAIT_MS`) before taking the one the rule gives it. The skeleton and the error
-Retry name their section in their own labels. Details-page rails leave this off; their
-surroundings already name them.
+Retry name their section in their own labels. Details-page rails do the same.
 
 Up and Down between sections are announced moves under a screen reader (§6.3): when the next
 rail (or the hero, or the progress Retry) is not yet on screen, the press reveals part of it with
@@ -2199,11 +2219,11 @@ skeleton's Play-slot stub holds the anchor. **With a screen reader, the hero sum
 stop** on all details pages (§11.4.2, §11.4.3, §11.5.1, §11.5.2). TalkBack can settle on that
 first focusable node during the transition from the skeleton and miss a later move to Play.
 
-On a library movie, keep the visible summary and focus ring at their natural width. Align the
+Keep the visible summary and focus ring at their natural width. Align the
 accessibility target with the start of the action row and limit its width to twice
-`sizes.controlHeight`. This puts its centre over Play. A full-width node can put Watch closer
-to the centre and send the first Down there. With the remote, check **summary → Play →
-Overview** when all three stops are present. The compact remaining-time caption stays visible
+`sizes.controlHeight`. This puts its centre over the first action. A full-width node can put Watch
+closer to the centre and send the first Down there, and Right from a lone Resume goes up to it.
+With the remote, check **summary → Play → Overview** when all three stops are present. The compact remaining-time caption stays visible
 and uses `hideFromAccessibility()` on movies and shows. The action already announces both times.
 
 **Ordinary d-pad navigation.** The vertical chain — actions → cast → extra videos
@@ -3108,7 +3128,10 @@ seek track with current/total timecodes (one cleared, non-focusable summary node
 region; a narrating timer is §12 noise). No volume control — TV remotes drive device volume.
 Entry focus is Play/Pause. Chrome auto-hides after **4s** of no input, and only while playing —
 a paused frame with no UI reads as a hang. It stays composed while hidden (alpha only), so
-focus and traversal never reshuffle.
+focus and traversal never reshuffle. **While a spoken service runs, the chrome of the video and
+trailer players never hides**, so Back skips the step that hides it (an Up next card still takes the
+first press): TalkBack for TV takes a remote's arrows itself (§6.3) and finds nothing in hidden
+chrome, so no key was left to bring it back.
 
 **Play/Pause is the transport's primary control**, in every player — video, trailer, music and a
 watch room's (`TransportButton(primary = true)`): a 64dp `primary` circle with its glyph at
@@ -3709,6 +3732,21 @@ forgot to change the code.**
 - **§11.10.2** — The player follows the stream window the room names: late joins and far seeks no
   longer wait for the encoder, and an own seek outside the loaded stream rests at its target until
   the room answers. An older server's rooms play as before.
+
+**2026-12-28 — TalkBack's own remote moves reach the hero's pages, the remembered card and the players (§6.3, §11.3.1, §11.3.2, §11.4.1, §11.8, §11.8.1).**
+
+- **§11.3.1** — Right and Left turn the hero's pages under TalkBack: the pages either side of the
+  hero have a node of their own beside it.
+- **§6.3** — from outside a rail or a grid TalkBack finds only its entry card, and a section heading
+  whose name its cards or stop speak is hidden, so TalkBack's cursor and input focus stay together.
+  A chip row and a tab row do the same with the selected chip or tab. What Back restores asks for
+  focus again once TalkBack has answered the closing page.
+- **§6.3** — Home has Search's edge targets, so at Large a rail that fills the screen no longer ends
+  the page.
+- **§11.3.2** — a rail on a details page speaks its title on entry, as Home's do.
+- **§11.8, §11.8.1** — a player's chrome stays up while a spoken service runs, and the resume prompt
+  hides the controls behind it from TalkBack.
+- **§11.4.1** — every details hero's summary stop stands over the first action, not only a movie's.
 
 **2026-12-28 — A list never rests on placeholders alone (§8.3, §11.5).**
 
