@@ -9,6 +9,7 @@ import com.igloo.blindpenguincoder.playback.model.PlaybackMediaRef
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -597,5 +598,23 @@ class HlsSessionControllerTest {
             assertEquals(PLAYBACK_SESSION_LOST_MESSAGE, failure.message)
         }
         assertEquals(1 + HLS_SESSION_LOST_MAX_ATTEMPTS, api.fetchedSpecs.size)
+    }
+
+    @Test
+    fun `a start that replaces an unfinished one has only what is left of its time`() = runTest {
+        val api = FakeHlsApi()
+        api.fetchOverride = { awaitCancellation() }
+        val controller =
+            HlsSessionController(movie, api, backgroundScope, backgroundScope, elapsedMs = { currentTime })
+        val replaced = launch { controller.start("remux", 0, null, 0, roomStream = oldWindow) }
+        advanceTimeBy(100_000)
+        replaced.cancelAndJoin()
+
+        try {
+            controller.start("remux", 0, null, 0, roomStream = newWindow, continued = true)
+            fail("expected the start to fail")
+        } catch (failure: HlsStartException) {
+            assertEquals(HLS_START_TOTAL_BUDGET_MS, currentTime)
+        }
     }
 }

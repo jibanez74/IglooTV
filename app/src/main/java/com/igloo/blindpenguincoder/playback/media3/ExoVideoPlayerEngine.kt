@@ -318,8 +318,7 @@ internal class ExoVideoPlayerEngine(
             !isHls -> player.seekTo(seconds.secToMs())
             // The room is in this window but before the start the player knows: the server had not
             // measured it yet when it answered the playlist.
-            !awaitsRoom && seconds < timelineOffsetSec && roomStream != null &&
-                roomStream?.window != startCheckedWindow -> {
+            !awaitsRoom && mayStartEarlier(seconds) -> {
                 startCheckedWindow = roomStream?.window
                 restartInPlace(committedRequestedMode, currentAudioTypeIndex, seconds, awaitsRoom = false)
             }
@@ -351,12 +350,22 @@ internal class ExoVideoPlayerEngine(
             // A 404 can teach the engine a window before that window's own event arrives.
             direct || known == null || stream.window > known.window -> {
                 roomStream = stream
-                restartInPlace(mode, currentAudioTypeIndex, positionSec, awaitsRoom = false)
+                restartInPlace(
+                    mode,
+                    currentAudioTypeIndex,
+                    positionSec,
+                    awaitsRoom = false,
+                    continued = pendingRestart != null,
+                )
             }
-            stream.window == known.window && (awaitingRoom || pendingRestart?.awaitsRoom == true) ->
+            stream.window == known.window &&
+                (awaitingRoom || pendingRestart?.awaitsRoom == true || mayStartEarlier(positionSec)) ->
                 seekTo(positionSec)
         }
     }
+
+    private fun mayStartEarlier(seconds: Double): Boolean =
+        seconds < timelineOffsetSec && roomStream != null && roomStream?.window != startCheckedWindow
 
     private fun awaitRoom(targetSec: Double) {
         heldRebaseTargetSec = targetSec
@@ -540,6 +549,7 @@ internal class ExoVideoPlayerEngine(
         targetAbsoluteSec: Double,
         startDelayMs: Long = 0L,
         awaitsRoom: Boolean = awaitingRoom || pendingRestart?.awaitsRoom == true,
+        continued: Boolean = false,
         onStart: (() -> Unit)? = null,
     ) {
         if (!playbackIntent.acceptsCommands) return
@@ -584,6 +594,7 @@ internal class ExoVideoPlayerEngine(
                     startSec = startSec,
                     playOffsetSec = hlsPlayOffsetSec(mode, targetAbsoluteSec, startSec),
                     roomStream = roomStream,
+                    continued = continued,
                 ) { message ->
                     if (isRestartCurrent(generation)) {
                         emit(VideoPlayerEvent.StatusMessage(message))
