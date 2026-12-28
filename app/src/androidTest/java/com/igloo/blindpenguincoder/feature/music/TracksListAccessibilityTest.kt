@@ -165,6 +165,27 @@ class TracksListAccessibilityTest {
     }
 
     @Test
+    fun aFailedPagesRetryStaysReachableWhenItsMessageFillsTheList() {
+        setContent(
+            testMusicState(
+                tab = MusicTab.Tracks,
+                tracks = PagedState(
+                    IglooRailState.Loaded(testTrackEntries),
+                    append = AppendState.Error("The server is unreachable. ".repeat(60)),
+                ),
+            ),
+        )
+        composeRule.scrollToEndLikeAScreenReader("tracks_list")
+
+        val retry = composeRule.onNodeWithContentDescription("Retry loading more tracks")
+        retry.requestFocus().performKeyInput { pressKey(Key.DirectionLeft) }
+        composeRule.onNodeWithContentDescription("Music")
+            .assertIsFocused()
+            .performKeyInput { pressKey(Key.DirectionRight) }
+        retry.assertIsFocused()
+    }
+
+    @Test
     fun theSkeletonAnchorAnnouncesTheWaitPolitely() {
         setContent(testMusicState(tab = MusicTab.Tracks, tracks = PagedState(IglooRailState.Loading)))
 

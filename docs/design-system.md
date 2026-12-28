@@ -914,7 +914,8 @@ when it finds no stop in the direction pressed. Past the last loaded row that pa
 placeholders, which are no stops: the next Down left the grid for a tab, and Right from the rail
 found no card to land on. So while placeholders follow the last loaded line, a grid and the Tracks
 list tell accessibility services that they end there (`screenReaderScrollEnd`): Down on that line
-does nothing until the page arrives. When the page fails, the range runs on to the error's Retry.
+does nothing until the page arrives. When the page fails, the range runs on to the error's Retry,
+which is the pane's entry while its message leaves no loaded line on screen.
 This changes only the scroll a screen reader asks for. A reload can also drop every row on screen
 while focus is on the rail. Whenever placeholders are all a list shows, it returns to the line the
 rail leads to (`KeepALoadedLineOnScreen`): the remembered one if it is still there, else the first.
@@ -2601,8 +2602,8 @@ boundary keeps exactly one fold. Above a populated list sit **Play all** (Primar
 **Shuffle all** (Ghost, label swapping to "Shuffling…" with a `Loading` state while its first
 batch is out; never disabled, so the focused node survives the request; a second press cancels
 the first). The first row's up returns to the **last-focused action button**; the buttons' down
-lands on the entry row's Play. The entry row is always one on screen, chosen as a grid's entry card
-is (§11.4).
+lands on the entry row's Play. The entry row is one on screen, chosen as a grid's entry card is
+(§11.4).
 
 **The row.** `TrackRow` (§9.1): Play, Like, More — all focusable, none hidden until focus, the
 row itself never a target. Between Play and the title sits **the track's album cover**, as on the
@@ -3636,6 +3637,7 @@ forgot to change the code.**
   placeholders, where Down left the pane and Right from the rail found nothing to focus.
 - **§8.3** — When a reload leaves only placeholders on screen, the grid and the Tracks list return to
   the remembered line, or to their top when it is gone.
+- **§8.3** — Right from the rail reaches a failed page's Retry when its message fills the list alone.
 - **§11.5** — The Tracks list's entry row is one on screen, as a grid's entry card already was.
 
 **2026-12-28 — The first real Settings page: a switch for original HEVC video (§9.1, §11.7, Appendix A, Appendix B).**

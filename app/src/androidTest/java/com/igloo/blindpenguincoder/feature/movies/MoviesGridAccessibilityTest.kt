@@ -153,20 +153,18 @@ class MoviesGridAccessibilityTest {
     }
 
     @Test
-    fun aScreenReaderScrollsOnToAFailedPagesRetry() {
-        setContent(testLibraryState(append = AppendState.Error("Something went wrong")))
-        composeRule.scrollToEndLikeAScreenReader("movies_grid")
-
-        composeRule.onNodeWithContentDescription("Retry loading more movies").assertIsDisplayed()
-    }
-
-    @Test
-    fun aFailedPagesRetryStaysInViewWhenItsMessageFillsTheGrid() {
+    fun aFailedPagesRetryStaysReachableWhenItsMessageFillsTheGrid() {
         setContent(testLibraryState(append = AppendState.Error("The server is unreachable. ".repeat(60))))
         composeRule.scrollToEndLikeAScreenReader("movies_grid")
 
         composeRule.onNodeWithTag("poster_card_${testMovieGridItems.size}").assertIsNotDisplayed()
-        composeRule.onNodeWithContentDescription("Retry loading more movies").assertIsDisplayed()
+        val retry = composeRule.onNodeWithContentDescription("Retry loading more movies")
+        retry.assertIsDisplayed()
+        retry.requestFocus().performKeyInput { pressKey(Key.DirectionLeft) }
+        composeRule.onNodeWithContentDescription("Movies")
+            .assertIsFocused()
+            .performKeyInput { pressKey(Key.DirectionRight) }
+        retry.assertIsFocused()
     }
 
     @Test

@@ -158,10 +158,26 @@ internal fun KeepALoadedLineOnScreen(
     }
 }
 
+/**
+ * The card or track that carries the pane's entry requesters, or null while they belong to a page
+ * error's Retry. A requester only lands on a composed node, so the entry must be on screen. Before
+ * the first layout nothing is known to be, so the memory stands.
+ */
+internal fun pickEntryId(onScreen: List<Long>, retryOnScreen: Boolean, rememberedId: Long?, firstId: Long): Long? =
+    when {
+        rememberedId in onScreen -> rememberedId
+        onScreen.isNotEmpty() -> onScreen.first()
+        retryOnScreen -> null
+        else -> rememberedId ?: firstId
+    }
+
+internal const val TAIL_ERROR_KEY = "tail_error"
+
 @Composable
 internal fun PaneGridWiring.AppendError(
     error: AppendState.Error,
     retryLabel: String,
+    isEntry: Boolean,
     modifier: Modifier = Modifier,
     onRetry: () -> Unit = onRetryAppend,
 ) {
@@ -170,10 +186,13 @@ internal fun PaneGridWiring.AppendError(
         actionText = "Retry",
         actionSemanticLabel = retryLabel,
         onAction = onRetry,
-        actionModifier = modifier.focusProperties {
-            left = navigationRequester
-            right = FocusRequester.Cancel
-        },
+        actionModifier = modifier
+            .withRequester(contentStartRequester.takeIf { isEntry })
+            .withRequester(returnRequester.takeIf { isEntry })
+            .focusProperties {
+                left = navigationRequester
+                right = FocusRequester.Cancel
+            },
         // Polite: the content above still works (§12).
         liveRegionMode = LiveRegionMode.Polite,
     )
@@ -231,7 +250,7 @@ internal fun <T> PaneGridWiring.PaneGrid(
         testTag = testTag,
         append = append,
         rememberedItemRequester = appendRetryReturnRequester,
-        tail = {
+        tail = { retryIsEntry ->
             when (append) {
                 // Skeletons on Idle too, so firing a prefetch never reflows under a focused cell;
                 // never focusable, since a node that vanishes when its page lands drops focus (§10).
@@ -249,12 +268,13 @@ internal fun <T> PaneGridWiring.PaneGrid(
 
                 // Full width so d-pad down from any column reaches the Retry.
                 is AppendState.Error -> item(
-                    key = "tail_error",
+                    key = TAIL_ERROR_KEY,
                     span = { GridItemSpan(maxLineSpan) },
                 ) {
                     AppendError(
                         error = append,
                         retryLabel = retryLabel,
+                        isEntry = retryIsEntry(),
                         modifier = Modifier.onFocusChanged { appendRetryFocused = it.isFocused },
                     ) {
                         appendRetryHandoffPending = appendRetryFocused
@@ -310,16 +330,19 @@ internal fun <T> PaneGridWiring.PaneCardGrid(
     testTag: String,
     append: AppendState = AppendState.End,
     rememberedItemRequester: FocusRequester? = null,
-    tail: LazyGridScope.() -> Unit = {},
+    tail: LazyGridScope.(retryIsEntry: () -> Boolean) -> Unit = {},
 ) {
     val itemId = cards.id
     val rememberedId = remember(items, lastFocusedId) { items.rememberedId(lastFocusedId, cards.id) }
-    // The entry must be on screen: a requester only lands on a composed node. Before the first
-    // layout nothing is known to be on screen, so the memory stands.
     val entryId by remember(gridState, items, rememberedId) {
         derivedStateOf(structuralEqualityPolicy()) {
-            val onScreen = gridState.layoutInfo.onScreenIds(items, itemId)
-            rememberedId?.takeIf { it in onScreen } ?: onScreen.firstOrNull() ?: rememberedId ?: itemId(items.first())
+            val info = gridState.layoutInfo
+            pickEntryId(
+                onScreen = info.onScreenIds(items, itemId),
+                retryOnScreen = info.visibleItemsInfo.any { it.key == TAIL_ERROR_KEY },
+                rememberedId = rememberedId,
+                firstId = itemId(items.first()),
+            )
         }
     }
     val itemRequesters = remember(items) { items.associate { itemId(it) to FocusRequester() } }
@@ -460,7 +483,7 @@ internal fun <T> PaneGridWiring.PaneCardGrid(
             )
         }
 
-        tail()
+        tail { entryId == null }
     }
 }
 

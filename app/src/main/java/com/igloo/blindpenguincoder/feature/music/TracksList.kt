@@ -30,6 +30,7 @@ import com.igloo.blindpenguincoder.feature.shared.KeepALoadedLineOnScreen
 import com.igloo.blindpenguincoder.feature.shared.PagedState
 import com.igloo.blindpenguincoder.feature.shared.PaneGridWiring
 import com.igloo.blindpenguincoder.feature.shared.Prefetch
+import com.igloo.blindpenguincoder.feature.shared.TAIL_ERROR_KEY
 import com.igloo.blindpenguincoder.feature.shared.TrackMenuState
 import com.igloo.blindpenguincoder.feature.shared.TrackRow
 import com.igloo.blindpenguincoder.feature.shared.TrackRowColumn
@@ -38,6 +39,7 @@ import com.igloo.blindpenguincoder.feature.shared.TrackRowRequesters
 import com.igloo.blindpenguincoder.feature.shared.TrackRowSkeleton
 import com.igloo.blindpenguincoder.feature.shared.asScrollPadding
 import com.igloo.blindpenguincoder.feature.shared.loadedItems
+import com.igloo.blindpenguincoder.feature.shared.pickEntryId
 import com.igloo.blindpenguincoder.feature.shared.screenReaderScrollEnd
 
 @Composable
@@ -55,11 +57,15 @@ internal fun PaneGridWiring.TracksList(
     val menuOpenFor = menu.openFor
     val trackIds = remember(entries) { entries.mapNotNull { (it as? TracksEntry.Track)?.track?.id } }
     val rememberedId = remember(trackIds, lastFocusedTrack) { lastFocusedTrack?.id?.takeIf { it in trackIds } }
-    // On screen for the same reason as a grid's entry card.
     val entryId by remember(listState, entries, rememberedId) {
         derivedStateOf(structuralEqualityPolicy()) {
-            val onScreen = listState.layoutInfo.onScreenTrackIds(entries)
-            rememberedId?.takeIf { it in onScreen } ?: onScreen.firstOrNull() ?: rememberedId ?: trackIds.first()
+            val info = listState.layoutInfo
+            pickEntryId(
+                onScreen = info.onScreenTrackIds(entries),
+                retryOnScreen = info.visibleItemsInfo.any { it.key == TAIL_ERROR_KEY },
+                rememberedId = rememberedId,
+                firstId = trackIds.first(),
+            )
         }
     }
     val entryColumn = lastFocusedTrack?.column?.takeIf { lastFocusedTrack.id == entryId } ?: TrackRowColumn.Play
@@ -186,8 +192,8 @@ internal fun PaneGridWiring.TracksList(
                 TrackRowSkeleton(modifier = Modifier.testTag("tail_skeleton_$index"))
             }
 
-            is AppendState.Error -> item(key = "tail_error") {
-                AppendError(append, "Retry loading more tracks")
+            is AppendState.Error -> item(key = TAIL_ERROR_KEY) {
+                AppendError(append, "Retry loading more tracks", isEntry = entryId == null)
             }
 
             AppendState.End -> Unit
