@@ -9,8 +9,10 @@ import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -30,9 +32,12 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.igloo.blindpenguincoder.core.design.IglooTheme
+import com.igloo.blindpenguincoder.core.error.AppError
+import com.igloo.blindpenguincoder.core.ui.ANNOUNCED_FOCUS_WAIT_MS
 import com.igloo.blindpenguincoder.setIglooContent
 import com.igloo.blindpenguincoder.tvTestConfig
 import org.junit.Rule
@@ -89,7 +94,7 @@ class PairingCodeAccessibilityTest {
                 Column {
                     PairingCode(
                         phase = QuickConnectPhase.CodeReady(code.value),
-                        spokenAccessibilityEnabled = true,
+                        arrival = rememberAuthArrival(spokenAccessibilityEnabled = true),
                     )
                     BasicText(
                         text = "Elsewhere",
@@ -124,7 +129,7 @@ class PairingCodeAccessibilityTest {
             IglooTheme {
                 PairingCode(
                     phase = phase.value,
-                    spokenAccessibilityEnabled = true,
+                    arrival = rememberAuthArrival(spokenAccessibilityEnabled = true),
                 )
             }
         }
@@ -185,7 +190,7 @@ class PairingCodeAccessibilityTest {
                     Box(modifier = Modifier.width(600.dp)) {
                         PairingCode(
                             phase = QuickConnectPhase.CodeReady(code.value),
-                            spokenAccessibilityEnabled = true,
+                            arrival = rememberAuthArrival(spokenAccessibilityEnabled = true),
                             leftBoundaryFocus = beforeFocus,
                             rightBoundaryFocus = afterFocus,
                         )
@@ -230,7 +235,7 @@ class PairingCodeAccessibilityTest {
                 Column {
                     PairingCode(
                         phase = QuickConnectPhase.CodeReady("ABC123"),
-                        spokenAccessibilityEnabled = false,
+                        arrival = rememberAuthArrival(spokenAccessibilityEnabled = false),
                     )
                     BasicText(
                         text = "Action",
@@ -255,7 +260,7 @@ class PairingCodeAccessibilityTest {
     }
 
     @Test
-    fun signInControlsFollowCodeInBothDirectionsWithoutSpatialJumps() {
+    fun identityAndSignInControlsFollowCodeInBothDirectionsWithoutSpatialJumps() {
         composeRule.setIglooContent {
             QuickConnectContent(
                 phase = QuickConnectPhase.CodeReady("O0I1B8"),
@@ -270,7 +275,12 @@ class PairingCodeAccessibilityTest {
             )
         }
         awaitFirstCharacterFocus()
-        val stops = (0..5).map { composeRule.onNodeWithTag(characterTag(it)) } + listOf(
+        val identity = composeRule.onNodeWithContentDescription("Sign in to Igloo. https://example.test")
+        identity.assertDoesNotExist()
+        awaitIdentityStop()
+        composeRule.onNodeWithTag(characterTag(0)).assertIsFocused()
+            .performKeyInput { pressKey(Key.DirectionLeft) }
+        val stops = listOf(identity) + (0..5).map { composeRule.onNodeWithTag(characterTag(it)) } + listOf(
             composeRule.onNodeWithContentDescription("Use email and password instead"),
             composeRule.onNodeWithContentDescription("Change server address"),
         )
@@ -278,8 +288,7 @@ class PairingCodeAccessibilityTest {
             Key.DirectionRight to Key.DirectionLeft,
             Key.DirectionDown to Key.DirectionUp,
         )) {
-            stops.first().performKeyInput { pressKey(backward) }
-            stops.first().assertIsFocused()
+            stops.first().assertIsFocused().performKeyInput { pressKey(backward) }
             stops.zipWithNext().forEach { (from, to) ->
                 from.assertIsFocused().performKeyInput { pressKey(forward) }
                 to.assertIsFocused()
@@ -293,6 +302,98 @@ class PairingCodeAccessibilityTest {
         }
     }
 
+    // The code clears focus on its way to the first character, and cleared focus would go to it.
+    @Test
+    fun aReplacementCodeTakesTheIdentityStopAwayUntilTheFirstCharacterHasFocus() {
+        var code by mutableStateOf("ABC123")
+        setSignIn(phase = { QuickConnectPhase.CodeReady(code) })
+        val identity = composeRule.onNodeWithContentDescription("Sign in to Igloo. https://example.test")
+        awaitFirstCharacterFocus()
+        awaitIdentityStop()
+        identity.assertExists()
+
+        composeRule.runOnIdle { code = "XYZ789" }
+        composeRule.waitForIdle()
+        identity.assertDoesNotExist()
+        awaitFirstCharacterFocus()
+        identity.assertDoesNotExist()
+        awaitIdentityStop()
+        identity.assertExists()
+        composeRule.onNodeWithTag(characterTag(0)).assertIsFocused()
+    }
+
+    @Test
+    fun aReplacementCodeLeavesFocusTheUserMovesBeforeItsLanding() {
+        var code by mutableStateOf("ABC123")
+        setSignIn(phase = { QuickConnectPhase.CodeReady(code) })
+        awaitFirstCharacterFocus()
+        awaitIdentityStop()
+
+        composeRule.runOnIdle { code = "XYZ789" }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(characterTag(0)).assertIsFocused()
+            .performKeyInput { pressKey(Key.DirectionRight) }
+        awaitIdentityStop()
+
+        composeRule.onNodeWithTag(characterTag(1)).assertIsFocused()
+    }
+
+    // A retry button leaves with the focus on it, and dropped focus would go to the identity block.
+    @Test
+    fun retryingAFailedPairingHandsFocusOnAtOnceAndLeavesTheUserAlone() {
+        var phase by mutableStateOf<QuickConnectPhase>(QuickConnectPhase.Failed("No answer."))
+        setSignIn(phase = { phase }, onRetryPairing = { phase = QuickConnectPhase.RequestingCode })
+        awaitIdentityStop()
+
+        val retry = composeRule.onNodeWithContentDescription("Request a new pairing code")
+        retry.requestFocus()
+        retry.performKeyInput { pressKey(Key.DirectionCenter) }
+        composeRule.onNodeWithContentDescription("Use email and password instead").assertIsFocused()
+            .performKeyInput { pressKey(Key.DirectionRight) }
+        composeRule.runOnIdle { phase = QuickConnectPhase.Failed("No answer.") }
+        awaitIdentityStop()
+
+        composeRule.onNodeWithContentDescription("Change server address").assertIsFocused()
+    }
+
+    @Test
+    fun anAnsweredRestoreLandsAgainOnlyIfItsRetryHadFocus() {
+        var error by mutableStateOf<AppError?>(AppError.Network)
+        setSignIn(phase = { QuickConnectPhase.RequestingCode }, restoreError = { error })
+        awaitIdentityStop()
+        composeRule.onNodeWithContentDescription("Retry connecting to server").requestFocus()
+        composeRule.runOnIdle { error = null }
+        val changeServer = composeRule.onNodeWithContentDescription("Change server address")
+        // At once, so that nothing moves a user who goes on from here.
+        composeRule.onNodeWithContentDescription("Use email and password instead").assertIsFocused()
+            .performKeyInput { pressKey(Key.DirectionRight) }
+        awaitIdentityStop()
+        changeServer.assertIsFocused()
+
+        composeRule.runOnIdle { error = AppError.Network }
+        composeRule.runOnIdle { error = null }
+        awaitIdentityStop()
+        changeServer.assertIsFocused()
+    }
+
+    private fun setSignIn(
+        phase: () -> QuickConnectPhase,
+        restoreError: () -> AppError? = { null },
+        onRetryPairing: () -> Unit = {},
+    ) = composeRule.setIglooContent {
+        QuickConnectContent(
+            phase = phase(),
+            serverOrigin = "https://example.test",
+            restoreError = restoreError(),
+            canCancel = false,
+            onRetryRestore = {},
+            onRetryPairing = onRetryPairing,
+            onSwitchToPassword = {},
+            onLeave = {},
+            spokenAccessibilityEnabled = true,
+        )
+    }
+
     private fun showCode(
         code: String,
         spokenAccessibilityEnabled: Boolean,
@@ -300,7 +401,7 @@ class PairingCodeAccessibilityTest {
         composeRule.setIglooContent {
             PairingCode(
                 phase = QuickConnectPhase.CodeReady(code),
-                spokenAccessibilityEnabled = spokenAccessibilityEnabled,
+                arrival = rememberAuthArrival(spokenAccessibilityEnabled),
             )
         }
         composeRule.waitForIdle()
@@ -315,6 +416,11 @@ class PairingCodeAccessibilityTest {
                 it.config[SemanticsProperties.Focused]
             }
         }
+    }
+
+    /** The replaced code can have focus back before its announced arrival, so this allows for both waits. */
+    private fun awaitIdentityStop() {
+        composeRule.mainClock.advanceTimeBy(ANNOUNCED_FOCUS_WAIT_MS + HEADLINE_STOP_WAIT_MS + 100L)
     }
 
     private fun characterTag(index: Int): String = "pairing_code_character_$index"
