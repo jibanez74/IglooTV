@@ -34,9 +34,8 @@ class IglooColorsContrastTest {
 
     @Test
     fun `the over-media destructive label reads on its ground wherever a hero puts it`() {
-        // The action row sits deep in a hero's fade: the canvas is the lightest ground in light,
-        // the
-        // art under the scrim's far stop in dark; black art is the floor.
+        // A hero puts it over art under the scrim's far stop at the lightest and black art at the
+        // darkest; the bare canvases are pinned as a margin.
         val underControl = themes.map { (_, colors) -> colors.background } +
             Color.Black.copy(alpha = 0.55f).compositeOver(Color.White) +
             Color.Black
@@ -44,6 +43,21 @@ class IglooColorsContrastTest {
             val ground = OVER_MEDIA_DESTRUCTIVE_FILL.compositeOver(behind)
             val ratio = contrastRatio(OVER_MEDIA_DESTRUCTIVE, ground)
             assertTrue("over-media destructive label was $ratio over $behind", ratio >= 4.5f)
+        }
+    }
+
+    @Test
+    fun `a details hero's lower lines read over white art down to the end of its text`() {
+        // Where the side scrim is weakest under the text. From the genres line down; the lines
+        // above it stand on the scrim alone.
+        val art = Color.Black.copy(alpha = 0.55f).compositeOver(Color.White)
+        listOf(0.6f, 0.7f, 0.8f, 0.9f).forEach { depth ->
+            val fade = (depth - DETAILS_FADE_START) / (1f - DETAILS_FADE_START)
+            val ground = IglooDarkColors.background.copy(alpha = fade).compositeOver(art)
+            listOf(Color.White, OVER_MEDIA_SECONDARY, OVER_MEDIA_TERTIARY).forEach { text ->
+                val ratio = contrastRatio(text.compositeOver(ground), ground)
+                assertTrue("$text at $depth was $ratio", ratio >= 4.5f)
+            }
         }
     }
 
