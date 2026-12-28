@@ -114,6 +114,7 @@ class SearchViewModel(
         firstCursor = FIRST_PAGE,
         fetch = fetch,
         before = ::previousPage,
+        ranked = true,
     )
 
     private fun <T, R> SearchPageData<T>.toLoadedPage(page: Long, present: (T) -> R): LoadedPage<Long, R> =
