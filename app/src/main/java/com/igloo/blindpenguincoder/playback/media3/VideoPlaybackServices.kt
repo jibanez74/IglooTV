@@ -18,5 +18,6 @@ class VideoPlaybackServices(
     val canPlayAudioMime: (mimeType: String, channels: Int?) -> Boolean,
     /** App-lifetime scope: the HLS stop request must survive the engine's release. */
     val stopScope: CoroutineScope,
-    val hlsVideoCodecs: String? = null,
+    /** Suspends on the stored setting (§11.7), so a restored player cannot start ahead of it. */
+    val hlsVideoCodecs: suspend () -> String? = { null },
 )

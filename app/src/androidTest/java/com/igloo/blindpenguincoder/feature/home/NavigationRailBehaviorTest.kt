@@ -107,10 +107,7 @@ class NavigationRailBehaviorTest {
     // §11.3.1
     private fun contentStartCard() = composeRule.onNodeWithTag("home_hero")
 
-    // The placeholder is one cleared node, so it is addressed by its description, not its text.
-    private fun placeholderStartCard() = composeRule.onNodeWithContentDescription(
-        "Settings. ${IglooDestination.Settings.supportingText}",
-    )
+    private fun settingsStartRow() = composeRule.onNodeWithTag("settings_hevc_copy")
 
     private fun openSettings() {
         composeRule.openDestination(IglooDestination.Settings)
@@ -283,7 +280,7 @@ class NavigationRailBehaviorTest {
         setShellContent()
 
         openSettings()
-        placeholderStartCard().assertIsFocused()
+        settingsStartRow().assertIsFocused()
 
         composeRule.pressBack()
 
@@ -512,9 +509,9 @@ class NavigationRailBehaviorTest {
     fun theCollapsedRailScrollsALowCurrentDestinationBackOnScreen() {
         setShellContent(uiScale = UiScale.Large)
         openSettings()
-        placeholderStartCard().assertIsFocused()
+        settingsStartRow().assertIsFocused()
 
-        placeholderStartCard().performKeyInput { pressKey(Key.DirectionLeft) }
+        settingsStartRow().performKeyInput { pressKey(Key.DirectionLeft) }
         composeRule.onNodeWithContentDescription("Settings").assertIsFocused()
         walkRail(IglooDestination.Settings, IglooDestination.Search)
         composeRule.onNodeWithContentDescription("Search").assertIsFocused()
@@ -522,7 +519,7 @@ class NavigationRailBehaviorTest {
 
         rail().performKeyInput { pressKey(Key.DirectionRight) }
         composeRule.waitForIdle()
-        placeholderStartCard().assertIsFocused()
+        settingsStartRow().assertIsFocused()
 
         railRow("Settings").assertIsDisplayed().assert(heard)
     }
@@ -532,7 +529,7 @@ class NavigationRailBehaviorTest {
         setShellContent()
 
         openSettings()
-        placeholderStartCard().assertIsFocused()
+        settingsStartRow().assertIsFocused()
 
         railRow("Settings").assert(heard)
         railRow("Home").assert(hidden)
