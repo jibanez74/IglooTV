@@ -36,6 +36,7 @@ import com.igloo.blindpenguincoder.core.ui.AnnouncedLazyMove
 import com.igloo.blindpenguincoder.core.ui.IglooInlineError
 import com.igloo.blindpenguincoder.core.ui.IglooSkeletonAnchorCell
 import com.igloo.blindpenguincoder.core.ui.IglooSkeletonTextureCell
+import com.igloo.blindpenguincoder.core.ui.hiddenFromAccessibilityIf
 import com.igloo.blindpenguincoder.core.ui.requestFocusSafely
 import com.igloo.blindpenguincoder.core.ui.withRequester
 
@@ -324,6 +325,8 @@ internal fun <T> PaneGridWiring.PaneCardGrid(
         )
     }
 
+    var hasFocus by remember { mutableStateOf(false) }
+
     LazyVerticalGrid(
         columns = GridCells.Fixed(columns),
         state = gridState,
@@ -334,6 +337,7 @@ internal fun <T> PaneGridWiring.PaneCardGrid(
         // the cards — is what has to span the panel for the end inset to be scrolled through.
         modifier = Modifier
             .fillMaxWidth()
+            .onFocusChanged { hasFocus = it.hasFocus }
             .onPreviewKeyEvent {
                 rowMove.onPreviewKey(it, Key.DirectionDown, Key.DirectionUp, columns)
             }
@@ -351,6 +355,9 @@ internal fun <T> PaneGridWiring.PaneCardGrid(
                 onSelected = onSelected,
                 width = Dp.Unspecified,
                 modifier = Modifier
+                    // §6.3: TalkBack for TV moves by geometry, so only the entry card is there to
+                    // find from outside.
+                    .hiddenFromAccessibilityIf(screenReader && !hasFocus && id != entryId)
                     .focusRequester(itemRequesters.getValue(id))
                     .withRequester(focusOwnership.firstItem.takeIf { index == 0 })
                     .withRequester(contentStartRequester.takeIf { id == entryId })

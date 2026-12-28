@@ -96,6 +96,7 @@ fun MusicianDetailsScreen(
                     lastFocusedKey = lastFocusedAlbumId,
                     onItemFocused = { lastFocusedAlbumId = it },
                     contentInset = PaddingValues(horizontal = layout.safeAreaHorizontal),
+                    entryOnly = true,
                     cardAspect = layout.albumAspect,
                 ) { album, itemModifier, aspect ->
                     AlbumCard(

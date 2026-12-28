@@ -84,7 +84,6 @@ internal fun MovieDetailsHeader(
             readingStopDescription = movie.heroInfoDescription,
             overMedia = overMedia,
             readingStop = spokenAccessibilityEnabled,
-            alignWithPlay = actions is MovieDetailsActions.Library,
             requester = heroInfoRequester,
             downRequester = if (hasActionRow) primaryRequester else downRequester ?: Cancel,
         )

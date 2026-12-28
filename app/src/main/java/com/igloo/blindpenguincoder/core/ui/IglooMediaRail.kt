@@ -1,6 +1,7 @@
 package com.igloo.blindpenguincoder.core.ui
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -12,12 +13,15 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -25,13 +29,19 @@ import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.onVisibilityChanged
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.focused
+import androidx.compose.ui.semantics.hideFromAccessibility
+import androidx.compose.ui.semantics.requestFocus
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.igloo.blindpenguincoder.core.design.IglooTheme
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 sealed interface IglooRailState<out T> {
     data object Loading : IglooRailState<Nothing>
@@ -72,9 +82,9 @@ fun <T> IglooMediaRail(
     emptyText: String = "Nothing to show",
     onRetry: () -> Unit = {},
     returnRequester: FocusRequester? = null,
-    /** §11.3.2: speak [title] once, on the node focus enters this rail on. */
-    announceSectionTitle: Boolean = false,
     screenReader: Boolean = rememberSpokenAccessibilityEnabled(),
+    /** §6.3: while the rail has no focus, TalkBack finds only the card the d-pad would enter on. */
+    entryOnly: Boolean = false,
     cardAspect: Float = IglooTheme.layout.posterAspect,
     // §8.2: the skeleton takes the same geometry as the card it replaces.
     cardWidth: Dp = IglooTheme.layout.posterWidth,
@@ -91,10 +101,11 @@ fun <T> IglooMediaRail(
         else -> itemKey(items.first())
     }
 
+    val entry = entryKey?.let(itemRequesters::getValue) ?: localAnchor
     // A focused skeleton disposing must hand focus to the new state's anchor.
-    val onRailFocus = rememberRefocusAfterSwap(state, screenReader) {
-        (entryKey?.let(itemRequesters::getValue) ?: localAnchor).requestFocus()
-    }
+    val onRailFocus = rememberRefocusAfterSwap(state, screenReader) { entry.requestFocus() }
+    var hasFocus by remember { mutableStateOf(false) }
+    var cardsOnScreen by remember { mutableStateOf(true) }
 
     // §11.3.2: TalkBack for TV only speaks changes to the focused node, so the title rides every
     // card while none is focused, then stays on the entry card alone.
@@ -130,6 +141,7 @@ fun <T> IglooMediaRail(
     Column(
         modifier = modifier.onFocusChanged {
             onRailFocus(it.hasFocus)
+            hasFocus = it.hasFocus
             if (!it.hasFocus) {
                 focusedKey = null
                 enteredOnKey = null
@@ -137,98 +149,135 @@ fun <T> IglooMediaRail(
         },
         verticalArrangement = Arrangement.spacedBy(IglooTheme.spacing.sm),
     ) {
-        SectionHeading(title, insetModifier)
+        SectionHeading(
+            title,
+            if (screenReader) insetModifier.railEntry(hidden = hasFocus || cardsOnScreen, entry) else insetModifier,
+        )
 
-        when (state) {
-            is IglooRailState.Loading -> RailSkeleton(
-                anchorModifier = anchorModifier,
-                loadingLabel = loadingLabel,
-                cardAspect = cardAspect,
-                cardWidth = cardWidth,
-                modifier = Modifier.padding(start = insetStart),
-            )
-
-            // Polite: rails fail independently; two Assertive regions cut each other off (§12).
-            is IglooRailState.Error -> IglooInlineError(
-                message = state.message,
-                actionText = "Retry",
-                actionSemanticLabel = "Retry loading $title",
-                onAction = onRetry,
-                actionModifier = anchorModifier,
-                liveRegionMode = LiveRegionMode.Polite,
-                modifier = insetModifier
-                    .padding(vertical = IglooTheme.spacing.md)
-                    .widthIn(max = railErrorWidth()),
-            )
-
-            is IglooRailState.Loaded -> if (state.items.isEmpty()) {
-                CompositionLocalProvider(
-                    LocalMediaSectionTitle provides title.takeIf { announceSectionTitle },
-                ) {
-                    IglooFocusableEmpty(
-                        anchorModifier = anchorModifier,
-                        icon = emptyIcon,
-                        message = emptyText,
-                        contentPadding = IglooTheme.spacing.xl,
-                        modifier = insetModifier,
-                    )
-                }
+        Box(
+            if (screenReader) {
+                Modifier.onVisibilityChanged(minFractionVisible = CARDS_ON_SCREEN_FRACTION) { cardsOnScreen = it }
             } else {
-                // Created scrolled to the entry card: a requester only lands on a composed node.
-                val listState = rememberLazyListState(
-                    initialFirstVisibleItemIndex = state.items
-                        .indexOfFirst { itemKey(it) == entryKey }
-                        .coerceAtLeast(0),
+                Modifier
+            },
+        ) {
+            when (state) {
+                is IglooRailState.Loading -> RailSkeleton(
+                    anchorModifier = anchorModifier,
+                    loadingLabel = loadingLabel,
+                    cardAspect = cardAspect,
+                    cardWidth = cardWidth,
+                    modifier = Modifier.padding(start = insetStart),
                 )
-                LazyRow(
-                    state = listState,
-                    horizontalArrangement = Arrangement.spacedBy(IglooTheme.spacing.md),
-                    // Vertical padding keeps the focus scale and glow unclipped; the gutter rides
-                    // inside the scroll so cards run off the physical edge (§8.3).
-                    contentPadding = PaddingValues(
-                        start = insetStart,
-                        end = insetEnd,
-                        top = IglooTheme.spacing.md,
-                        bottom = IglooTheme.spacing.md,
-                    ),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .leadingEdgeFade(insetStart)
-                        .testTag("rail_scroll_$title"),
-                ) {
-                    itemsIndexed(state.items, key = { _, item -> itemKey(item) }) { index, item ->
-                        val key = itemKey(item)
-                        val prefixed = leftCard?.takeIf { it.first == key }?.second
-                            ?: (focusedKey == null || key == enteredOnKey)
-                        prefixedAsComposed[key] = prefixed
-                        val spokenTitle = title.takeIf { announceSectionTitle && prefixed }
-                        CompositionLocalProvider(LocalMediaSectionTitle provides spokenTitle) {
-                            itemContent(
-                                item,
-                                Modifier
-                                    .focusRequester(itemRequesters.getValue(key))
-                                    .withRequester(entryRequester.takeIf { key == entryKey })
-                                    .withRequester(returnRequester.takeIf { key == entryKey })
-                                    .focusProperties {
-                                        if (index == 0) left = leftFocusRequester
-                                        if (index == state.items.lastIndex) right = FocusRequester.Cancel
-                                        upFocusRequester?.let { up = it }
-                                        downFocusRequester?.let { down = it }
-                                    }
-                                    .onFocusChanged {
-                                        if (it.isFocused) {
-                                            enteredOnKey = if (focusedKey == null) key else null
-                                            focusedKey = key
-                                            onItemFocused(key)
-                                        } else {
-                                            prefixedAsComposed[key]?.let { leftCard = key to it }
+
+                // Polite: rails fail independently; two Assertive regions cut each other off (§12).
+                is IglooRailState.Error -> IglooInlineError(
+                    message = state.message,
+                    actionText = "Retry",
+                    actionSemanticLabel = "Retry loading $title",
+                    onAction = onRetry,
+                    actionModifier = anchorModifier,
+                    liveRegionMode = LiveRegionMode.Polite,
+                    modifier = insetModifier
+                        .padding(vertical = IglooTheme.spacing.md)
+                        .widthIn(max = railErrorWidth()),
+                )
+
+                is IglooRailState.Loaded -> if (state.items.isEmpty()) {
+                    CompositionLocalProvider(
+                        LocalMediaSectionTitle provides title,
+                    ) {
+                        IglooFocusableEmpty(
+                            anchorModifier = anchorModifier,
+                            icon = emptyIcon,
+                            message = emptyText,
+                            contentPadding = IglooTheme.spacing.xl,
+                            modifier = insetModifier,
+                        )
+                    }
+                } else {
+                    // Created scrolled to the entry card: a requester only lands on a composed node.
+                    val listState = rememberLazyListState(
+                        initialFirstVisibleItemIndex = state.items
+                            .indexOfFirst { itemKey(it) == entryKey }
+                            .coerceAtLeast(0),
+                    )
+                    LazyRow(
+                        state = listState,
+                        horizontalArrangement = Arrangement.spacedBy(IglooTheme.spacing.md),
+                        // Vertical padding keeps the focus scale and glow unclipped; the gutter rides
+                        // inside the scroll so cards run off the physical edge (§8.3).
+                        contentPadding = PaddingValues(
+                            start = insetStart,
+                            end = insetEnd,
+                            top = IglooTheme.spacing.md,
+                            bottom = IglooTheme.spacing.md,
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .leadingEdgeFade(insetStart)
+                            .testTag("rail_scroll_$title"),
+                    ) {
+                        itemsIndexed(state.items, key = { _, item -> itemKey(item) }) { index, item ->
+                            val key = itemKey(item)
+                            val prefixed = leftCard?.takeIf { it.first == key }?.second
+                                ?: (focusedKey == null || key == enteredOnKey)
+                            prefixedAsComposed[key] = prefixed
+                            val spokenTitle = title.takeIf { prefixed }
+                            CompositionLocalProvider(LocalMediaSectionTitle provides spokenTitle) {
+                                itemContent(
+                                    item,
+                                    Modifier
+                                        .hiddenFromAccessibilityIf(screenReader && entryOnly && !hasFocus && key != entryKey)
+                                        .focusRequester(itemRequesters.getValue(key))
+                                        .withRequester(entryRequester.takeIf { key == entryKey })
+                                        .withRequester(returnRequester.takeIf { key == entryKey })
+                                        .focusProperties {
+                                            if (index == 0) left = leftFocusRequester
+                                            if (index == state.items.lastIndex) right = FocusRequester.Cancel
+                                            upFocusRequester?.let { up = it }
+                                            downFocusRequester?.let { down = it }
                                         }
-                                    },
-                                cardAspect,
-                            )
+                                        .onFocusChanged {
+                                            if (it.isFocused) {
+                                                enteredOnKey = if (focusedKey == null) key else null
+                                                focusedKey = key
+                                                onItemFocused(key)
+                                            } else {
+                                                prefixedAsComposed[key]?.let { leftCard = key to it }
+                                            }
+                                        },
+                                    cardAspect,
+                                )
+                            }
                         }
                     }
                 }
+            }
+        }
+    }
+}
+
+/**
+ * The cards speak the title, so TalkBack skips the heading: its cursor would part from input focus
+ * there. With the cards below the fold the heading is its one way in, and hands the focus on.
+ */
+@Composable
+private fun Modifier.railEntry(hidden: Boolean, entry: FocusRequester): Modifier {
+    val scope = rememberCoroutineScope()
+    val reveal = remember { BringIntoViewRequester() }
+    return bringIntoViewRequester(reveal).semantics {
+        if (hidden) {
+            hideFromAccessibility()
+        } else {
+            focused = false
+            requestFocus {
+                scope.launch {
+                    reveal.bringIntoView()
+                    awaitAccessibilitySnapshot(ANNOUNCED_LINE_WAIT_MS)
+                    entry.requestFocusSafely()
+                }
+                true
             }
         }
     }
@@ -266,3 +315,6 @@ private fun railErrorWidth(): Dp =
     IglooTheme.layout.posterWidth * 3 + IglooTheme.spacing.md * 2
 
 private const val SKELETON_CELLS = 6
+
+/** Past the row's own top padding, so some of a card shows. */
+private const val CARDS_ON_SCREEN_FRACTION = 0.07f

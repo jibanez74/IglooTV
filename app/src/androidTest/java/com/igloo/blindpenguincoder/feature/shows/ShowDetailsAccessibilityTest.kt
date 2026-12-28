@@ -238,6 +238,19 @@ class ShowDetailsAccessibilityTest {
         assertEquals(listOf(2L), selectedSeasons)
     }
 
+    // §6.3: TalkBack for TV moves by geometry, so what it can find is what it can land on.
+    @Test
+    fun fromOutsideTheSeasonsAScreenReaderFindsOnlyTheSelectedOne() {
+        setContent(spokenAccessibilityEnabled = true)
+        val hidden = SemanticsMatcher.keyIsDefined(SemanticsProperties.HideFromAccessibility)
+        val selected = composeRule.onNodeWithTag("show_season_1").assert(!hidden)
+        val other = composeRule.onNodeWithTag("show_season_2").assert(hidden)
+
+        selected.requestFocus()
+
+        other.assert(!hidden)
+    }
+
     @Test
     fun aSingleSeasonShowHasNoChipRow() {
         setContent(
@@ -298,7 +311,7 @@ class ShowDetailsAccessibilityTest {
         setContent()
 
         composeRule.onNodeWithTag("cast_card_101")
-            .assertContentDescriptionEquals("Adam Scott, Mark Scout, 19 episodes")
+            .assertContentDescriptionEquals("Cast. Adam Scott, Mark Scout, 19 episodes")
             .assertHasNoClickAction()
     }
 
@@ -307,7 +320,7 @@ class ShowDetailsAccessibilityTest {
         setContent()
 
         composeRule.onNodeWithTag("extra_card_201")
-            .assertContentDescriptionEquals("Official Trailer, Trailer")
+            .assertContentDescriptionEquals("Extra Videos. Official Trailer, Trailer")
             .assertHasNoClickAction()
     }
 

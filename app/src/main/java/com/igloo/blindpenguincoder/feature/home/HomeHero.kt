@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
@@ -24,6 +25,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -31,7 +33,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -73,6 +74,7 @@ import com.igloo.blindpenguincoder.core.ui.focusRing
 import com.igloo.blindpenguincoder.core.ui.insetHorizontally
 import com.igloo.blindpenguincoder.core.ui.joinedLine
 import com.igloo.blindpenguincoder.core.ui.rememberArtworkState
+import com.igloo.blindpenguincoder.core.ui.withRequester
 import com.igloo.blindpenguincoder.feature.shared.HeroMetadataRow
 
 /**
@@ -88,6 +90,7 @@ fun HomeHero(
     leftFocusRequester: FocusRequester,
     downFocusRequester: FocusRequester,
     contentInset: PaddingValues,
+    screenReader: Boolean,
     onOpenMovie: (Long) -> Unit,
     onOpenShow: (Long) -> Unit,
     onResumeEpisode: (Long) -> Unit,
@@ -108,16 +111,17 @@ fun HomeHero(
         key(page?.kind) { rememberArtworkState(page?.backdropUrl) to rememberArtworkState(page?.posterUrl) }
     }
     val transition = updateTransition(targetState = activePage?.kind, label = "heroPage")
-    val openPage = activePage?.let { page ->
-        val open = when {
-            page.resumeLabel != null -> onResumeEpisode
-            page.kind == HomeHeroKind.Show -> onOpenShow
-            else -> onOpenMovie
-        }
-        { open(page.id) }
+    fun open(page: HomeHero) = when {
+        page.resumeLabel != null -> onResumeEpisode(page.id)
+        page.kind == HomeHeroKind.Show -> onOpenShow(page.id)
+        else -> onOpenMovie(page.id)
     }
+    // The first page is remembered as null, so a new lead shows at once.
+    fun turnTo(index: Int) = onPageChange(pages[index]?.kind.takeIf { index != 0 })
+    // Which target is the hero's. It moves only when TalkBack moves focus to a neighbour's.
+    var activeSlot by remember { mutableIntStateOf(0) }
 
-    Box(modifier = modifier.fillMaxWidth()) {
+    Box(modifier = modifier.fillMaxWidth().onFocusChanged { focused = it.hasFocus }) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -195,65 +199,89 @@ fun HomeHero(
             }
         }
 
-        // The text column, not the bleed: TalkBack for TV moves by geometry, and a panel-wide
-        // node starting at x = 0 left Left nothing to reach.
-        Box(
-            modifier = Modifier
-                .matchParentSize()
-                .insetHorizontally(contentInset)
-                .wrapContentWidth(Alignment.Start)
-                .width(HERO_TEXT_MAX_WIDTH.scaled())
-                .focusRequester(entryRequester)
-                .focusProperties {
-                    left = leftFocusRequester
-                    right = FocusRequester.Cancel
-                    // Hand-wired: spatial search from here picks whichever card wins the beam
-                    // heuristic, bypassing the rail's focus memory.
-                    down = downFocusRequester
-                }
-                // Outside the focusable, per §6.3's ordering rule.
-                .onFocusChanged { focused = it.isFocused }
-                .onKeyEvent { event ->
-                    val turnTo = when (event.key) {
-                        Key.DirectionRight -> activeIndex + 1
-                        Key.DirectionLeft -> activeIndex - 1
-                        else -> null
-                    }
-                    val target = turnTo?.let { pages.getOrNull(it) }
-                    when {
-                        target != null -> {
-                            // The first page is remembered as null, so a new lead shows at once.
-                            if (event.type == KeyEventType.KeyDown) {
-                                onPageChange(target.kind.takeIf { turnTo != 0 })
+        // TalkBack for TV takes the arrows and moves to the node beside its cursor, so the pages
+        // either side need one. Only from the hero: Up from a rail must not land on a neighbour.
+        val offsets = if (screenReader && focused) -1..1 else 0..0
+        offsets.filter { activeIndex + it in pages.indices }.forEach { offset ->
+            val index = activeIndex + offset
+            val page = pages[index]
+            key(activeSlot + offset) {
+                // The text column, not the bleed: a panel-wide node starting at x = 0 left Left
+                // nothing to reach.
+                Box(
+                    modifier = Modifier
+                        .matchParentSize()
+                        .insetHorizontally(contentInset)
+                        .wrapContentWidth(Alignment.Start)
+                        .offset(
+                            x = when (offset) {
+                                -1 -> -NEIGHBOUR_WIDTH.scaled()
+                                0 -> 0.dp
+                                else -> HERO_TEXT_MAX_WIDTH.scaled()
+                            },
+                        )
+                        .width((if (offset == 0) HERO_TEXT_MAX_WIDTH else NEIGHBOUR_WIDTH).scaled())
+                        .withRequester(entryRequester.takeIf { offset == 0 })
+                        .focusProperties {
+                            left = leftFocusRequester
+                            right = FocusRequester.Cancel
+                            // Hand-wired: spatial search from here picks whichever card wins the
+                            // beam heuristic, bypassing the rail's focus memory.
+                            down = downFocusRequester
+                        }
+                        // Outside the focusable, per §6.3's ordering rule.
+                        .onFocusChanged {
+                            if (it.isFocused && offset != 0) {
+                                activeSlot += offset
+                                turnTo(index)
                             }
-                            true
                         }
-                        openPage != null && event.key in CONFIRM_KEYS -> {
-                            if (event.type == KeyEventType.KeyUp) openPage()
-                            true
+                        .onKeyEvent { event ->
+                            val target = when (event.key) {
+                                Key.DirectionRight -> activeIndex + 1
+                                Key.DirectionLeft -> activeIndex - 1
+                                else -> null
+                            }
+                            when {
+                                target != null && target in pages.indices -> {
+                                    if (event.type == KeyEventType.KeyDown) turnTo(target)
+                                    true
+                                }
+                                page != null && event.key in CONFIRM_KEYS -> {
+                                    if (event.type == KeyEventType.KeyUp) open(page)
+                                    true
+                                }
+                                else -> false
+                            }
                         }
-                        else -> false
-                    }
-                }
-                // Focusable, not clickable: a skeleton-to-page swap would otherwise drop focus.
-                .focusable()
-                // Outside the clear: semantics inside it are wiped.
-                .testTag("home_hero")
-                .clearAndSetSemantics {
-                    contentDescription =
-                        activePage?.let { heroPageDescription(it, activeIndex, pages.size) }
-                            ?: LOADING_DESCRIPTION
-                    // No live region: TalkBack already speaks a description change under its
-                    // cursor, and a live region would re-read on every focus change.
-                    if (openPage != null) {
-                        role = Role.Button
-                        onClick(label = heroPressLabel(activePage)) {
-                            openPage()
-                            true
-                        }
-                    }
-                },
-        )
+                        // Focusable, not clickable: a skeleton-to-page swap would otherwise drop
+                        // focus.
+                        .focusable()
+                        // Outside the clear: semantics inside it are wiped.
+                        .testTag(
+                            when (offset) {
+                                -1 -> "home_hero_previous"
+                                0 -> "home_hero"
+                                else -> "home_hero_next"
+                            },
+                        )
+                        .clearAndSetSemantics {
+                            contentDescription =
+                                page?.let { heroPageDescription(it, index, pages.size) }
+                                    ?: LOADING_DESCRIPTION
+                            // No live region: TalkBack already speaks a description change under its
+                            // cursor, and a live region would re-read on every focus change.
+                            if (page != null) {
+                                role = Role.Button
+                                onClick(label = heroPressLabel(page)) {
+                                    open(page)
+                                    true
+                                }
+                            }
+                        },
+                )
+            }
+        }
     }
 }
 
@@ -515,6 +543,9 @@ internal fun heroPressLabel(hero: HomeHero): String = hero.resumeLabel ?: "Open 
 private val HERO_MIN_HEIGHT = 360.dp
 
 private val HERO_TEXT_MAX_WIDTH = 420.dp
+
+/** Inside the gap between the collapsed rail and the text column. */
+private val NEIGHBOUR_WIDTH = 8.dp
 
 private val HERO_PROGRESS_WIDTH = 200.dp
 

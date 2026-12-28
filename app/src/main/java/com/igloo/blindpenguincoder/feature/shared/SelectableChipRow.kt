@@ -10,6 +10,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
@@ -18,6 +22,7 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import com.igloo.blindpenguincoder.core.design.IglooTheme
 import com.igloo.blindpenguincoder.core.ui.IglooFilterChip
+import com.igloo.blindpenguincoder.core.ui.hiddenFromAccessibilityIf
 import com.igloo.blindpenguincoder.core.ui.leadingEdgeFade
 import com.igloo.blindpenguincoder.core.ui.withRequester
 
@@ -42,6 +47,7 @@ internal fun SelectableChipRow(
     downRequester: FocusRequester,
     leftRequester: FocusRequester,
     contentInset: PaddingValues,
+    screenReader: Boolean,
     rowTag: String,
     onPress: (Long) -> Unit,
     onChipFocusChanged: (String, Boolean) -> Unit = { _, _ -> },
@@ -66,10 +72,13 @@ internal fun SelectableChipRow(
     val anchorKey = selectedKey?.takeIf { key -> chips.any { it.key == key } }
         ?: chips.first().key
 
+    var hasFocus by remember { mutableStateOf(false) }
+
     val insetStart = contentInset.calculateStartPadding(direction)
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .onFocusChanged { hasFocus = it.hasFocus }
             // On the surface, not the scrolled content, so a chip scrolled past the gutter
             // dissolves under the spine instead of being cut off at the physical edge.
             .leadingEdgeFade(insetStart)
@@ -89,6 +98,8 @@ internal fun SelectableChipRow(
                 chip.key == selectedKey,
                 { onPress(chip.key) },
                 Modifier
+                    // §6.3: from outside, TalkBack finds only the chip the d-pad would enter on.
+                    .hiddenFromAccessibilityIf(screenReader && !hasFocus && chip.key != anchorKey)
                     .withRequester(anchorRequester.takeIf { chip.key == anchorKey })
                     .onFocusChanged { onChipFocusChanged(chip.testTag, it.isFocused) }
                     .focusProperties {

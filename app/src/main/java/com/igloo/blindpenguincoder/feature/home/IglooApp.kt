@@ -26,6 +26,7 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -210,9 +211,16 @@ private class ShellFocus {
     val rails = HomeRail.entries.associateWith { FocusRequester() }
     val returns = IglooDestination.entries.associateWith { FocusRequester() }
 
+    var restored: FocusRequester? = null
+        private set
+    var restores by mutableIntStateOf(0)
+        private set
+
     // Restore in the close callback, before the outgoing layer detaches.
     fun restore(requester: FocusRequester?) {
-        if (requester == null || !requester.requestFocusSafely()) contentStart.requestFocusSafely()
+        restored = requester?.takeIf { it.requestFocusSafely() }
+            ?: contentStart.also { it.requestFocusSafely() }
+        restores++
     }
 
     // Per row, not the rail's hasFocus: a restore cancelled while focus is parked on a row
@@ -618,6 +626,15 @@ fun IglooApp(
     val shellHidden = shellCovered || signOut.confirming
     val blocked = shellHidden || trackMenu.isOpen
     SideEffect { focus.handoffs.covered = blocked }
+    // The shell is still hidden from TalkBack when a closing layer restores focus into it, so TalkBack
+    // for TV can miss that and focus the pane's first control itself. Asked again once it has, and
+    // not through a handoff checkpoint: that control taking focus would withdraw it.
+    LaunchedEffect(focus.restores) {
+        if (!spokenAccessibilityEnabled || blocked) return@LaunchedEffect
+        focus.restored?.requestFocusAnnounced(screenReader = true) {
+            !focus.handoffs.covered && focus.location == ShellLocation.Content
+        }
+    }
     BackHandler(enabled = !blocked && focus.location == ShellLocation.Content) {
         if (focus.navigation.getValue(currentDestination).requestFocusSafely()) {
             focus.handoffs.invalidate()
@@ -1338,6 +1355,7 @@ private fun HomeRails(
                 leftFocusRequester = navigationRequester,
                 downFocusRequester = heroDownRequester,
                 contentInset = contentInset,
+                screenReader = spokenAccessibilityEnabled,
                 onOpenMovie = { movieId -> open.movie(DetailsOrigin.Hero, movieId) },
                 onOpenShow = { showId -> open.show(DetailsOrigin.Hero, showId) },
                 onResumeEpisode = { episodeId -> onResumeEpisode(episodeId, true) },
@@ -1371,6 +1389,8 @@ private fun HomeRails(
             onRetry = onRetryRail,
             onSeeAll = onSeeAll,
             screenReader = spokenAccessibilityEnabled,
+            // Between rails the d-pad is spatial; only the hero's Down is wired to the entry card.
+            entryOnly = tools(HERO_SECTION).hasFocus,
             tools = ::tools,
         )
 
@@ -1431,6 +1451,7 @@ private class HomeRailWiring(
     val onRetry: (HomeRail) -> Unit,
     val onSeeAll: (HomeRail) -> Unit,
     val screenReader: Boolean,
+    val entryOnly: Boolean,
     val tools: (HomeRail) -> AnnouncedSection,
 )
 
@@ -1475,7 +1496,7 @@ private fun <T> HomeRailSection(
     val tools = wiring.tools(rail)
     val entries = remember(state) { state.withSeeAll(itemKey, seeAll = seeAll != null) }
     IglooMediaRail(
-        announceSectionTitle = true,
+        entryOnly = wiring.entryOnly,
         screenReader = wiring.screenReader,
         contentInset = wiring.contentInset,
         title = copy.title,

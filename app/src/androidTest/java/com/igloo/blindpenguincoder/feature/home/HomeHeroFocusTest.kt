@@ -8,6 +8,7 @@ import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertContentDescriptionContains
 import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHasClickAction
@@ -19,11 +20,13 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.test.requestFocus
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.igloo.blindpenguincoder.AnimationScaleRule
 import com.igloo.blindpenguincoder.TestIglooApp
 import com.igloo.blindpenguincoder.assertPlatformTree
 import com.igloo.blindpenguincoder.clickActionLabelled
+import com.igloo.blindpenguincoder.core.ui.ANNOUNCED_FOCUS_WAIT_MS
 import com.igloo.blindpenguincoder.pressBack
 import com.igloo.blindpenguincoder.setIglooContent
 import com.igloo.blindpenguincoder.testContinueHero
@@ -65,6 +68,7 @@ class HomeHeroFocusTest {
 
     private fun setShellContent(
         initialHero: HomeHeroState,
+        screenReader: Boolean = false,
     ) {
         heroState = initialHero
         opened.clear()
@@ -80,8 +84,11 @@ class HomeHeroFocusTest {
                 onMovieSelected = { id -> opened += id },
                 onShowSelected = { id -> showsOpened += id },
                 onResumeEpisode = { id -> resumed += id },
+                spokenAccessibilityEnabled = screenReader,
             )
         }
+        // §6.3: under a screen reader the shell's first focus waits to be heard.
+        if (screenReader) composeRule.mainClock.advanceTimeBy(ANNOUNCED_FOCUS_WAIT_MS + 100)
         composeRule.waitForIdle()
     }
 
@@ -405,6 +412,83 @@ class HomeHeroFocusTest {
         press(Key.DirectionRight)
 
         assertTrue("the second page's dot leads", activeDotIsRightOfTheOther())
+    }
+
+    // TalkBack for TV sends ACTION_FOCUS to the node beside its cursor; no arrow reaches the app.
+    @Test
+    fun aScreenReaderTurnsThePagesByFocusingTheNodeEitherSide() {
+        setShellContent(HomeHeroState.Loaded(listOf(testContinueHero, testHero, testShowHero)), screenReader = true)
+        composeRule.onNodeWithTag("home_hero_previous").assertDoesNotExist()
+        val column = hero().assertIsFocused().fetchSemanticsNode().boundsInRoot
+        val next = composeRule.onNodeWithTag("home_hero_next")
+        assertEquals(column.right, next.fetchSemanticsNode().boundsInRoot.left, 1f)
+        val nextId = next.fetchSemanticsNode().id
+
+        next.requestFocus()
+
+        // The same node grows into the hero, so TalkBack's cursor stays on what it just read.
+        hero().assertIsFocused().assertContentDescriptionContains("movie, 2 of 3. Heat", substring = true)
+        assertEquals(nextId, hero().fetchSemanticsNode().id)
+        assertEquals(column, hero().fetchSemanticsNode().boundsInRoot)
+
+        composeRule.onNodeWithTag("home_hero_next").requestFocus()
+        hero().assertIsFocused().assertContentDescriptionContains("TV show, 3 of 3. Severance", substring = true)
+        composeRule.onNodeWithTag("home_hero_next").assertDoesNotExist()
+
+        composeRule.onNodeWithTag("home_hero_previous").requestFocus()
+        hero().assertIsFocused().assertContentDescriptionContains("movie, 2 of 3. Heat", substring = true)
+    }
+
+    @Test
+    fun theNeighbouringPagesAreThereOnlyFromTheHeroAndOnlyForAScreenReader() {
+        setShellContent(bothPages, screenReader = true)
+        composeRule.onNodeWithTag("home_hero_next").assertExists()
+
+        press(Key.DirectionDown)
+
+        composeRule.onNodeWithTag("continue_card_1").assertIsFocused()
+        composeRule.onNodeWithTag("home_hero_next").assertDoesNotExist()
+    }
+
+    // The d-pad's Down from the hero is wired to the remembered card; TalkBack's is geometry.
+    @Test
+    fun fromTheHeroAScreenReaderFindsOnlyTheRememberedCard() {
+        setShellContent(bothPages, screenReader = true)
+        press(Key.DirectionDown)
+        composeRule.onNodeWithTag("continue_card_1").performKeyInput { pressKey(Key.DirectionRight) }
+        composeRule.onNodeWithTag("continue_card_2").assertIsFocused()
+        assertContinueNodesInPlatformTree(3)
+
+        composeRule.onNodeWithTag("continue_card_2").performKeyInput { pressKey(Key.DirectionUp) }
+
+        hero().assertIsFocused()
+        assertContinueNodesInPlatformTree(1)
+        composeRule.assertPlatformTree(listOf(true)) { root, into ->
+            root.collect { if ("Arrival, 2016" in it) into += true }
+        }
+    }
+
+    /** The heading has the rail's name alone; it must never be one of the nodes. */
+    private fun assertContinueNodesInPlatformTree(count: Int) =
+        composeRule.assertPlatformTree(List(count) { true }) { root, into ->
+            root.collect { spoken ->
+                if (spoken == "Continue Watching") into += false
+                if (spoken.endsWith("remaining")) into += true
+            }
+        }
+
+    private fun AccessibilityNodeInfo.collect(visit: (String) -> Unit) {
+        // UiAutomation may list the nodes a screen reader skips as well.
+        if (isImportantForAccessibility) (contentDescription ?: text)?.toString()?.let(visit)
+        for (i in 0 until childCount) getChild(i)?.collect(visit)
+    }
+
+    @Test
+    fun withoutAScreenReaderTheHeroIsOneTarget() {
+        setShellContent(bothPages)
+
+        hero().assertIsFocused()
+        composeRule.onNodeWithTag("home_hero_next").assertDoesNotExist()
     }
 
     private companion object {
