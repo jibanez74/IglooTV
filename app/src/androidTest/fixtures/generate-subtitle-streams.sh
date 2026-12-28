@@ -2,7 +2,8 @@
 # Regenerates app/src/androidTest/assets/subtitle-streams: a 12 s HLS session (fMP4, 2 s
 # segments, VOD) and the subtitle streams the Igloo server would send next to it for a session
 # starting at 0 — a PGS track and a SubRip track, each alone in a non-seekable Matroska stream
-# with the server's primer (an empty Cluster at timestamp 0) right after Tracks.
+# with the server's primer (an empty Cluster at timestamp 0) right after Tracks. direct.mkv is a
+# whole file as direct play reads it, with one SubRip cue that spells a hard space as "\h".
 #
 # The cues match the server's own fixtures (server/cmd/internal/ffmpeg/subtitletestutil):
 # 1.0-2.5, 3.0-4.5, 6.0-7.0 and 8.0-9.5 s. The PGS track is built by hand, a solid 64x16 box per
@@ -99,4 +100,8 @@ while True:
 open(sys.argv[2], "wb").write(data[:i] + bytes.fromhex("1F43B67583E78100") + data[i:])
 EOF
 done
+
+printf '1\n00:00:00,000 --> 00:00:02,000\nTen <i>10\\h000</i>\n' > "$WORK/hard-space.srt"
+"$FFMPEG" -y -v error -nostdin -f lavfi -i testsrc2=size=320x180:rate=24:duration=2 -i "$WORK/hard-space.srt" \
+  -map 0:v -map 1:s -c:v libx264 -preset ultrafast -crf 45 -pix_fmt yuv420p -c:s copy "$OUT/direct.mkv"
 ls -la "$OUT"
