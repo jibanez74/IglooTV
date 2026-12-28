@@ -630,7 +630,7 @@ it for a ≤1.5:1 effect.
   the d-pad only. TalkBack answers Right with any visible node whose right edge lies farther right,
   so past the last card or chip it jumped to a card in another row, or scrolled that row to look
   for one. `Modifier.endsRowForAccessibilityIf` (`core/ui/Semantics.kt`) runs the last item's
-  accessibility bounds on to the end of the screen, so nothing lies farther. Only the bounds grow,
+  accessibility bounds on past the end of the screen, so nothing lies farther. Only the bounds grow,
   and TalkBack's box with them; size, drawing and d-pad focus do not. `IglooMediaRail`,
   `SelectableChipRow` and `PaneTabRow` apply it, the rail also to its loading cell and empty card.
   Not to Retry, whose card clips the bounds. Give a new horizontal row the same.

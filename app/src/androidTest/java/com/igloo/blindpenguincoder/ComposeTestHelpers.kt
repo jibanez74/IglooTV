@@ -125,11 +125,9 @@ internal fun SemanticsNodeInteraction.assertFullyOnscreen(rule: ComposeTestRule)
 
 /** What TalkBack's geometric search needs to find nothing to the right of a row's last item. */
 internal fun SemanticsNodeInteraction.assertAccessibilityBoundsReachTheEnd(rule: ComposeTestRule) {
-    assertEquals(
-        rule.onRoot().fetchSemanticsNode().boundsInRoot.right,
-        fetchSemanticsNode().boundsInRoot.right,
-        0f,
-    )
+    val end = rule.onRoot().fetchSemanticsNode().boundsInRoot.right
+    val bounds = fetchSemanticsNode().boundsInRoot
+    assertTrue("The bounds end before the screen does: $bounds", bounds.right >= end)
 }
 
 internal const val VIEWPORT_TAG = "tv-viewport"

@@ -678,9 +678,7 @@ class HomeRailBehaviorTest {
     fun anUnratedTheaterCardAnnouncesNoRating() {
         setShellContent(IglooRailState.Loaded(continueMovies))
 
-        theaterCard(23)
-            .performScrollTo()
-            .assertContentDescriptionEquals("Now Playing in Theaters. Unrated")
+        theaterCard(23).assertContentDescriptionEquals("Now Playing in Theaters. Unrated")
     }
 
     @Test
