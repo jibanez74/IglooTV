@@ -41,7 +41,7 @@ data class ConfirmedRoom(
         return ConfirmedRoom(
             playhead = now ?: playhead,
             stream = when {
-                age > 0 -> named
+                age > 0 && settings != null -> named
                 age < 0 -> stream
                 else -> listOfNotNull(stream, named).maxByOrNull { it.window }
             },
@@ -141,6 +141,12 @@ data class WatchRoomSync(
             notice = null,
         )
     }
+
+    /**
+     * For a source that starts at the room's place: not at a seek that the room has not answered.
+     * Without a link there is only this TV's place.
+     */
+    fun withoutOwn(): WatchRoomSync = if (connection == RoomConnection.Live) copy(own = null) else this
 
     /** The settings and the stream of a room read or of the answer to a save. */
     fun withSettings(chosen: WatchRoomSettings, named: WatchRoomStream?): WatchRoomSync =

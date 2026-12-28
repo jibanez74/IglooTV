@@ -96,6 +96,7 @@ data class WatchRoomActions(
     val onBackground: () -> Unit,
     val onTransport: (command: TransportCommand, positionSec: Double) -> Unit,
     val onPlaybackStarted: (positionSec: Double) -> Unit,
+    val onPlayerRepaired: () -> Unit,
     val clock: () -> Long,
 )
 
@@ -195,8 +196,7 @@ class WatchRoomViewModel(
     // A paused room with others is joined paused so this press doesn't start it for everyone.
     fun watch() {
         val page = page ?: return
-        // Not at a seek that the room has not answered. Without a link there is only this TV's place.
-        val sync = room.value.sync.let { if (it.connection == RoomConnection.Live) it.copy(own = null) else it }
+        val sync = room.value.sync.withoutOwn()
         val playhead = sync.playhead ?: return
         val startingAlone = sync.pausedAlone
         room.update {
@@ -228,6 +228,8 @@ class WatchRoomViewModel(
         room.update { it.copy(startingAlone = false) }
         send(WatchRoomCommandType.Play, positionSec)
     }
+
+    fun onPlayerRepaired() = room.update { it.copy(sync = it.sync.withoutOwn()) }
 
     fun requestClose() {
         if (room.value.closing) return
@@ -670,6 +672,7 @@ fun WatchRoomViewModel.actions() = WatchRoomActions(
     onBackground = ::onBackground,
     onTransport = ::onTransport,
     onPlaybackStarted = ::onPlaybackStarted,
+    onPlayerRepaired = ::onPlayerRepaired,
     clock = clock,
 )
 
@@ -705,5 +708,6 @@ fun WatchRoomUiState.toPlayerRoom(playing: VideoPlayRequest, actions: WatchRoomA
         clock = actions.clock,
         onTransport = actions.onTransport,
         onPlaybackStarted = actions.onPlaybackStarted,
+        onRepaired = actions.onPlayerRepaired,
     )
 }

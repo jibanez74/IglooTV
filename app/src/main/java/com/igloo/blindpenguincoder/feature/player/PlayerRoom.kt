@@ -29,6 +29,8 @@ data class PlayerRoom(
     val clock: () -> Long,
     val onTransport: (command: TransportCommand, positionSec: Double) -> Unit,
     val onPlaybackStarted: (positionSec: Double) -> Unit,
+    /** A failed player starts again at [confirmed], so this viewer's unanswered seek or press is over. */
+    val onRepaired: () -> Unit,
 ) {
     val playback: RoomPlayback
         get() = RoomPlayback(

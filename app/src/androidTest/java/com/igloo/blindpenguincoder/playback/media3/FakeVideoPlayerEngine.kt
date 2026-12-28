@@ -39,6 +39,7 @@ class FakeVideoPlayerEngine : RecordingFakeEngine<VideoPlayerEvent>(), VideoPlay
     /** What the room played last: at the start, or as followed since. */
     var room: RoomPlayback? = null
         private set
+    override var sourceSettingsVersion = 0L
     val roomFollows = mutableListOf<RoomFollowed>()
     val seeksAwaitingRoom = mutableListOf<Double>()
 
@@ -50,6 +51,7 @@ class FakeVideoPlayerEngine : RecordingFakeEngine<VideoPlayerEvent>(), VideoPlay
     ) {
         if (released) return
         this.room = room
+        sourceSettingsVersion = room?.settingsVersion ?: 0
         startRewinds += rewindOnResume
         commands += "start:$startPositionSec:$initialPlayWhenReady"
         emit(VideoPlayerEvent.PlayWhenReadyChanged(initialPlayWhenReady))
@@ -73,13 +75,13 @@ class FakeVideoPlayerEngine : RecordingFakeEngine<VideoPlayerEvent>(), VideoPlay
         if (awaitsRoom) seeksAwaitingRoom += seconds
     }
 
-    override fun followRoom(room: RoomPlayback, positionSec: Double, paused: Boolean): Boolean {
-        if (released) return false
+    override fun followRoom(room: RoomPlayback, positionSec: Double, paused: Boolean) {
+        if (released) return
         val last = this.room
         this.room = room
         currentSubtitleTypeIndex = room.subtitleTypeIndex
         if (room != last) roomFollows += RoomFollowed(room, positionSec, paused)
-        return room.mode != last?.mode || room.stream != last.stream
+        if (room.mode != last?.mode || room.stream != last.stream) sourceSettingsVersion = room.settingsVersion
     }
 
     override fun selectAudioTrack(optionId: String) {

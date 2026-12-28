@@ -16,7 +16,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableDoubleStateOf
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -289,27 +288,25 @@ fun VideoPlayerScreen(
         }
     }
 
-    // The settings this engine's source was started with.
-    var sourceSettings by remember(engine) { mutableLongStateOf(room?.settingsVersion ?: 0) }
     // Before the follow below, which then measures a player already on the room's source.
     LaunchedEffect(engine, room?.playback) {
         val current = latestRoom ?: return@LaunchedEffect
-        val restarted = engine.followRoom(
+        engine.followRoom(
             current.playback,
             positionSec = current.confirmed?.positionAt(current.clock()) ?: state.currentTimeSec,
             paused = current.confirmed?.paused ?: !state.playWhenReady,
         )
-        if (restarted) sourceSettings = current.settingsVersion
     }
     // A save is also how the owner repairs a room whose file was replaced, and may come while the
     // source that then fails is still loading. The room may have moved on since: start where it is.
     val failed = state.phase == VideoPlayerPhase.Error
     LaunchedEffect(failed, room?.settingsVersion) {
-        if (!failed || room == null || room.settingsVersion <= sourceSettings) return@LaunchedEffect
+        if (!failed || room == null || room.settingsVersion <= engine.sourceSettingsVersion) return@LaunchedEffect
         room.confirmed?.let {
             chosenStartSec = it.positionAt(room.clock())
             lastPositionSec = 0.0
         }
+        room.onRepaired()
         host.rebuildEngine(playWhenReady = room.confirmed?.paused != true)
     }
 

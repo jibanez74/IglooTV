@@ -143,6 +143,8 @@ internal class ExoVideoPlayerEngine(
     private val roomSession = request.watchRoomId != null
     /** What the room last asked for. */
     private var room: RoomPlayback? = null
+    override var sourceSettingsVersion = 0L
+        private set
     /** The window of that session in use or being opened; null when the server names none. */
     private var roomStream: WatchRoomStream? = null
     /** A held seek only the room can place; the picture rests until its answer. */
@@ -368,8 +370,8 @@ internal class ExoVideoPlayerEngine(
         }
     }
 
-    override fun followRoom(room: RoomPlayback, positionSec: Double, paused: Boolean): Boolean {
-        if (!playbackIntent.acceptsCommands) return false
+    override fun followRoom(room: RoomPlayback, positionSec: Double, paused: Boolean) {
+        if (!playbackIntent.acceptsCommands) return
         val last = this.room
         this.room = room
         // A direct file has only its own tracks, so new settings give it nothing to load again.
@@ -379,13 +381,11 @@ internal class ExoVideoPlayerEngine(
         if (otherSubtitle) rememberRoomSubtitle(room.subtitleTypeIndex, room.subtitleIsBitmap)
         val before = restartGeneration
         followRoomSource(room, positionSec, moved = room.followGeneration != last?.followGeneration)
-        val restarted = restartGeneration != before
-        if (restarted) {
+        if (restartGeneration != before) {
             if (paused) pause() else play()
         } else if (otherSubtitle) {
             settleRoomSubtitle(player.currentTracks)
         }
-        return restarted
     }
 
     private fun followRoomSource(room: RoomPlayback, positionSec: Double, moved: Boolean) {
@@ -653,6 +653,7 @@ internal class ExoVideoPlayerEngine(
             try {
                 if (startDelayMs > 0) delay(startDelayMs)
                 onStart?.invoke()
+                noteSourceSettings()
                 val start = controller.start(
                     profileId = profileId,
                     audioTypeIndex = audioTypeIndex ?: request.effectiveAudioTypeIndex,
@@ -709,6 +710,7 @@ internal class ExoVideoPlayerEngine(
         if (!playbackIntent.acceptsCommands) return
         sourceAwaitsRoom = false
         initialSelectionApplied = false
+        noteSourceSettings()
         // No subtitle: renderer off and stale overrides cleared, so Media3 never auto-selects
         // a track the container flags. In a room not even for a chosen one: its slot looks like the
         // last source's, whose override would open it before it is told which file.
@@ -721,6 +723,10 @@ internal class ExoVideoPlayerEngine(
         player.playWhenReady = playbackIntent.shouldPlay
         player.prepare()
         settledAbsoluteSec = timelineOffsetSec + positionMs.msToSec()
+    }
+
+    private fun noteSourceSettings() {
+        sourceSettingsVersion = room?.settingsVersion ?: 0
     }
 
     private fun cancelPendingModeSwitch() {

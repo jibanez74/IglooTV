@@ -24,6 +24,9 @@ interface VideoPlayerEngine {
      */
     val currentSubtitleTypeIndex: Int?
 
+    /** The [RoomPlayback.settingsVersion] that the last source was started with, whatever started it. */
+    val sourceSettingsVersion: Long
+
     @Composable
     fun VideoSurface(modifier: Modifier = Modifier)
 
@@ -50,10 +53,9 @@ interface VideoPlayerEngine {
 
     /**
      * The watch room plays [room] now. Another mode or stream starts at [positionSec], [paused] or
-     * not, with the subtitles of [room]; other subtitles alone leave the picture as it is. True when
-     * that started another source.
+     * not, with the subtitles of [room]; other subtitles alone leave the picture as it is.
      */
-    fun followRoom(room: RoomPlayback, positionSec: Double, paused: Boolean): Boolean
+    fun followRoom(room: RoomPlayback, positionSec: Double, paused: Boolean)
 
     fun selectAudioTrack(optionId: String)
 

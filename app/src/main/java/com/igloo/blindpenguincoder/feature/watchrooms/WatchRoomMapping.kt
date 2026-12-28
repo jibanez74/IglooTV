@@ -87,7 +87,7 @@ data class WatchRoomPageUi(
 
 /**
  * A room's page before its wording: the settings can change while the rest stands. Not a data class,
- * so that a read equal to the last one still arrives and overrules an event between them.
+ * so that a read equal to the last one still arrives: the notice of a change waits for it.
  */
 internal class WatchRoomSource(
     val room: WatchRoomDetail,

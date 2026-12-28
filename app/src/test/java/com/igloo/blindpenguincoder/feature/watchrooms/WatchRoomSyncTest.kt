@@ -361,6 +361,10 @@ class WatchRoomSyncTest {
 
         assertEquals(settings(0), live.confirmed.settings)
         assertEquals(second, live.confirmed.stream)
+        // The first read can also come behind the snapshot, from before its window.
+        val readLast = WatchRoomSync(selfId = me)
+            .onEvent(snapshot(false, 3_600.0, listOf(me, 2), stream = second), 0).sync.withSettings(settings(0), first)
+        assertEquals(live.confirmed, readLast.confirmed)
     }
 
     @Test

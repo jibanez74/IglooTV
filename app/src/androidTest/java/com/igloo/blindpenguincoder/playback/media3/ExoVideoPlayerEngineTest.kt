@@ -1423,6 +1423,21 @@ class ExoVideoPlayerEngineTest {
         assertEquals(1, server.subtitleRequests(2))
     }
 
+    @Test
+    fun aSourceTheEngineRestartsByItselfHasTheNewestSettings() {
+        val api = FakeHlsApi(pathPrefix = "/api")
+        api.result = HlsManifestResult.Ready("remux", actualStartSec = 3_590.0)
+        val engine = roomEngine(SubtitleFixtureServer(), api, startSec = 3_594.0)
+        engine.waitForTimeIn(3_594.5..3_602.0)
+
+        onMain { engine.followRoom(inRoom(roomWindow, subtitle = 2, version = 1), 3_595.0) }
+        assertEquals("other subtitles start no source", 0L, engine.sourceSettingsVersion)
+
+        onMain { engine.seekTo(3_580.0) }
+        waitFor("the window asked for again") { api.fetched.size == 2 }
+        assertEquals(1L, engine.sourceSettingsVersion)
+    }
+
     /** The file flags a text track as its default, which Media3 would pick by itself. */
     @Test
     fun aRoomThatGoesDirectWithItsSubtitlesOffShowsNone() {
@@ -1501,7 +1516,7 @@ class ExoVideoPlayerEngineTest {
         engine.waitForTimeIn(3_594.5..3_602.0)
 
         api.result = HlsManifestResult.Ready("remux", actualStartSec = 3_584.0)
-        onMain { assertTrue("another source", engine.followRoom(inRoom(roomWindow), 3_587.0)) }
+        onMain { engine.followRoom(inRoom(roomWindow), 3_587.0) }
         engine.waitForTimeIn(3_587.0..3_589.9)
         assertEquals(listOf(roomWindow, roomWindow), api.fetched.map { it.roomStream })
 

@@ -278,6 +278,26 @@ class WatchRoomViewModelTest {
     }
 
     @Test
+    fun `a repaired player is where the room is until its viewer's own press is answered`() = test { viewModel, link ->
+        link.emit(snapshot(paused = true, position = 600.0, connected = listOf(1, 2)))
+        runCurrent()
+        viewModel.onTransport(TransportCommand.Play, 600.0)
+        viewModel.onTransport(TransportCommand.SeekTo(3_600.0), 3_600.0)
+
+        viewModel.onPlayerRepaired()
+        assertEquals(RoomPlayhead(true, 600.0, 0), viewModel.uiState.value.sync.playhead)
+
+        advanceTimeBy(ROOM_SEEK_SETTLE_MS + 1)
+        assertEquals(listOf(WatchRoomCommandType.Play, WatchRoomCommandType.Seek), link.sent.map { it.type })
+        for (position in listOf(600.0, 3_600.0)) {
+            val playback = WatchRoomPlaybackState(paused = false, positionSec = position)
+            link.emit(WatchRoomServerEvent(type = WatchRoomEventType.PlaybackChanged, playback = playback))
+        }
+        runCurrent()
+        assertEquals(3_600.0, viewModel.uiState.value.sync.playhead!!.positionSec, 0.0)
+    }
+
+    @Test
     fun `watch joins a paused room with others in it paused`() = test { viewModel, link ->
         link.emit(snapshot(paused = true, position = 600.0, connected = listOf(1, 2)))
         runCurrent()

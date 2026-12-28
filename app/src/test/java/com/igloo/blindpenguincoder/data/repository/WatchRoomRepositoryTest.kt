@@ -190,7 +190,7 @@ class WatchRoomRepositoryTest {
         val http = TestHttp {
             request = it
             body = String(it.body.toByteArray())
-            jsonResponse(watchRoomDetailJson(id = 7))
+            jsonResponse(watchRoomDetailJson(id = 7, settingsVersion = 1_766_836_800_123))
         }
 
         val result = http.watchRoomRepository.updateSettings(
@@ -198,7 +198,8 @@ class WatchRoomRepositoryTest {
             UpdateWatchRoomSettingsRequest(mode = "1080p_8mbps", audioTrack = 1, subtitleTrack = null),
         )
 
-        assertEquals(7L, (result as ApiResult.Success).value.id)
+        val saved = (result as ApiResult.Success).value
+        assertEquals(7L to 1_766_836_800_123, saved.id to saved.settingsVersion)
         assertEquals(HttpMethod.Put to "/api/watch-rooms/7/settings", request!!.method to request!!.url.encodedPath)
         assertEquals("""{"mode":"1080p_8mbps","audio_track":1}""", body)
     }
@@ -209,11 +210,11 @@ class WatchRoomRepositoryTest {
             WatchRoomServerEvent(
                 type = WatchRoomEventType.SettingsChanged,
                 playback = WatchRoomPlaybackState(paused = false, positionSec = 3600.2),
-                settings = WatchRoomSettings(playbackMode = "remux", audioTrack = 1, subtitleTrack = null),
+                settings = WatchRoomSettings(playbackMode = "remux", audioTrack = 1, subtitleTrack = null, version = 1_766_836_800_123),
             ),
             decodeRoomEvent(
                 """{"type":"settings_changed","room_id":7,""" +
-                    """"settings":{"playback_mode":"remux","audio_track":1,"subtitle_track":null},""" +
+                    """"settings":{"playback_mode":"remux","audio_track":1,"subtitle_track":null,"version":1766836800123},""" +
                     """"playback":{"paused":false,"position_sec":3600.2,"updated_at":"2026-12-27T12:00:00Z"}}""",
             ),
         )

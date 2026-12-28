@@ -112,6 +112,7 @@ class VideoPlayerScreenTest {
     private var roomClockMs = 0L
     private val roomReports = mutableListOf<Pair<TransportCommand, Double>>()
     private val roomStarts = mutableListOf<Double>()
+    private var roomRepairs = 0
     private var networkRecovery by mutableStateOf(0)
 
     private val advanced = mutableListOf<VideoPlayRequest>()
@@ -315,6 +316,7 @@ class VideoPlayerScreenTest {
             clock = { roomClockMs },
             onTransport = { command, positionSec -> roomReports += command to positionSec },
             onPlaybackStarted = { roomStarts += it },
+            onRepaired = { roomRepairs++ },
         )
 
     private fun setRoomContent(
@@ -325,6 +327,7 @@ class VideoPlayerScreenTest {
         roomClockMs = 0L
         roomReports.clear()
         roomStarts.clear()
+        roomRepairs = 0
         room = roomAt(playhead, generation = 1, startPlaying = startPlaying, stream = stream)
         setContent(roomRequest.copy(resumeAtSec = playhead?.positionSec))
     }
@@ -769,6 +772,13 @@ class VideoPlayerScreenTest {
 
         assertFalse(engine.released)
         composeRule.onNodeWithContentDescription("Retry playing movie").assertIsFocused()
+
+        // The same when the engine itself started it again, as after a lost session.
+        engine.sourceSettingsVersion = 2
+        room = roomAt(room!!.playhead, generation = 2, stream = moved, settingsVersion = 2)
+        composeRule.waitForIdle()
+        assertFalse(engine.released)
+        assertEquals(0, roomRepairs)
     }
 
     @Test
@@ -787,13 +797,21 @@ class VideoPlayerScreenTest {
         composeRule.waitForIdle()
         assertFalse("a member's command is not a repair", failed.released)
 
-        // A direct room's repair names no stream and the settings it had. Others have moved on.
+        // A direct room's repair names no stream and the settings it had. Others have moved on, and
+        // this viewer's own seek from before the failure has no answer yet.
         roomClockMs = 5_000
-        room = roomAt(RoomPlayhead(true, 900.0, atMs = 4_000), generation = 3, request = direct, settingsVersion = 1)
+        room = roomAt(
+            RoomPlayhead(false, 40.0, atMs = 4_000),
+            generation = 3,
+            request = direct,
+            settingsVersion = 1,
+            confirmed = RoomPlayhead(true, 900.0, atMs = 4_000),
+        )
         composeRule.waitForIdle()
 
         assertTrue(failed.released)
         assertEquals("start:900.0:false", engine.playbackCommands.first())
+        assertEquals("the unanswered seek is not followed", 1, roomRepairs)
         composeRule.onNodeWithContentDescription("Retry playing movie").assertDoesNotExist()
         composeRule.onNodeWithTag("movie_play_pause").assertIsFocused()
 
