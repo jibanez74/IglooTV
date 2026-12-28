@@ -267,13 +267,6 @@ fun VideoPlayerScreen(
         host.rebuildEngine(playWhenReady = host.playWhenReadyIntent)
     }
 
-    // A fresh Play intent: the failed engine's terminal boundary cleared every pending transport
-    // command.
-    val retry: () -> Unit = {
-        persistTrackSelection(engine)
-        host.rebuildEngine(playWhenReady = true)
-    }
-
     // Before any tick a restart falls back to the resume decision, the only resume point a mode
     // may rewind before.
     LaunchedEffect(engine, resumeDecided) {
@@ -437,7 +430,12 @@ fun VideoPlayerScreen(
                 unauthorized = unauthorized,
                 mediaNoun = request.media.noun,
                 actionRequester = retryRequester,
-                onRetry = retry,
+                onRetry = {
+                    // A fresh Play intent: the failed engine's terminal boundary cleared every
+                    // pending transport command.
+                    persistTrackSelection(engine)
+                    host.rebuildEngine(playWhenReady = true)
+                },
                 onClose = closeAndRelease,
             )
         } else {

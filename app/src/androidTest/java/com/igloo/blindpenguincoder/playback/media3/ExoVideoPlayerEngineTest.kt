@@ -1057,6 +1057,27 @@ class ExoVideoPlayerEngineTest {
         assertTrue("${engine.errors()}", engine.errors().isEmpty())
     }
 
+    /** A replaced file's settings come before its track details, so pictures can be taken for text. */
+    @Test
+    fun picturesChosenAsTextStayQuietUntilTheTracksAreKnown() {
+        val server = SubtitleFixtureServer()
+        val engine = streamingEngine(server, FakeHlsApi(pathPrefix = "/api"), subtitleTypeIndex = null, room = inRoom(subtitle = null))
+        waitFor("playback", timeoutMs = 15_000) { engine.latestTimeSec() > 0.0 }
+
+        onMain { engine.followRoom(inRoom(subtitle = 0, isBitmap = false, version = 1)) }
+        waitFor("playback past the first picture", timeoutMs = 15_000) { engine.latestTimeSec() >= 4.0 }
+        val opened = server.subtitleRequests(0)
+        assertTrue(opened > 0)
+        assertTrue("${engine.errors()}", engine.errors().isEmpty())
+
+        onMain { engine.followRoom(inRoom(subtitle = 0, isBitmap = true, version = 1)) }
+        waitFor("a picture", timeoutMs = 15_000) {
+            readOnMain { (engine as ExoVideoPlayerEngine).currentCues.any { it.bitmap != null } }
+        }
+        assertTrue(server.subtitleRequests(0) > opened)
+        assertTrue("${engine.errors()}", engine.errors().isEmpty())
+    }
+
     @Test
     fun aLateFailureOfTheOldSubtitlesLeavesTheNewOnesOn() {
         val server = SubtitleFixtureServer()

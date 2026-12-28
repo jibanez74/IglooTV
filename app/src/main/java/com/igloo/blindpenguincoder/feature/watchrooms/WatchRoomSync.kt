@@ -174,6 +174,15 @@ data class WatchRoomSync(
         val known = playhead
         val next = confirmed.told(playback.at(nowMs), named, chosen)
         val live = copy(connection = RoomConnection.Live, connectedUserIds = connected, pendingEchoes = emptyList())
+        // Alone in a forgotten room; the answer to [command] names the stream, not this snapshot.
+        fun asking(command: WatchRoomClientEvent, own: RoomPlayhead?) = RoomSyncStep(
+            live.copy(
+                confirmed = next.copy(stream = confirmed.stream),
+                own = own,
+                pendingEchoes = listOf(PendingEcho(command, nowMs)),
+            ),
+            send = command,
+        )
         val ownPosition = known?.positionAt(nowMs) ?: 0.0
         // An emptied room (server restart, or this TV was the last link) resets to paused at 0;
         // coming back alone, this TV puts it back where it is. With a changedAt somebody set it to
@@ -186,29 +195,14 @@ data class WatchRoomSync(
                 if (kept.paused) WatchRoomCommandType.Pause else WatchRoomCommandType.Play,
                 ownPosition,
             )
-            return RoomSyncStep(
-                live.copy(
-                    confirmed = confirmed.copy(settings = next.settings),
-                    own = kept,
-                    pendingEchoes = listOf(PendingEcho(command, nowMs)),
-                ),
-                send = command,
-            )
+            return asking(command, own = kept)
         }
         // The forgotten room's last stream outlived it and starts after this position. Asking for
         // the same position makes the server open one that holds it, named in the answer. With
         // others here the first one back can be about to put the room where it was.
         val outlived = next.stream != null && playback.changedAt == null && playback.positionSec < next.stream.startSec
         if (outlived && live.alone) {
-            val command = WatchRoomClientEvent(WatchRoomCommandType.Seek, playback.positionSec)
-            return RoomSyncStep(
-                live.copy(
-                    confirmed = next.copy(stream = confirmed.stream),
-                    own = null,
-                    pendingEchoes = listOf(PendingEcho(command, nowMs)),
-                ),
-                send = command,
-            )
+            return asking(WatchRoomClientEvent(WatchRoomCommandType.Seek, playback.positionSec), own = null)
         }
         return RoomSyncStep(live.following(next))
     }

@@ -262,9 +262,13 @@ class WatchRoomSyncTest {
 
     private class Arrival(val name: String, val playing: Boolean, val follows: Boolean, val on: (WatchRoomSync) -> WatchRoomSync)
 
+    /** A direct room names no stream. */
+    private fun settingsWith(version: Long, stream: WatchRoomStream?) =
+        settings(version).let { if (stream == null) it.copy(playbackMode = "direct") else it }
+
     /** The ways in which the settings of [version] and their [stream] reach this TV, one second after the start. */
     private fun arrivals(version: Long, stream: WatchRoomStream?): List<Arrival> {
-        val chosen = settings(version)
+        val chosen = settingsWith(version, stream)
         return listOf(
             Arrival("event", playing = true, follows = false) {
                 val event = changed(false, 3_601.5, stream, WatchRoomEventType.SettingsChanged).copy(settings = chosen)
@@ -295,7 +299,7 @@ class WatchRoomSyncTest {
             for (one in arrivals(6, stream)) for (two in arrivals(6, stream)) {
                 val order = "$own, ${one.name}, ${two.name}, to $stream"
                 val started = one.on(seek(before))
-                assertEquals(order, settings(6), started.confirmed.settings)
+                assertEquals(order, settingsWith(6, stream), started.confirmed.settings)
                 assertEquals(order, stream, started.confirmed.stream)
                 assertEquals(order, before.followGeneration + 1, started.followGeneration)
                 assertEquals(order, if (one.playing) told else before.playhead, started.confirmed.playhead)
@@ -376,6 +380,7 @@ class WatchRoomSyncTest {
         assertEquals(6L, back.sync.confirmed.settings?.version)
         assertEquals(first, back.sync.confirmed.stream)
         assertEquals(WatchRoomCommandType.Play, back.send?.type)
+        assertEquals("a repair waits for the answer", RoomPlayhead(true, 0.0, 1_000), back.sync.withoutOwn().playhead)
 
         // The read after a reconnect can be from before that command.
         assertEquals(back.sync, back.sync.withSettings(settings(6), second, 1_100))

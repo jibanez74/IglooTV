@@ -76,7 +76,7 @@ internal class OnDemandSubtitlePeriod(
         opened.prepare(
             object : MediaPeriod.Callback {
                 override fun onPrepared(mediaPeriod: MediaPeriod) {
-                    if (mediaPeriod !== stream) return
+                    if (mediaPeriod !== stream || !fits(mediaPeriod)) return
                     val streams = arrayOfNulls<SampleStream>(1)
                     val only = FixedTrackSelection(mediaPeriod.trackGroups[0], /* track= */ 0)
                     mediaPeriod.selectTracks(arrayOf(only), BooleanArray(1), streams, BooleanArray(1), positionUs)
@@ -91,6 +91,13 @@ internal class OnDemandSubtitlePeriod(
             positionUs,
         )
     }
+
+    /**
+     * Until the details of a replaced file are read, its pictures can be chosen as text; the renderer
+     * throws on cues that do not follow each other as its track said. The details choose it again.
+     */
+    private fun fits(opened: MediaPeriod): Boolean =
+        opened.trackGroups[0].getFormat(0).cueReplacementBehavior == tracks[0].getFormat(0).cueReplacementBehavior
 
     override fun prepare(callback: MediaPeriod.Callback, positionUs: Long) {
         this.callback = callback
