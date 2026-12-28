@@ -52,7 +52,12 @@ internal fun roomPlaybackSettings(
     val settings = playbackSettingsUi(
         audioStreams = audio,
         subtitles = technical.subtitles,
-        selection = selection,
+        // The file may have been replaced since the room was made.
+        selection = if (directAllowed || selection.mode != PlaybackMode.Direct) {
+            selection
+        } else {
+            selection.copy(mode = PlaybackMode.Remux)
+        },
         adjustsDirectAudio = false,
     )
     return settings.copy(modes = settings.modes.filter { it.mode != PlaybackMode.Direct || directAllowed })

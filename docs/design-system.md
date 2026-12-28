@@ -3213,9 +3213,9 @@ every entry, after the load that found nothing, and again when a Refresh comes b
 (`POST /watch-rooms/{id}/join`) and connects to the room's WebSocket at once, so the others see
 this viewer arrive and the screen can say who is there and whether it is playing. Any member may
 play, pause or seek for everyone; there is no chat, and all the owner can do that a guest cannot is
-change the playback settings, edit the invitees and close the room. The screen is a layer of its own over the details slot
-— shell → details → room → player — so a room opened from a movie's page leaves that page under
-it, and Back from the room returns there.
+change the playback settings, edit the invitees and close the room. The screen is a layer of its own
+over the details slot — shell → details → room → player — so a room opened from a movie's page
+leaves that page under it, and Back from the room returns there.
 
 **Layout.** The details pages' hero (§11.4.1): the movie's backdrop (`W1280`, from the movie's own
 page, which only lends the backdrop and the runtime — the room plays without it) behind the
@@ -3224,11 +3224,11 @@ in the Playback Settings dialog's words ("Original quality — audio adjusted ·
 surround · Subtitles off", `roomSettingsLine`, shared with §11.10.3), and where the room is now:
 "● Playing · 1:02:10" moving each second, "Paused at 0:00", "Connecting…" or "Reconnecting…".
 Under it the action row: **Watch** (Primary, play glyph), for the owner **Playback settings** and
-**Edit invitees** (Ghost) and **Close room** (Destructive), and for an invitee **Leave room** (OutlineDestructive,
-§9.1: a removal that its confirmation, not this button, carries out). Below the hero, **People in this room**: everyone, the host
-first, each with an avatar at `icons.lg`, "(you)" on this viewer, a "Host" tag and a status dot —
-`primary` and "Watching" while connected (on this screen or in the player), `muted` and "Away"
-otherwise.
+**Edit invitees** (Ghost) and **Close room** (Destructive), which wrap to a second line at the Large
+scale, and for an invitee **Leave room** (OutlineDestructive, §9.1: a removal that its confirmation,
+not this button, carries out). Below the hero, **People in this room**: everyone, the host first,
+each with an avatar at `icons.lg`, "(you)" on this viewer, a "Host" tag and a status dot — `primary`
+and "Watching" while connected (on this screen or in the player), `muted` and "Away" otherwise.
 
 **Edit invitees** opens a §9.3 list dialog over the room, the Watch Together dialog's shell
 (§11.10.3): everyone on the server as `IglooCheckRow`s with the room's invitees checked, then
@@ -3357,8 +3357,8 @@ The room's player is §11.8's, given a `PlayerRoom`. What changes:
   that harmless, and the last echo is followed anyway, so a command that crossed someone else's
   settles on the order the server ran them. The player also matches the room when it enters
   or leaves Buffering. Drift during unbroken playback is not corrected.
-- **No menus.** The owner chooses the tracks and the quality for everyone, on the room's screen, so Audio, Subtitles and
-  Quality are gone; Chapters, Up Next and the resume prompt never apply.
+- **No menus.** The owner chooses the tracks and the quality for everyone, on the room's screen, so
+  Audio, Subtitles and Quality are gone; Chapters, Up Next and the resume prompt never apply.
 - **No progress.** A shared showing is no one's own: nothing is saved to Continue Watching or
   the watched state.
 - **The presence badge** sits at the far end of the top bar: a `sizes.dot` dot in `primary`,
@@ -3382,12 +3382,12 @@ semantics under it:
 - **What the room will play.** "Create a private room for {title}. Everyone you invite gets these
   settings and can play, pause and seek for everyone.", then the room's settings line
   (`roomSettingsLine`, the Playback Settings dialog's words) — the page's **current Playback
-  Settings**, which the owner can change later for everyone (§11.10.1). Direct is kept only where the server allows a
-  direct room — an MP4, its first audio track chosen unambiguously in a codec browsers decode
-  (AAC, MP3, Opus, Vorbis, FLAC), and 8-bit 4:2:0 progressive H.264 — and becomes Remux anywhere
-  else, the web client's same turn, so the same settings make the same room on either client
-  (`WatchRoomPresets`). Pressed before the page has the file's track details, the menu item says
-  so on the page instead of opening.
+  Settings**, which the owner can change later for everyone (§11.10.1). Direct is kept only where
+  the server allows a direct room — an MP4, its first audio track chosen unambiguously in a codec
+  browsers decode (AAC, MP3, Opus, Vorbis, FLAC), and 8-bit 4:2:0 progressive H.264 — and becomes
+  Remux anywhere else, the web client's same turn, so the same settings make the same room on either
+  client (`WatchRoomPresets`). Pressed before the page has the file's track details, the menu item
+  says so on the page instead of opening.
 - **Who to invite.** "Invite people", then everyone else on the server (`GET /users`) as
   `IglooCheckRow`s — a check glyph, their avatar at `icons.lg`, their name — in the server's
   order. Each is a Checkbox node offering "Invite" or "Don't invite". Loading, a failure ("Couldn't
@@ -3571,7 +3571,7 @@ forgot to change the code.**
 
 ## Changelog
 
-**2026-12-27 — A room's owner changes its quality, audio and subtitles (§11.10.1, §11.10.2).**
+**2026-12-28 — A room's owner changes its quality, audio and subtitles (§11.10.1, §11.10.2).**
 
 - **§11.10.1** — Playback settings on the room's screen, for the owner alone, is the movie page's
   dialog with Cancel and Save for everyone. Everyone hears what changed.

@@ -57,6 +57,15 @@ class RoomSettingsTest {
     }
 
     @Test
+    fun `a direct room whose file no longer allows it opens on what a save would send`() {
+        val replaced = file("video/x-matroska")
+        val settings = roomPlaybackSettings(replaced, RoomChoices(replaced, WatchRoomSettings("direct", 0, null)).selection)
+
+        assertEquals(PlaybackMode.Remux, settings.selectedMode)
+        assertEquals("remux", settings.toRoomRequest(replaced).mode)
+    }
+
+    @Test
     fun `a change is told by what moved`() {
         assertEquals("Audio changed to Spanish · Stereo", choices().changeTo(choices(audio = 1)))
         assertEquals("Subtitles turned off", choices(subtitle = 0).changeTo(choices()))
