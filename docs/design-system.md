@@ -3547,7 +3547,7 @@ forgot to change the code.**
 
 ## Changelog
 
-**2026-12-27 — TalkBack reads the card before the pane's count (§12).**
+**2026-12-28 — TalkBack reads the card before the pane's count (§12).**
 
 - **§12** — A count that changes while a card has focus waits for focus to rest, and pages that land
   midway no longer change it.
