@@ -1,6 +1,7 @@
 package com.igloo.blindpenguincoder.data.repository
 
 import com.igloo.blindpenguincoder.core.error.ApiResult
+import com.igloo.blindpenguincoder.data.api.TracksCursor
 import io.ktor.client.request.HttpRequestData
 import io.ktor.http.HttpHeaders
 import kotlinx.coroutines.test.runTest
@@ -238,19 +239,19 @@ class MusicRepositoryTest {
                         ),
                     ),
                     total = 150,
-                    offset = 50,
                     limit = 50,
-                    hasMore = true,
+                    nextCursor = "OTAxOkhlbHAh",
                 ),
             )
         }
         http.profiles.setPending("igd_test")
 
-        val result = http.musicRepository.tracks(limit = 50, offset = 50)
+        val result = http.musicRepository.tracks(limit = 50, TracksCursor("NTpZZXN0ZXJkYXk", offset = 50))
 
         val captured = requireNotNull(request)
         assertEquals("/api/music/tracks", captured.url.encodedPath)
         assertEquals("50", captured.url.parameters["limit"])
+        assertEquals("NTpZZXN0ZXJkYXk", captured.url.parameters["after"])
         assertEquals("50", captured.url.parameters["offset"])
         assertNull(captured.url.parameters["page"])
         assertEquals("Bearer igd_test", captured.headers[HttpHeaders.Authorization])
@@ -265,7 +266,7 @@ class MusicRepositoryTest {
         assertNull(data.tracks[1].albumId.orNull())
         assertNull(data.tracks[1].albumCover.orNull())
         assertEquals(150L, data.total)
-        assertTrue(data.hasMore)
+        assertEquals("OTAxOkhlbHAh", data.nextCursor)
     }
 
     @Test
