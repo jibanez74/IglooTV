@@ -7,16 +7,22 @@ import com.igloo.blindpenguincoder.core.error.AppError
 import com.igloo.blindpenguincoder.core.network.ServerUrlProvider
 import com.igloo.blindpenguincoder.core.network.withServerAddress
 import com.igloo.blindpenguincoder.core.ui.IglooRailState
+import com.igloo.blindpenguincoder.data.model.MovieTechnicalDetailsData
+import com.igloo.blindpenguincoder.data.model.PlaybackMode
 import com.igloo.blindpenguincoder.data.model.WatchRoomClientEvent
 import com.igloo.blindpenguincoder.data.model.WatchRoomCommandType
 import com.igloo.blindpenguincoder.data.model.WatchRoomEventType
+import com.igloo.blindpenguincoder.data.model.WatchRoomSettings
 import com.igloo.blindpenguincoder.data.repository.MovieRepository
 import com.igloo.blindpenguincoder.data.repository.RoomSocket
 import com.igloo.blindpenguincoder.data.repository.WatchRoomLink
 import com.igloo.blindpenguincoder.feature.auth.toFailureNotice
+import com.igloo.blindpenguincoder.feature.movies.PlaybackSettingsUi
+import com.igloo.blindpenguincoder.feature.movies.roomPlaybackSettings
 import com.igloo.blindpenguincoder.feature.player.PlayerRoom
 import com.igloo.blindpenguincoder.feature.shared.DetailsState
 import com.igloo.blindpenguincoder.feature.shared.ReadOnlyDetailsLoader
+import com.igloo.blindpenguincoder.feature.shared.map
 import com.igloo.blindpenguincoder.playback.model.TransportCommand
 import com.igloo.blindpenguincoder.playback.model.VideoPlayRequest
 import kotlinx.coroutines.CancellationException
@@ -50,9 +56,12 @@ data class WatchRoomUiState(
     val confirmingLeave: Boolean = false,
     val leaving: Boolean = false,
     val editing: EditInviteesUi? = null,
+    val editingSettings: EditRoomSettingsUi? = null,
+    // Null until the room is read; then the newest of its page and its socket.
+    val settings: WatchRoomSettings? = null,
     val notice: String? = null,
 ) {
-    val dialogOpen: Boolean get() = confirmingClose || confirmingLeave || editing != null
+    val dialogOpen: Boolean get() = confirmingClose || confirmingLeave || editing != null || editingSettings != null
 }
 
 data class EditInviteesUi(
@@ -79,6 +88,12 @@ data class WatchRoomActions(
     val onSaveInvitees: () -> Unit,
     val onRetryInvitees: () -> Unit,
     val onDismissEdit: () -> Unit,
+    val onEditSettings: () -> Unit,
+    val onSelectRoomMode: (PlaybackMode) -> Unit,
+    val onSelectRoomAudio: (streamId: Long) -> Unit,
+    val onSelectRoomSubtitle: (streamId: Long?) -> Unit,
+    val onSaveSettings: () -> Unit,
+    val onDismissSettings: () -> Unit,
     val onForeground: () -> Unit,
     val onBackground: () -> Unit,
     val onTransport: (command: TransportCommand, positionSec: Double) -> Unit,
@@ -103,20 +118,21 @@ class WatchRoomViewModel(
         openId = PageState::id,
         details = PageState::details,
         withDetails = { state, details -> state.copy(details = details) },
-        fetch = ::fetchPage,
+        fetch = ::fetchSource,
         toUi = { it },
     )
     private val room = MutableStateFlow(WatchRoomUiState(sync = WatchRoomSync(selfId)))
 
     val uiState: StateFlow<WatchRoomUiState> = combine(room, loader.uiState) { room, page ->
-        room.copy(openRoomId = page.id, details = page.details)
+        room.copy(openRoomId = page.id, details = page.details.map { it.toPageUi(room.settings) })
     }.stateIn(viewModelScope, SharingStarted.Eagerly, room.value)
 
     init {
         viewModelScope.launch {
             loader.uiState.collect { state ->
                 val loaded = (state.details as? DetailsState.Loaded)?.value ?: return@collect
-                followMembers(loaded.ownerId, loaded.members.map { it.id }.toSet())
+                followMembers(loaded.room.owner.id, loaded.room.members.map { it.id }.toSet())
+                followSettings(loaded.room.settings)
             }
         }
     }
@@ -128,6 +144,7 @@ class WatchRoomViewModel(
     private var connectJob: Job? = null
     private var inviteesJob: Job? = null
     private var savingInvitees = false
+    private var savingSettings = false
     // After a drop or a return from the background, the next snapshot is a reconnect: re-read.
     private var roomSeen = false
     private var socket: RoomSocket? = null
@@ -138,7 +155,9 @@ class WatchRoomViewModel(
 
     private val openId: Long? get() = loader.uiState.value.id
 
-    private val page: WatchRoomPageUi? get() = (loader.uiState.value.details as? DetailsState.Loaded)?.value
+    private val source: WatchRoomSource? get() = (loader.uiState.value.details as? DetailsState.Loaded)?.value
+
+    private val page: WatchRoomPageUi? get() = source?.toPageUi(room.value.settings)
 
     fun open(roomId: Long) {
         leave()
@@ -318,6 +337,87 @@ class WatchRoomViewModel(
         }
     }
 
+    fun editSettings() {
+        val source = source ?: return
+        val settings = room.value.settings ?: return
+        // A save still out answers first.
+        if (!source.room.isOwner || room.value.editingSettings != null || savingSettings) return
+        val current = roomPlaybackSettings(source.technical, RoomChoices(source.technical, settings).selection)
+        room.update { it.copy(editingSettings = EditRoomSettingsUi(current), notice = null) }
+    }
+
+    fun selectMode(mode: PlaybackMode) = editSelection { withRoomMode(it, mode) }
+
+    fun selectAudio(streamId: Long) = editSelection { withRoomAudio(it, streamId) }
+
+    fun selectSubtitle(streamId: Long?) = editSelection { withRoomSubtitle(it, streamId) }
+
+    private fun editSelection(change: PlaybackSettingsUi.(MovieTechnicalDetailsData) -> PlaybackSettingsUi) {
+        val technical = source?.technical ?: return
+        room.update { state ->
+            val editing = state.editingSettings?.takeUnless { it.saving } ?: return@update state
+            state.copy(editingSettings = editing.copy(settings = editing.settings.change(technical)))
+        }
+    }
+
+    // §9.3
+    fun dismissSettings() {
+        room.update { it.copy(editingSettings = null) }
+    }
+
+    // §9.3: a failure closes the dialog and says why on the page.
+    fun saveSettings() {
+        val source = source ?: return
+        val id = source.room.id
+        val editing = room.value.editingSettings ?: return
+        if (editing.saving) return
+        room.update { it.copy(editingSettings = editing.copy(saving = true)) }
+        savingSettings = true
+        viewModelScope.launch {
+            val result = link.updateSettings(id, editing.settings.toRoomRequest(source.technical))
+            // A server without the route answers as for a room that is gone, so ask for the room.
+            val missing = (result as? ApiResult.Failure)?.error?.isRouteOrRoomMissing() == true
+            val roomRead = if (missing) link.watchRoom(id) else null
+            savingSettings = false
+            if (openId != id) return@launch
+            when {
+                result is ApiResult.Success -> {
+                    room.update { it.copy(editingSettings = null) }
+                    loader.refresh()
+                }
+                roomRead is ApiResult.Failure && roomRead.error.isRoomGone() -> roomGone(id, closedNotice())
+                else -> room.update {
+                    it.copy(
+                        editingSettings = null,
+                        notice = if (roomRead is ApiResult.Success) {
+                            ROOM_SETTINGS_UNSUPPORTED_NOTICE
+                        } else {
+                            (result as ApiResult.Failure).error.toFailureNotice("change the room's settings")
+                        },
+                    )
+                }
+            }
+        }
+    }
+
+    // From the socket at once, and from every read of the room for a change made while it was down.
+    private fun followSettings(next: WatchRoomSettings) {
+        val technical = source?.technical ?: return
+        room.update { state ->
+            val known = state.settings
+            when (known) {
+                next -> state
+                null -> state.copy(settings = next)
+                else -> state.copy(
+                    settings = next,
+                    sync = state.sync.onSettingsChanged(
+                        RoomChoices(technical, known).changeTo(RoomChoices(technical, next)),
+                    ),
+                )
+            }
+        }
+    }
+
     // The PUT replaces the whole list, so follow other devices' member changes or a save would undo
     // them. The owner's own choices in the dialog are kept.
     private fun followMembers(ownerId: Long, memberIds: Set<Long>) {
@@ -383,6 +483,11 @@ class WatchRoomViewModel(
                                         if (ownerId != null && members != null) {
                                             followMembers(ownerId, members.map { it.id }.toSet())
                                         }
+                                        loader.refresh()
+                                    }
+                                    WatchRoomEventType.SettingsChanged -> {
+                                        event.settings?.let(::followSettings)
+                                        // Supersedes a read begun before the change.
                                         loader.refresh()
                                     }
                                     WatchRoomEventType.RoomSnapshot -> {
@@ -481,7 +586,7 @@ class WatchRoomViewModel(
     private fun removedNotice(): String = page?.title
         ?.let { "You're no longer in the watch room for $it." } ?: "You're no longer in this watch room."
 
-    private suspend fun fetchPage(id: Long): ApiResult<WatchRoomPageUi> = coroutineScope {
+    private suspend fun fetchSource(id: Long): ApiResult<WatchRoomSource> = coroutineScope {
         when (val detail = link.watchRoom(id)) {
             is ApiResult.Failure -> detail
             is ApiResult.Success -> {
@@ -494,7 +599,7 @@ class WatchRoomViewModel(
                 when (val tech = technical.await().withServerAddress(serverUrl)) {
                     is ApiResult.Failure -> tech
                     is ApiResult.Success -> ApiResult.Success(
-                        toWatchRoomPageUi(room, movieValue, tech.value.first, tech.value.second),
+                        WatchRoomSource(room, movieValue, tech.value.first, tech.value.second),
                     )
                 }
             }
@@ -503,7 +608,7 @@ class WatchRoomViewModel(
 
     private data class PageState(
         val id: Long?,
-        val details: DetailsState<WatchRoomPageUi> = DetailsState.Loading,
+        val details: DetailsState<WatchRoomSource> = DetailsState.Loading,
     )
 }
 
@@ -521,6 +626,12 @@ fun WatchRoomViewModel.actions() = WatchRoomActions(
     onSaveInvitees = ::saveInvitees,
     onRetryInvitees = ::retryInvitees,
     onDismissEdit = ::dismissEdit,
+    onEditSettings = ::editSettings,
+    onSelectRoomMode = ::selectMode,
+    onSelectRoomAudio = ::selectAudio,
+    onSelectRoomSubtitle = ::selectSubtitle,
+    onSaveSettings = ::saveSettings,
+    onDismissSettings = ::dismissSettings,
     onForeground = ::onForeground,
     onBackground = ::onBackground,
     onTransport = ::onTransport,
@@ -532,6 +643,11 @@ fun WatchRoomViewModel.actions() = WatchRoomActions(
 private fun AppError.isRoomGone() = this is AppError.Api && (status == 403 || status == 404)
 
 private fun AppError.isNotFound() = this is AppError.Api && status == 404
+
+private fun AppError.isRouteOrRoomMissing() = this is AppError.Api && (status == 404 || status == 405)
+
+internal const val ROOM_SETTINGS_UNSUPPORTED_NOTICE =
+    "This Igloo server can't change a room's settings yet. Update the server, or close the room and create a new one."
 
 internal const val ROOM_UNAVAILABLE_NOTICE = "This room no longer exists or you were not invited."
 

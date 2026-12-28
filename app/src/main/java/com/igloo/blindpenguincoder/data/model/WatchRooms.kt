@@ -61,6 +61,22 @@ data class UpdateWatchRoomMembersRequest(
     @SerialName("invited_user_ids") val invitedUserIds: List<Long>,
 )
 
+/** The server replaces all three, so an omitted (null) [subtitleTrack] turns subtitles off. */
+@Serializable
+data class UpdateWatchRoomSettingsRequest(
+    val mode: String,
+    @SerialName("audio_track") val audioTrack: Long,
+    @SerialName("subtitle_track") val subtitleTrack: Long?,
+)
+
+/** What the room fixes for everyone, with [WatchRoomDetail]'s meanings. */
+@Serializable
+data class WatchRoomSettings(
+    @SerialName("playback_mode") val playbackMode: String,
+    @SerialName("audio_track") val audioTrack: Long,
+    @SerialName("subtitle_track") val subtitleTrack: Long?,
+)
+
 @Serializable
 data class CreateWatchRoomData(
     @SerialName("room_id") val roomId: Long,
@@ -87,6 +103,7 @@ data class WatchRoomServerEvent(
     val member: UserSummary? = null,
     val members: List<UserSummary>? = null,
     @SerialName("connected_user_ids") val connectedUserIds: List<Long>? = null,
+    val settings: WatchRoomSettings? = null,
 )
 
 @Serializable
@@ -101,6 +118,8 @@ enum class WatchRoomEventType {
     @SerialName("member_left") MemberLeft,
 
     @SerialName("members_changed") MembersChanged,
+
+    @SerialName("settings_changed") SettingsChanged,
 
     /** The socket closes next. */
     @SerialName("room_deleted") RoomDeleted,

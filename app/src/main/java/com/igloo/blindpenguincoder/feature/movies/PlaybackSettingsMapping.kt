@@ -60,6 +60,8 @@ internal fun playbackSettingsUi(
     videoCodec: String? = null,
     canPlayVideoMime: (mimeType: String) -> Boolean = { true },
     canPlayAudioMime: (mimeType: String, channels: Int?) -> Boolean = { _, _ -> true },
+    /** A watch room's Direct is never adjusted: every member gets the same file. */
+    adjustsDirectAudio: Boolean = true,
 ): PlaybackSettingsUi {
     val modes = PlaybackMode.entries
         .map { PlaybackModeOptionUi(it, playbackModeLabel(it)) }
@@ -109,7 +111,7 @@ internal fun playbackSettingsUi(
     // The engine's Remux substitution predicate, announced so the switch never surprises.
     val conversionNote = effectiveAudio
         ?.takeIf {
-            selection.mode == PlaybackMode.Direct &&
+            adjustsDirectAudio && selection.mode == PlaybackMode.Direct &&
                 isUnreliableHlsAudio(it.codec, it.channels.toInt())
         }
         ?.let {

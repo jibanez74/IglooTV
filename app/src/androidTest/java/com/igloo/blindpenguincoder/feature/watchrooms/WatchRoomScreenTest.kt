@@ -13,17 +13,21 @@ import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.test.requestFocus
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.igloo.blindpenguincoder.AnimationScaleRule
 import com.igloo.blindpenguincoder.TestIglooApp
 import com.igloo.blindpenguincoder.closedWatchRoomState
 import com.igloo.blindpenguincoder.core.ui.IglooRailState
 import com.igloo.blindpenguincoder.core.navigation.IglooDestination
+import com.igloo.blindpenguincoder.data.model.PlaybackMode
+import com.igloo.blindpenguincoder.feature.movies.PlaybackSelection
 import com.igloo.blindpenguincoder.focusAndPress
 import com.igloo.blindpenguincoder.inertWatchRoomActions
 import com.igloo.blindpenguincoder.openDestination
@@ -31,6 +35,7 @@ import com.igloo.blindpenguincoder.playback.model.RoomPlayhead
 import com.igloo.blindpenguincoder.playback.model.VideoPlayRequest
 import com.igloo.blindpenguincoder.pressBack
 import com.igloo.blindpenguincoder.setIglooContent
+import com.igloo.blindpenguincoder.testPlaybackSettings
 import com.igloo.blindpenguincoder.testWatchRoomPage
 import com.igloo.blindpenguincoder.testWatchRoomState
 import com.igloo.blindpenguincoder.tvTestConfig
@@ -61,6 +66,8 @@ class WatchRoomScreenTest {
     private var editDismissals = 0
     private val toggled = mutableListOf<Long>()
     private var saves = 0
+    private val selectedModes = mutableListOf<PlaybackMode>()
+    private var settingsSaves = 0
     private val roomPlayRequests = MutableSharedFlow<VideoPlayRequest>(extraBufferCapacity = 1)
 
     private fun setContent(opened: WatchRoomUiState = testWatchRoomState()) {
@@ -108,6 +115,16 @@ class WatchRoomScreenTest {
                         )
                     },
                     onSaveInvitees = { saves += 1 },
+                    onEditSettings = {
+                        room = room.copy(
+                            editingSettings = EditRoomSettingsUi(
+                                testPlaybackSettings(PlaybackSelection(mode = PlaybackMode.Remux)),
+                            ),
+                        )
+                    },
+                    onSelectRoomMode = { selectedModes += it },
+                    onSaveSettings = { settingsSaves += 1 },
+                    onDismissSettings = { room = room.copy(editingSettings = null) },
                     onDismissEdit = {
                         editDismissals += 1
                         room = room.copy(editing = null)
@@ -143,7 +160,7 @@ class WatchRoomScreenTest {
     }
 
     @Test
-    fun theOwnerHasEditInviteesAndClose() {
+    fun theOwnerHasSettingsEditInviteesAndClose() {
         openRoom()
 
         composeRule.onNodeWithTag("watch_room_edit").assertHasClickAction()
@@ -151,6 +168,8 @@ class WatchRoomScreenTest {
         composeRule.onNodeWithTag("watch_room_close").assertHasClickAction()
         composeRule.onNodeWithTag("watch_room_leave").assertDoesNotExist()
         composeRule.onNodeWithTag("watch_room_watch").performKeyInput { pressKey(Key.DirectionRight) }
+        composeRule.onNodeWithTag("watch_room_settings").assertIsFocused()
+        composeRule.onNodeWithTag("watch_room_settings").performKeyInput { pressKey(Key.DirectionRight) }
         composeRule.onNodeWithTag("watch_room_edit").assertIsFocused()
         composeRule.onNodeWithTag("watch_room_edit").performKeyInput { pressKey(Key.DirectionRight) }
         composeRule.onNodeWithTag("watch_room_close").assertIsFocused()
@@ -160,6 +179,7 @@ class WatchRoomScreenTest {
     fun aGuestHasWatchAndLeave() {
         openRoom(testWatchRoomState(page = testWatchRoomPage(isOwner = false)))
 
+        composeRule.onNodeWithTag("watch_room_settings").assertDoesNotExist()
         composeRule.onNodeWithTag("watch_room_edit").assertDoesNotExist()
         composeRule.onNodeWithTag("watch_room_close").assertDoesNotExist()
         composeRule.onNodeWithTag("watch_room_watch").performKeyInput { pressKey(Key.DirectionRight) }
@@ -205,6 +225,27 @@ class WatchRoomScreenTest {
         assertEquals(0, leaves)
         composeRule.onNodeWithTag("edit_invitees_dialog").assertDoesNotExist()
         composeRule.onNodeWithTag("watch_room_edit").assertIsFocused()
+    }
+
+    @Test
+    fun theSettingsDialogKeepsItsChoicesUntilSaveAndBackReturnsToItsButton() {
+        openRoom()
+
+        composeRule.focusAndPress("watch_room_settings")
+        composeRule.onNodeWithTag("playback_mode_remux").assertIsFocused().assertIsSelected()
+        composeRule.focusAndPress("playback_mode_1080p_8mbps")
+        assertEquals(listOf(PlaybackMode.P1080Mbps8), selectedModes)
+        assertEquals("a choice is not a save", 0, settingsSaves)
+
+        composeRule.onNodeWithTag("subtitle_402").requestFocus().performKeyInput { pressKey(Key.DirectionDown) }
+        composeRule.onNodeWithTag("room_settings_cancel").assertIsFocused().performKeyInput { pressKey(Key.DirectionRight) }
+        composeRule.onNodeWithTag("room_settings_save").assertIsFocused().performKeyInput { pressKey(Key.DirectionCenter) }
+        assertEquals(1, settingsSaves)
+
+        composeRule.pressBack()
+        composeRule.onNodeWithTag("playback_settings_dialog").assertDoesNotExist()
+        composeRule.onNodeWithTag("watch_room_settings").assertIsFocused()
+        assertEquals("Back answers the dialog, not the room", 0, leaves)
     }
 
     @Test

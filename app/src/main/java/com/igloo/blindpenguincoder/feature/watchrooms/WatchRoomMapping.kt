@@ -13,10 +13,9 @@ import com.igloo.blindpenguincoder.data.model.PlaybackMode
 import com.igloo.blindpenguincoder.data.model.UserSummary
 import com.igloo.blindpenguincoder.data.model.WatchRoomDetail
 import com.igloo.blindpenguincoder.data.model.WatchRoomListItem
-import com.igloo.blindpenguincoder.data.model.playbackModeOf
+import com.igloo.blindpenguincoder.data.model.WatchRoomSettings
 import com.igloo.blindpenguincoder.data.repository.WatchRoomLink
 import com.igloo.blindpenguincoder.feature.auth.toLibraryDisplayMessage
-import com.igloo.blindpenguincoder.feature.movies.audioTrackLabel
 import com.igloo.blindpenguincoder.feature.movies.primaryVideoStream
 import com.igloo.blindpenguincoder.feature.movies.roomSettingsLine
 import com.igloo.blindpenguincoder.feature.movies.subtitleTrackLabel
@@ -86,6 +85,17 @@ data class WatchRoomPageUi(
     val playRequest: VideoPlayRequest,
 )
 
+/** A room's page before its wording: the settings can change while the rest stands. */
+internal data class WatchRoomSource(
+    val room: WatchRoomDetail,
+    val movie: Movie?,
+    val technical: MovieTechnicalDetailsData,
+    val server: ServerAddress,
+) {
+    fun toPageUi(settings: WatchRoomSettings?): WatchRoomPageUi =
+        toWatchRoomPageUi(settings?.let(room::withSettings) ?: room, movie, technical, server)
+}
+
 internal fun toWatchRoomPageUi(
     room: WatchRoomDetail,
     movie: Movie?,
@@ -93,11 +103,7 @@ internal fun toWatchRoomPageUi(
     server: ServerAddress,
 ): WatchRoomPageUi {
     val posterUrl = tmdbImageUrl(server.apiBaseUrl, TmdbImageSize.W500, room.moviePoster)
-    // Positions in stream_index order: that is what the room's ordinals count (§11.10.1).
-    val audio = technical.audioStreams.sortedBy { it.streamIndex }
-    val subtitles = technical.subtitles.sortedBy { it.streamIndex }
-    val subtitleIndex = room.subtitleTrack?.toInt()?.takeIf { it in subtitles.indices }
-    val mode = playbackModeOf(room.playbackMode)
+    val choices = RoomChoices(technical, room.settings)
     return WatchRoomPageUi(
         id = room.id,
         title = room.movieTitle,
@@ -106,11 +112,7 @@ internal fun toWatchRoomPageUi(
         ownerId = room.owner.id,
         isOwner = room.isOwner,
         hostLine = hostLine(room.owner, room.isOwner),
-        settingsLine = roomSettingsLine(
-            mode = mode,
-            audio = audio.getOrNull(room.audioTrack.toInt())?.let { audioTrackLabel(it, room.audioTrack.toInt()) },
-            subtitle = subtitleIndex?.let { subtitleTrackLabel(subtitles[it], it) },
-        ),
+        settingsLine = roomSettingsLine(choices.mode, choices.audioLabel, choices.subtitleLabel),
         members = (listOf(room.owner) + room.members.filter { it.id != room.owner.id })
             .map { it.toRoomMemberUi(server) },
         playRequest = VideoPlayRequest(
@@ -119,14 +121,17 @@ internal fun toWatchRoomPageUi(
             posterUrl = posterUrl,
             mimeType = technical.movie.mimeType,
             // An unknown future mode still plays: the room's stream is HLS unless it is direct.
-            mode = mode ?: PlaybackMode.Remux,
+            mode = choices.mode ?: PlaybackMode.Remux,
             videoCodec = primaryVideoStream(technical.videoStreams)?.codec,
             // The room's audio is baked into its stream, so the player must not judge a track for
             // Remux.
             audioTypeIndex = null,
-            subtitleTypeIndex = subtitleIndex,
-            subtitleTracks = subtitles.mapIndexed { index, subtitle ->
-                PlayableSubtitleTrack(label = subtitleTrackLabel(subtitle, index))
+            subtitleTypeIndex = choices.subtitleIndex,
+            subtitleTracks = choices.subtitles.mapIndexed { index, subtitle ->
+                PlayableSubtitleTrack(
+                    label = subtitleTrackLabel(subtitle, index),
+                    isBitmap = subtitle.codec in BITMAP_SUBTITLE_CODECS,
+                )
             },
             resumeAtSec = null,
             durationSec = movie?.duration?.orNull(),
@@ -135,6 +140,9 @@ internal fun toWatchRoomPageUi(
         ),
     )
 }
+
+/** `subtitles.go`: the codecs the server cannot turn into text. */
+private val BITMAP_SUBTITLE_CODECS = setOf("hdmv_pgs_subtitle", "dvd_subtitle", "dvb_subtitle", "xsub")
 
 private fun hostLine(owner: UserSummary, isOwner: Boolean): String =
     if (isOwner) "Hosted by ${owner.name} (you)" else "Hosted by ${owner.name}"

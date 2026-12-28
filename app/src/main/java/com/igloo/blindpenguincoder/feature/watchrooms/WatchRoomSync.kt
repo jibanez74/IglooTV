@@ -47,6 +47,7 @@ data class WatchRoomSync(
         WatchRoomEventType.MemberLeft -> RoomSyncStep(
             onPresence(event, "left the room"),
         )
+        WatchRoomEventType.SettingsChanged -> RoomSyncStep(this)
         // A pong answers a ping the TV never sends.
         WatchRoomEventType.RoomDeleted,
         WatchRoomEventType.RoomAccessRevoked,
@@ -76,6 +77,8 @@ data class WatchRoomSync(
         playhead = playhead?.copy(positionSec = positionSec, atMs = nowMs),
         notice = null,
     )
+
+    fun onSettingsChanged(announcement: String): WatchRoomSync = withNotice(announcement)
 
     fun onDisconnected(): WatchRoomSync = copy(
         connection = if (playhead == null) RoomConnection.Connecting else RoomConnection.Reconnecting,

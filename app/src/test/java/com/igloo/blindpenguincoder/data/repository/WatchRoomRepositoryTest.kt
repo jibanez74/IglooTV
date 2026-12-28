@@ -3,12 +3,14 @@ package com.igloo.blindpenguincoder.data.repository
 import com.igloo.blindpenguincoder.core.error.ApiResult
 import com.igloo.blindpenguincoder.core.error.AppError
 import com.igloo.blindpenguincoder.data.model.CreateWatchRoomRequest
+import com.igloo.blindpenguincoder.data.model.UpdateWatchRoomSettingsRequest
 import com.igloo.blindpenguincoder.data.model.UserSummary
 import com.igloo.blindpenguincoder.data.model.WatchRoomClientEvent
 import com.igloo.blindpenguincoder.data.model.WatchRoomCommandType
 import com.igloo.blindpenguincoder.data.model.WatchRoomEventType
 import com.igloo.blindpenguincoder.data.model.WatchRoomPlaybackState
 import com.igloo.blindpenguincoder.data.model.WatchRoomServerEvent
+import com.igloo.blindpenguincoder.data.model.WatchRoomSettings
 import com.igloo.blindpenguincoder.playback.hls.HlsManifestResult
 import com.igloo.blindpenguincoder.playback.hls.HlsSessionSpec
 import com.igloo.blindpenguincoder.playback.model.PlaybackMediaRef
@@ -178,6 +180,42 @@ class WatchRoomRepositoryTest {
             requests.map { it.method to it.url.encodedPath },
         )
         assertEquals("""{"invited_user_ids":[3,2]}""", bodies.first())
+    }
+
+    @Test
+    fun `update settings puts all three, off being an absent subtitle`() = runTest {
+        var request: HttpRequestData? = null
+        var body = ""
+        val http = TestHttp {
+            request = it
+            body = String(it.body.toByteArray())
+            jsonResponse(watchRoomDetailJson())
+        }
+
+        val result = http.watchRoomRepository.updateSettings(
+            7,
+            UpdateWatchRoomSettingsRequest(mode = "1080p_8mbps", audioTrack = 1, subtitleTrack = null),
+        )
+
+        assertEquals(ApiResult.Success(Unit), result)
+        assertEquals(HttpMethod.Put to "/api/watch-rooms/7/settings", request!!.method to request!!.url.encodedPath)
+        assertEquals("""{"mode":"1080p_8mbps","audio_track":1}""", body)
+    }
+
+    @Test
+    fun `a settings change decodes its settings`() {
+        assertEquals(
+            WatchRoomServerEvent(
+                type = WatchRoomEventType.SettingsChanged,
+                playback = WatchRoomPlaybackState(paused = false, positionSec = 3600.2),
+                settings = WatchRoomSettings(playbackMode = "remux", audioTrack = 1, subtitleTrack = null),
+            ),
+            decodeRoomEvent(
+                """{"type":"settings_changed","room_id":7,""" +
+                    """"settings":{"playback_mode":"remux","audio_track":1,"subtitle_track":null},""" +
+                    """"playback":{"paused":false,"position_sec":3600.2,"updated_at":"2026-12-27T12:00:00Z"}}""",
+            ),
+        )
     }
 
     @Test

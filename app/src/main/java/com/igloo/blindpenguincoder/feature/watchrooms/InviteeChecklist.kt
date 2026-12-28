@@ -62,7 +62,6 @@ internal fun InviteeRows(
     }
 }
 
-// Cancel takes its own width: the action's label is the longer one and must not truncate.
 @Composable
 internal fun InviteeButtons(
     entry: FocusRequester,
@@ -76,8 +75,34 @@ internal fun InviteeButtons(
     actionState: String?,
     actionTag: String,
 ) {
-    val actionRequester = remember { FocusRequester() }
     val failed = people is IglooRailState.Error
+    DialogButtons(
+        entry = entry,
+        up = up,
+        onCancel = onCancel,
+        cancelTag = cancelTag,
+        actionText = if (failed) "Retry" else actionText,
+        actionLabel = if (failed) "Retry loading people" else actionText,
+        onAction = if (failed) onRetry else onAction,
+        actionState = actionState.takeUnless { failed },
+        actionTag = actionTag,
+    )
+}
+
+// Cancel takes its own width: the action's label is the longer one and must not truncate.
+@Composable
+internal fun DialogButtons(
+    entry: FocusRequester,
+    up: FocusRequester?,
+    onCancel: () -> Unit,
+    cancelTag: String,
+    actionText: String,
+    onAction: (() -> Unit)?,
+    actionTag: String,
+    actionLabel: String = actionText,
+    actionState: String? = null,
+) {
+    val actionRequester = remember { FocusRequester() }
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(IglooTheme.spacing.md),
@@ -97,10 +122,10 @@ internal fun InviteeButtons(
                 .testTag(cancelTag),
         )
         IglooButton(
-            text = if (failed) "Retry" else actionText,
-            semanticLabel = if (failed) "Retry loading people" else actionText,
-            onClick = if (failed) onRetry else onAction,
-            stateDescription = actionState.takeUnless { failed },
+            text = actionText,
+            semanticLabel = actionLabel,
+            onClick = onAction,
+            stateDescription = actionState,
             modifier = Modifier
                 .weight(1f)
                 .focusRequester(actionRequester)

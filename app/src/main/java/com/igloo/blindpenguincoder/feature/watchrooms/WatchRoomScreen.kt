@@ -69,11 +69,13 @@ fun WatchRoomScreen(
     val closeRequester = remember { FocusRequester() }
     val leaveRequester = remember { FocusRequester() }
     val editRequester = remember { FocusRequester() }
+    val settingsRequester = remember { FocusRequester() }
     val page = (state.details as? DetailsState.Loaded)?.value
     // An effect, not the dismiss callback, because the view model ends some dialogs itself (§9.3).
     OnClosed(state.confirmingClose) { closeRequester.requestFocusSafely() }
     OnClosed(state.confirmingLeave) { leaveRequester.requestFocusSafely() }
     OnClosed(state.editing != null) { editRequester.requestFocusSafely() }
+    OnClosed(state.editingSettings != null) { settingsRequester.requestFocusSafely() }
 
     LifecycleStartEffect(actions) {
         actions.onForeground()
@@ -136,6 +138,10 @@ fun WatchRoomScreen(
             if (editing != null && page != null) {
                 EditInviteesDialog(title = page.title, editing = editing, actions = actions)
             }
+            val editingSettings = state.editingSettings
+            if (editingSettings != null && page != null) {
+                RoomSettingsDialog(title = page.title, editing = editingSettings, actions = actions)
+            }
         },
     ) { loaded, entryRequester ->
         RoomContent(
@@ -146,6 +152,7 @@ fun WatchRoomScreen(
             closeRequester = closeRequester,
             leaveRequester = leaveRequester,
             editRequester = editRequester,
+            settingsRequester = settingsRequester,
             watchReturnRequester = watchReturnRequester,
             spokenAccessibilityEnabled = spokenAccessibilityEnabled,
         )
@@ -161,6 +168,7 @@ private fun RoomContent(
     closeRequester: FocusRequester,
     leaveRequester: FocusRequester,
     editRequester: FocusRequester,
+    settingsRequester: FocusRequester,
     watchReturnRequester: FocusRequester,
     spokenAccessibilityEnabled: Boolean,
 ) {
@@ -216,6 +224,7 @@ private fun RoomContent(
                         closeRequester = closeRequester,
                         leaveRequester = leaveRequester,
                         editRequester = editRequester,
+                        settingsRequester = settingsRequester,
                         watchReturnRequester = watchReturnRequester,
                         upRequester = if (stops) infoRequester else Cancel,
                         downRequester = peopleRequester,
@@ -252,6 +261,7 @@ private fun RoomActionRow(
     closeRequester: FocusRequester,
     leaveRequester: FocusRequester,
     editRequester: FocusRequester,
+    settingsRequester: FocusRequester,
     watchReturnRequester: FocusRequester,
     upRequester: FocusRequester,
     downRequester: FocusRequester,
@@ -260,6 +270,7 @@ private fun RoomActionRow(
     val buttons = buildList {
         add(watchRequester)
         if (page.isOwner) {
+            add(settingsRequester)
             add(editRequester)
             add(closeRequester)
         } else {
@@ -294,6 +305,15 @@ private fun RoomActionRow(
                 .inRow(watchRequester),
         )
         if (page.isOwner) {
+            IglooButton(
+                text = "Playback settings",
+                onClick = actions.onEditSettings,
+                variant = IglooButtonVariant.Ghost,
+                overMedia = overMedia,
+                modifier = Modifier
+                    .testTag("watch_room_settings")
+                    .inRow(settingsRequester),
+            )
             IglooButton(
                 text = "Edit invitees",
                 onClick = actions.onEditInvitees,
