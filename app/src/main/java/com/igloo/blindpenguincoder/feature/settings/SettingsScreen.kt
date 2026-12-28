@@ -23,10 +23,11 @@ import com.igloo.blindpenguincoder.core.ui.rememberRefocusAfterSwap
 import com.igloo.blindpenguincoder.core.ui.requestFocusSafely
 import com.igloo.blindpenguincoder.feature.shared.PaneTitleHeader
 
-internal const val HEVC_COPY_LABEL = "Original 4K and HDR picture (HEVC)"
+internal const val HEVC_COPY_LABEL = "Keep the original HEVC picture"
 internal const val HEVC_COPY_DESCRIPTION =
-    "When only a video's sound needs converting, your server can keep the original picture. Turn " +
-        "this off if those videos stutter or look washed out. Applies to the next video you play."
+    "HEVC is the format of most 4K and HDR video. When only a video's sound needs converting, your " +
+        "server can keep the original picture. Turn this off if those videos stutter or look " +
+        "washed out. Applies to the next video you play."
 internal const val HEVC_COPY_UNAVAILABLE =
     "Not available here. It needs a device and a TV that can play 4K HDR10 video. When a video's " +
         "sound needs converting, your server converts an HEVC picture too."

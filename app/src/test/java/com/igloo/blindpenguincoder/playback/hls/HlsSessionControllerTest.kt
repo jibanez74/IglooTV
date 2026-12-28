@@ -1,5 +1,7 @@
 package com.igloo.blindpenguincoder.playback.hls
 
+import com.igloo.blindpenguincoder.core.storage.InMemoryPreferencesDataStore
+import com.igloo.blindpenguincoder.core.storage.PlaybackPreferencesStore
 import com.igloo.blindpenguincoder.playback.model.HLS_AUDIO_CONVERSION_UNAVAILABLE_MESSAGE
 import com.igloo.blindpenguincoder.playback.model.HLS_VIDEO_CODEC_HEVC
 import com.igloo.blindpenguincoder.playback.model.HlsAudioProfile
@@ -321,6 +323,30 @@ class HlsSessionControllerTest {
         codecs.complete(null)
         start.join()
         assertNull(api.fetchedSpecs.single().videoCodecs)
+    }
+
+    @Test
+    fun `a changed HEVC setting reaches the next start`() = runTest {
+        val api = FakeHlsApi()
+        val preferences = PlaybackPreferencesStore(InMemoryPreferencesDataStore())
+        val controller = HlsSessionController(
+            movie,
+            api,
+            backgroundScope,
+            backgroundScope,
+            videoCodecs = { preferences.hlsVideoCodecs(HLS_VIDEO_CODEC_HEVC) },
+        )
+
+        controller.start("remux", 0, null, 0)
+        preferences.saveHevcCopyEnabled(false)
+        controller.start("remux", 0, null, 0)
+        preferences.saveHevcCopyEnabled(true)
+        controller.start("remux", 0, null, 0)
+
+        assertEquals(
+            listOf(HLS_VIDEO_CODEC_HEVC, null, HLS_VIDEO_CODEC_HEVC),
+            api.fetchedSpecs.map { it.videoCodecs },
+        )
     }
 
     @Test

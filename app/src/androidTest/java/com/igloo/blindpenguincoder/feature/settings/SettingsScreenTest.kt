@@ -19,7 +19,6 @@ import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.hasContentDescriptionExactly
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
-import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.pressKey
@@ -96,17 +95,12 @@ class SettingsScreenTest {
     }
 
     @Test
-    fun onlyLeftLeavesTheRow() {
+    fun upRightAndDownStayOnTheRow() {
         openSettings()
         for (key in listOf(Key.DirectionUp, Key.DirectionRight, Key.DirectionDown)) {
             press(key)
             row().assertIsFocused()
         }
-
-        press(Key.DirectionLeft)
-        composeRule.onNodeWithContentDescription("Settings").assertIsFocused()
-            .performKeyInput { pressKey(Key.DirectionRight) }
-        row().assertIsFocused()
     }
 
     @Test

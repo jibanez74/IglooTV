@@ -2862,16 +2862,16 @@ The pane is `PaneTitleHeader` (`PaneHeader` without the count), a `SectionHeadin
 `IglooSwitchRow`s (§9.1) in a column of at most 560dp. The row is the pane's entry anchor: left to
 the spine, every other edge pinned.
 
-**Original 4K and HDR picture (HEVC).** Whether a remuxed stream may carry the source's HEVC video
+**Keep the original HEVC picture.** Whether a remuxed stream may carry the source's HEVC video
 untouched, or the server converts it to H.264 without HDR.
 
 - **The device check is the default and the gate.** The app declares HEVC only with a hardware
   Main 10 decoder at 4K and a display reporting HDR10. The switch can withdraw that declaration,
-  never add one. Direct play and the converted qualities are not affected.
+  never add one. Direct play, the converted qualities and watch rooms are not affected.
 - **Where the check fails the row stays**, off and dimmed, with the reason in place of the
   description and disabled to TalkBack. Left out, it would leave the page empty and the viewer
-  without an answer. The check runs again when the app returns to the foreground and when the display
-  changes; the stored choice survives a screen that fails it.
+  without an answer. The check runs again when the app returns to the foreground and when the
+  display changes; the stored choice survives a screen that fails it.
 - **It is this TV's setting, not a profile's** (`PlaybackPreferencesStore`, the `igloo_settings`
   store), since it describes the hardware. Each HLS session start waits for the stored value, so a
   change holds from the next video and a player restored at launch cannot run ahead of it.
