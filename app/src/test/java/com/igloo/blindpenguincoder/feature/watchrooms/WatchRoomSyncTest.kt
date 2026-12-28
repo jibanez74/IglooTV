@@ -429,7 +429,7 @@ class WatchRoomSyncTest {
 
         assertNull("a seek to 0 could undo the other's return to the room's place", step.send)
         assertEquals(RoomPlayhead(true, 0.0, 1_000), step.sync.playhead)
-        assertEquals(second, step.sync.stream)
+        assertEquals(second, step.sync.confirmed.stream)
         val third = WatchRoomStream(window = 12, startSec = 3_591)
         val back = step.sync.onEvent(changed(paused = false, position = 3_601.0, stream = third), 1_050).sync
         assertEquals(RoomPlayhead(false, 3_601.0, 1_050), back.playhead)
