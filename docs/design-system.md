@@ -640,8 +640,9 @@ it for a ≤1.5:1 effect.
   accessibility bounds on past the end of the screen while it has focus, so nothing lies farther.
   Only the bounds grow, and TalkBack's box with them; size, drawing and d-pad focus do not.
   `IglooMediaRail`, `SelectableChipRow` and `PaneTabRow` apply it, the rail also to its loading cell
-  and empty card. Not to Retry, whose card clips the bounds. Rows of buttons do not have it yet
-  ([#50](https://github.com/jibanez74/IglooTV/issues/50)).
+  and empty card. Not to Retry, whose card clips the bounds. Rows of buttons do
+  not need it so far: nothing lies farther right of a details page's, a room's, a pane header's or
+  the player's last one.
 - **A section past the edge needs a neighbour on screen.** TalkBack searches only the nodes on
   screen, and from a card in a row that scrolls sideways it does not scroll the column. Search's
   All view and Home, where one section can fill the viewport (on Home at Large with two-line

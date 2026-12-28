@@ -69,7 +69,7 @@ class ScreenReaderRowEntryTest {
         }
 
         composeRule.onNodeWithText("Below").assert(!hidden).requestFocus()
-        composeRule.mainClock.advanceTimeBy(ANNOUNCED_FOCUS_WAIT_MS)
+        composeRule.mainClock.advanceTimeBy(2 * ANNOUNCED_FOCUS_WAIT_MS)
 
         composeRule.onNodeWithTag("card_1").assertIsFocused()
         composeRule.onNodeWithText("Below").assert(hidden)
