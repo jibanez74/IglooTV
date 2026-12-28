@@ -7,6 +7,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -17,7 +18,7 @@ data class SettingsUiState(val hevcCopy: HevcCopySetting? = null)
 
 class SettingsViewModel(
     private val preferences: PlaybackPreferencesStore,
-    deviceHlsVideoCodecs: Flow<String?>,
+    private val deviceHlsVideoCodecs: Flow<String?>,
 ) : ViewModel() {
 
     // Shared only while the app is in the foreground, so each return runs the device check again.
@@ -32,7 +33,13 @@ class SettingsViewModel(
             )
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(), SettingsUiState())
 
+    /**
+     * Checked once more per press: just back in the foreground, the row still shows the last
+     * screen's answer.
+     */
     fun setHevcCopyEnabled(enabled: Boolean) {
-        viewModelScope.launch { preferences.saveHevcCopyEnabled(enabled) }
+        viewModelScope.launch {
+            if (deviceHlsVideoCodecs.first() != null) preferences.saveHevcCopyEnabled(enabled)
+        }
     }
 }
