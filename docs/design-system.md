@@ -3540,7 +3540,7 @@ forgot to change the code.**
 
 ## Changelog
 
-**2026-12-27 — A room that somebody took back to the start stays there (§11.10.1).**
+**2026-12-28 — A room that somebody took back to the start stays there (§11.10.1).**
 
 - **§11.10.1** — `changed_at` tells a room the server has forgotten from one paused at 0 on purpose,
   so a TV that comes back alone no longer puts its old position over the latter.
