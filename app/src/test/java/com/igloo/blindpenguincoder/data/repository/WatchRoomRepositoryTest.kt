@@ -221,13 +221,18 @@ class WatchRoomRepositoryTest {
     fun `a snapshot frame decodes where the room is and who is connected`() {
         val event = decodeRoomEvent(
             """{"type":"room_snapshot","room_id":7,"playback":{"paused":false,"position_sec":61.5,""" +
-                """"updated_at":"2026-11-13T18:30:00.123456789Z"},"connected_user_ids":[1,3]}""",
+                """"updated_at":"2026-11-13T18:30:00.123456789Z","changed_at":"2026-11-13T18:29:00.5Z"},""" +
+                """"connected_user_ids":[1,3]}""",
         )
 
         assertEquals(
             WatchRoomServerEvent(
                 type = WatchRoomEventType.RoomSnapshot,
-                playback = WatchRoomPlaybackState(paused = false, positionSec = 61.5),
+                playback = WatchRoomPlaybackState(
+                    paused = false,
+                    positionSec = 61.5,
+                    changedAt = "2026-11-13T18:29:00.5Z",
+                ),
                 connectedUserIds = listOf(1, 3),
             ),
             event,

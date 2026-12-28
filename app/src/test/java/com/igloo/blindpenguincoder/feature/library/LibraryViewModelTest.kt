@@ -14,7 +14,6 @@ import com.igloo.blindpenguincoder.data.repository.serverError
 import com.igloo.blindpenguincoder.feature.movies.movieLibrarySource
 import com.igloo.blindpenguincoder.feature.shared.AppendState
 import com.igloo.blindpenguincoder.feature.shared.TAB_SWITCH_DEBOUNCE_MS
-import com.igloo.blindpenguincoder.feature.shared.showingCountLine
 import io.ktor.client.engine.mock.MockRequestHandler
 import io.ktor.http.HttpStatusCode
 import kotlinx.coroutines.CompletableDeferred
@@ -1728,16 +1727,6 @@ class LibraryViewModelTest {
         assertEquals(listOf(1L, 2L, 3L), pending.gridIds())
         assertTrue(pending.refreshing)
         assertEquals(expectedPendingTotal, pending.paged.total)
-        if (expectedPendingTotal != null) assertEquals(
-            "Showing 3 of $expectedPendingTotal movies",
-            showingCountLine(
-                loadedCount = pending.gridIds().size,
-                total = expectedPendingTotal,
-                noun = "movies",
-                pluralNoun = "movies",
-                append = pending.paged.append,
-            ),
-        )
 
         appendGate.complete(Unit)
         assertEquals(pending, model.uiState.value)

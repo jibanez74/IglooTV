@@ -163,6 +163,19 @@ class ExoVideoPlayerEngineTest {
     }
 
     @Test
+    fun aCopiedSessionTellsTheServerWhereItPlaysFrom() {
+        val api = FakeHlsApi()
+        val engine = engine(playRequest(mode = PlaybackMode.Remux), api)
+        onMain { engine.startPlayback(600.4, initialPlayWhenReady = false, rewindOnResume = false) }
+        waitFor("the copied session") { api.fetched.size == 1 }
+        assertEquals(1, api.fetched.single().playOffsetSec)
+
+        onMain { engine.selectPlaybackMode(PlaybackMode.P1080Mbps8.name) }
+        waitFor("the transcode") { api.fetched.size == 2 }
+        assertNull(api.fetched.last().playOffsetSec)
+    }
+
+    @Test
     fun theSessionNamesAConcreteAudioOrdinalEvenWithNoExplicitChoice() {
         val api = FakeHlsApi()
         val engine = engine(playRequest(mode = PlaybackMode.Remux), api)

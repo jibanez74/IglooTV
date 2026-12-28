@@ -90,6 +90,7 @@ fun WatchRoomsScreen(
             countTag = "watch_rooms_count",
             notice = state.notice,
             contentInset = contentInset,
+            focusOwnership = focusOwnership,
             noticeTag = "watch_rooms_notice",
         ) {
             PaneRefreshButton(
