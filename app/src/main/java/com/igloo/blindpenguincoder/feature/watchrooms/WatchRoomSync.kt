@@ -32,6 +32,8 @@ data class WatchRoomSync(
     val settings: WatchRoomSettings? = null,
     val connectedUserIds: List<Long> = emptyList(),
     val pendingEchoes: List<PendingEcho> = emptyList(),
+    // This viewer's last seek while it waits to be sent: newer than anything the room answers.
+    val heldSeekSec: Double? = null,
     val notice: RoomNotice? = null,
 ) {
     // This user's other devices count as them.
@@ -46,14 +48,15 @@ data class WatchRoomSync(
         WatchRoomEventType.PlaybackChanged -> RoomSyncStep(
             event.playback?.let { onPlaybackChanged(it, event.stream, nowMs) } ?: this,
         )
-        // Nobody did this, so there is nothing to say.
+        // Nobody did this, so there is nothing to say, and it does not undo a seek about to be sent:
+        // the answer to that one names the stream too.
         WatchRoomEventType.StreamChanged -> RoomSyncStep(
-            event.playback?.let { following(it, event.stream, nowMs) } ?: this,
+            event.playback?.takeIf { heldSeekSec == null }?.let { following(it, event.stream, nowMs) } ?: this,
         )
         // What it says needs the movie's track names: [withNotice].
         WatchRoomEventType.SettingsChanged -> {
             val settled = withSettings(event.settings, event.stream)
-            // Another stream starts where the room is, not at a seek of this TV's still unsent.
+            // Another stream starts where the room is, not at this TV's command still on its way.
             val place = event.playback.takeIf { settled.followGeneration != followGeneration }
             RoomSyncStep(settled.copy(playhead = place?.at(nowMs) ?: playhead))
         }
@@ -80,7 +83,11 @@ data class WatchRoomSync(
             WatchRoomCommandType.Seek -> current.paused
         }
         // A stale notice would stand in for what the player says about this press.
-        val moved = copy(playhead = RoomPlayhead(paused, positionSec, nowMs), notice = null)
+        val moved = copy(
+            playhead = RoomPlayhead(paused, positionSec, nowMs),
+            heldSeekSec = heldSeekSec.takeIf { type != WatchRoomCommandType.Seek },
+            notice = null,
+        )
         if (connection != RoomConnection.Live) return RoomSyncStep(moved)
         val command = WatchRoomClientEvent(type, positionSec)
         val echoes = pendingEchoes.unexpired(nowMs) + PendingEcho(command, nowMs)
@@ -88,10 +95,14 @@ data class WatchRoomSync(
     }
 
     // Before a seek is sent, so a player that buffers on it is not pulled back to the old place.
-    fun onSeekHeld(positionSec: Double, nowMs: Long): WatchRoomSync = copy(
-        playhead = playhead?.copy(positionSec = positionSec, atMs = nowMs),
-        notice = null,
-    )
+    fun onSeekHeld(positionSec: Double, nowMs: Long): WatchRoomSync {
+        val current = playhead ?: return this
+        return copy(
+            playhead = current.copy(positionSec = positionSec, atMs = nowMs),
+            heldSeekSec = positionSec,
+            notice = null,
+        )
+    }
 
     /**
      * The one way in for the room's settings: an event, a snapshot, a read or the answer to a save.
@@ -102,8 +113,9 @@ data class WatchRoomSync(
         val known = settings
         return when {
             next == null || (known != null && next.version <= known.version) -> this
-            // Before any other, only the snapshot knows whether the room still plays its stream.
-            known == null || current == stream -> copy(settings = next)
+            // Before any other, only the snapshot knows whether the room still plays its stream. The
+            // answer to a seek about to be sent names it too.
+            known == null || current == stream || heldSeekSec != null -> copy(settings = next)
             else -> copy(settings = next, stream = current, followGeneration = followGeneration + 1)
         }
     }
@@ -168,9 +180,9 @@ data class WatchRoomSync(
         val head = echoes.firstOrNull()
         if (head != null && head.command.isEchoedBy(playback)) {
             val rest = echoes.drop(1)
-            // With newer commands still in flight this echo is stale. The last one is followed:
-            // another member's command may have landed between the press and its echo.
-            if (rest.isNotEmpty()) return copy(pendingEchoes = rest)
+            // With newer commands in flight or about to be sent this echo is stale. The last one is
+            // followed: another member's command may have landed between the press and its echo.
+            if (rest.isNotEmpty() || heldSeekSec != null) return copy(pendingEchoes = rest)
             return following(playback, current, nowMs).copy(pendingEchoes = rest)
         }
         return following(playback, current, nowMs).copy(pendingEchoes = echoes)

@@ -3402,8 +3402,8 @@ The room's player is §11.8's, given a `PlayerRoom`. What changes:
   (§11.8) — go to the room with where the player is. A run of seeks (a held Left or Right) goes
   out as one once it has been quiet for 400 ms, so the others are not dragged through every step;
   a play or pause sends the pending seek first. This player takes the new place as the room's at the
-  press itself, so the Buffering check below cannot pull it back while the seek waits. The end of the
-  movie pauses the room, as on the web.
+  press itself, so neither the Buffering check below nor the room's answer to an earlier seek can
+  pull it back while the seek waits. The end of the movie pauses the room, as on the web.
   While the link is down a press only moves this player, and the room's state wins when it is back,
   except in the restore case of §11.10.1. This is deliberate: sending the presses later would replay
   a viewer's pauses onto a room that moved on without them. Only a seek still inside its 400 ms goes out if the link is back first.

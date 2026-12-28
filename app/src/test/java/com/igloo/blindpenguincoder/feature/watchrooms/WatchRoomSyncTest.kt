@@ -292,6 +292,19 @@ class WatchRoomSyncTest {
         }
     }
 
+    @Test
+    fun `new settings during a seek about to be sent wait with their stream for its answer`() {
+        val held = live(position = 3_600.0, stream = first).copy(settings = settings(5)).onSeekHeld(500.0, 1_000)
+
+        val after = held.withSettings(settings(6), second)
+        assertEquals(held.copy(settings = settings(6)), after)
+
+        val sent = after.onLocalCommand(WatchRoomCommandType.Seek, 500.0, 1_400).sync
+        val answered = sent.onEvent(changed(paused = false, position = 500.0, stream = second), 1_500).sync
+        assertEquals(second, answered.stream)
+        assertEquals(500.0, answered.playhead!!.positionSec, 0.0)
+    }
+
     private class SettingsRow(
         val name: String,
         val version: Long,

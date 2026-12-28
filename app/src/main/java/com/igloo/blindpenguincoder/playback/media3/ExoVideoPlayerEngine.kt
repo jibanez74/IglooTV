@@ -334,7 +334,6 @@ internal class ExoVideoPlayerEngine(
                     currentAudioTypeIndex,
                     seconds,
                     awaitsRoom = false,
-                    continued = true,
                 )
             }
             roomStep(seconds, awaitsRoom) == RoomStreamStep.Rest -> awaitRoom(seconds)
@@ -369,7 +368,7 @@ internal class ExoVideoPlayerEngine(
             // A 404 can teach the engine a window before that window's own event arrives.
             direct || known == null || stream.window > known.window -> {
                 roomStream = stream
-                restartInPlace(mode, currentAudioTypeIndex, positionSec, awaitsRoom = false, continued = true)
+                restartInPlace(mode, currentAudioTypeIndex, positionSec, awaitsRoom = false)
             }
             stream.window == known.window && (
                 awaitingRoom || pendingRestart?.awaitsRoom == true ||
@@ -583,7 +582,6 @@ internal class ExoVideoPlayerEngine(
         targetAbsoluteSec: Double,
         startDelayMs: Long = 0L,
         awaitsRoom: Boolean = awaitingRoom || pendingRestart?.awaitsRoom == true,
-        continued: Boolean = false,
         onStart: (() -> Unit)? = null,
     ) {
         if (!playbackIntent.acceptsCommands) return
@@ -628,7 +626,6 @@ internal class ExoVideoPlayerEngine(
                     startSec = startSec,
                     playOffsetSec = hlsPlayOffsetSec(mode, targetAbsoluteSec, startSec),
                     roomStream = roomStream,
-                    continued = continued,
                 ) { message ->
                     if (isRestartCurrent(generation)) {
                         emit(VideoPlayerEvent.StatusMessage(message))
