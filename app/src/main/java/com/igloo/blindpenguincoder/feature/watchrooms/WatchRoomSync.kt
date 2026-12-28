@@ -29,6 +29,8 @@ data class WatchRoomSync(
     val followGeneration: Long = 0,
     val connectedUserIds: List<Long> = emptyList(),
     val pendingEchoes: List<PendingEcho> = emptyList(),
+    // This viewer's last seek while it waits to be sent: newer than anything the room answers.
+    val heldSeekSec: Double? = null,
     val notice: RoomNotice? = null,
 ) {
     // This user's other devices count as them.
@@ -43,9 +45,10 @@ data class WatchRoomSync(
         WatchRoomEventType.PlaybackChanged -> RoomSyncStep(
             event.playback?.let { onPlaybackChanged(it, event.stream, nowMs) } ?: this,
         )
-        // Nobody did this, so there is nothing to say.
+        // Nobody did this, so there is nothing to say, and it does not undo a seek about to be sent:
+        // the answer to that one names the stream too.
         WatchRoomEventType.StreamChanged -> RoomSyncStep(
-            event.playback?.let { following(it, event.stream, nowMs) } ?: this,
+            event.playback?.takeIf { heldSeekSec == null }?.let { following(it, event.stream, nowMs) } ?: this,
         )
         WatchRoomEventType.MemberJoined -> RoomSyncStep(
             onPresence(event, "joined the room"),
@@ -70,7 +73,11 @@ data class WatchRoomSync(
             WatchRoomCommandType.Seek -> current.paused
         }
         // A stale notice would stand in for what the player says about this press.
-        val moved = copy(playhead = RoomPlayhead(paused, positionSec, nowMs), notice = null)
+        val moved = copy(
+            playhead = RoomPlayhead(paused, positionSec, nowMs),
+            heldSeekSec = heldSeekSec.takeIf { type != WatchRoomCommandType.Seek },
+            notice = null,
+        )
         if (connection != RoomConnection.Live) return RoomSyncStep(moved)
         val command = WatchRoomClientEvent(type, positionSec)
         val echoes = pendingEchoes.unexpired(nowMs) + PendingEcho(command, nowMs)
@@ -78,10 +85,14 @@ data class WatchRoomSync(
     }
 
     // Before a seek is sent, so a player that buffers on it is not pulled back to the old place.
-    fun onSeekHeld(positionSec: Double, nowMs: Long): WatchRoomSync = copy(
-        playhead = playhead?.copy(positionSec = positionSec, atMs = nowMs),
-        notice = null,
-    )
+    fun onSeekHeld(positionSec: Double, nowMs: Long): WatchRoomSync {
+        val current = playhead ?: return this
+        return copy(
+            playhead = current.copy(positionSec = positionSec, atMs = nowMs),
+            heldSeekSec = positionSec,
+            notice = null,
+        )
+    }
 
     fun onDisconnected(): WatchRoomSync = copy(
         connection = if (playhead == null) RoomConnection.Connecting else RoomConnection.Reconnecting,
@@ -134,9 +145,9 @@ data class WatchRoomSync(
         val head = echoes.firstOrNull()
         if (head != null && head.command.isEchoedBy(playback)) {
             val rest = echoes.drop(1)
-            // With newer commands still in flight this echo is stale. The last one is followed:
-            // another member's command may have landed between the press and its echo.
-            if (rest.isNotEmpty()) return copy(pendingEchoes = rest)
+            // With newer commands in flight or about to be sent this echo is stale. The last one is
+            // followed: another member's command may have landed between the press and its echo.
+            if (rest.isNotEmpty() || heldSeekSec != null) return copy(pendingEchoes = rest)
             return following(playback, current, nowMs).copy(pendingEchoes = rest)
         }
         return following(playback, current, nowMs).copy(pendingEchoes = echoes)

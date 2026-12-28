@@ -11,6 +11,7 @@ import com.igloo.blindpenguincoder.data.model.WatchRoomDetail
 import com.igloo.blindpenguincoder.data.model.WatchRoomEventType
 import com.igloo.blindpenguincoder.data.model.WatchRoomPlaybackState
 import com.igloo.blindpenguincoder.data.model.WatchRoomServerEvent
+import com.igloo.blindpenguincoder.data.model.WatchRoomStream
 import com.igloo.blindpenguincoder.data.repository.RoomSocket
 import com.igloo.blindpenguincoder.data.repository.TestHttp
 import com.igloo.blindpenguincoder.data.repository.WatchRoomLink
@@ -294,6 +295,65 @@ class WatchRoomViewModelTest {
         assertTrue("nothing to echo until it is sent", held.pendingEchoes.isEmpty())
         assertTrue(link.sent.isEmpty())
     }
+
+    @Test
+    fun `an answer to an earlier seek does not undo one that waits to be sent`() = test { viewModel, link ->
+        fun playbackChanged(position: Double, window: Long, type: WatchRoomEventType = WatchRoomEventType.PlaybackChanged) =
+            WatchRoomServerEvent(
+                type = type,
+                playback = WatchRoomPlaybackState(paused = false, positionSec = position),
+                stream = WatchRoomStream(window, startSec = 0),
+            )
+        link.emit(snapshot(paused = false, position = 100.0, connected = listOf(1, 2)))
+        runCurrent()
+        viewModel.onTransport(TransportCommand.SeekTo(300.0), 300.0)
+        advanceTimeBy(ROOM_SEEK_SETTLE_MS + 1)
+        // Two more quick skips: the last one waits.
+        viewModel.onTransport(TransportCommand.SeekTo(310.0), 310.0)
+        viewModel.onTransport(TransportCommand.SeekTo(320.0), 320.0)
+        val held = viewModel.uiState.value.sync
+
+        link.emit(playbackChanged(300.0, window = 11))
+        // Nor does a window that moved by itself, which nobody asked for.
+        link.emit(playbackChanged(300.1, window = 12, type = WatchRoomEventType.StreamChanged))
+        runCurrent()
+
+        val afterAnswer = viewModel.uiState.value.sync
+        assertEquals(320.0, afterAnswer.playhead!!.positionSec, 0.0)
+        assertEquals(held.followGeneration, afterAnswer.followGeneration)
+
+        advanceTimeBy(ROOM_SEEK_SETTLE_MS + 1)
+        assertEquals(listOf(300.0, 320.0), link.sent.map { it.positionSec })
+        link.emit(playbackChanged(320.0, window = 13))
+        runCurrent()
+        val settled = viewModel.uiState.value.sync
+        assertEquals(320.0, settled.playhead!!.positionSec, 0.0)
+        assertEquals(13L, settled.stream?.window)
+        assertEquals(held.followGeneration + 1, settled.followGeneration)
+    }
+
+    @Test
+    fun `another member's command is followed while a seek waits, and the seek still goes out after it`() =
+        test { viewModel, link ->
+            link.emit(snapshot(paused = false, position = 100.0, connected = listOf(1, 2)))
+            runCurrent()
+            viewModel.onTransport(TransportCommand.SeekTo(320.0), 320.0)
+            val held = viewModel.uiState.value.sync
+
+            link.emit(
+                WatchRoomServerEvent(
+                    type = WatchRoomEventType.PlaybackChanged,
+                    playback = WatchRoomPlaybackState(paused = true, positionSec = 900.0),
+                ),
+            )
+            runCurrent()
+
+            val followed = viewModel.uiState.value.sync
+            assertEquals(RoomPlayhead(paused = true, positionSec = 900.0, atMs = testScheduler.currentTime), followed.playhead)
+            assertEquals(held.followGeneration + 1, followed.followGeneration)
+            advanceTimeBy(ROOM_SEEK_SETTLE_MS + 1)
+            assertEquals(listOf(WatchRoomClientEvent(WatchRoomCommandType.Seek, 320.0)), link.sent)
+        }
 
     @Test
     fun `a seek while the link is down stands at once and is never sent`() = test { viewModel, link ->

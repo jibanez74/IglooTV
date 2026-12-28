@@ -133,7 +133,6 @@ class WatchRoomViewModel(
     private var socket: RoomSocket? = null
     private val sendLock = Mutex()
     private var heldSeekJob: Job? = null
-    private var heldSeekSec: Double? = null
     private var foreground = true
 
     private val openId: Long? get() = loader.uiState.value.id
@@ -184,7 +183,6 @@ class WatchRoomViewModel(
     // step.
     fun onTransport(command: TransportCommand, positionSec: Double) {
         if (command is TransportCommand.SeekTo) {
-            heldSeekSec = positionSec
             room.update { it.copy(sync = it.sync.onSeekHeld(positionSec, clock())) }
             heldSeekJob?.cancel()
             heldSeekJob = viewModelScope.launch {
@@ -428,18 +426,16 @@ class WatchRoomViewModel(
     private fun disconnect() {
         heldSeekJob?.cancel()
         heldSeekJob = null
-        heldSeekSec = null
         connectJob?.cancel()
         connectJob = null
         socket = null
-        room.update { it.copy(sync = it.sync.onDisconnected()) }
+        room.update { it.copy(sync = it.sync.onDisconnected().copy(heldSeekSec = null)) }
     }
 
     private fun sendHeldSeek() {
         heldSeekJob?.cancel()
         heldSeekJob = null
-        val target = heldSeekSec ?: return
-        heldSeekSec = null
+        val target = room.value.sync.heldSeekSec ?: return
         send(WatchRoomCommandType.Seek, target)
     }
 
