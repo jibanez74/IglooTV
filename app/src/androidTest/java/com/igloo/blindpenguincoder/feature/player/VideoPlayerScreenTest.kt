@@ -299,14 +299,14 @@ class VideoPlayerScreenTest {
         startPlaying: Boolean = true,
         stream: WatchRoomStream? = null,
         request: VideoPlayRequest = roomRequest,
-        settingsGeneration: Long = 0,
+        settingsVersion: Long = 0,
     ) =
         PlayerRoom(
             playhead = playhead,
             request = request,
             stream = stream,
             followGeneration = generation,
-            settingsGeneration = settingsGeneration,
+            settingsVersion = settingsVersion,
             notice = notice,
             startPlaying = startPlaying,
             clock = { roomClockMs },
@@ -737,7 +737,7 @@ class VideoPlayerScreenTest {
         startPlaying()
         val loading = engine
         engine = FakeVideoPlayerEngine()
-        room = roomAt(room!!.playhead, generation = 1, request = direct, settingsGeneration = 1)
+        room = roomAt(room!!.playhead, generation = 1, request = direct, settingsVersion = 1)
         composeRule.waitForIdle()
         assertFalse("nothing has failed yet", loading.released)
 
@@ -751,6 +751,21 @@ class VideoPlayerScreenTest {
         composeRule.waitForIdle()
         composeRule.onNodeWithContentDescription("Retry playing movie").assertIsFocused()
         assertFalse(second.released)
+    }
+
+    @Test
+    fun aSourceStartedWithTheNewestSettingsIsNotTriedAgain() {
+        setRoomContent(stream = WatchRoomStream(window = 10, startSec = 0))
+        startPlaying()
+        val moved = WatchRoomStream(window = 11, startSec = 90)
+        room = roomAt(room!!.playhead, generation = 2, stream = moved, settingsVersion = 1)
+        composeRule.waitForIdle()
+
+        engine.emit(VideoPlayerEvent.Error("The server is busy."))
+        composeRule.waitForIdle()
+
+        assertFalse(engine.released)
+        composeRule.onNodeWithContentDescription("Retry playing movie").assertIsFocused()
     }
 
     @Test
@@ -770,7 +785,7 @@ class VideoPlayerScreenTest {
         assertFalse("a member's command is not a repair", failed.released)
 
         // A direct room's repair names no stream and the settings it had.
-        room = roomAt(room!!.playhead, generation = 2, request = direct, settingsGeneration = 1)
+        room = roomAt(room!!.playhead, generation = 2, request = direct, settingsVersion = 1)
         composeRule.waitForIdle()
 
         assertTrue(failed.released)
@@ -782,7 +797,7 @@ class VideoPlayerScreenTest {
         val reloaded = engine
         engine = FakeVideoPlayerEngine()
         val replaced = direct.copy(subtitleTracks = listOf(PlayableSubtitleTrack("English")), subtitleTypeIndex = 0)
-        room = roomAt(room!!.playhead, generation = 2, request = replaced, settingsGeneration = 1)
+        room = roomAt(room!!.playhead, generation = 2, request = replaced, settingsVersion = 1)
         composeRule.waitForIdle()
         assertTrue("a player lists the tracks it was made with", reloaded.released)
         assertEquals(0, engine.currentSubtitleTypeIndex)

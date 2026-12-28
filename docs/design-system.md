@@ -3291,11 +3291,12 @@ the dialog instead ("This movie's file was replaced. Open the room's settings an
 why on the page ("Couldn't change the room's settings: …"); a server that has no such route is told
 from a closed room by reading the room again, and the page then says "This Igloo server can't change
 a room's settings yet. Update the server, or close the room and create a new one." A change reaches
-every member's page and player (§11.10.2) from the socket, or from the read of the room that follows
-each reconnect. TalkBack hears what changed once the room has been read again, so the repair of a
-replaced file names that file's tracks. Under a screen reader no notice of the page is there as a
-dialog closes: it would take TalkBack's cursor or go unread, so it comes once the cursor has found
-the page again.
+every member's page and player (§11.10.2) whatever brings it first, the socket, a read of the room
+or the answer to the save: the server numbers a room's settings, and only a larger number counts
+(`WatchRoomSync.withSettings`). TalkBack hears what changed once the room has been read again, so
+the repair of a replaced file names that file's tracks. Under a screen reader no notice of the page
+is there as a dialog closes: it would take TalkBack's cursor or go unread, so it comes once the
+cursor has found the page again.
 
 **Leave room** asks first (§9.3 confirm, "Leave this watch room?", Destructive confirm "Leave
 room") and then leaves the room for good: it drops off the list on every device, and only the host
@@ -3380,14 +3381,13 @@ The room's player is §11.8's, given a `PlayerRoom`. What changes:
   the answer names a window that holds it. A server that names no stream has one session from 0, and
   a far seek waits for its encoder.
 - **New settings.** Another quality or audio track is a newer window, or for a direct room its file,
-  loaded at the room's place. Another subtitle track never touches the picture: a room's session
-  lists every subtitle track and opens only the chosen one (`OnDemandSubtitleSource`), so the change
-  is a track selection, and drift is not corrected with it either. A track that fails goes quiet
-  with the player's usual message, for this TV alone. A player that has failed loads the room again
-  on every save of the owner's, which may be the repair of a replaced file and then names no change,
-  and when the link to the room comes back, since a save may have been missed. A save that came
-  while the source that then failed was loading counts too, once. The new file's tracks, read with
-  the room, also give the player a new engine.
+  loaded at the room's place. Another subtitle track, or the same one read again after a save, never
+  touches the picture: a room's session lists every subtitle track and opens only the chosen one
+  (`OnDemandSubtitleSource`), so the change is a track selection, and drift is not corrected with it
+  either. A track that fails goes quiet with the player's usual message, for this TV alone. A player
+  that fails, or has failed, on older settings than the newest loads the room again, once for each
+  save: it may be the repair of a replaced file, which names no change. The new file's tracks, read
+  with the room, also give the player a new engine.
 - **Every press is the viewer's command to everyone.** Play, pause and seek — from the chrome, the
   keys, and the system's media controls and Assistant, which the engine hands up to the screen
   (§11.8) — go to the room with where the player is. A run of seeks (a held Left or Right) goes

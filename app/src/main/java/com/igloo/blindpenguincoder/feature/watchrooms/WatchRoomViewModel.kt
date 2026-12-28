@@ -57,8 +57,6 @@ data class WatchRoomUiState(
     val leaving: Boolean = false,
     val editing: EditInviteesUi? = null,
     val editingSettings: EditRoomSettingsUi? = null,
-    // Null until the room is read; then the newest of its page and its socket.
-    val settings: WatchRoomSettings? = null,
     val notice: String? = null,
 ) {
     val dialogOpen: Boolean get() = confirmingClose || confirmingLeave || editing != null || editingSettings != null
@@ -126,7 +124,7 @@ class WatchRoomViewModel(
     private val room = MutableStateFlow(WatchRoomUiState(sync = WatchRoomSync(selfId)))
 
     val uiState: StateFlow<WatchRoomUiState> = combine(room, loader.uiState) { room, page ->
-        room.copy(openRoomId = page.id, details = page.details.map { it.toPageUi(room.settings) })
+        room.copy(openRoomId = page.id, details = page.details.map { it.toPageUi(room.sync.settings) })
     }.stateIn(viewModelScope, SharingStarted.Eagerly, room.value)
 
     init {
@@ -134,7 +132,7 @@ class WatchRoomViewModel(
             loader.uiState.collect { state ->
                 val loaded = (state.details as? DetailsState.Loaded)?.value ?: return@collect
                 followMembers(loaded.room.owner.id, loaded.room.members.map { it.id }.toSet())
-                followSettings(loaded.room.settings)
+                room.update { it.copy(sync = it.sync.withSettings(loaded.room.settings, loaded.room.stream)) }
                 announceSettings(loaded.technical)
                 followTracks(loaded.technical)
             }
@@ -152,6 +150,8 @@ class WatchRoomViewModel(
     // The tracks the settings dialog lists: what is saved is what its rows say.
     private var settingsTracks: MovieTechnicalDetailsData? = null
     private var announcedSettings: WatchRoomSettings? = null
+    // After a drop or a return from the background, the next snapshot is a reconnect: re-read.
+    private var roomSeen = false
     private var socket: RoomSocket? = null
     private val sendLock = Mutex()
     private var heldSeekJob: Job? = null
@@ -162,10 +162,11 @@ class WatchRoomViewModel(
 
     private val source: WatchRoomSource? get() = (loader.uiState.value.details as? DetailsState.Loaded)?.value
 
-    private val page: WatchRoomPageUi? get() = source?.toPageUi(room.value.settings)
+    private val page: WatchRoomPageUi? get() = source?.toPageUi(room.value.sync.settings)
 
     fun open(roomId: Long) {
         leave()
+        roomSeen = false
         loader.open(roomId)
         if (foreground) connect(roomId)
     }
@@ -344,7 +345,7 @@ class WatchRoomViewModel(
 
     fun editSettings() {
         val source = source ?: return
-        val settings = room.value.settings ?: return
+        val settings = room.value.sync.settings ?: return
         // A save still out answers first.
         if (!source.room.isOwner || room.value.editingSettings != null || savingSettings) return
         settingsTracks = source.technical
@@ -361,7 +362,7 @@ class WatchRoomViewModel(
     private fun followTracks(technical: MovieTechnicalDetailsData) {
         if (technical == settingsTracks) return
         room.update { state ->
-            val settings = state.settings ?: return@update state
+            val settings = state.sync.settings ?: return@update state
             val editing = state.editingSettings?.takeUnless { it.saving } ?: return@update state
             settingsTracks = technical
             state.copy(editingSettings = editing.copy(settings = roomSettingsOn(technical, settings)))
@@ -400,7 +401,6 @@ class WatchRoomViewModel(
             // The numbers sent would name other tracks in a file that has replaced this one.
             val tracks = movies.movieTechnicalDetails(source.room.movieId)
             val replaced = tracks is ApiResult.Success && tracks.value != technical
-            val generation = room.value.sync.settingsGeneration
             val result = when {
                 replaced -> null
                 tracks is ApiResult.Failure -> tracks
@@ -417,9 +417,12 @@ class WatchRoomViewModel(
                     loader.refresh()
                 }
                 result is ApiResult.Success -> {
-                    room.update { it.copy(editingSettings = null) }
-                    // Anything the socket said meanwhile is this change or a newer one.
-                    if (room.value.sync.settingsGeneration == generation) followSettings(result.value.settings)
+                    room.update {
+                        it.copy(
+                            editingSettings = null,
+                            sync = it.sync.withSettings(result.value.settings, result.value.stream),
+                        )
+                    }
                     loader.refresh()
                 }
                 roomRead is ApiResult.Failure && roomRead.error.isRoomGone() -> roomGone(id, closedNotice())
@@ -437,20 +440,11 @@ class WatchRoomViewModel(
         }
     }
 
-    // From the socket at once, and from every read of the room for a change made while it was down.
-    private fun followSettings(next: WatchRoomSettings) = room.update { state ->
-        when (state.settings) {
-            next -> state
-            null -> state.copy(settings = next)
-            else -> state.copy(settings = next, sync = state.sync.onSettingsChanged())
-        }
-    }
-
     // After the read that follows a change, also a failed one: a repair of the room for a replaced
     // file names that file's tracks.
     private fun announceSettings(technical: MovieTechnicalDetailsData) {
         val known = announcedSettings
-        val next = room.value.settings ?: return
+        val next = room.value.sync.settings ?: return
         announcedSettings = next
         if (known == null || known == next) return
         val change = RoomChoices(technical, known).changeTo(RoomChoices(technical, next))
@@ -524,19 +518,16 @@ class WatchRoomViewModel(
                                         }
                                         loader.refresh()
                                     }
-                                    WatchRoomEventType.SettingsChanged -> {
-                                        event.settings?.let(::followSettings)
-                                        // Supersedes a read begun before the change.
-                                        loader.refresh()
-                                    }
                                     WatchRoomEventType.RoomSnapshot -> {
-                                        // The snapshot names neither settings nor members, and a
-                                        // change of them since the last read never reached this TV.
-                                        loader.refresh()
                                         attempt = 0
+                                        // A member change made during a drop or the background
+                                        // never reached this TV.
+                                        if (roomSeen) loader.refresh()
+                                        roomSeen = true
                                     }
                                     else -> Unit
                                 }
+                                val known = room.value.sync.settings
                                 val step = room.value.sync.onEvent(event, clock())
                                 room.update { state ->
                                     state.copy(
@@ -552,6 +543,8 @@ class WatchRoomViewModel(
                                     )
                                 }
                                 step.send?.let { deliver(connected, it) }
+                                // The save may have been for a new file, with tracks of its own.
+                                if (known != null && step.sync.settings != known) loader.refresh()
                             }
                         }
                     } catch (cancellation: CancellationException) {
@@ -702,7 +695,7 @@ fun WatchRoomUiState.toPlayerRoom(playing: VideoPlayRequest, actions: WatchRoomA
         request = chosen,
         stream = sync.stream,
         followGeneration = sync.followGeneration,
-        settingsGeneration = sync.settingsGeneration,
+        settingsVersion = sync.settings?.version ?: 0,
         notice = sync.notice,
         startPlaying = startPlaying,
         clock = actions.clock,

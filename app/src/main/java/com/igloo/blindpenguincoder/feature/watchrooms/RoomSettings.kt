@@ -24,12 +24,13 @@ data class EditRoomSettingsUi(
 )
 
 internal val WatchRoomDetail.settings: WatchRoomSettings
-    get() = WatchRoomSettings(playbackMode, audioTrack, subtitleTrack)
+    get() = WatchRoomSettings(playbackMode, audioTrack, subtitleTrack, settingsVersion)
 
 internal fun WatchRoomDetail.withSettings(settings: WatchRoomSettings) = copy(
     playbackMode = settings.playbackMode,
     audioTrack = settings.audioTrack,
     subtitleTrack = settings.subtitleTrack,
+    settingsVersion = settings.version,
 )
 
 /** A room's [settings] on its movie's tracks, which they count in stream_index order (§11.10.1). */
@@ -51,15 +52,15 @@ internal class RoomChoices(technical: MovieTechnicalDetailsData, private val set
             subtitle = subtitleIndex?.let { SubtitleChoice.Track(subtitles[it].id) } ?: SubtitleChoice.Off,
         )
 
-    /** What everyone in the room hears about a change to [next]. */
-    fun changeTo(next: RoomChoices): String = listOfNotNull(
+    /** What everyone in the room hears about a change to [next]; null after a repair alone. */
+    fun changeTo(next: RoomChoices): String? = listOfNotNull(
         ("Quality changed" + next.mode?.let { " to ${playbackModeLabel(it)}" }.orEmpty())
             .takeIf { settings.playbackMode != next.settings.playbackMode },
         ("Audio changed" + next.audioLabel?.let { " to $it" }.orEmpty())
             .takeIf { settings.audioTrack != next.settings.audioTrack },
         (next.subtitleLabel?.let { "Subtitles changed to $it" } ?: "Subtitles turned off")
             .takeIf { settings.subtitleTrack != next.settings.subtitleTrack },
-    ).joinToString(". ")
+    ).joinToString(". ").ifEmpty { null }
 }
 
 /** A direct room plays the first audio track only, so the last choice made moves the other. */

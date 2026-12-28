@@ -271,9 +271,7 @@ fun VideoPlayerScreen(
 
     // A fresh Play intent: the failed engine's terminal boundary cleared every pending transport
     // command.
-    var triedSettings by remember { mutableLongStateOf(room?.settingsGeneration ?: 0) }
     val retry: () -> Unit = {
-        triedSettings = latestRoom?.settingsGeneration ?: 0
         persistTrackSelection(engine)
         host.rebuildEngine(playWhenReady = true)
     }
@@ -292,24 +290,27 @@ fun VideoPlayerScreen(
         }
     }
 
+    // The settings this engine's source was started with.
+    var sourceSettings by remember(engine) { mutableLongStateOf(room?.settingsVersion ?: 0) }
     // Before the follow below, which then measures a player already on the room's stream.
     LaunchedEffect(engine, room?.followGeneration, room?.request?.mode) {
         val current = latestRoom ?: return@LaunchedEffect
-        engine.followRoomStream(
+        val restarted = engine.followRoomStream(
             current.request.mode,
             current.stream,
             current.playhead?.positionAt(current.clock()) ?: state.currentTimeSec,
         )
+        if (restarted) sourceSettings = current.settingsVersion
     }
     // Once per change: a track that failed here stays off until new settings or a new engine.
-    LaunchedEffect(engine, room?.request?.subtitleTypeIndex, room?.settingsGeneration) {
+    LaunchedEffect(engine, room?.request?.subtitleTypeIndex, room?.settingsVersion) {
         latestRoom?.let { engine.selectRoomSubtitle(it.request.subtitleTypeIndex) }
     }
     // A save is also how the owner repairs a room whose file was replaced, and may come while the
     // source that then fails is still loading.
     val failed = state.phase == VideoPlayerPhase.Error
-    LaunchedEffect(failed, room?.settingsGeneration) {
-        if (failed && room != null && room.settingsGeneration != triedSettings) retry()
+    LaunchedEffect(failed, room?.settingsVersion) {
+        if (failed && room != null && room.settingsVersion > sourceSettings) retry()
     }
 
     val followable = state.phase == VideoPlayerPhase.Playing ||

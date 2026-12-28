@@ -66,6 +66,7 @@ class WatchRoomViewModelTest {
         var update: ApiResult<Unit> = ApiResult.Success(Unit)
         var settingsFailure: ApiResult.Failure? = null
         var settingsGate: CompletableDeferred<Unit>? = null
+        var savedVersion = 2L
         var roomRead: ApiResult.Failure? = null
         val settingsSent = mutableListOf<UpdateWatchRoomSettingsRequest>()
         var invite: ApiResult<List<UserSummary>> = ApiResult.Success(emptyList())
@@ -108,7 +109,7 @@ class WatchRoomViewModelTest {
             settingsGate?.await()
             settingsFailure?.let { return it }
             room = room.withSettings(
-                WatchRoomSettings(settings.mode, settings.audioTrack, settings.subtitleTrack),
+                WatchRoomSettings(settings.mode, settings.audioTrack, settings.subtitleTrack, savedVersion),
             )
             return ApiResult.Success(room)
         }
@@ -147,7 +148,6 @@ class WatchRoomViewModelTest {
 
     private val gone = mutableListOf<Pair<Long, String?>>()
     private var technicalDetails = technicalDetailsJson()
-    private var technicalGate: CompletableDeferred<Unit>? = null
 
     private fun detail(isOwner: Boolean = true) = WatchRoomDetail(
         id = 7,
@@ -169,10 +169,7 @@ class WatchRoomViewModelTest {
         val http = TestHttp(UnconfinedTestDispatcher(testScheduler)) { request ->
             when (request.url.encodedPath) {
                 "/api/movies/details/1" -> jsonResponse(movieDetailsJson())
-                "/api/movies/1/technical-details" -> {
-                    technicalGate?.await()
-                    jsonResponse(technicalDetails)
-                }
+                "/api/movies/1/technical-details" -> jsonResponse(technicalDetails)
                 else -> error("unexpected request to ${request.url.encodedPath}")
             }
         }
@@ -217,10 +214,14 @@ class WatchRoomViewModelTest {
     private val WatchRoomViewModel.shownPage: WatchRoomPageUi
         get() = (uiState.value.details as DetailsState.Loaded).value
 
-    private fun settingsChanged(mode: String = "remux", subtitleTrack: Long? = null) = WatchRoomServerEvent(
+    private fun settingsChanged(
+        mode: String = "remux",
+        subtitleTrack: Long? = null,
+        version: Long = 2,
+    ) = WatchRoomServerEvent(
         type = WatchRoomEventType.SettingsChanged,
         playback = WatchRoomPlaybackState(paused = false, positionSec = 600.0),
-        settings = WatchRoomSettings(playbackMode = mode, audioTrack = 0, subtitleTrack = subtitleTrack),
+        settings = WatchRoomSettings(mode, audioTrack = 0, subtitleTrack = subtitleTrack, version = version),
     )
 
     private suspend fun TestScope.watched(viewModel: WatchRoomViewModel): List<VideoPlayRequest> {
@@ -1025,7 +1026,7 @@ class WatchRoomViewModelTest {
         // An open player hears it too, over the request it was opened with.
         val playerRoom = viewModel.uiState.value.toPlayerRoom(before.playRequest, viewModel.actions())
         assertEquals(PlaybackMode.P1080Mbps8 to 0, playerRoom.request.mode to playerRoom.request.subtitleTypeIndex)
-        assertTrue(playerRoom.settingsGeneration > 0)
+        assertEquals(2L, playerRoom.settingsVersion)
         assertEquals(
             "Quality changed to 1080p — best quality. Subtitles changed to English",
             viewModel.uiState.value.sync.notice?.text,
@@ -1036,9 +1037,10 @@ class WatchRoomViewModelTest {
     fun `a settings change missed while the link was down is caught up on reconnect`() = test { viewModel, link ->
         link.emit(snapshot(paused = false, position = 600.0, connected = listOf(1, 2)))
         runCurrent()
-        link.room = detail().copy(subtitleTrack = 0)
+        val missed = settingsChanged(subtitleTrack = 0).settings!!
+        link.room = detail().withSettings(missed)
         reconnect(link)
-        link.emit(snapshot(paused = false, position = 601.0, connected = listOf(1, 2)))
+        link.emit(snapshot(paused = false, position = 601.0, connected = listOf(1, 2), settings = missed))
         runCurrent()
 
         assertEquals(0, viewModel.shownPage.playRequest.subtitleTypeIndex)
@@ -1047,30 +1049,12 @@ class WatchRoomViewModelTest {
 
     @Test
     fun `a settings change made before the first snapshot is caught up with it`() = test { viewModel, link ->
-        link.room = detail().copy(subtitleTrack = 0)
-        link.emit(snapshot(paused = false, position = 600.0, connected = listOf(1, 2)))
+        link.roomRead = ApiResult.Failure(AppError.Network)
+        val missed = settingsChanged(subtitleTrack = 0).settings!!
+        link.emit(snapshot(paused = false, position = 600.0, connected = listOf(1, 2), settings = missed))
         runCurrent()
 
         assertEquals(0, viewModel.shownPage.playRequest.subtitleTypeIndex)
-    }
-
-    @Test
-    fun `a change made while a save checks the tracks does not hide the save`() = test { viewModel, link ->
-        link.emit(snapshot(paused = false, position = 600.0, connected = listOf(1, 2)))
-        viewModel.editSettings()
-        viewModel.selectMode(PlaybackMode.P1080Mbps8)
-        runCurrent()
-        technicalGate = CompletableDeferred()
-        viewModel.saveSettings()
-        runCurrent()
-        // The save goes out after this change, and nothing but its answer says so.
-        link.roomRead = ApiResult.Failure(AppError.Network)
-        link.emit(settingsChanged(mode = "720p_3mbps"))
-        runCurrent()
-        technicalGate!!.complete(Unit)
-        runCurrent()
-
-        assertEquals(PlaybackMode.P1080Mbps8, viewModel.shownPage.playRequest.mode)
     }
 
     @Test
@@ -1080,9 +1064,9 @@ class WatchRoomViewModelTest {
         technicalDetails = technicalDetailsJson(
             subtitles = listOf(subtitleJson(id = 8, language = "fra"), subtitleJson(id = 9, language = "spa")),
         )
-        link.room = detail().copy(subtitleTrack = 1)
+        link.room = detail().copy(subtitleTrack = 1, settingsVersion = 2)
 
-        link.emit(settingsChanged(mode = "direct", subtitleTrack = 1))
+        link.emit(settingsChanged(subtitleTrack = 1))
         runCurrent()
 
         assertEquals("Subtitles changed to Spanish", viewModel.uiState.value.sync.notice?.text)
@@ -1105,37 +1089,36 @@ class WatchRoomViewModelTest {
     }
 
     @Test
-    fun `a save answered after a newer change does not undo it`() = test(
-        FakeRoomLink(detail()).apply { settingsGate = CompletableDeferred() },
-    ) { viewModel, link ->
-        link.emit(snapshot(paused = false, position = 600.0, connected = listOf(1, 2)))
-        viewModel.editSettings()
-        viewModel.selectMode(PlaybackMode.P1080Mbps8)
-        viewModel.saveSettings()
-        runCurrent()
-        // The owner's other device saves next, and its event outruns the answer.
-        link.roomRead = ApiResult.Failure(AppError.Network)
-        link.emit(settingsChanged(mode = "1080p_8mbps"))
-        link.emit(settingsChanged(mode = "720p_3mbps"))
-        link.settingsGate!!.complete(Unit)
-        runCurrent()
+    fun `a save's answer counts by its version, not by when it comes`() {
+        for ((saved, shown) in listOf(2L to PlaybackMode.P720Mbps3, 4L to PlaybackMode.P1080Mbps8)) {
+            test(FakeRoomLink(detail()).apply { settingsGate = CompletableDeferred() }) { viewModel, link ->
+                link.savedVersion = saved
+                link.emit(snapshot(paused = false, position = 600.0, connected = listOf(1, 2)))
+                viewModel.editSettings()
+                viewModel.selectMode(PlaybackMode.P1080Mbps8)
+                viewModel.saveSettings()
+                runCurrent()
+                // The owner's other device saves too, and its event outruns the answer.
+                link.roomRead = ApiResult.Failure(AppError.Network)
+                link.emit(settingsChanged(mode = "720p_3mbps", version = 3))
+                link.settingsGate!!.complete(Unit)
+                runCurrent()
 
-        assertEquals(PlaybackMode.P720Mbps3, viewModel.shownPage.playRequest.mode)
+                assertEquals("saved as $saved", shown, viewModel.shownPage.playRequest.mode)
+            }
+        }
     }
 
     @Test
-    fun `settings changed and changed back while the link was down are read as they were`() = test { viewModel, link ->
+    fun `a repair that changes nothing by name reaches the player without a notice`() = test { viewModel, link ->
         link.emit(snapshot(paused = false, position = 600.0, connected = listOf(1, 2)))
-        link.roomRead = ApiResult.Failure(AppError.Network)
-        link.emit(settingsChanged(subtitleTrack = 0))
         runCurrent()
-        assertEquals(0, viewModel.shownPage.playRequest.subtitleTypeIndex)
+        val opened = viewModel.shownPage.playRequest
 
-        link.roomRead = null
-        reconnect(link)
-        link.emit(snapshot(paused = false, position = 601.0, connected = listOf(1, 2)))
+        link.emit(settingsChanged())
         runCurrent()
 
-        assertNull(viewModel.shownPage.playRequest.subtitleTypeIndex)
+        assertEquals(2L, viewModel.uiState.value.toPlayerRoom(opened, viewModel.actions()).settingsVersion)
+        assertNull(viewModel.uiState.value.sync.notice)
     }
 }

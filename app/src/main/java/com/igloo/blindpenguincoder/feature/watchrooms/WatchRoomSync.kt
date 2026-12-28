@@ -7,6 +7,7 @@ import com.igloo.blindpenguincoder.data.model.WatchRoomCommandType
 import com.igloo.blindpenguincoder.data.model.WatchRoomEventType
 import com.igloo.blindpenguincoder.data.model.WatchRoomPlaybackState
 import com.igloo.blindpenguincoder.data.model.WatchRoomServerEvent
+import com.igloo.blindpenguincoder.data.model.WatchRoomSettings
 import com.igloo.blindpenguincoder.data.model.WatchRoomStream
 import com.igloo.blindpenguincoder.playback.model.ROOM_DRIFT_TOLERANCE_SEC
 import com.igloo.blindpenguincoder.playback.model.RoomNotice
@@ -20,16 +21,15 @@ data class PendingEcho(val command: WatchRoomClientEvent, val sentAtMs: Long)
 data class RoomSyncStep(val sync: WatchRoomSync, val send: WatchRoomClientEvent? = null)
 
 // [followGeneration] moves when the player must check itself against the room; this TV's own press
-// moves [playhead] without it, since the player is already doing it. [settingsGeneration] moves on
-// every save of the owner's that changed something, which may be nothing a client can name, and
-// when one may have been missed.
+// moves [playhead] without it, since the player is already doing it.
 data class WatchRoomSync(
     val selfId: Long,
     val connection: RoomConnection = RoomConnection.Connecting,
     val playhead: RoomPlayhead? = null,
     val stream: WatchRoomStream? = null,
     val followGeneration: Long = 0,
-    val settingsGeneration: Long = 0,
+    // The newest that anything brought: [withSettings]. Null until the room is read.
+    val settings: WatchRoomSettings? = null,
     val connectedUserIds: List<Long> = emptyList(),
     val pendingEchoes: List<PendingEcho> = emptyList(),
     val notice: RoomNotice? = null,
@@ -41,7 +41,7 @@ data class WatchRoomSync(
 
     fun onEvent(event: WatchRoomServerEvent, nowMs: Long): RoomSyncStep = when (event.type) {
         WatchRoomEventType.RoomSnapshot -> event.playback
-            ?.let { onSnapshot(it, event.stream, event.connectedUserIds.orEmpty(), nowMs) }
+            ?.let { onSnapshot(it, event.settings, event.stream, event.connectedUserIds.orEmpty(), nowMs) }
             ?: RoomSyncStep(this)
         WatchRoomEventType.PlaybackChanged -> RoomSyncStep(
             event.playback?.let { onPlaybackChanged(it, event.stream, nowMs) } ?: this,
@@ -50,12 +50,8 @@ data class WatchRoomSync(
         WatchRoomEventType.StreamChanged -> RoomSyncStep(
             event.playback?.let { following(it, event.stream, nowMs) } ?: this,
         )
-        // What it says needs the movie's track names: [withNotice]. In the same stream only
-        // the subtitles changed, and correcting this player's drift would move the picture.
-        WatchRoomEventType.SettingsChanged -> RoomSyncStep(
-            (event.playback?.takeIf { event.stream != stream }?.let { following(it, event.stream, nowMs) } ?: this)
-                .copy(settingsGeneration = settingsGeneration + 1),
-        )
+        // What it says needs the movie's track names: [withNotice].
+        WatchRoomEventType.SettingsChanged -> RoomSyncStep(withSettings(event.settings, event.stream))
         WatchRoomEventType.MemberJoined -> RoomSyncStep(
             onPresence(event, "joined the room"),
         )
@@ -92,8 +88,20 @@ data class WatchRoomSync(
         notice = null,
     )
 
-    /** For settings that no event of this link brought: the answer to a save, or a read. */
-    fun onSettingsChanged(): WatchRoomSync = copy(settingsGeneration = settingsGeneration + 1)
+    /**
+     * The one way in for the room's settings: an event, a snapshot, a read or the answer to a save.
+     * [current] is the stream that came with them. The same stream is not followed: correcting this
+     * player's drift would move the picture for new subtitles.
+     */
+    fun withSettings(next: WatchRoomSettings?, current: WatchRoomStream?): WatchRoomSync {
+        val known = settings
+        return when {
+            next == null || (known != null && next.version <= known.version) -> this
+            // Before any other, only the snapshot knows whether the room still plays its stream.
+            known == null || current == stream -> copy(settings = next)
+            else -> copy(settings = next, stream = current, followGeneration = followGeneration + 1)
+        }
+    }
 
     fun onDisconnected(): WatchRoomSync = copy(
         connection = if (playhead == null) RoomConnection.Connecting else RoomConnection.Reconnecting,
@@ -102,7 +110,8 @@ data class WatchRoomSync(
 
     private fun onSnapshot(
         playback: WatchRoomPlaybackState,
-        current: WatchRoomStream?,
+        chosen: WatchRoomSettings?,
+        named: WatchRoomStream?,
         connected: List<Long>,
         nowMs: Long,
     ): RoomSyncStep {
@@ -111,9 +120,11 @@ data class WatchRoomSync(
             connection = RoomConnection.Live,
             connectedUserIds = connected,
             pendingEchoes = emptyList(),
-            // A save missed meanwhile may have been a repair, which no later read shows.
-            settingsGeneration = settingsGeneration + 1,
+            settings = withSettings(chosen, named).settings,
         )
+        // From before a save that this TV already has the answer to.
+        val outdated = chosen != null && chosen != live.settings
+        val current = if (outdated) stream else named
         val ownPosition = known?.positionAt(nowMs) ?: 0.0
         // An emptied room (server restart, or this TV was the last link) resets to paused at 0;
         // coming back alone, this TV puts it back where it is. With a changedAt somebody set it to

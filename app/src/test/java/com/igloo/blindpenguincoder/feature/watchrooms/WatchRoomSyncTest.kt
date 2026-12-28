@@ -6,6 +6,7 @@ import com.igloo.blindpenguincoder.data.model.WatchRoomCommandType
 import com.igloo.blindpenguincoder.data.model.WatchRoomEventType
 import com.igloo.blindpenguincoder.data.model.WatchRoomPlaybackState
 import com.igloo.blindpenguincoder.data.model.WatchRoomServerEvent
+import com.igloo.blindpenguincoder.data.model.WatchRoomSettings
 import com.igloo.blindpenguincoder.data.model.WatchRoomStream
 import com.igloo.blindpenguincoder.playback.model.RoomPlayhead
 import org.junit.Assert.assertEquals
@@ -256,29 +257,72 @@ class WatchRoomSyncTest {
         assertNull(answered.notice)
     }
 
+    /** Each row: the version that came, its stream, and the version, stream and follow it leaves. */
     @Test
-    fun `new settings are followed with the stream they opened, or without one`() {
-        val room = live(position = 3_600.0, stream = first)
-        fun settled(stream: WatchRoomStream?) = room.onEvent(
-            changed(paused = false, position = 3_605.0, stream = stream, type = WatchRoomEventType.SettingsChanged),
-            5_000,
-        ).sync
+    fun `the settings with the larger version win, whatever brought them, and only then their stream`() {
+        val known = 5L
+        val rows = listOf(
+            SettingsRow("older", 4, second, known, first, follows = false),
+            SettingsRow("equal", 5, second, known, first, follows = false),
+            SettingsRow("newer, another window", 6, second, 6, second, follows = true),
+            SettingsRow("newer, gone direct", 6, null, 6, null, follows = true),
+            // A repair or new subtitles: correcting this player's drift would move the picture.
+            SettingsRow("newer, the same window", 6, first, 6, first, follows = false),
+        )
+        val room = live(position = 3_600.0, stream = first).copy(settings = settings(known))
+        for (row in rows) {
+            val incoming = settings(row.version)
+            val event = changed(false, 3_605.0, row.stream, WatchRoomEventType.SettingsChanged).copy(settings = incoming)
+            for (after in listOf(room.withSettings(incoming, row.stream), room.onEvent(event, 5_000).sync)) {
+                assertEquals(row.name, row.settled, after.settings?.version)
+                assertEquals(row.name, row.settledStream, after.stream)
+                assertEquals(row.name, room.followGeneration + if (row.follows) 1 else 0, after.followGeneration)
+                assertEquals(row.name, room.playhead, after.playhead)
+            }
 
-        assertEquals(second, settled(second).stream)
-        assertEquals(room.followGeneration + 1, settled(second).followGeneration)
-        assertEquals(room.settingsGeneration + 1, settled(null).settingsGeneration)
-        assertNull("the room went direct", settled(null).stream)
-        // Following would correct this player's drift, and new subtitles must not move the picture.
-        assertEquals("same stream", room.copy(settingsGeneration = room.settingsGeneration + 1), settled(first))
+            // A snapshot's state counts in any case, so it is always followed; an equal one names
+            // the stream the room has now.
+            val back = room.onDisconnected()
+                .onEvent(snapshot(false, 3_605.0, listOf(me, 2), stream = row.stream, settings = incoming), 5_000).sync
+            assertEquals(row.name, row.settled, back.settings?.version)
+            assertEquals(row.name, if (row.version < known) first else row.stream, back.stream)
+            assertEquals(row.name, room.followGeneration + 1, back.followGeneration)
+            assertEquals(row.name, RoomPlayhead(false, 3_605.0, 5_000), back.playhead)
+        }
+    }
+
+    private class SettingsRow(
+        val name: String,
+        val version: Long,
+        val stream: WatchRoomStream?,
+        val settled: Long,
+        val settledStream: WatchRoomStream?,
+        val follows: Boolean,
+    )
+
+    private fun settings(version: Long) =
+        WatchRoomSettings(playbackMode = "remux", audioTrack = 0, subtitleTrack = null, version = version)
+
+    @Test
+    fun `an older server's settings have no version and stay as they were read`() {
+        val room = WatchRoomSync(selfId = me).withSettings(settings(0), second)
+        assertNull("the snapshot names the stream", room.stream)
+
+        val live = room.onEvent(snapshot(false, 100.0, listOf(me, 2), stream = first), 0).sync
+
+        assertEquals(settings(0), live.settings)
+        assertEquals(first, live.stream)
     }
 
     @Test
-    fun `a repair missed while the link was down still lets a failed player try again`() {
-        val down = live(position = 3_600.0, stream = first).onDisconnected()
+    fun `a forgotten room that is put back takes the snapshot's settings but not its stream`() {
+        val down = live(position = 3_600.0, connected = listOf(me), stream = first).copy(settings = settings(5)).onDisconnected()
 
-        val back = down.onEvent(snapshot(paused = false, position = 3_605.0, connected = listOf(me), stream = second), 5_000).sync
+        val back = down.onEvent(snapshot(true, 0.0, listOf(me), stream = second, settings = settings(6)), 1_000)
 
-        assertEquals(down.settingsGeneration + 1, back.settingsGeneration)
+        assertEquals(6L, back.sync.settings?.version)
+        assertEquals(first, back.sync.stream)
+        assertEquals(WatchRoomCommandType.Play, back.send?.type)
     }
 
     @Test

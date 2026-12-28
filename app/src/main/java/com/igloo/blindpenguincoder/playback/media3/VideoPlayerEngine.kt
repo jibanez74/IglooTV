@@ -50,16 +50,20 @@ interface VideoPlayerEngine {
 
     /**
      * The watch room answered or moved: it plays [stream] in [mode], and is at [positionSec]. A
-     * direct room has no stream; an HLS room without one has not named it yet, or never will.
+     * direct room has no stream; an HLS room without one has not named it yet, or never will. True
+     * when that starts another source.
      */
-    fun followRoomStream(mode: PlaybackMode, stream: WatchRoomStream?, positionSec: Double)
+    fun followRoomStream(mode: PlaybackMode, stream: WatchRoomStream?, positionSec: Double): Boolean
 
     fun selectAudioTrack(optionId: String)
 
     /** Null = "None". */
     fun selectSubtitleTrack(optionId: String?)
 
-    /** The room's choice, null = off, changed without a pause in the picture. */
+    /**
+     * The room's choice, null = off, changed without a pause in the picture. The track it already
+     * shows is loaded again: new settings can mean another one by the same number.
+     */
     fun selectRoomSubtitle(typeIndex: Int?)
 
     /** A [PlaybackMode] name. */

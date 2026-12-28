@@ -70,10 +70,12 @@ class FakeVideoPlayerEngine : RecordingFakeEngine<VideoPlayerEvent>(), VideoPlay
         if (awaitsRoom) seeksAwaitingRoom += seconds
     }
 
-    override fun followRoomStream(mode: PlaybackMode, stream: WatchRoomStream?, positionSec: Double) {
-        if (released) return
+    override fun followRoomStream(mode: PlaybackMode, stream: WatchRoomStream?, positionSec: Double): Boolean {
+        if (released) return false
+        val restarts = stream != (roomStreams.lastOrNull()?.first ?: startRoomStreams.lastOrNull())
         roomModes += mode
         roomStreams += stream to positionSec
+        return restarts
     }
 
     override fun selectAudioTrack(optionId: String) {

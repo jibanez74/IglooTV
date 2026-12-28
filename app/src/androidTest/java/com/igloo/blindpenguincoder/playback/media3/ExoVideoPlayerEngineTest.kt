@@ -1020,6 +1020,11 @@ class ExoVideoPlayerEngineTest {
         onMain { engine.selectRoomSubtitle(1) }
         waitFor("the cue at 1.0 s", timeoutMs = 15_000) { "One" in engine.cueTexts() }
 
+        // New settings can mean another track by the same number.
+        onMain { engine.selectRoomSubtitle(1) }
+        waitFor("the same track's file again") { server.subtitleRequests(1) == 2 }
+        waitFor("its cues") { engine.cueTexts().isNotEmpty() }
+
         // Even a refusal: the picture is not the subtitles' to stop, and the session hears of a 401.
         server.subtitleFailure = 403
         onMain { engine.selectRoomSubtitle(2) }

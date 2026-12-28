@@ -40,6 +40,8 @@ data class WatchRoomDetail(
     @SerialName("audio_track") val audioTrack: Long,
     /** Zero-based position in the movie's subtitle list, or null for none. */
     @SerialName("subtitle_track") val subtitleTrack: Long?,
+    /** [WatchRoomSettings.version] of the three above. */
+    @SerialName("settings_version") val settingsVersion: Long = 0,
     /** The room's limit on a position. Null when the server does not know it or is older. */
     @SerialName("movie_duration_sec") val movieDurationSec: Double? = null,
     /** Null for a direct room, and from an older server. */
@@ -91,6 +93,11 @@ data class WatchRoomSettings(
     @SerialName("playback_mode") val playbackMode: String,
     @SerialName("audio_track") val audioTrack: Long,
     @SerialName("subtitle_track") val subtitleTrack: Long?,
+    /**
+     * The larger is the newer. A repair of a room whose file was replaced raises it and can leave
+     * the rest as it was. 0 from an older server, which cannot change settings.
+     */
+    val version: Long = 0,
 )
 
 @Serializable

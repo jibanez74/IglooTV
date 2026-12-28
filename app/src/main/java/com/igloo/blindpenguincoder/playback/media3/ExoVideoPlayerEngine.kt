@@ -190,6 +190,9 @@ internal class ExoVideoPlayerEngine(
             if (!initialSelectionApplied && tracks.groups.isNotEmpty()) {
                 initialSelectionApplied = true
                 applySelectionAfterSourceSwap(tracks)
+            } else if (roomSession && currentSubtitleTypeIndex != null && !tracks.isTypeSelected(C.TRACK_TYPE_TEXT)) {
+                // Closed to be loaded again: [selectRoomSubtitle].
+                applyRoomSubtitle()
             }
             emit(
                 VideoPlayerEvent.TracksChanged(
@@ -346,26 +349,30 @@ internal class ExoVideoPlayerEngine(
         }
     }
 
-    override fun followRoomStream(mode: PlaybackMode, stream: WatchRoomStream?, positionSec: Double) {
-        if (!playbackIntent.acceptsCommands) return
+    override fun followRoomStream(mode: PlaybackMode, stream: WatchRoomStream?, positionSec: Double): Boolean {
+        if (!playbackIntent.acceptsCommands) return false
         val direct = (pendingMode ?: committedRequestedMode) == PlaybackMode.Direct
         val known = roomStream
         when {
-            mode == PlaybackMode.Direct -> if (!direct) {
+            mode == PlaybackMode.Direct -> {
+                if (direct) return false
                 roomStream = null
                 restartInPlace(mode, currentAudioTypeIndex, positionSec, awaitsRoom = false)
+                return true
             }
             stream == null -> Unit
             // A 404 can teach the engine a window before that window's own event arrives.
             direct || known == null || stream.window > known.window -> {
                 roomStream = stream
                 restartInPlace(mode, currentAudioTypeIndex, positionSec, awaitsRoom = false, continued = true)
+                return true
             }
             stream.window == known.window && (
                 awaitingRoom || pendingRestart?.awaitsRoom == true ||
                     roomStep(positionSec, awaitsRoom = false) == RoomStreamStep.LoadAgain
                 ) -> seekTo(positionSec)
         }
+        return false
     }
 
     private fun roomStep(seconds: Double, awaitsRoom: Boolean): RoomStreamStep {
@@ -454,11 +461,23 @@ internal class ExoVideoPlayerEngine(
     }
 
     override fun selectRoomSubtitle(typeIndex: Int?) {
-        if (!playbackIntent.acceptsCommands || typeIndex == currentSubtitleTypeIndex) return
+        if (!playbackIntent.acceptsCommands) return
+        if (typeIndex == currentSubtitleTypeIndex) {
+            // A source on its way reads it anyway, and a direct one has only its own tracks.
+            if (typeIndex != null && isHls && initialSelectionApplied) setTextDisabled()
+            return
+        }
         currentSubtitleTypeIndex = typeIndex
         // A source on its way applies a track with its own first tracks, but was prepared with text
         // on: Media3 would then pick a track that the file flags.
         if (initialSelectionApplied || typeIndex == null) applyRoomSubtitle()
+    }
+
+    /** Closes the subtitle's file; [Player.Listener.onTracksChanged] then opens it again. */
+    private fun setTextDisabled() {
+        player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
+            .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
+            .build()
     }
 
     private fun applyRoomSubtitle() {
