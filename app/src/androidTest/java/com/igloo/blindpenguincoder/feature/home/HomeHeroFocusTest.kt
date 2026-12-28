@@ -13,9 +13,14 @@ import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.filterToOne
+import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onChildren
+import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performKeyInput
@@ -466,6 +471,18 @@ class HomeHeroFocusTest {
         composeRule.assertPlatformTree(listOf(true)) { root, into ->
             root.collect { if ("Arrival, 2016" in it) into += true }
         }
+    }
+
+    // At Large a rail can fill the screen, and TalkBack finds only nodes on it.
+    @Test
+    fun aRailBelowTheScreenHasANodeOnItForAScreenReader() {
+        setShellContent(bothPages, screenReader = true)
+        press(Key.DirectionDown)
+
+        composeRule.onAllNodesWithContentDescription("More on Home").onLast().requestFocus()
+        composeRule.mainClock.advanceTimeBy(2 * ANNOUNCED_FOCUS_WAIT_MS)
+
+        composeRule.onNodeWithTag("rail_scroll_Recently Added Movies").onChildren().filterToOne(isFocused()).assertExists()
     }
 
     /** The heading has the rail's name alone; it must never be one of the nodes. */

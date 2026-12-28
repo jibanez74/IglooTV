@@ -629,8 +629,8 @@ it for a ≤1.5:1 effect.
   whatever it comes from, that one is the nearest. In a tab row that also keeps the
   selection, which follows focus. A chip row left scrolled away from its selected chip shows every
   chip, so there is always one on screen to land on. Between Home's or Search's rails the d-pad is
-  spatial, so there every card stays. A section heading whose name the cards or stops below it speak is hidden: it cannot
-  take focus, and TalkBack's cursor would stay on it while input focus stayed behind. With the
+  spatial, so there every card stays. A section heading whose name the cards or stops below it
+  speak is hidden: it cannot take focus, and TalkBack's cursor would stay on it while input focus stayed behind. With the
   cards below the fold a rail's heading is the one thing TalkBack can find, so then it hands the
   focus on to the entry card (`IglooMediaRail`).
 - **The last item of a row ends the row for TalkBack too.** `FocusRequester.Cancel` pins Right for
@@ -645,8 +645,8 @@ it for a ≤1.5:1 effect.
 - **A section past the edge needs a neighbour on screen.** TalkBack searches only the nodes on
   screen, and from a card in a row that scrolls sideways it does not scroll the column. Search's
   All view and Home, where one section can fill the viewport (on Home at Large with two-line
-  titles), are therefore wrapped in `SectionEdgeTargets` (§11.6). While a screen reader runs, it puts undrawn nodes, 1dp high, above and below the
-  scroller, only while the next section that way is off screen or shows too little to land in.
+  titles), are therefore wrapped in `SectionEdgeTargets` (§11.6). While a screen reader runs, it
+  puts undrawn nodes, 1dp high, above and below the scroller, only while the next section that way is off screen or shows too little to land in.
   The one TalkBack moves to hands focus to that section through the announced move below. The
   same wrapper tells TalkBack that the column does not scroll. From a heading TalkBack would
   otherwise scroll a whole page and skip a section. Never hide the scroll range without the edge
