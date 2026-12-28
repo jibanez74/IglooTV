@@ -29,6 +29,7 @@ import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.source.MediaSource
 import androidx.media3.exoplayer.source.MergingMediaSource
 import androidx.media3.exoplayer.source.ProgressiveMediaSource
+import androidx.media3.extractor.DefaultExtractorsFactory
 import androidx.media3.ui.SubtitleView
 import androidx.media3.ui.compose.ContentFrame
 import androidx.media3.ui.compose.SURFACE_TYPE_SURFACE_VIEW
@@ -605,7 +606,10 @@ internal class ExoVideoPlayerEngine(
     }
 
     private fun directMediaSource(): MediaSource =
-        ProgressiveMediaSource.Factory(services.progressiveDataSourceFactory)
+        ProgressiveMediaSource.Factory(
+            services.progressiveDataSourceFactory,
+            DefaultExtractorsFactory().setSubtitleParserFactory(SubRipHardSpaceParserFactory()),
+        )
             .createMediaSource(
                 MediaItem.Builder()
                     .setUri(services.directStreamUrl(request.media))
