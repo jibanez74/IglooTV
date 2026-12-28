@@ -76,6 +76,7 @@ import com.igloo.blindpenguincoder.testVideoPlayRequest
 import com.igloo.blindpenguincoder.tvTestConfig
 import kotlinx.coroutines.CompletableDeferred
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -739,15 +740,17 @@ class VideoPlayerScreenTest {
         composeRule.waitForIdle()
         composeRule.onNodeWithContentDescription("Retry playing movie").assertIsFocused()
 
+        engine = FakeVideoPlayerEngine()
         room = roomAt(room!!.playhead, generation = 2)
         composeRule.waitForIdle()
-        assertTrue("a member's command is not a repair", engine === failed)
+        assertFalse("a member's command is not a repair", failed.released)
 
         // A direct room's repair names no stream and the settings it had.
         room = roomAt(room!!.playhead, generation = 3, settingsGeneration = 1)
         composeRule.waitForIdle()
 
-        assertTrue("a new engine opens the repaired room", engine !== failed)
+        assertTrue(failed.released)
+        assertEquals("start:100.0:true", engine.playbackCommands.first())
         composeRule.onNodeWithContentDescription("Retry playing movie").assertDoesNotExist()
         composeRule.onNodeWithTag("movie_play_pause").assertIsFocused()
     }
