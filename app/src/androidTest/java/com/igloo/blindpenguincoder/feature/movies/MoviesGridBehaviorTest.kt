@@ -308,6 +308,17 @@ class MoviesGridBehaviorTest {
     }
 
     @Test
+    fun aScrollThatEndsOnPlaceholdersComesBackToTheRememberedCard() {
+        setContent()
+        card(1).assertIsFocused()
+
+        composeRule.onNodeWithTag("movies_grid").performScrollToIndex(testMovieGridItems.size + columns)
+        composeRule.waitForIdle()
+
+        card(1).assertIsDisplayed()
+    }
+
+    @Test
     fun upFromTheFirstRowLandsOnTheSelectedTab() {
         setContent()
 

@@ -317,7 +317,8 @@ rather than theme tokens:
   while it was a clipped card about 752dp wide; across a full-bleed panel that ramp decays to
   almost nothing by the end of the metadata line. Both full-bleed heroes also end in a short
   theme-tracking fade into `background` — the web's third scrim — which is a blend into the canvas
-  below the art, not a colour over the text column.
+  below the art, not a colour over the text column: it starts below the last line of text, so in
+  light no white word ever stands on it (§11.3.1, §11.4.1).
 - Text over media: `Color.White`, with a shadow for legibility. Secondary text over media —
   the detail hero's tagline, runtime and date line, and resume caption, and the theater card's
   year — steps to `Color.White.copy(alpha = 0.85f)`, and tertiary text (the detail hero's
@@ -345,13 +346,12 @@ rather than theme tokens:
 - A removal over media (an `OutlineDestructive` button, §9.1): label and resting hairline
   `#FCA5A5` (`OVER_MEDIA_DESTRUCTIVE`) on `Color.Black.copy(alpha = 0.70f)`
   (`OVER_MEDIA_DESTRUCTIVE_FILL`), both fixed across the themes and the ground held through focus.
-  The ground is heavier than the control ground above because a hero's action row sits deep in
-  its fade into `background`, and in light that canvas is near-white: on the 0.45 ground the
-  label falls under 2:1 over the bare light canvas, on 0.70 it holds 4.68:1 there — the lightest
-  ground a hero can put under a control — and 8.3:1 or better everywhere in dark. It is one step
-  lighter than dark `destructive` (`#F87171`), which reaches only 3.21:1 on that same ground.
-  `IglooColorsContrastTest` pins the pair over both canvases, the side scrim's far stop on white
-  art, and black.
+  The ground is heavier than the control ground above so the pair holds even over a bare light
+  canvas, which is lighter than anything a hero puts under a control: on the 0.45 ground the
+  label falls under 2:1 there, on 0.70 it holds 4.68:1, and 8.3:1 or better on a hero in either
+  theme. It is one step lighter than dark `destructive` (`#F87171`), which reaches only 3.21:1 on
+  that same ground. `IglooColorsContrastTest` pins the pair over both canvases, the side scrim's
+  far stop on white art, and black.
 - Picture-tile band (§11.4's genre tile): `Color.Black.copy(alpha = 0.70f)`
   (`OVER_MEDIA_TILE_BAND`) behind the name and count, with a short fade to transparent above it.
   White on it is 8.5:1 over a white picture; `IglooColorsContrastTest` pins both lines. Selected, the
@@ -884,8 +884,8 @@ found no card to land on. So while placeholders follow the last loaded line, a g
 list tell accessibility services that they end there (`screenReaderScrollEnd`): Down on that line
 does nothing until the page arrives. When the page fails, the range runs on to the error's Retry.
 This changes only the scroll a screen reader asks for. A reload can also drop every row on screen
-while focus is on the rail; the list then returns to the line the rail leads to
-(`ReturnToEntryWhenLinesAreDropped`): the remembered one if it is still there, else the first.
+while focus is on the rail. Whenever placeholders are all a list shows, it returns to the line the
+rail leads to (`KeepALoadedLineOnScreen`): the remembered one if it is still there, else the first.
 
 **Rails pad their content and let the scroll surface bleed past it.** `IglooMediaRail` takes the
 pane's `contentInset` and splits it by node:
@@ -2047,10 +2047,21 @@ the screen owns only its entry anchor.
 **Hero.** The backdrop is full-bleed (§2.5) at `w1280`, `ContentScale.Crop`, fading in at
 `page` once it decodes. Two scrims with two different jobs: the §3.2 black side gradient
 licenses the white text column against busy art, and a **vertical fade to the `background`
-token** blends the backdrop into the canvas the sections sit on. That token fade is the blend
+token** (the dark one, see below) blends the backdrop into the canvas the sections sit on. That
+token fade is the blend
 §3.2's side-gradient note describes — the detail backdrop is unclipped and really does meet the
 page, as the full-bleed home hero's now does too. Alpha-zero stops are written `color.copy(alpha = 0f)`, never `Color.Transparent`, which
 is black at zero and greys the fade. Chrome and text keep the safe-area inset.
+
+**Over media the hero is the dark one in both themes.** White text needs a dark ground, and in
+light a fade straight into the near-white canvas put the lower lines on it (the remaining time
+under Play at about 1.35:1). So while the §3.2 treatment is on, the header is composed in
+`IglooDarkColors` — its buttons, notices, inline error, progress strip and focus ring with it —
+and the vertical fade, from 45% of the hero's height, runs into the **dark** `background`. In
+light a second fade, only in the `spacing.lg` gap under the header, turns that into the page's own
+`background`. `IglooColorsContrastTest` pins the genres line, the first in the fade, at 4.5:1 over
+white art as far right as the side gradient holds `0.55`, and `DetailsHeroPaletteTest` pins the
+hero alike in both themes over a backdrop, a blurred poster, the bare tile and a decoded cover.
 
 The side gradient runs `0.80` → `0.55` at `0.65` → `0`, not the `0.70 → 0.35 at 0.5 → 0` ramp
 the home hero used while it was a *clipped card* about 752dp wide; stretched across a full-bleed
@@ -3563,9 +3574,15 @@ forgot to change the code.**
 
 - **§8.3** — TalkBack can no longer scroll a paged grid or the Tracks list to a screen of
   placeholders, where Down left the pane and Right from the rail found nothing to focus.
-- **§8.3** — When a reload drops every row on screen, the grid and the Tracks list return to the
-  remembered line, or to their top when it is gone.
+- **§8.3** — When a reload leaves only placeholders on screen, the grid and the Tracks list return to
+  the remembered line, or to their top when it is gone.
 - **§11.5** — The Tracks list's entry row is one on screen, as a grid's entry card already was.
+
+**2026-12-28 — A details hero is readable in the light palette (§3.2, §11.4.1).**
+
+- **§11.4.1** — over media a details hero is composed in the dark palette in both themes, and its
+  fade reaches the page's canvas only in the gap under its text. In light the lower lines used to
+  stand on near-white. Dark is unchanged.
 
 **2026-12-28 — A room that somebody took back to the start stays there (§11.10.1).**
 

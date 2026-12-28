@@ -26,10 +26,10 @@ import com.igloo.blindpenguincoder.core.design.IglooTheme
 import com.igloo.blindpenguincoder.core.ui.IglooText
 import com.igloo.blindpenguincoder.feature.shared.AppendError
 import com.igloo.blindpenguincoder.feature.shared.AppendState
+import com.igloo.blindpenguincoder.feature.shared.KeepALoadedLineOnScreen
 import com.igloo.blindpenguincoder.feature.shared.PagedState
 import com.igloo.blindpenguincoder.feature.shared.PaneGridWiring
 import com.igloo.blindpenguincoder.feature.shared.Prefetch
-import com.igloo.blindpenguincoder.feature.shared.ReturnToEntryWhenLinesAreDropped
 import com.igloo.blindpenguincoder.feature.shared.TrackMenuState
 import com.igloo.blindpenguincoder.feature.shared.TrackRow
 import com.igloo.blindpenguincoder.feature.shared.TrackRowColumn
@@ -72,11 +72,16 @@ internal fun PaneGridWiring.TracksList(
         listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index
     }
 
-    ReturnToEntryWhenLinesAreDropped(entries, { listState.firstVisibleItemIndex }) {
-        listState.scrollToItem(
-            entries.indexOfFirst { it is TracksEntry.Track && it.track.id == rememberedId }.coerceAtLeast(0),
-        )
-    }
+    KeepALoadedLineOnScreen(
+        items = entries,
+        scrollable = listState,
+        loadedLineOnScreen = { listState.layoutInfo.onScreenTrackIds(entries).isNotEmpty() },
+        scrollToEntry = {
+            listState.scrollToItem(
+                entries.indexOfFirst { it is TracksEntry.Track && it.track.id == rememberedId }.coerceAtLeast(0),
+            )
+        },
+    )
 
     LazyColumn(
         state = listState,

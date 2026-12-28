@@ -22,7 +22,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.structuralEqualityPolicy
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
@@ -133,17 +135,22 @@ internal fun Modifier.screenReaderScrollEnd(
 }
 
 /**
- * A reload can drop every line on screen while focus is outside the list, and the placeholders left
- * there give the rail no way back in. [scrollToEntry] brings back the line the rail leads to.
+ * Placeholders alone on screen give the rail no way back into the list. A reload can leave them
+ * there by dropping the lines shown; [scrollToEntry] then brings back the line the rail leads to.
  */
 @Composable
-internal fun ReturnToEntryWhenLinesAreDropped(
+internal fun KeepALoadedLineOnScreen(
     items: List<*>,
-    firstVisibleItemIndex: () -> Int,
+    scrollable: ScrollableState,
+    loadedLineOnScreen: () -> Boolean,
     scrollToEntry: suspend () -> Unit,
 ) {
+    val currentScrollToEntry by rememberUpdatedState(scrollToEntry)
     LaunchedEffect(items) {
-        if (firstVisibleItemIndex() > items.lastIndex) scrollToEntry()
+        // Until these items are laid out, the layout still describes the ones they replaced.
+        withFrameNanos { }
+        snapshotFlow { scrollable.isScrollInProgress || loadedLineOnScreen() }
+            .collect { if (!it) currentScrollToEntry() }
     }
 }
 
@@ -266,6 +273,11 @@ private fun LazyGridLayoutInfo.onScreenItems(): List<LazyGridItemInfo> =
         it.offset.y + it.size.height > viewportStartOffset && it.offset.y < viewportEndOffset
     }
 
+private fun <T> LazyGridLayoutInfo.onScreenIds(items: List<T>, itemId: (T) -> Long): List<Long> =
+    onScreenItems().mapNotNull { info ->
+        items.getOrNull(info.index)?.let(itemId)?.takeIf { cardKey(it) == info.key }
+    }
+
 /** How far the row of [index] reaches below the viewport, or null while it is not laid out. */
 private fun LazyGridLayoutInfo.rowBelowViewport(index: Int): Float? {
     val row = visibleItemsInfo.firstOrNull { it.index == index }?.row ?: return null
@@ -302,12 +314,8 @@ internal fun <T> PaneGridWiring.PaneCardGrid(
     // layout nothing is known to be on screen, so the memory stands.
     val entryId by remember(gridState, items, rememberedId) {
         derivedStateOf(structuralEqualityPolicy()) {
-            val onScreen = gridState.layoutInfo.onScreenItems()
-            val remembered = rememberedId?.takeIf { id -> onScreen.any { it.key == cardKey(id) } }
-            val firstOnScreen = onScreen.firstNotNullOfOrNull { info ->
-                items.getOrNull(info.index)?.let(itemId)?.takeIf { cardKey(it) == info.key }
-            }
-            remembered ?: firstOnScreen ?: rememberedId ?: itemId(items.first())
+            val onScreen = gridState.layoutInfo.onScreenIds(items, itemId)
+            rememberedId?.takeIf { it in onScreen } ?: onScreen.firstOrNull() ?: rememberedId ?: itemId(items.first())
         }
     }
     val itemRequesters = remember(items) { items.associate { itemId(it) to FocusRequester() } }
@@ -380,9 +388,12 @@ internal fun <T> PaneGridWiring.PaneCardGrid(
         )
     }
 
-    ReturnToEntryWhenLinesAreDropped(items, { gridState.firstVisibleItemIndex }) {
-        gridState.scrollToItem(items.indexOfFirst { itemId(it) == rememberedId }.coerceAtLeast(0))
-    }
+    KeepALoadedLineOnScreen(
+        items = items,
+        scrollable = gridState,
+        loadedLineOnScreen = { gridState.layoutInfo.onScreenIds(items, itemId).isNotEmpty() },
+        scrollToEntry = { gridState.scrollToItem(items.indexOfFirst { itemId(it) == rememberedId }.coerceAtLeast(0)) },
+    )
 
     LazyVerticalGrid(
         columns = GridCells.Fixed(columns),

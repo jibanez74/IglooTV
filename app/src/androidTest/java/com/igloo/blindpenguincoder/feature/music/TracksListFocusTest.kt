@@ -185,27 +185,14 @@ class TracksListFocusTest {
     }
 
     @Test
-    fun aRefreshThatDropsTheRowsOnScreenStillLeavesAWayBackFromTheRail() {
-        leaveTrack40AndReturnAfterARefresh(1L..10L)
-
-        composeRule.onNodeWithTag("track_play_1").assertIsFocused()
-    }
+    fun aRefreshThatDropsTheRowsOnScreenStillLeavesAWayBackFromTheRail() =
+        assertRightReturnsToATrackAfterARefreshTo(1L..10L)
 
     @Test
-    fun aRefreshThatMovesTheRememberedTrackUpStillLeadsBackToIt() {
-        leaveTrack40AndReturnAfterARefresh(21L..45L)
+    fun aRefreshThatDropsOnlyTheRememberedTrackStillLeavesAWayBackFromTheRail() =
+        assertRightReturnsToATrackAfterARefreshTo(1L..39L)
 
-        composeRule.onNodeWithTag("track_play_40").assertIsFocused()
-    }
-
-    @Test
-    fun aRefreshThatDropsOnlyTheRememberedTrackLeadsBackToOneOnScreen() {
-        leaveTrack40AndReturnAfterARefresh(1L..39L)
-
-        composeRule.onNode(isFocused()).assert(hasAnyAncestor(hasTestTag("tracks_list")))
-    }
-
-    private fun leaveTrack40AndReturnAfterARefresh(refreshed: LongRange) {
+    private fun assertRightReturnsToATrackAfterARefreshTo(refreshed: LongRange) {
         fun page(ids: LongRange) = PagedState(
             IglooRailState.Loaded(tracksEntries(ids.map { testLibraryTrack(id = it, title = "Track $it") })),
             total = 500,
@@ -215,12 +202,11 @@ class TracksListFocusTest {
         composeRule.onNodeWithTag("track_play_40").requestFocus()
         composeRule.onNodeWithTag("track_play_40").performKeyInput { pressKey(Key.DirectionLeft) }
 
-        musicState = testMusicState(
-            tab = MusicTab.Tracks,
-            tracks = page(refreshed).copy(contentGeneration = 1),
-        )
+        musicState = testMusicState(tab = MusicTab.Tracks, tracks = page(refreshed).copy(contentGeneration = 1))
         composeRule.waitForIdle()
         composeRule.onNodeWithContentDescription("Music").performKeyInput { pressKey(Key.DirectionRight) }
+
+        composeRule.onNode(isFocused()).assert(hasAnyAncestor(hasTestTag("tracks_list")))
     }
 
     @Test

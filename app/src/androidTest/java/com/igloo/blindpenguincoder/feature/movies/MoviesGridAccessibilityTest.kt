@@ -24,7 +24,6 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performKeyInput
-import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.requestFocus
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -128,9 +127,7 @@ class MoviesGridAccessibilityTest {
         setContent()
         showOneRow(AppendState.Loading)
 
-        repeat(columns * 2) { index ->
-            composeRule.onNodeWithTag("movies_grid")
-                .performScrollToIndex(columns + index)
+        repeat(columns) { index ->
             composeRule.onNodeWithTag("tail_skeleton_$index", useUnmergedTree = true)
                 .assert(
                     SemanticsMatcher.keyIsDefined(
