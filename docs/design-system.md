@@ -3117,8 +3117,9 @@ region; a narrating timer is §12 noise). No volume control — TV remotes drive
 Entry focus is Play/Pause. Chrome auto-hides after **4s** of no input, and only while playing —
 a paused frame with no UI reads as a hang. It stays composed while hidden (alpha only), so
 focus and traversal never reshuffle. **While a spoken service runs, the chrome of the video and
-trailer players never hides**, and Back exits at the first press: TalkBack for TV takes a remote's
-arrows itself (§6.3) and finds nothing in hidden chrome, so no key was left to bring it back.
+trailer players never hides**, so Back skips the step that hides it (an Up next card still takes the
+first press): TalkBack for TV takes a remote's arrows itself (§6.3) and finds nothing in hidden
+chrome, so no key was left to bring it back.
 
 **Play/Pause is the transport's primary control**, in every player — video, trailer, music and a
 watch room's (`TransportButton(primary = true)`): a 64dp `primary` circle with its glyph at

@@ -638,8 +638,9 @@ fun IglooApp(
     // for TV can miss that and focus the pane's first control itself. Asked again once it has. The
     // keys withdraw it, not a handoff checkpoint, which that control taking focus would spend.
     LaunchedEffect(focus.restores, blocked, focus.location) {
-        if (!spokenAccessibilityEnabled || blocked || focus.location != ShellLocation.Content) return@LaunchedEffect
-        focus.takeRestored()?.requestFocusAnnounced(screenReader = true)
+        if (blocked || focus.location != ShellLocation.Content) return@LaunchedEffect
+        val restored = focus.takeRestored()
+        if (spokenAccessibilityEnabled) restored?.requestFocusAnnounced(screenReader = true)
     }
     BackHandler(enabled = !blocked && focus.location == ShellLocation.Content) {
         if (focus.navigation.getValue(currentDestination).requestFocusSafely()) {

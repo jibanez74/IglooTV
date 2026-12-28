@@ -444,20 +444,12 @@ class HomeHeroFocusTest {
         hero().assertIsFocused().assertContentDescriptionContains("movie, 2 of 3. Heat", substring = true)
     }
 
-    @Test
-    fun theNeighbouringPagesLeaveWithTheHerosFocus() {
-        setShellContent(bothPages, screenReader = true)
-        press(Key.DirectionDown)
-
-        composeRule.onNodeWithTag("continue_card_1").assertIsFocused()
-        composeRule.onNodeWithTag("home_hero_next").assertDoesNotExist()
-    }
-
     // The d-pad's Down from the hero is wired to the remembered card; TalkBack's is geometry.
     @Test
     fun fromTheHeroAScreenReaderFindsOnlyTheRememberedCard() {
         setShellContent(bothPages, screenReader = true)
         press(Key.DirectionDown)
+        composeRule.onNodeWithTag("home_hero_next").assertDoesNotExist()
         composeRule.onNodeWithTag("continue_card_1").performKeyInput { pressKey(Key.DirectionRight) }
         composeRule.onNodeWithTag("continue_card_2").assertIsFocused()
         assertContinueNodesInPlatformTree(3)
