@@ -84,10 +84,11 @@ private class WebmCueParser(private val webVtt: SubtitleParser) : SubtitleParser
 /**
  * A `D_WEBVTT` block is the cue's identifier, its settings and its text, one after the other, and
  * [sample] has them below the "WEBVTT", blank and timing lines Media3 puts there. The settings are
- * dropped, as they are for `S_TEXT/WEBVTT` tracks and in the server's SubRip.
+ * dropped, as they are for `S_TEXT/WEBVTT` tracks and in the server's SubRip. FFmpeg leaves a hard
+ * space as ASS's `\h` in WebVTT it makes from SubRip or ASS, which the server replaces too.
  */
 internal fun webmCueToWebVtt(sample: String): String? {
     val lines = sample.split("\n", limit = 6)
     val text = lines.getOrNull(5) ?: return null
-    return (lines.take(3) + text).joinToString("\n")
+    return (lines.take(3) + text.replace("\\h", "\u00A0")).joinToString("\n")
 }

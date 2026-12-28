@@ -21,6 +21,11 @@ class DirectPlayExtractorsTest {
     }
 
     @Test
+    fun theHardSpaceFFmpegLeavesInTheTextShowsAsOne() {
+        assertEquals(header + "Ten 10\u00A0000", webmCueToWebVtt(header + "\n\nTen 10\\h000"))
+    }
+
+    @Test
     fun aBlockWithoutBothLinesIsNoCue() {
         assertNull(webmCueToWebVtt(header + "One"))
     }
