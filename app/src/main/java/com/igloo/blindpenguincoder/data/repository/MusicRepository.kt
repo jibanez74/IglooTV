@@ -3,6 +3,7 @@ package com.igloo.blindpenguincoder.data.repository
 import com.igloo.blindpenguincoder.core.error.ApiResult
 import com.igloo.blindpenguincoder.core.error.map
 import com.igloo.blindpenguincoder.data.api.MusicApi
+import com.igloo.blindpenguincoder.data.api.TracksCursor
 import com.igloo.blindpenguincoder.data.model.AlbumDetailsData
 import com.igloo.blindpenguincoder.data.model.AlbumsData
 import com.igloo.blindpenguincoder.data.model.LatestAlbumsData
@@ -33,8 +34,8 @@ class MusicRepository(
     suspend fun musicianDetails(id: Long): ApiResult<MusicianDetailsData> =
         envelopeData("musician details") { api.musicianDetails(id) }
 
-    override suspend fun tracks(limit: Long, offset: Long): ApiResult<TracksData> =
-        envelopeData("tracks") { api.tracks(limit, offset) }
+    override suspend fun tracks(limit: Long, cursor: TracksCursor): ApiResult<TracksData> =
+        envelopeData("tracks") { api.tracks(limit, cursor) }
 
     override suspend fun shuffleTracks(limit: Long, exclude: List<Long>): ApiResult<ShuffleTracksData> =
         envelopeData("shuffle tracks") { api.shuffleTracks(limit, exclude) }

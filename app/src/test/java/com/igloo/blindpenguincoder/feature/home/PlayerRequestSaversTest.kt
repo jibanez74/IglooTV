@@ -2,6 +2,7 @@ package com.igloo.blindpenguincoder.feature.home
 
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.SaverScope
+import com.igloo.blindpenguincoder.data.api.TracksCursor
 import com.igloo.blindpenguincoder.data.model.PlaybackMode
 import com.igloo.blindpenguincoder.playback.model.EpisodeContext
 import com.igloo.blindpenguincoder.playback.model.UpNextEpisode
@@ -70,7 +71,7 @@ class PlayerRequestSaversTest {
         val sources = listOf(
             MusicQueueSource.Musician(musicianId = 4, title = "The Beatles"),
             MusicQueueSource.TrackList,
-            MusicQueueSource.LibraryInOrder(nextOffset = 150, total = 1234),
+            MusicQueueSource.LibraryInOrder(TracksCursor("150:Help!", offset = 150), total = 1234),
             MusicQueueSource.LibraryShuffle,
         )
         sources.forEach { source ->
