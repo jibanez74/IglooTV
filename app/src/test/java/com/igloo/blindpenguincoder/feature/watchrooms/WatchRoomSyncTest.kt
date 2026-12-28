@@ -200,6 +200,20 @@ class WatchRoomSyncTest {
     }
 
     @Test
+    fun `a return to the start while this TV was away is followed, not undone`() {
+        val down = live(paused = false, position = 100.0, nowMs = 0, connected = listOf(me)).onDisconnected()
+
+        val step = down.onEvent(
+            snapshot(paused = true, position = 0.0, connected = listOf(me), changedAt = "2026-12-27T18:30:00.5Z"),
+            10_000,
+        )
+
+        assertNull(step.send)
+        assertEquals(RoomPlayhead(true, 0.0, 10_000), step.sync.playhead)
+        assertEquals(down.followGeneration + 1, step.sync.followGeneration)
+    }
+
+    @Test
     fun `a reset room with others in it is theirs to follow`() {
         val down = live(paused = false, position = 100.0).onDisconnected()
 

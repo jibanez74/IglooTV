@@ -6,8 +6,8 @@ import com.igloo.blindpenguincoder.playback.model.PLAYBACK_UNAUTHORIZED_MESSAGE
 import com.igloo.blindpenguincoder.playback.model.playbackServerRefusedMessage
 
 /**
- * Any field change is a new server session (and FFmpeg run), except `reload`: a cache-buster
- * outside the key.
+ * Any field change is a new server session (and FFmpeg run), except the two outside its key:
+ * `reload`, a cache-buster, and `playOffsetSec`.
  */
 data class HlsSessionSpec(
     val media: PlaybackMediaRef,
@@ -21,6 +21,8 @@ data class HlsSessionSpec(
      * Codecs besides H.264 this device decodes from fMP4 (only `hevc` exists); null = H.264 only.
      */
     val videoCodecs: String? = null,
+    /** See [hlsPlayOffsetSec]. */
+    val playOffsetSec: Int? = null,
 )
 
 /** [actualStartSec]: copy-video sessions cut at the keyframe at or before the requested start. */
@@ -61,6 +63,7 @@ fun hlsQueryParams(spec: HlsSessionSpec, keepalive: Boolean = false): List<Pair<
             add("audio_channels" to it.audioChannels.toString())
         }
         spec.videoCodecs?.takeIf { it.isNotBlank() }?.let { add("video_codecs" to it) }
+        spec.playOffsetSec?.let { add("play_offset" to it.toString()) }
         if (spec.reload > 0) add("reload" to spec.reload.toString())
         if (keepalive) add("keepalive" to "1")
     }
