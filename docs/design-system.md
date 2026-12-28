@@ -3156,7 +3156,7 @@ so nothing loads under a trailer and no progress is saved.
 
 A trailer never shows an error. One that fails gives way to the next. When YouTube's player does not
 load at all (8s), or a trailer loads or buffers for **12s**, the remaining trailers are dropped and
-the movie starts. These limits count only while the app is in front, so nothing starts in standby.
+the movie starts. Whatever fails in standby, nothing starts until the app is in front again.
 
 TalkBack hears the pane title "Trailers before the movie", the Skip button, and each trailer once,
 politely: "Trailer 1 of 2: Dune". The movie then opens as §11.8 describes, on Play/Pause.
@@ -3565,7 +3565,7 @@ forgot to change the code.**
 
 ## Changelog
 
-**2026-12-27 — Trailers before a movie (§11.8.3).**
+**2026-12-28 — Trailers before a movie (§11.8.3).**
 
 - **§11.8.3** — new: the account's trailers play before a movie that starts from the beginning, in the
   trailer player, with Skip trailer and Start movie. A slow or failed list, or YouTube out of reach,

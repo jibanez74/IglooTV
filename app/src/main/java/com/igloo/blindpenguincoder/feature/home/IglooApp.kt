@@ -51,7 +51,9 @@ import androidx.compose.ui.semantics.requestFocus
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.constrainWidth
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.withResumed
 import com.igloo.blindpenguincoder.core.design.IglooEasing
 import com.igloo.blindpenguincoder.core.design.IglooMotion
 import com.igloo.blindpenguincoder.core.design.IglooTheme
@@ -387,11 +389,15 @@ fun IglooApp(
     LaunchedEffect(details.openMovieId, detailsActions::class) {
         deferredPlayArmed = false
     }
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
     LaunchedEffect(playRequests) {
         playRequests.collect { request ->
-            val eligible = deferredPlayArmed && request.media == eligibleMovie
-            deferredPlayArmed = false
-            if (eligible) launchVideo(request, VideoPlayOrigin.MovieDetails)
+            // A trailer or movie mounted in standby would play there: its pause has already passed.
+            lifecycle.withResumed {
+                val eligible = deferredPlayArmed && request.media == eligibleMovie
+                deferredPlayArmed = false
+                if (eligible) launchVideo(request, VideoPlayOrigin.MovieDetails)
+            }
         }
     }
     // Only while Home is on screen: a late preparation must not put a player over another surface.

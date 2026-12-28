@@ -1,5 +1,6 @@
 package com.igloo.blindpenguincoder.feature.player
 
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -19,9 +20,13 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.requestFocus
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.igloo.blindpenguincoder.AnimationScaleRule
 import com.igloo.blindpenguincoder.TestIglooApp
+import com.igloo.blindpenguincoder.TestLifecycleOwner
 import com.igloo.blindpenguincoder.core.error.ApiResult
 import com.igloo.blindpenguincoder.core.error.AppError
 import com.igloo.blindpenguincoder.data.model.PrerollTrailer
@@ -33,6 +38,7 @@ import com.igloo.blindpenguincoder.feature.shows.EpisodeLaunchSite
 import com.igloo.blindpenguincoder.feature.shows.ShowDetailsUiState
 import com.igloo.blindpenguincoder.focusAndPress
 import com.igloo.blindpenguincoder.isPoliteLiveRegion
+import com.igloo.blindpenguincoder.moveTo
 import com.igloo.blindpenguincoder.playback.media3.FakeVideoPlayerEngine
 import com.igloo.blindpenguincoder.playback.model.EpisodeContext
 import com.igloo.blindpenguincoder.playback.model.UpNextEpisode
@@ -111,6 +117,7 @@ class VideoPlayerOverlayFocusTest {
         detailsOpen: Boolean = true,
         hero: HomeHeroState = HomeHeroState.Hidden,
         showOpen: Boolean = false,
+        lifecycleOwner: LifecycleOwner? = null,
         requestPlayback: () -> VideoPlayRequest? = { playRequest },
     ) {
         detailsState = if (detailsOpen) {
@@ -142,49 +149,53 @@ class VideoPlayerOverlayFocusTest {
                     onWatchedStateCommitted = {},
                 )
             }
-            TestIglooApp(
-                home = testHomeState(hero = hero, continueWatching = testContinueItems),
-                details = detailsState,
-                showDetails = showState,
-                onRequestPlayback = {
-                    requestPlayback()?.let(playRequests::tryEmit)
-                },
-                playRequests = playRequests,
-                homePlayRequests = homePlayRequests,
-                showPlayRequests = showPlayRequests,
-                onPlayShowEpisode = { episodeId ->
-                    showPlayRequests.tryEmit(
-                        showEpisodeRequest.copy(media = PlaybackMediaRef.Episode(episodeId)),
-                    )
-                },
-                prepareUpNext = { next ->
-                    ApiResult.Success(
-                        episodeRequest.copy(
-                            media = PlaybackMediaRef.Episode(next.id),
-                            title = "Severance · S1 E${next.episodeNumber} · ${next.name}",
-                            resumeAtSec = 300.0,
-                            promptForResume = false,
-                            episode = EpisodeContext(seasonNumber = next.seasonNumber),
-                        ),
-                    )
-                },
-                onPlayerLandedOnEpisode = { season, episode, site -> landed += Triple(season, episode, site) },
-                videoPlayerViewModel = progressViewModel,
-                videoPlayerEngineFactory = { _, request ->
-                    launched += request
-                    FakeVideoPlayerEngine().also { engines += it }
-                },
-                onMovieSelected = {},
-                onTheaterMovieSelected = {},
-                onCloseDetails = {
-                    detailsState = detailsState.copy(
-                        openMovieId = null,
-                        details = DetailsState.Loading,
-                    )
-                    showState = ShowDetailsUiState()
-                },
-                trailerEngineFactory = { _, _ -> FakeTrailerPlayerEngine() },
-            )
+            CompositionLocalProvider(
+                LocalLifecycleOwner provides (lifecycleOwner ?: LocalLifecycleOwner.current),
+            ) {
+                TestIglooApp(
+                    home = testHomeState(hero = hero, continueWatching = testContinueItems),
+                    details = detailsState,
+                    showDetails = showState,
+                    onRequestPlayback = {
+                        requestPlayback()?.let(playRequests::tryEmit)
+                    },
+                    playRequests = playRequests,
+                    homePlayRequests = homePlayRequests,
+                    showPlayRequests = showPlayRequests,
+                    onPlayShowEpisode = { episodeId ->
+                        showPlayRequests.tryEmit(
+                            showEpisodeRequest.copy(media = PlaybackMediaRef.Episode(episodeId)),
+                        )
+                    },
+                    prepareUpNext = { next ->
+                        ApiResult.Success(
+                            episodeRequest.copy(
+                                media = PlaybackMediaRef.Episode(next.id),
+                                title = "Severance · S1 E${next.episodeNumber} · ${next.name}",
+                                resumeAtSec = 300.0,
+                                promptForResume = false,
+                                episode = EpisodeContext(seasonNumber = next.seasonNumber),
+                            ),
+                        )
+                    },
+                    onPlayerLandedOnEpisode = { season, episode, site -> landed += Triple(season, episode, site) },
+                    videoPlayerViewModel = progressViewModel,
+                    videoPlayerEngineFactory = { _, request ->
+                        launched += request
+                        FakeVideoPlayerEngine().also { engines += it }
+                    },
+                    onMovieSelected = {},
+                    onTheaterMovieSelected = {},
+                    onCloseDetails = {
+                        detailsState = detailsState.copy(
+                            openMovieId = null,
+                            details = DetailsState.Loading,
+                        )
+                        showState = ShowDetailsUiState()
+                    },
+                    trailerEngineFactory = { _, _ -> FakeTrailerPlayerEngine() },
+                )
+            }
         }
         composeRule.waitForIdle()
     }
@@ -653,6 +664,24 @@ class VideoPlayerOverlayFocusTest {
         composeRule.onNodeWithTag("movie_player").assertDoesNotExist()
         composeRule.onNodeWithTag("details_play").assertIsFocused()
         assertTrue(engines.isEmpty())
+    }
+
+    @Test
+    fun aPlayThatIsReadyInStandbyWaitsForTheAppToReturn() {
+        val lifecycleOwner = TestLifecycleOwner()
+        lifecycleOwner.registry.currentState = Lifecycle.State.RESUMED
+        setShellContent(lifecycleOwner = lifecycleOwner) { null }
+        pressPlay()
+        lifecycleOwner.moveTo(composeRule, Lifecycle.State.STARTED)
+
+        composeRule.runOnIdle {
+            playRequests.tryEmit(playRequest.copy(preroll = listOf(PrerollTrailer("Dune", "dune"))))
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("trailer_player").assertDoesNotExist()
+
+        lifecycleOwner.moveTo(composeRule, Lifecycle.State.RESUMED)
+        composeRule.onNodeWithTag("preroll_skip").assertIsFocused()
     }
 
     @Test

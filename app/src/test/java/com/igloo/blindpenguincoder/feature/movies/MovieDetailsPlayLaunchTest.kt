@@ -349,4 +349,30 @@ class MovieDetailsPlayLaunchTest : MovieDetailsTestHarness() {
         advanceTimeBy(200)
         assertTrue(launches.single().preroll.isEmpty())
     }
+
+    @Test
+    fun `a refresh that asks for the trailers again does not extend the wait`() = runTest {
+        val releaseTechnical = CompletableDeferred<Unit>()
+        val http = routedHttp(
+            technical = {
+                releaseTechnical.await()
+                jsonResponse(technicalDetailsJson())
+            },
+            preroll = { CompletableDeferred<Unit>().await(); error("never answers") },
+        )
+        val viewModel = viewModel(http)
+        val launches = mutableListOf<com.igloo.blindpenguincoder.playback.model.VideoPlayRequest>()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            viewModel.playRequests.collect { launches += it }
+        }
+        viewModel.open(1)
+        viewModel.requestPlayback()
+        advanceTimeBy(3_100)
+
+        viewModel.refresh()
+        releaseTechnical.complete(Unit)
+        runCurrent()
+
+        assertTrue(launches.single().preroll.isEmpty())
+    }
 }

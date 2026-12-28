@@ -191,6 +191,8 @@ class MovieDetailsViewModel(
     private var progressRead = PlaybackRead<WatchProgress>()
     private var prerollRead = PlaybackRead<List<PrerollTrailer>>()
     private var playIntentPending = false
+    /** Belongs to the press, so a refresh that asks for the list again cannot extend the wait. */
+    private var waitForPreroll = false
 
     // Session-only and never persisted. Not cleared with the fragments, so a Retry of the same
     // movie keeps the user's choices.
@@ -287,12 +289,11 @@ class MovieDetailsViewModel(
         if (technicalRead.readiness == PlaybackReadiness.Failed) loadTechnical(movieId)
         if (progressRead.readiness == PlaybackReadiness.Failed) loadProgress(movieId)
         if (prerollRead.readiness == PlaybackReadiness.Failed) loadPreroll(movieId)
+        waitForPreroll = true
         launchRead(Read.PrerollWait) {
             delay(PREROLL_WAIT_MS)
-            if (playIntentPending && prerollRead.readiness == PlaybackReadiness.Pending) {
-                dropPreroll()
-                completePlayIntentIfReady()
-            }
+            waitForPreroll = false
+            completePlayIntentIfReady()
         }
         completePlayIntentIfReady()
     }
@@ -321,7 +322,7 @@ class MovieDetailsViewModel(
         )
         when (val gate = evaluatePlaybackGate(request, canPlayVideoMime, canPlayAudioMime)) {
             PlaybackGateResult.Proceed -> {
-                if (prerollRead.readiness == PlaybackReadiness.Pending) return
+                if (waitForPreroll && prerollRead.readiness == PlaybackReadiness.Pending) return
                 playIntentPending = false
                 val preroll = prerollRead.freshValueOrNull().orEmpty()
                 // Spent: every play asks the server for its own list.
