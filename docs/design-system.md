@@ -2549,8 +2549,8 @@ the selected tab if it is empty.
 
 **Paging.** Musicians and albums page by `page`/`per_page` at the contract's 48; the track list
 by cursor at 50: `after` is empty for the first page and then each answer's `next_cursor`, which
-names the last track sent and not a row count, so a scan neither skips nor repeats tracks.
-`has_more = false` is the end. An older server knows no `after`, so each request also carries
+names the last track sent and not a row count, so files that a scan adds or deletes make it neither
+skip nor repeat tracks. `has_more = false` is the end. An older server knows no `after`, so each request also carries
 `offset`, which a newer one ignores. The count is never shown as fewer than the rows on screen.
 Prefetch fires two grid rows or six list rows from the end; the tail is skeleton geometry matching
 the real cells (circles, squares, rows) on Idle and Loading, a full-width Retry on failure, nothing
