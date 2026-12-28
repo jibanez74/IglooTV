@@ -17,6 +17,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.igloo.blindpenguincoder.ReleaseOnMainRule
 import com.igloo.blindpenguincoder.data.model.PlaybackMode
+import com.igloo.blindpenguincoder.data.model.WatchRoomStream
 import com.igloo.blindpenguincoder.onMain
 import com.igloo.blindpenguincoder.playback.hls.HLS_SEEK_SETTLE_MS
 import com.igloo.blindpenguincoder.playback.hls.HLS_SESSION_LOST_MAX_ATTEMPTS
@@ -1204,5 +1205,72 @@ class ExoVideoPlayerEngineTest {
             engine.events.replayCache.takeLastWhile { it !is VideoPlayerEvent.SessionSeekBy }
                 .any { it is VideoPlayerEvent.Time }
         }
+    }
+
+    // §11.10.2. The fixture is 12 s long, so a window at 3590 s loads up to 3602 s.
+
+    private val roomWindow = WatchRoomStream(window = 10, startSec = 3_590)
+
+    private fun roomEngine(server: SubtitleFixtureServer, api: FakeHlsApi, startSec: Double): VideoPlayerEngine {
+        server.eventPlaylist = true
+        val engine = engine(
+            playRequest(mode = PlaybackMode.Remux, subtitleTypeIndex = 1, subtitleTracks = mixedSubtitles())
+                .copy(watchRoomId = 7),
+            api,
+            hlsDataSourceFactory = server.factory,
+        )
+        onMain {
+            engine.startPlayback(startSec, initialPlayWhenReady = true, rewindOnResume = false, roomStream = roomWindow)
+        }
+        return engine
+    }
+
+    private fun VideoPlayerEngine.waitForTimeIn(range: ClosedFloatingPointRange<Double>) =
+        waitFor("playback in $range", timeoutMs = 15_000) { latestTimeSec() in range }
+
+    @Test
+    fun aRoomsWindowPlaysOnTheFilmsTimeAndANewerOneReplacesIt() {
+        val api = FakeHlsApi(pathPrefix = "/api")
+        api.result = HlsManifestResult.Ready("remux", actualStartSec = 3_590.0)
+        val engine = roomEngine(SubtitleFixtureServer(), api, startSec = 3_594.0)
+        engine.waitForTimeIn(3_594.5..3_602.0)
+        assertEquals(roomWindow, api.fetched.single().roomStream)
+        assertTrue(api.subtitleUrls.last().endsWith("?start=3590.0"))
+
+        val moved = WatchRoomStream(window = 11, startSec = 60)
+        api.result = HlsManifestResult.Ready("remux", actualStartSec = 58.2)
+        onMain { engine.followRoomStream(moved, 61.0) }
+        engine.waitForTimeIn(61.0..70.2)
+
+        assertEquals(moved, api.fetched.last().roomStream)
+        assertTrue(api.subtitleUrls.last().endsWith("?start=58.2"))
+        // The same window again, and one the room has already left, change nothing.
+        onMain {
+            engine.followRoomStream(moved, 61.0)
+            engine.followRoomStream(roomWindow, 3_594.0)
+        }
+        instrumentation.waitForIdleSync()
+        assertEquals(2, api.fetched.size)
+        assertTrue("${engine.errors()}", engine.errors().isEmpty())
+    }
+
+    @Test
+    fun aViewersSeekOutsideTheRoomsWindowRestsAtItsTargetUntilTheRoomAnswers() {
+        val api = FakeHlsApi(pathPrefix = "/api")
+        api.result = HlsManifestResult.Ready("remux", actualStartSec = 3_590.0)
+        val engine = roomEngine(SubtitleFixtureServer(), api, startSec = 3_591.0)
+        engine.waitForTimeIn(3_591.5..3_602.0)
+
+        listOf(100.0 to 3_595.0, 5_000.0 to 3_598.0).forEach { (target, answer) ->
+            onMain { engine.seekTo(target, awaitsRoom = true) }
+            SystemClock.sleep(1_500)
+            assertEquals("a tick would pull the seek bar back", VideoPlayerEvent.Buffering, engine.events.replayCache.last())
+            assertEquals("the room alone opens a window", 1, api.fetched.size)
+
+            // The room kept its window: the viewer goes where the room is.
+            onMain { engine.followRoomStream(roomWindow, answer) }
+            engine.waitForTimeIn(answer..3_602.0)
+        }
+        assertTrue("${engine.errors()}", engine.errors().isEmpty())
     }
 }

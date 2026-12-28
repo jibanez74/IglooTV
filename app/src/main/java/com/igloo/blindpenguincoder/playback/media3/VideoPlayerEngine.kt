@@ -2,6 +2,7 @@ package com.igloo.blindpenguincoder.playback.media3
 
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import com.igloo.blindpenguincoder.data.model.WatchRoomStream
 import com.igloo.blindpenguincoder.playback.model.VideoPlayerEvent
 import kotlinx.coroutines.flow.SharedFlow
 
@@ -28,18 +29,26 @@ interface VideoPlayerEngine {
     /**
      * Called exactly once per engine. [rewindOnResume] only for a backend resume point: an engine
      * rebuilt at its own playhead must not rewind, or repeated background trips walk the movie
-     * back.
+     * back. [roomStream] is what a watch room plays now, null when its server names none.
      */
     fun startPlayback(
         startPositionSec: Double?,
         initialPlayWhenReady: Boolean,
         rewindOnResume: Boolean,
+        roomStream: WatchRoomStream? = null,
     )
 
     fun play()
     fun pause()
 
-    fun seekTo(seconds: Double)
+    /**
+     * [awaitsRoom]: the viewer's own seek in a watch room. Outside the loaded stream it holds the
+     * target until [followRoomStream] brings the room's answer.
+     */
+    fun seekTo(seconds: Double, awaitsRoom: Boolean = false)
+
+    /** The watch room answered or moved: it plays [stream], and is at [positionSec]. */
+    fun followRoomStream(stream: WatchRoomStream, positionSec: Double)
 
     fun selectAudioTrack(optionId: String)
 

@@ -134,7 +134,7 @@ internal fun toWatchRoomPageUi(
                 )
             },
             resumeAtSec = null,
-            durationSec = movie?.duration?.orNull(),
+            durationSec = room.movieDurationSec ?: movie?.duration?.orNull(),
             promptForResume = false,
             watchRoomId = room.id,
         ),

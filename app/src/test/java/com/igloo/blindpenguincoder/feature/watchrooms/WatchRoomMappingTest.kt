@@ -161,4 +161,11 @@ class WatchRoomMappingTest {
         assertNull(page.playRequest.subtitleTypeIndex)
         assertTrue(page.settingsLine.endsWith("Subtitles off"))
     }
+
+    @Test
+    fun `the room's own length of the film is the seek bar's`() {
+        val page = toWatchRoomPageUi(detail().copy(movieDurationSec = 10_226.4), movie = null, technical(), server)
+
+        assertEquals(10_226.4, page.playRequest.durationSec!!, 0.0)
+    }
 }

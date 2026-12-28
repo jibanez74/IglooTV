@@ -92,7 +92,8 @@ class WatchRoomRepository(
     fun streamUrl(id: Long): String = api.streamUrl(id)
 
     /** [movies] serves the subtitles, which stay the movie's. */
-    fun hlsSession(id: Long, movies: HlsSessionApi): HlsSessionApi = WatchRoomHlsSession(id, api, movies)
+    fun hlsSession(id: Long, movies: HlsSessionApi): HlsSessionApi =
+        WatchRoomHlsSession(id, api, movies) { (watchRoom(id) as? ApiResult.Success)?.value?.stream }
 
     override suspend fun inviteUsers(): ApiResult<List<UserSummary>> =
         envelopeData<InviteUsersData>("invite users") { api.inviteUsers() }.map { it.users }

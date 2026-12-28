@@ -186,7 +186,7 @@ fun VideoPlayerScreen(
         if (state.playWhenReady) pause() else play()
     }
     val seekToSec: (Double) -> Unit = { targetSec ->
-        engine.seekTo(targetSec)
+        engine.seekTo(targetSec, awaitsRoom = latestRoom != null)
         state = state.onSeekApplied(targetSec)
         if (upNextOutsideLead(state)) upNextDismissed = false
         latestRoom?.onTransport(TransportCommand.SeekTo(targetSec), targetSec)
@@ -274,8 +274,16 @@ fun VideoPlayerScreen(
                 watched ?: chosenStartSec.takeIf { it > 0.0 },
                 initialPlayWhenReady = host.playWhenReadyIntent,
                 rewindOnResume = watched == null,
+                roomStream = latestRoom?.stream,
             )
         }
+    }
+
+    // Before the follow below, which then measures a player already on the room's stream.
+    LaunchedEffect(engine, room?.followGeneration) {
+        val current = latestRoom ?: return@LaunchedEffect
+        val stream = current.stream ?: return@LaunchedEffect
+        engine.followRoomStream(stream, current.playhead?.positionAt(current.clock()) ?: state.currentTimeSec)
     }
 
     val followable = state.phase == VideoPlayerPhase.Playing ||
