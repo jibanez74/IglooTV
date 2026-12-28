@@ -57,8 +57,9 @@ internal class SubtitleFixtureServer(private val directFile: String = "direct.mk
 
     val factory: DataSource.Factory = DataSource.Factory { FixtureDataSource() }
 
-    fun subtitleRequests(trackIndex: Int): Int =
-        synchronized(requests) { requests.count { it.contains("/subtitles/$trackIndex/stream.mkv") } }
+    fun subtitleRequests(trackIndex: Int): Int = requestsEndingWith("/subtitles/$trackIndex/stream.mkv")
+
+    fun requestsEndingWith(suffix: String): Int = synchronized(requests) { requests.count { it.endsWith(suffix) } }
 
     private inner class FixtureDataSource : DataSource {
         private var delegate: DataSource? = null

@@ -1466,7 +1466,7 @@ class ExoVideoPlayerEngineTest {
         val media = CountDownLatch(1)
         server.mediaGate = media
         val engine = roomEngine(server, api, startSec = 3_590.0)
-        waitFor("the old window's first file", timeoutMs = 15_000) { server.requests.any { it.endsWith(".mp4") } }
+        waitFor("the old window's first file", timeoutMs = 15_000) { server.requestsEndingWith(".mp4") > 0 }
 
         val loading = CompletableDeferred<HlsManifestResult>()
         api.suspendedResult = loading

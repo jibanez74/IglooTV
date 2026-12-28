@@ -120,7 +120,7 @@ class SubtitleStreamSourceTest {
     private fun assertPlayedThrough() {
         val afterReady = synchronized(states) { states.dropWhile { it != Player.STATE_READY } }
         assertTrue("rebuffered: $afterReady", Player.STATE_BUFFERING !in afterReady)
-        assertEquals("the session was opened again", 1, server.requests.count { it.endsWith("/playlist.m3u8") })
+        assertEquals("the session was opened again", 1, server.requestsEndingWith("/playlist.m3u8"))
         assertTrue("player errors: $errors", errors.isEmpty())
     }
 
