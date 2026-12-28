@@ -115,16 +115,18 @@ class LibraryViewModelTest {
 
     @Test
     fun `a successful append updates the library count from that page`() = runTest {
+        var total = 96L
         val http = routedHttp(
             library = {
                 when (it.page()) {
-                    "1" -> jsonResponse(page(number = 1, total = 96, totalPages = 3, ids = 1L..3L))
-                    else -> jsonResponse(page(number = 2, total = 97, totalPages = 3, ids = 4L..6L))
+                    "1" -> jsonResponse(page(number = 1, total = total, totalPages = 3, ids = 1L..3L))
+                    else -> jsonResponse(page(number = 2, total = total, totalPages = 3, ids = 4L..6L))
                 }
             },
         )
         val model = loaded(http)
 
+        total = 97
         model.loadMore()
 
         assertEquals(97L, model.uiState.value.paged.total)

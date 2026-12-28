@@ -851,9 +851,12 @@ death.
 deletes titles between two requests moves the rows that follow. Rows that come again are dropped by
 id. Rows a deletion pulled onto a page already read are on no later page, so when a page's `total`
 is not the one before it, `fetchUnseen` reads back to a page that starts with a loaded row and
-appends what was missed. Rows are only ever added at the end, so focus never moves. Two things stay
-until Refresh: rows deleted or added above the end of the list, and a shift that leaves the total
-the same, which only a cursor from the server could show. The Tracks tab has that cursor (§11.5).
+appends what was missed. If the total changes again while it reads back, it takes nothing and the
+prefetch asks again. Rows are only ever added at the end, so focus never moves. What only a cursor
+from the server could fix stays until Refresh: deleted rows are still shown, rows added above the
+end of the list are missing or come at its end, a shift that leaves the total the same is not
+noticed, and Search, sorted by a rank that a scan can change, is best effort. The Tracks tab has
+that cursor (§11.5).
 
 **Under a screen reader, a grid reveals a row before focusing into it, and holds its scroll
 while it does.** Compose's own Down from the bottom visible row composes the next row and focuses

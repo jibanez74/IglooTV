@@ -35,12 +35,14 @@ internal fun previousPage(page: Long): Long? = (page - 1).takeIf { it >= FIRST_P
  * A page number counts rows, so deleting loaded rows pulls the next ones onto an earlier page, where
  * no later request finds them. A total that is no longer [knownTotal] gives that away: read back
  * through [before] to a page that starts with a loaded row. A cursor that names a place needs none.
+ * Pages read back on both sides of a change do not join up, so then nothing is taken and [cursor]
+ * stays next.
  *
- * A library mid-rescan can also repeat a whole page. Back off before advancing an idle tail.
+ * With no rows to show for it, back off before the idle tail asks again.
  */
 internal suspend fun <C : Any, T> fetchUnseen(
     cursor: C,
-    knownTotal: Long?,
+    knownTotal: Long,
     seenIds: Set<Long>,
     id: (T) -> Long,
     before: (C) -> C?,
@@ -54,10 +56,15 @@ internal suspend fun <C : Any, T> fetchUnseen(
     if (page.total != knownTotal) {
         var earlier = before(cursor)
         while (earlier != null && rows.firstOrNull()?.let { id(it) in seenIds } != true) {
-            rows = when (val result = fetch(earlier)) {
-                is ApiResult.Success -> result.value.rows + rows
+            val readBack = when (val result = fetch(earlier)) {
+                is ApiResult.Success -> result.value
                 is ApiResult.Failure -> return result
             }
+            if (readBack.total != page.total) {
+                delay(DUPLICATE_PAGE_BACKOFF_MS)
+                return ApiResult.Success(LoadedPage(emptyList(), knownTotal, cursor))
+            }
+            rows = readBack.rows + rows
             earlier = before(earlier)
         }
     }
@@ -197,7 +204,7 @@ class PagedLoader<S, C : Any, T, R>(
 
     private fun appendNextPage() {
         val next = cursor ?: return
-        val knownTotal = paged.total
+        val knownTotal = paged.total ?: return
         val startedIn = generation
         update({ it.copy(append = AppendState.Loading) })
         job = scope.launch {

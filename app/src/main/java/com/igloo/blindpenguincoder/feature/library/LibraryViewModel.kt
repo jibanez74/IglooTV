@@ -45,7 +45,7 @@ class LibraryViewModel(
     private var nextPage: Long? = FIRST_PAGE
 
     /** The total the last loaded page came with; [committedTotal] can also be the stat's. */
-    private var pagedTotal: Long? = null
+    private var pagedTotal = 0L
 
     /** The page-1 tab, genre and sort the grid actually shows; appends page these. */
     private var committedTab: LibraryTab = LibraryTab.All

@@ -7,6 +7,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -19,8 +20,10 @@ class PagedLoaderTest {
     private class Library(var ids: List<Long>) {
         val requested = mutableListOf<Long>()
         var failing = emptySet<Long>()
+        var beforeRequest: (Long) -> Unit = {}
 
         fun page(number: Long): ApiResult<LoadedPage<Long, Long>> {
+            beforeRequest(number)
             requested += number
             if (number in failing) return ApiResult.Failure(AppError.Network)
             val rows = ids.drop(((number - 1) * PER_PAGE).toInt()).take(PER_PAGE)
@@ -88,6 +91,25 @@ class PagedLoaderTest {
 
         assertEquals((1L..10L).toList(), loader.loaded)
         assertEquals(listOf(1L, 2L, 3L), library.requested)
+    }
+
+    @Test
+    fun `a library that changes during the read back is read again, not joined up wrong`() = runTest {
+        val library = Library((1L..10L).toList())
+        val loader = loaderOver(library)
+
+        library.ids -= listOf(1L, 2L)
+        library.beforeRequest = { number -> if (number == 1L) library.ids = listOf(100L) + (3L..10L) }
+        loader.loadMore()
+        advanceUntilIdle()
+        assertEquals((1L..4L).toList(), loader.loaded)
+        assertEquals(AppendState.Idle, loader.paged.append)
+        assertEquals(1, loader.paged.appendGeneration)
+
+        loader.loadMore()
+        loader.loadMore()
+        assertEquals((1L..4L) + listOf(100L) + (5L..10L), loader.loaded)
+        assertEquals(AppendState.End, loader.paged.append)
     }
 
     @Test

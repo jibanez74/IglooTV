@@ -368,6 +368,7 @@ class MusicViewModelTest {
         model.playAll()
 
         assertEquals(MusicQueueSource.LibraryInOrder(nextCursor = "3:Track 3", total = 120), requests.single().source)
+        assertEquals(listOf(1L, 2L, 3L), requests.single().tracks.map { it.id })
         job.cancel()
     }
 

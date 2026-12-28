@@ -16,7 +16,9 @@ off on your self-hosted [Igloo media server](https://github.com/jibanez74/Igloo)
   Platform-Tools (`adb`). The app targets API 37.
 - A TV target running API 28 or later. Use an Android TV or Google TV device, a compatible Fire TV
   device, or a TV emulator. For an emulator, install Android Emulator and a TV system image.
-- A running Igloo server reachable from the TV and an account on that server.
+- A running Igloo server reachable from the TV and an account on that server. The server needs
+  [Igloo #494](https://github.com/jibanez74/Igloo/pull/494) (December 24, 2026) or later: with an older one, the Tracks
+  tab and Play all stop after 50 tracks.
 
 The [version catalog](gradle/libs.versions.toml) pins the Android Gradle Plugin and dependencies.
 The [Gradle wrapper configuration](gradle/wrapper/gradle-wrapper.properties) pins Gradle.
