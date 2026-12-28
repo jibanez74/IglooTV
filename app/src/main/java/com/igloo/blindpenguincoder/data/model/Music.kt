@@ -147,6 +147,7 @@ data class TracksData(
     val tracks: List<TrackListItem>,
     val total: Long,
     @SerialName("has_more") val hasMore: Boolean,
+    @SerialName("next_cursor") val nextCursor: String? = null,
 )
 
 @Serializable

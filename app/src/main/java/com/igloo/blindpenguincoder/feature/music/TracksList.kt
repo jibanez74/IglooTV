@@ -69,9 +69,10 @@ internal fun PaneGridWiring.TracksList(
     ) {
         itemsIndexed(
             entries,
-            key = { _, entry ->
+            // By index, because an older server's offset pages can bring a letter back mid-scan.
+            key = { index, entry ->
                 when (entry) {
-                    is TracksEntry.Letter -> "letter_${entry.letter}"
+                    is TracksEntry.Letter -> "letter_$index"
                     is TracksEntry.Track -> "track_${entry.track.id}"
                 }
             },
