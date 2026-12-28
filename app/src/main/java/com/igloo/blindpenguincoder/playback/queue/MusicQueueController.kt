@@ -2,6 +2,7 @@ package com.igloo.blindpenguincoder.playback.queue
 
 import com.igloo.blindpenguincoder.core.error.ApiResult
 import com.igloo.blindpenguincoder.data.api.MusicApi
+import com.igloo.blindpenguincoder.data.api.next
 import com.igloo.blindpenguincoder.data.repository.MusicQueueFetcher
 import com.igloo.blindpenguincoder.playback.model.MAX_QUEUE_TRACKS
 import com.igloo.blindpenguincoder.playback.model.MusicPlayRequest
@@ -65,18 +66,19 @@ class MusicQueueController(
     }
 
     private suspend fun refillInOrder(source: MusicQueueSource.LibraryInOrder) {
-        val after = source.nextCursor ?: return
-        when (val result = fetcher.tracks(BATCH_SIZE.toLong(), after)) {
+        val cursor = source.next ?: return
+        when (val result = fetcher.tracks(BATCH_SIZE.toLong(), cursor)) {
             is ApiResult.Success -> {
                 val page = result.value
+                val next = page.next(cursor)
                 val fresh = freshTracks(page.tracks.map { it.toMusicPlayTrack() })
                 _state.update {
                     it.copy(
                         request = it.request.copy(
-                            source = source.copy(nextCursor = page.nextCursor, total = page.total),
+                            source = source.copy(next = next, total = page.total),
                             tracks = it.request.tracks + fresh,
                         ),
-                        exhausted = page.nextCursor == null,
+                        exhausted = next == null,
                         notice = null,
                     )
                 }

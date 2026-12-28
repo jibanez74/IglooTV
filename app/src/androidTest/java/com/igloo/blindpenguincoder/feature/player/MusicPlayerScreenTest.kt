@@ -33,6 +33,7 @@ import com.igloo.blindpenguincoder.backgroundAndReturn
 import com.igloo.blindpenguincoder.core.design.IglooTheme
 import com.igloo.blindpenguincoder.core.error.ApiResult
 import com.igloo.blindpenguincoder.core.error.AppError
+import com.igloo.blindpenguincoder.data.api.TracksCursor
 import com.igloo.blindpenguincoder.data.model.ShuffleTracksData
 import com.igloo.blindpenguincoder.data.model.SqlNullInt64
 import com.igloo.blindpenguincoder.data.model.SqlNullString
@@ -541,7 +542,7 @@ class MusicPlayerScreenTest {
         )
         setContent(
             request = testAlbumPlayRequest(
-                source = MusicQueueSource.LibraryInOrder(nextCursor = "903:Yesterday", total = 53),
+                source = MusicQueueSource.LibraryInOrder(TracksCursor("903:Yesterday", offset = 3), total = 53),
             ),
             queueFetcher = fetcher,
         )
@@ -553,7 +554,7 @@ class MusicPlayerScreenTest {
         composeRule.waitForIdle()
 
         assertEquals(1, fetcher.pageRequests.size)
-        assertEquals("903:Yesterday", fetcher.pageRequests.single())
+        assertEquals(TracksCursor("903:Yesterday", offset = 3), fetcher.pageRequests.single())
         assertTrue(engine.commands.single { it.startsWith("append:") }.startsWith("append:904,905,"))
         composeRule.onNodeWithTag("music_track_position", useUnmergedTree = true)
             .assertTextEquals("Track 1 of 53 · The Beatles · Help!")
@@ -586,7 +587,7 @@ class MusicPlayerScreenTest {
         )
         setContent(
             request = testAlbumPlayRequest(
-                source = MusicQueueSource.LibraryInOrder(nextCursor = "903:Yesterday", total = 53),
+                source = MusicQueueSource.LibraryInOrder(TracksCursor("903:Yesterday", offset = 3), total = 53),
             ),
             queueFetcher = fetcher,
         )
@@ -626,16 +627,16 @@ class MusicPlayerScreenTest {
     private class ScriptedFetcher(
         private val pages: MutableList<List<TrackListItem>>,
     ) : MusicQueueFetcher {
-        val pageRequests = mutableListOf<String>()
+        val pageRequests = mutableListOf<TracksCursor>()
 
-        override suspend fun tracks(limit: Long, after: String): ApiResult<TracksData> {
-            pageRequests += after
+        override suspend fun tracks(limit: Long, cursor: TracksCursor): ApiResult<TracksData> {
+            pageRequests += cursor
             val page = pages.removeFirstOrNull().orEmpty()
             return ApiResult.Success(
                 TracksData(
                     tracks = page,
                     total = 53,
-                    nextCursor = "more".takeIf { pages.isNotEmpty() },
+                    hasMore = pages.isNotEmpty(),
                 ),
             )
         }

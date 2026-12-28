@@ -847,16 +847,17 @@ the pane replays it. The item list itself lives in the view model and never in `
 — a five-thousand-item library would exceed the saved-state `Bundle` limit and crash on process
 death.
 
-**A list that pages by number checks its place.** A page number counts rows, so a scan that adds or
-deletes titles between two requests moves the rows that follow. Rows that come again are dropped by
-id. Rows a deletion pulled onto a page already read are on no later page, so every page that does
-not start with a loaded row is followed by the page before it (`fetchUnseen`), back to one that
-does, and what was missed is appended. That is one more small request for each page. If `total`
-changes between those requests, nothing is taken and the prefetch asks again. Rows are only ever
-added at the end, so focus never moves. What stays until Refresh: deleted rows are still shown, and
-rows added above the end of the list are missing or come at its end. Search is sorted by a rank that
-a scan can change, so there this is best effort. The Tracks tab has a cursor from the server, which
-needs none of this (§11.5).
+**A list that pages by number reads back when the total changes.** A page number counts rows, so a
+scan that adds or deletes titles between two requests moves the rows that follow. Rows that come
+again are dropped by id. Rows a deletion pulled onto a page already read are on no later page, so
+when a page's `total` is not that of the pages before it, `PageJoiner` reads back to a page that
+starts with a loaded row and appends what was missed. If the total changes again while it reads
+back, it takes nothing and starts over. Rows are only ever added at the end, so focus never moves.
+A library that stays the same costs no extra request. Until the server has cursors for these lists
+([Igloo #546](https://github.com/jibanez74/Igloo/issues/546)), a row can still be left out until
+Refresh: when an added row hides a deleted one from the total, or when the library changes while the
+server puts one answer together. Deleted rows stay on screen until Refresh, and rows added above the
+end of the list are missing or come at its end. The Tracks tab has a cursor (§11.5).
 
 **Under a screen reader, a grid reveals a row before focusing into it, and holds its scroll
 while it does.** Compose's own Down from the bottom visible row composes the next row and focuses
@@ -2535,10 +2536,11 @@ the selected tab if it is empty.
 
 **Paging.** Musicians and albums page by `page`/`per_page` at the contract's 48; the track list
 by cursor at 50: `after` is empty for the first page and then each answer's `next_cursor`, which
-names the last track sent and not a row count, so a scan neither skips nor repeats tracks. No
-`next_cursor` is the end. The count is never shown as fewer than the rows on screen. Prefetch
-fires two grid rows or six list rows from the end; the tail is skeleton geometry matching the
-real cells (circles, squares, rows) on Idle and Loading, a full-width Retry on failure, nothing
+names the last track sent and not a row count, so a scan neither skips nor repeats tracks.
+`has_more = false` is the end. An older server knows no `after`, so each request also carries
+`offset`, which a newer one ignores. The count is never shown as fewer than the rows on screen.
+Prefetch fires two grid rows or six list rows from the end; the tail is skeleton geometry matching
+the real cells (circles, squares, rows) on Idle and Loading, a full-width Retry on failure, nothing
 at the end.
 
 **Musicians** are `IglooPosterCard`s with `artworkRadius = radius.pill` — §8.2's circle is a
@@ -3054,8 +3056,9 @@ what it changes:
 are finite and fully known at launch — **Album** (Play Album, Shuffle, or a row's Play, §11.5.1),
 **Musician** (§11.5.2), **TrackList** (a Tracks-tab row: every track loaded so far, starting at
 that row) — and two are **endless**: **LibraryInOrder** (Play all: the loaded rows, then pages
-of `GET /music/tracks` from the list's own cursor, appended in order until there is no
-`next_cursor`) and **LibraryShuffle** (Shuffle all: `GET /music/tracks/shuffle` batches). Display metadata rides **per track**
+of `GET /music/tracks` from the list's own cursor, appended in order until `has_more` is false)
+and **LibraryShuffle**
+(Shuffle all: `GET /music/tracks/shuffle` batches). Display metadata rides **per track**
 (artist, album, cover), because a library queue crosses albums; an album queue repeats its own
 on every entry. The source names the top bar, the session id (`music-album-<id>-<n>`,
 `music-musician-<id>-<n>`, `music-tracks-<n>`, `music-library-<n>`, `music-shuffle-<n>`) and
@@ -3071,8 +3074,8 @@ fetched, deduplicated within itself and against the whole queue, and appended to
 ever in flight — the loop is sequential — and leaving the screen cancels it, which is the
 generation guard. Shuffle excludes the newest 200 queued ids. An empty shuffle response latches
 exhaustion with one notice ("That's every track in the library."); the in-order queue latches
-silently when an answer has no `next_cursor`; a batch of only known tracks appends nothing and
-does not latch, the next track change retrying. A failed refill keeps the queue and shows "Couldn't load more
+silently at `has_more = false`; a batch of only known tracks appends nothing and does not latch,
+the next track change retrying. A failed refill keeps the queue and shows "Couldn't load more
 tracks. The queue will play out." — an `IglooNotice` in the bottom block, polite, never a focus
 stop, cleared by the next success (§10). **Nothing is trimmed from the queue's head** — a
 deliberate deviation from the spec's 50-track history cap: trimming shifts ExoPlayer indices
@@ -3553,11 +3556,11 @@ forgot to change the code.**
 
 ## Changelog
 
-**2026-12-27 — Lists keep their place while the server scans (§8.3, §9.1, §11.5, §11.8.2).**
+**2026-12-28 — Lists keep their place while the server scans (§8.3, §9.1, §11.5, §11.8.2).**
 
 - **§11.5, §11.8.2** — the Tracks tab and Play all page by the server's cursor.
-- **§8.3** — a list paged by number reads the page before again, so rows a deletion moved up are not
-  left out.
+- **§8.3** — a list paged by number reads back when the total changed between two pages, so rows a
+  deletion moved up are not left out.
 
 **2026-12-27 — A seek in a room no longer jumps back first (§11.10.2).**
 

@@ -1,5 +1,6 @@
 package com.igloo.blindpenguincoder.feature.music
 
+import com.igloo.blindpenguincoder.data.api.TracksCursor
 import com.igloo.blindpenguincoder.data.model.SimpleAlbum
 import com.igloo.blindpenguincoder.data.model.SimpleMusician
 import com.igloo.blindpenguincoder.data.model.TrackListItem
@@ -93,10 +94,10 @@ internal fun trackListPlayRequest(loaded: List<TrackListItem>, trackId: Long): M
     )
 }
 
-internal fun playAllRequest(loaded: List<TrackListItem>, nextCursor: String?, total: Long): MusicPlayRequest? {
+internal fun playAllRequest(loaded: List<TrackListItem>, next: TracksCursor?, total: Long): MusicPlayRequest? {
     if (loaded.isEmpty()) return null
     return MusicPlayRequest(
-        source = MusicQueueSource.LibraryInOrder(nextCursor, total),
+        source = MusicQueueSource.LibraryInOrder(next, total),
         startIndex = 0,
         tracks = loaded.map { it.toMusicPlayTrack() },
     )

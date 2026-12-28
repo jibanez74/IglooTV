@@ -59,10 +59,10 @@ class PagedLoaderTest {
         assertEquals((1L..10L).toList(), loader.loaded)
         assertEquals(listOf(1L, 2L, 1L), library.requested)
 
+        // The count is steady again, so the next page costs one request.
         loader.loadMore()
-        loader.loadMore()
-        assertEquals((1L..16L).toList(), loader.loaded)
-        assertEquals(AppendState.End, loader.paged.append)
+        assertEquals((1L..14L).toList(), loader.loaded)
+        assertEquals(listOf(1L, 2L, 1L, 3L), library.requested)
     }
 
     @Test
@@ -76,24 +76,12 @@ class PagedLoaderTest {
         loader.loadMore()
 
         assertEquals((1L..20L).toList(), loader.loaded)
-        assertEquals(listOf(4L, 3L, 2L, 1L), library.requested.takeLast(4))
+        assertEquals(listOf(1L, 2L, 3L, 4L, 3L, 2L, 1L), library.requested)
         assertEquals(AppendState.End, loader.paged.append)
     }
 
     @Test
-    fun `a deletion that an addition hides from the count is found too`() = runTest {
-        val library = Library((1L..12L).toList())
-        val loader = loaderOver(library)
-
-        library.ids = library.ids - listOf(1L, 2L) + listOf(13L, 14L)
-        loader.loadMore()
-
-        assertEquals((1L..10L).toList(), loader.loaded)
-        assertEquals(12L, loader.paged.total)
-    }
-
-    @Test
-    fun `rows an addition pushed down are not listed twice`() = runTest {
+    fun `rows an addition pushed down are not listed twice and nothing is read again`() = runTest {
         val library = Library((1L..12L).toList())
         val loader = loaderOver(library)
 
@@ -102,30 +90,31 @@ class PagedLoaderTest {
         loader.loadMore()
 
         assertEquals((1L..10L).toList(), loader.loaded)
-        assertEquals(listOf(1L, 2L, 3L, 2L), library.requested)
+        assertEquals(listOf(1L, 2L, 3L), library.requested)
     }
 
+    /** The second change also restores the first total, which must not pass for a quiet library. */
     @Test
     fun `a library that changes during the read back is read again, not joined up wrong`() = runTest {
         val library = Library((1L..10L).toList())
         val loader = loaderOver(library)
 
         library.ids -= listOf(1L, 2L)
-        library.beforeRequest = { number -> if (number == 1L) library.ids = listOf(100L) + (3L..10L) }
+        library.beforeRequest = { number -> if (number == 1L) library.ids = (3L..12L).toList() }
         loader.loadMore()
-        advanceUntilIdle()
         assertEquals((1L..4L).toList(), loader.loaded)
-        assertEquals(AppendState.Idle, loader.paged.append)
-        assertEquals(1, loader.paged.appendGeneration)
+
+        advanceUntilIdle()
+        assertEquals((1L..10L).toList(), loader.loaded)
+        assertEquals(listOf(1L, 2L, 1L, 2L, 1L), library.requested)
 
         loader.loadMore()
-        loader.loadMore()
-        assertEquals((1L..4L) + listOf(100L) + (5L..10L), loader.loaded)
+        assertEquals((1L..12L).toList(), loader.loaded)
         assertEquals(AppendState.End, loader.paged.append)
     }
 
     @Test
-    fun `a read back that fails leaves the page to Retry, which reads back again`() = runTest {
+    fun `Retry after a failed read back reads back even if the total is the old one again`() = runTest {
         val library = Library((1L..12L).toList())
         val loader = loaderOver(library)
 
@@ -136,9 +125,10 @@ class PagedLoaderTest {
         assertTrue(loader.paged.append is AppendState.Error)
 
         library.failing = emptySet()
+        library.ids += 13L
         loader.retryAppend()
         assertEquals((1L..9L).toList(), loader.loaded)
-        assertEquals(11L, loader.paged.total)
+        assertEquals(12L, loader.paged.total)
     }
 
     private companion object {

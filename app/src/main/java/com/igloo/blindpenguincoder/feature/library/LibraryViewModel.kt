@@ -14,10 +14,10 @@ import com.igloo.blindpenguincoder.feature.auth.toLibraryDisplayMessage
 import com.igloo.blindpenguincoder.feature.shared.AppendState
 import com.igloo.blindpenguincoder.feature.shared.FIRST_PAGE
 import com.igloo.blindpenguincoder.feature.shared.LoadedPage
+import com.igloo.blindpenguincoder.feature.shared.PageJoiner
 import com.igloo.blindpenguincoder.feature.shared.PagedState
 import com.igloo.blindpenguincoder.feature.shared.PosterItem
 import com.igloo.blindpenguincoder.feature.shared.TAB_SWITCH_DEBOUNCE_MS
-import com.igloo.blindpenguincoder.feature.shared.fetchUnseen
 import com.igloo.blindpenguincoder.feature.shared.loadedItems
 import com.igloo.blindpenguincoder.feature.shared.pageNumberedPage
 import com.igloo.blindpenguincoder.feature.shared.previousPage
@@ -56,7 +56,7 @@ class LibraryViewModel(
      * Required, not defensive: paging a library mid-scan repeats ids, and a duplicate key
      * crashes `LazyVerticalGrid`.
      */
-    private val seenIds = mutableSetOf<Long>()
+    private val pages = PageJoiner<Long, PosterItem>({ it.id }, ::previousPage)
 
     private var pageJob: Job? = null
 
@@ -211,8 +211,7 @@ class LibraryViewModel(
                 is ApiResult.Success -> {
                     val first = result.value
                     nextPage = first.nextCursor
-                    seenIds.clear()
-                    seenIds += first.rows.map { it.id }
+                    pages.restart(first)
                     committedTab = tab
                     committedGenre = genre
                     committedSort = sort
@@ -301,9 +300,7 @@ class LibraryViewModel(
         val filter = filterFor(committedTab, committedGenre) ?: return
         _uiState.update { it.copy(paged = it.paged.copy(append = AppendState.Loading)) }
         pageJob = viewModelScope.launch {
-            val result = fetchUnseen(page, seenIds, { it.id }, ::previousPage) {
-                fetchPage(filter, committedSort, it)
-            }
+            val result = pages.fetchUnseen(page) { fetchPage(filter, committedSort, it) }
             // A refresh can land in between; appending would resurrect a list that is gone.
             if (startedIn != generation) return@launch
             when (result) {
@@ -312,7 +309,7 @@ class LibraryViewModel(
                     val loaded = _uiState.value.paged.loadedItems() ?: return@launch
                     // The cursor moves only once the write below is guaranteed.
                     nextPage = loadedPage.nextCursor
-                    seenIds += loadedPage.rows.map { it.id }
+                    pages.add(loadedPage)
                     committedTotal = loadedPage.total
                     _uiState.update { it.copy(paged = it.paged.withAppend(loadedPage, loaded + loadedPage.rows)) }
                 }

@@ -2,6 +2,7 @@ package com.igloo.blindpenguincoder.feature.music
 
 import com.igloo.blindpenguincoder.MainDispatcherRule
 import com.igloo.blindpenguincoder.core.ui.IglooRailState
+import com.igloo.blindpenguincoder.data.api.TracksCursor
 import com.igloo.blindpenguincoder.data.repository.TestHttp
 import com.igloo.blindpenguincoder.data.repository.albumsJson
 import com.igloo.blindpenguincoder.data.repository.jsonResponse
@@ -128,7 +129,7 @@ class MusicViewModelTest {
         assertEquals(listOf("1"), http.albumPages)
 
         actions.onLoadMore()
-        assertEquals(listOf("1", "2", "1"), http.albumPages)
+        assertEquals(listOf("1", "2"), http.albumPages)
 
         afterTabDebounce { actions.onSelectTab(MusicTab.Tracks) }
         assertEquals(listOf(""), http.trackCursors)
@@ -305,6 +306,28 @@ class MusicViewModelTest {
         assertEquals(6L, model.uiState.value.selectedTotal)
     }
 
+    /** Before Igloo#494 the server ignored `after` and sent no `next_cursor`. */
+    @Test
+    fun `an older server without cursors still lists every track`() = runTest {
+        val http = routedHttp(tracks = {
+            val offset = requireNotNull(it.url.parameters["offset"]).toLong()
+            val ids = (offset + 1)..minOf(offset + 3, 7)
+            jsonResponse(tracksJson(ids.map { id -> trackListItemJson(id, "Track $id") }, total = 7, hasMore = ids.last < 7))
+        })
+        val model = loaded(http)
+        model.pressTab(MusicTab.Tracks)
+        val (requests, job) = collectPlayRequests(model.playRequests)
+
+        model.loadMore()
+        model.playAll()
+        assertEquals(TracksCursor(offset = 6), (requests.single().source as MusicQueueSource.LibraryInOrder).next)
+
+        model.loadMore()
+        assertEquals(7, model.uiState.value.selectedLoadedCount)
+        assertEquals(AppendState.End, model.uiState.value.tracks.append)
+        job.cancel()
+    }
+
     @Test
     fun `a failed append keeps the pages and becomes a Retry tail`() = runTest {
         val http = routedHttp(musicians = {
@@ -367,7 +390,7 @@ class MusicViewModelTest {
 
         model.playAll()
 
-        assertEquals(MusicQueueSource.LibraryInOrder(nextCursor = "3:Track 3", total = 120), requests.single().source)
+        assertEquals(MusicQueueSource.LibraryInOrder(TracksCursor("3:Track 3", offset = 3), total = 120), requests.single().source)
         assertEquals(listOf(1L, 2L, 3L), requests.single().tracks.map { it.id })
         job.cancel()
     }

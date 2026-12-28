@@ -5,6 +5,8 @@ import androidx.lifecycle.viewModelScope
 import com.igloo.blindpenguincoder.core.error.ApiResult
 import com.igloo.blindpenguincoder.core.error.map
 import com.igloo.blindpenguincoder.data.api.MAX_LIBRARY_PER_PAGE
+import com.igloo.blindpenguincoder.data.api.TracksCursor
+import com.igloo.blindpenguincoder.data.api.next
 import com.igloo.blindpenguincoder.data.model.MusicStats
 import com.igloo.blindpenguincoder.data.model.TrackListItem
 import com.igloo.blindpenguincoder.data.repository.MusicRepository
@@ -125,15 +127,15 @@ class MusicViewModel(
         },
     )
 
-    private val tracksPager = pager<String, TrackListItem, TracksEntry>(
+    private val tracksPager = pager<TracksCursor, TrackListItem, TracksEntry>(
         read = { it.tracks },
         write = { state, paged -> state.copy(tracks = paged) },
         id = { it.id },
         present = ::tracksEntries,
-        firstCursor = FIRST_TRACKS_CURSOR,
+        firstCursor = TracksCursor(),
         before = { null },
-        fetch = { after ->
-            music.tracks(TRACKS_PAGE_SIZE, after).map { LoadedPage(it.tracks, it.total, it.nextCursor) }
+        fetch = { cursor ->
+            music.tracks(TRACKS_PAGE_SIZE, cursor).map { LoadedPage(it.tracks, it.total, it.next(cursor)) }
         },
     )
 
@@ -222,7 +224,6 @@ class MusicViewModel(
 
     private companion object {
         const val TRACKS_PAGE_SIZE = 50L
-        const val FIRST_TRACKS_CURSOR = ""
     }
 }
 

@@ -593,8 +593,9 @@ fun tracksJson(
     total: Long = tracks.size.toLong(),
     limit: Long = 50,
     nextCursor: String? = null,
+    hasMore: Boolean = nextCursor != null,
 ): String = """{"error":false,"message":"tracks","data":{"tracks":[${tracks.joinToString(",")}],""" +
-    """"total":$total,"offset":0,"limit":$limit,"has_more":${nextCursor != null}""" +
+    """"total":$total,"offset":0,"limit":$limit,"has_more":$hasMore""" +
     nextCursor?.let { ""","next_cursor":"$it"""" }.orEmpty() + "}}"
 
 fun shuffleTracksJson(vararg tracks: String): String =

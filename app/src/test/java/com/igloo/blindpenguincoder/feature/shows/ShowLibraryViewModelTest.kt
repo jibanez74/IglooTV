@@ -206,14 +206,14 @@ class ShowLibraryViewModelTest {
         assertEquals(listOf(10L, 11L, 12L), model.uiState.value.gridIds())
 
         actions.onLoadMore()
-        assertEquals(listOf("1", "1", "2", "1"), http.libraryPages)
+        assertEquals("2", http.libraryPages.last())
         assertEquals(6, model.uiState.value.gridIds().size)
 
         failNext = true
         actions.onLoadMore()
         assertTrue(model.uiState.value.paged.append is AppendState.Error)
         actions.onRetryAppend()
-        assertEquals(listOf("1", "1", "2", "1", "3", "3", "2"), http.libraryPages)
+        assertEquals(listOf("1", "1", "2", "3", "3"), http.libraryPages)
         assertEquals(AppendState.End, model.uiState.value.paged.append)
 
         actions.onToggleSort()

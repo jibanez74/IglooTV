@@ -142,11 +142,11 @@ data class MusicianDetailsData(
     @SerialName("total_duration") val totalDuration: Long,
 )
 
-/** [nextCursor] is present exactly while more tracks follow. */
 @Serializable
 data class TracksData(
     val tracks: List<TrackListItem>,
     val total: Long,
+    @SerialName("has_more") val hasMore: Boolean,
     @SerialName("next_cursor") val nextCursor: String? = null,
 )
 

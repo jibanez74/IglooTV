@@ -1,6 +1,7 @@
 package com.igloo.blindpenguincoder.feature.music
 
 import com.igloo.blindpenguincoder.core.ui.IglooRailState
+import com.igloo.blindpenguincoder.data.api.TracksCursor
 import com.igloo.blindpenguincoder.data.model.SimpleAlbum
 import com.igloo.blindpenguincoder.data.model.SimpleMusician
 import com.igloo.blindpenguincoder.data.model.SqlNullString
@@ -104,10 +105,10 @@ class MusicMappingTest {
     fun `play all starts at the top, and nothing loaded is no queue`() {
         val loaded = listOf(trackListItem(1, "A"), trackListItem(2, "B"))
 
-        val request = playAllRequest(loaded, nextCursor = "2:B", total = 120)!!
+        val request = playAllRequest(loaded, next = TracksCursor("2:B", offset = 2), total = 120)!!
 
         assertEquals(0, request.startIndex)
-        assertNull(playAllRequest(emptyList(), nextCursor = null, total = 0))
+        assertNull(playAllRequest(emptyList(), next = null, total = 0))
     }
 
     @Test
