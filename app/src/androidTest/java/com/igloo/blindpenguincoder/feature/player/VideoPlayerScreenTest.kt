@@ -71,10 +71,12 @@ import com.igloo.blindpenguincoder.playback.model.VideoPlayRequest
 import com.igloo.blindpenguincoder.playback.model.VideoPlayerEvent
 import com.igloo.blindpenguincoder.playback.model.playbackModeLabel
 import com.igloo.blindpenguincoder.pressBack
+import com.igloo.blindpenguincoder.setIglooContent
 import com.igloo.blindpenguincoder.testVideoPlayRequest
 import com.igloo.blindpenguincoder.tvTestConfig
 import kotlinx.coroutines.CompletableDeferred
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -448,6 +450,8 @@ class VideoPlayerScreenTest {
         composeRule.onNodeWithText("Resume from 15:00?").assertExists()
         val resume = composeRule.onNodeWithTag("movie_resume")
         resume.assertIsFocused()
+        // §9.3: TalkBack for TV would move to the controls behind the prompt.
+        composeRule.onNodeWithTag("movie_back").assertDoesNotExist()
         // The heading shows a timecode; the button speaks it, because digits read as noise.
         resume.assertContentDescriptionEquals("Resume from 15 minutes")
 
@@ -808,6 +812,27 @@ class VideoPlayerScreenTest {
         composeRule.pressBack()
         assertEquals(1, closes)
         assertTrue(engine.released)
+    }
+
+    // TalkBack for TV takes a remote's arrows, so the chrome's keys never bring it back.
+    @Test
+    fun theChromeRestsHiddenOnlyWithoutAScreenReader() {
+        var screenReader by mutableStateOf(false)
+        lateinit var chrome: ChromeAutoHide
+        composeRule.setIglooContent {
+            chrome = rememberChromeAutoHide(canHide = true, mustShow = false, screenReader = screenReader)
+        }
+        composeRule.letChromeHide()
+        composeRule.runOnIdle { assertFalse(chrome.visible) }
+
+        screenReader = true
+        composeRule.waitForIdle()
+        composeRule.letChromeHide()
+
+        composeRule.runOnIdle {
+            assertFalse("Back has nothing to hide", chrome.hide())
+            assertTrue(chrome.visible)
+        }
     }
 
     @Test

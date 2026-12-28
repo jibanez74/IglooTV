@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
@@ -76,6 +77,7 @@ import com.igloo.blindpenguincoder.core.ui.formatSpokenTime
 import com.igloo.blindpenguincoder.core.ui.formatTimecode
 import com.igloo.blindpenguincoder.core.ui.pinnedSideways
 import com.igloo.blindpenguincoder.core.ui.progressFraction
+import com.igloo.blindpenguincoder.core.ui.rememberSpokenAccessibilityEnabled
 import kotlinx.coroutines.delay
 
 /** [primary] recedes while a row sibling holds focus (§6.1), or it would outweigh the ring. */
@@ -475,6 +477,8 @@ internal tailrec fun Context.findHostActivity(): Activity? = when (this) {
 internal class ChromeAutoHide {
     var visible by mutableStateOf(true)
 
+    var canHide = false
+
     var interactions by mutableIntStateOf(0)
         private set
 
@@ -486,16 +490,31 @@ internal class ChromeAutoHide {
         visible = true
         interact()
     }
+
+    /** False when there is nothing to hide, so Back moves on to its next meaning. */
+    fun hide(): Boolean {
+        if (!visible || !canHide) return false
+        visible = false
+        return true
+    }
 }
 
 @Composable
-internal fun rememberChromeAutoHide(canHide: Boolean, mustShow: Boolean): ChromeAutoHide {
+internal fun rememberChromeAutoHide(
+    canHide: Boolean,
+    mustShow: Boolean,
+    screenReader: Boolean = rememberSpokenAccessibilityEnabled(),
+): ChromeAutoHide {
     val chrome = remember { ChromeAutoHide() }
-    LaunchedEffect(mustShow) { if (mustShow) chrome.visible = true }
-    LaunchedEffect(chrome.visible, chrome.interactions, canHide) {
-        if (chrome.visible && canHide) {
+    // TalkBack for TV takes a remote's arrows (§6.3), so nothing could bring hidden chrome back.
+    val mayHide = canHide && !screenReader
+    val keepShown = mustShow || screenReader
+    SideEffect { chrome.canHide = mayHide }
+    LaunchedEffect(keepShown) { if (keepShown) chrome.visible = true }
+    LaunchedEffect(chrome.visible, chrome.interactions, mayHide) {
+        if (chrome.visible && mayHide) {
             delay(CHROME_HIDE_MS)
-            chrome.visible = false
+            chrome.hide()
         }
     }
     return chrome
