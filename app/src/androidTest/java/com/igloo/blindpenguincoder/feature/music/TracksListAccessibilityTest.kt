@@ -11,6 +11,7 @@ import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertHasNoClickAction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.hasTestTag
@@ -177,6 +178,8 @@ class TracksListAccessibilityTest {
         )
         composeRule.scrollToEndLikeAScreenReader("tracks_list")
 
+        val lastTrack = testTrackEntries.filterIsInstance<TracksEntry.Track>().last().track
+        composeRule.onNodeWithTag("track_play_${lastTrack.id}").assertIsNotDisplayed()
         val retry = composeRule.onNodeWithContentDescription("Retry loading more tracks")
         retry.requestFocus().performKeyInput { pressKey(Key.DirectionLeft) }
         composeRule.onNodeWithContentDescription("Music")
