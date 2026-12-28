@@ -3363,7 +3363,8 @@ leaves that page under it, and Back from the room returns there.
 page, which only lends the backdrop and the runtime — the room plays without it) behind the
 poster and a prose column — the title, "Hosted by {name}" with "(you)", the room's settings
 in the Playback Settings dialog's words ("Original quality — audio adjusted · English · 5.1
-surround · Subtitles off", `roomSettingsLine`, shared with §11.10.3), and where the room is now:
+surround · Subtitles off", `roomSettingsLine`, shared with §11.10.3; "Subtitles on" for a track that
+is not among those read last), and where the room is now:
 "● Playing · 1:02:10" moving each second, "Paused at 0:00", "Connecting…" or "Reconnecting…".
 Under it the action row: **Watch** (Primary, play glyph), for the owner **Settings** and
 **Invitees** (Ghost; spoken in full as "Playback settings" and "Edit invitees", which would not fit
@@ -3486,13 +3487,17 @@ The room's player is §11.8's, given a `PlayerRoom`. What changes:
 - **New settings.** Another quality or audio track is a newer window, or for a direct room its file.
   The player loads it with the room's subtitles in one step, where the server last said that the
   room is, playing or paused. A seek of this viewer's that the room has not answered yet is not that
-  place: it is followed with its answer. Another subtitle track, or the same one read again after a save, never
-  touches the picture: a room's session has a slot for subtitles that opens the chosen file
-  (`OnDemandSubtitleSource`), so the change is a track selection, and drift is not corrected with it
-  either. A track that fails goes quiet with the player's usual message, for this TV alone. A player
-  that fails, or has failed, on older settings than the newest loads the room again at the room's
-  place, paused if the room is, once for each save: it may be the repair of a replaced file, which
-  names no change.
+  place: it is followed with its answer. Another subtitle track, or the same one read again after a
+  save, never touches the picture: a room's session has a slot for subtitles that opens the chosen
+  file (`OnDemandSubtitleSource`), so the change is a track selection, and drift is not corrected
+  with it either. The room names its subtitles by number, and that number goes to the player as it
+  is, also when the tracks read last do not have it, as after the movie's file was replaced: those
+  tracks only give the wording and the first guess whether it is text or pictures, which the opened
+  file corrects. A window the room has left opens no subtitles any more. A track that fails goes
+  quiet with the player's usual message, for this TV alone and until the next window. A player that
+  fails, or has failed, on older settings than the newest loads the room again at the room's place,
+  paused if the room is, once for each save: it may be the repair of a replaced file, which names no
+  change.
 - **Every press is the viewer's command to everyone.** Play, pause and seek — from the chrome, the
   keys, and the system's media controls and Assistant, which the engine hands up to the screen
   (§11.8) — go to the room with where the player is. A run of seeks (a held Left or Right) goes

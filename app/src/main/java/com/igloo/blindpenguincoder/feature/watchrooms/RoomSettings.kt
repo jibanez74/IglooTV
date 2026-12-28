@@ -16,6 +16,7 @@ import com.igloo.blindpenguincoder.feature.movies.audioTrackLabel
 import com.igloo.blindpenguincoder.feature.movies.roomPlaybackSettings
 import com.igloo.blindpenguincoder.feature.movies.subtitleTrackLabel
 import com.igloo.blindpenguincoder.feature.movies.watchRoomPresets
+import com.igloo.blindpenguincoder.playback.model.VideoPlayRequest
 import com.igloo.blindpenguincoder.playback.model.playbackModeLabel
 
 data class EditRoomSettingsUi(
@@ -33,6 +34,11 @@ internal fun WatchRoomDetail.withSettings(settings: WatchRoomSettings) = copy(
     settingsVersion = settings.version,
 )
 
+internal fun VideoPlayRequest.withSettings(settings: WatchRoomSettings) = copy(
+    mode = playbackModeOf(settings.playbackMode) ?: PlaybackMode.Remux,
+    subtitleTypeIndex = settings.subtitleTrack?.toInt(),
+)
+
 /** A room's [settings] on its movie's tracks, which they count in stream_index order (§11.10.1). */
 internal class RoomChoices(technical: MovieTechnicalDetailsData, private val settings: WatchRoomSettings) {
     val subtitles = technical.subtitles.sortedBy { it.streamIndex }
@@ -41,15 +47,18 @@ internal class RoomChoices(technical: MovieTechnicalDetailsData, private val set
 
     /** Null for a newer server's mode. */
     val mode: PlaybackMode? = playbackModeOf(settings.playbackMode)
-    val subtitleIndex: Int? = settings.subtitleTrack?.toInt()?.takeIf { it in subtitles.indices }
+
+    /** The server's number stands, also while [subtitles] are those of a file that was replaced. */
+    val subtitleIndex: Int? = settings.subtitleTrack?.toInt()
+    private val subtitle = subtitleIndex?.let(subtitles::getOrNull)
     val audioLabel: String? = audio?.let { audioTrackLabel(it, audioIndex) }
-    val subtitleLabel: String? = subtitleIndex?.let { subtitleTrackLabel(subtitles[it], it) }
+    val subtitleLabel: String? = subtitleIndex?.let { index -> subtitle?.let { subtitleTrackLabel(it, index) } }
 
     val selection: PlaybackSelection
         get() = PlaybackSelection(
             mode = mode ?: PlaybackMode.Remux,
             audioStreamId = audio?.id,
-            subtitle = subtitleIndex?.let { SubtitleChoice.Track(subtitles[it].id) } ?: SubtitleChoice.Off,
+            subtitle = subtitle?.let { SubtitleChoice.Track(it.id) } ?: SubtitleChoice.Off,
         )
 
     /** What everyone in the room hears about a change to [next]; null after a repair alone. */

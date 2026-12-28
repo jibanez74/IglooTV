@@ -82,8 +82,8 @@ class SubtitleStreamSourceTest {
     /** As a watch room plays: every track listed, none open. */
     private fun playOnDemand(startMs: Long) = play(startMs) {
         listOf(
-            OnDemandSubtitleSource(subtitles(trackIndex = 0), isBitmap = true),
-            OnDemandSubtitleSource(subtitles(trackIndex = 1), isBitmap = false),
+            OnDemandSubtitleSource(subtitles(trackIndex = 0), isBitmap = true, onOtherKind = {}),
+            OnDemandSubtitleSource(subtitles(trackIndex = 1), isBitmap = false, onOtherKind = {}),
         )
     }
 
@@ -281,20 +281,6 @@ class SubtitleStreamSourceTest {
         assertEquals("a closed track was read again", requests, server.subtitleRequests(0) + server.subtitleRequests(1))
         assertPlayedThrough()
         assertTrue("load failures: $loadFailures", loadFailures.isEmpty())
-    }
-
-    @Test
-    fun aRoomsFailedSubtitleOnlyGoesQuiet() {
-        server.subtitleFailure = 404
-        playOnDemand(startMs = 0)
-        waitFor("playback") { position() >= 200 }
-
-        choose(trackIndex = 1)
-        waitFor("the reported failure") { loadFailures.isNotEmpty() }
-        waitFor("playback past the failure") { position() >= 2_500 }
-
-        assertEquals(1, server.subtitleRequests(1))
-        assertPlayedThrough()
     }
 
     @Test

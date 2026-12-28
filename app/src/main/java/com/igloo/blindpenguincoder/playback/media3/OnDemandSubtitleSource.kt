@@ -23,17 +23,20 @@ import androidx.media3.exoplayer.upstream.Allocator
 /**
  * Lists a [subtitleStreamSource] as a track that opens only while it is selected. Merged into a
  * session, another subtitle is a track selection: the video plays on, where a new source would
- * rebuffer it.
+ * rebuffer it. [onOtherKind] is called off the main thread for a file that turns out to hold pictures
+ * where text was asked for, or the reverse: it stays quiet, and belongs in the other kind's source.
  */
 internal class OnDemandSubtitleSource(
     stream: MediaSource,
     private val isBitmap: Boolean,
+    private val onOtherKind: () -> Unit,
 ) : WrappingMediaSource(stream) {
     override fun createPeriod(id: MediaSource.MediaPeriodId, allocator: Allocator, startPositionUs: Long): MediaPeriod =
         OnDemandSubtitlePeriod(
             isBitmap = isBitmap,
             open = { positionUs -> mediaSource.createPeriod(id, allocator, positionUs) },
             close = mediaSource::releasePeriod,
+            onOtherKind = onOtherKind,
         )
 
     override fun releasePeriod(mediaPeriod: MediaPeriod) = (mediaPeriod as OnDemandSubtitlePeriod).closeStream()
@@ -44,6 +47,7 @@ internal class OnDemandSubtitlePeriod(
     isBitmap: Boolean,
     private val open: (positionUs: Long) -> MediaPeriod,
     private val close: (MediaPeriod) -> Unit,
+    private val onOtherKind: () -> Unit,
 ) : MediaPeriod {
     // The renderer reads how cues follow each other from this format, before the stream's own.
     private val tracks = TrackGroupArray(
@@ -76,7 +80,8 @@ internal class OnDemandSubtitlePeriod(
         opened.prepare(
             object : MediaPeriod.Callback {
                 override fun onPrepared(mediaPeriod: MediaPeriod) {
-                    if (mediaPeriod !== stream || !fits(mediaPeriod)) return
+                    if (mediaPeriod !== stream) return
+                    if (!fits(mediaPeriod)) return onOtherKind()
                     val streams = arrayOfNulls<SampleStream>(1)
                     val only = FixedTrackSelection(mediaPeriod.trackGroups[0], /* track= */ 0)
                     mediaPeriod.selectTracks(arrayOf(only), BooleanArray(1), streams, BooleanArray(1), positionUs)
@@ -92,10 +97,7 @@ internal class OnDemandSubtitlePeriod(
         )
     }
 
-    /**
-     * Until the details of a replaced file are read, its pictures can be chosen as text; the renderer
-     * throws on cues that do not follow each other as its track said. The details choose it again.
-     */
+    /** The renderer throws on cues that do not follow each other as its track said. */
     private fun fits(opened: MediaPeriod): Boolean =
         opened.trackGroups[0].getFormat(0).cueReplacementBehavior == tracks[0].getFormat(0).cueReplacementBehavior
 

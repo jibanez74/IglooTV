@@ -22,8 +22,9 @@ data class RoomPlayback(
     val mode: PlaybackMode,
     /** Null for a direct room, and while its server has named none. */
     val stream: WatchRoomStream?,
-    /** Null = off. */
+    /** The server's own number, also when no track list at hand has it. Null = off. */
     val subtitleTypeIndex: Int?,
+    /** By the track list at hand, which can be of a file that was replaced; the file knows better. */
     val subtitleIsBitmap: Boolean,
     /** In newer settings the same subtitle number can mean another track. */
     val settingsVersion: Long,

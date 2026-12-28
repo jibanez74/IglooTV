@@ -23,6 +23,7 @@ import com.igloo.blindpenguincoder.data.repository.movieDetailsJson
 import com.igloo.blindpenguincoder.data.repository.subtitleJson
 import com.igloo.blindpenguincoder.data.repository.technicalDetailsJson
 import com.igloo.blindpenguincoder.feature.shared.DetailsState
+import com.igloo.blindpenguincoder.playback.model.PlaybackMediaRef
 import com.igloo.blindpenguincoder.playback.model.RoomPlayhead
 import com.igloo.blindpenguincoder.playback.model.TransportCommand
 import com.igloo.blindpenguincoder.playback.model.VideoPlayRequest
@@ -1210,6 +1211,37 @@ class WatchRoomViewModelTest {
         runCurrent()
 
         assertEquals(0, viewModel.shownPage.playRequest.subtitleTypeIndex)
+    }
+
+    @Test
+    fun `the player gets the server's subtitle number whatever the last read said`() {
+        fun assertPlayed(roomRead: ApiResult.Failure?) = test(
+            FakeRoomLink(detail()).apply { this.roomRead = roomRead },
+        ) { viewModel, link ->
+            val opened = VideoPlayRequest(
+                media = PlaybackMediaRef.Movie(1),
+                title = "Heat",
+                posterUrl = null,
+                mimeType = "video/x-matroska",
+                mode = PlaybackMode.Remux,
+                audioTypeIndex = null,
+                subtitleTypeIndex = null,
+                resumeAtSec = null,
+                durationSec = null,
+                watchRoomId = 7,
+            )
+            // From here on no read succeeds: the file was replaced and these tracks are the old ones.
+            link.roomRead = ApiResult.Failure(AppError.Network)
+            link.emit(snapshot(paused = false, position = 600.0, connected = listOf(1, 2)))
+            link.emit(settingsChanged(mode = "720p_3mbps", subtitleTrack = 9))
+            runCurrent()
+
+            val played = viewModel.uiState.value.toPlayerRoom(opened, viewModel.actions()).playback
+            assertEquals(PlaybackMode.P720Mbps3 to 9, played.mode to played.subtitleTypeIndex)
+        }
+        assertPlayed(roomRead = null)
+        // Restarted into the player, without a page to go by.
+        assertPlayed(roomRead = ApiResult.Failure(AppError.Network))
     }
 
     @Test

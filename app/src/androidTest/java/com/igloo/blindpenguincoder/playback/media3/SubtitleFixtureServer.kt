@@ -43,6 +43,10 @@ internal class SubtitleFixtureServer(private val directFile: String = "direct.mk
 
     val segmentHold = CountDownLatch(1)
 
+    /** Holds the stream's own files until it opens: the player knows the playlist, but no tracks. */
+    @Volatile
+    var mediaGate: CountDownLatch? = null
+
     /** An EVENT playlist without its end tag, as while FFmpeg runs; Media3 plays it as live. */
     @Volatile
     var eventPlaylist: Boolean = false
@@ -70,6 +74,7 @@ internal class SubtitleFixtureServer(private val directFile: String = "direct.mk
             val subtitle = SUBTITLE_STREAM.find(path)
             if (subtitle != null) subtitleGate?.await()
             val failure = if (subtitle != null) subtitleFailure else segmentFailure.takeIf { path.endsWith(".m4s") }
+            if (path.endsWith(".mp4") || path.endsWith(".m4s")) mediaGate?.await()
             val pastEnd = segmentPastEnd && path.endsWith(".m4s")
             if (pastEnd) segmentHold.await()
             if (failure != null || pastEnd) {

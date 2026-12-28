@@ -83,11 +83,16 @@ internal fun roomDirectAllowed(
         video.fieldOrder?.orNull()?.normalized() !in INTERLACED_FIELD_ORDERS
 }
 
-internal fun roomSettingsLine(mode: PlaybackMode?, audio: String?, subtitle: String?): String =
+internal fun roomSettingsLine(
+    mode: PlaybackMode?,
+    audio: String?,
+    subtitle: String?,
+    subtitlesOn: Boolean = subtitle != null,
+): String =
     listOfNotNull(
         mode?.let(::playbackModeLabel),
         audio ?: AUDIO_DEFAULT_LABEL,
-        subtitle?.let { "Subtitles: $it" } ?: "Subtitles off",
+        subtitle?.let { "Subtitles: $it" } ?: if (subtitlesOn) "Subtitles on" else "Subtitles off",
     ).joinToString(" · ")
 
 /** No default flags means the container's order decides. */

@@ -158,11 +158,11 @@ class WatchRoomMappingTest {
     }
 
     @Test
-    fun `a subtitle the file no longer has is no subtitle`() {
+    fun `a subtitle these details do not list yet is still the room's subtitle`() {
         val page = toWatchRoomPageUi(detail(subtitleTrack = 5), movie = null, technical(subtitles = 1), server)
 
-        assertNull(page.playRequest.subtitleTypeIndex)
-        assertTrue(page.settingsLine.endsWith("Subtitles off"))
+        assertEquals(5, page.playRequest.subtitleTypeIndex)
+        assertTrue(page.settingsLine, page.settingsLine.endsWith("Subtitles on"))
     }
 
     @Test

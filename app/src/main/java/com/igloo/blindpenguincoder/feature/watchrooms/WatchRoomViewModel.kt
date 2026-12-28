@@ -693,16 +693,20 @@ internal const val ROOM_UNAVAILABLE_NOTICE = "This room no longer exists or you 
 
 internal const val ROOM_SEEK_SETTLE_MS = 400L
 
-// §11.10.2. [playing] stands in until the room is read, as after a restart of the app.
+// §11.10.2. [playing] stands in until the room is read, as after a restart of the app; the server's
+// settings can be known before that.
 fun WatchRoomUiState.toPlayerRoom(playing: VideoPlayRequest, actions: WatchRoomActions): PlayerRoom {
-    val chosen = (details as? DetailsState.Loaded)?.value?.playRequest ?: playing
+    val settings = sync.confirmed.settings
+    val chosen = (details as? DetailsState.Loaded)?.value?.playRequest
+        ?: settings?.let(playing::withSettings)
+        ?: playing
     return PlayerRoom(
         playhead = sync.playhead.takeUnless { startingAlone },
         confirmed = sync.confirmed.playhead,
         request = chosen,
         stream = sync.confirmed.stream,
         followGeneration = sync.followGeneration,
-        settingsVersion = sync.confirmed.settings?.version ?: 0,
+        settingsVersion = settings?.version ?: 0,
         notice = sync.notice,
         startPlaying = startPlaying,
         clock = actions.clock,

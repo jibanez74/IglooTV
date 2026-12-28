@@ -115,7 +115,12 @@ internal fun toWatchRoomPageUi(
         ownerId = room.owner.id,
         isOwner = room.isOwner,
         hostLine = hostLine(room.owner, room.isOwner),
-        settingsLine = roomSettingsLine(choices.mode, choices.audioLabel, choices.subtitleLabel),
+        settingsLine = roomSettingsLine(
+            choices.mode,
+            choices.audioLabel,
+            choices.subtitleLabel,
+            subtitlesOn = choices.subtitleIndex != null,
+        ),
         members = (listOf(room.owner) + room.members.filter { it.id != room.owner.id })
             .map { it.toRoomMemberUi(server) },
         playRequest = VideoPlayRequest(
