@@ -110,7 +110,7 @@ class LibraryViewModelTest {
 
         assertEquals((1L..96L).toList(), model.uiState.value.gridIds())
         assertEquals(AppendState.Idle, model.uiState.value.paged.append)
-        assertEquals(listOf("1", "2"), http.libraryPages)
+        assertEquals(listOf("1", "2", "1"), http.libraryPages)
     }
 
     @Test
@@ -206,10 +206,9 @@ class LibraryViewModelTest {
 
     /** The movies a deletion pulls onto page 1 are on no later page. */
     @Test
-    fun `movies skipped by a deletion are read back even when the stat already counted it`() = runTest {
+    fun `movies a deletion moved onto a loaded page are still listed`() = runTest {
         var ids = 1L..6L
         val http = routedHttp(
-            stats = { jsonResponse(moviesStatsJson(ids.count().toLong())) },
             library = {
                 val number = it.page().toLong()
                 val rows = ids.toList().drop((number.toInt() - 1) * 3).take(3)
@@ -219,8 +218,6 @@ class LibraryViewModelTest {
         val model = loaded(http)
 
         ids = 3L..6L
-        model.refresh()
-        assertEquals(4L, model.uiState.value.paged.total)
         model.loadMore()
 
         assertEquals((1L..6L).toList(), model.uiState.value.gridIds())
@@ -286,7 +283,7 @@ class LibraryViewModelTest {
         fail = false
         model.retryAppend()
 
-        assertEquals(listOf("1", "2", "2"), http.libraryPages)
+        assertEquals(listOf("1", "2", "2", "1"), http.libraryPages)
         assertEquals((1L..6L).toList(), model.uiState.value.gridIds())
         assertEquals(AppendState.End, model.uiState.value.paged.append)
     }
@@ -334,7 +331,7 @@ class LibraryViewModelTest {
         model.reload()
 
         assertEquals(listOf(1L, 2L, 3L), model.uiState.value.gridIds())
-        assertEquals(listOf("1", "2", "1"), http.libraryPages)
+        assertEquals(listOf("1", "2", "1", "1"), http.libraryPages)
         assertTrue(model.uiState.value.paged.contentGeneration > generationBefore)
     }
 
@@ -409,10 +406,11 @@ class LibraryViewModelTest {
                 when (it.page()) {
                     "1" -> {
                         firstPageCalls += 1
-                        if (firstPageCalls == 1) {
-                            jsonResponse(page(number = 1, totalPages = 3, ids = 1L..3L))
-                        } else {
+                        // Only the reload's fails; the third is the append reading back.
+                        if (firstPageCalls == 2) {
                             serverError()
+                        } else {
+                            jsonResponse(page(number = 1, totalPages = 3, ids = 1L..3L))
                         }
                     }
                     else -> {
@@ -435,7 +433,7 @@ class LibraryViewModelTest {
 
         model.loadMore()
 
-        assertEquals(listOf("1", "2", "1", "2"), http.libraryPages)
+        assertEquals(listOf("1", "2", "1", "2", "1"), http.libraryPages)
         assertEquals(listOf(1L, 2L, 3L, 4L, 5L, 6L), model.uiState.value.gridIds())
     }
 
@@ -721,7 +719,7 @@ class LibraryViewModelTest {
 
             model.loadMore()
 
-            assertEquals(listOf("7:1", "9:1", "9:2"), http.genrePages)
+            assertEquals(listOf("7:1", "9:1", "9:2", "9:1"), http.genrePages)
             assertEquals((10L..15L).toList(), model.uiState.value.gridIds())
         }
 
@@ -983,12 +981,12 @@ class LibraryViewModelTest {
         )
         val model = loaded(http)
         model.loadMore()
-        assertEquals(listOf("1", "2"), http.libraryPages)
+        assertEquals(listOf("1", "2", "1"), http.libraryPages)
 
         landOn(model, LibraryTab.Liked)
         model.loadMore()
 
-        assertEquals(listOf("1", "2", "3"), http.libraryPages)
+        assertEquals(listOf("1", "2", "1", "3", "2"), http.libraryPages)
         assertEquals(LibraryTab.All, model.uiState.value.tab)
     }
 
@@ -1266,7 +1264,7 @@ class LibraryViewModelTest {
 
         model.loadMore()
 
-        assertEquals(listOf("1", "2"), http.likedPages)
+        assertEquals(listOf("1", "2", "1"), http.likedPages)
         assertEquals(listOf("1"), http.libraryPages)
         assertEquals((1L..6L).toList(), model.uiState.value.gridIds())
     }

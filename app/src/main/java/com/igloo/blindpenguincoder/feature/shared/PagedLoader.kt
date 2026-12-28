@@ -33,16 +33,16 @@ internal fun previousPage(page: Long): Long? = (page - 1).takeIf { it >= FIRST_P
  * The page at [cursor], cut down to the rows not in [seenIds].
  *
  * A page number counts rows, so deleting loaded rows pulls the next ones onto an earlier page, where
- * no later request finds them. A total that is no longer [knownTotal] gives that away: read back
- * through [before] to a page that starts with a loaded row. A cursor that names a place needs none.
- * Pages read back on both sides of a change do not join up, so then nothing is taken and [cursor]
- * stays next.
+ * no later request finds them. So read back through [before] to a page that starts with a loaded
+ * row, in a quiet library the page before: nothing between the two is missing then. A cursor that
+ * names a place needs none of it.
+ *
+ * Pages from before and after a change do not join up. Then nothing is taken and [cursor] stays next.
  *
  * With no rows to show for it, back off before the idle tail asks again.
  */
 internal suspend fun <C : Any, T> fetchUnseen(
     cursor: C,
-    knownTotal: Long,
     seenIds: Set<Long>,
     id: (T) -> Long,
     before: (C) -> C?,
@@ -53,20 +53,18 @@ internal suspend fun <C : Any, T> fetchUnseen(
         is ApiResult.Failure -> return result
     }
     var rows = page.rows
-    if (page.total != knownTotal) {
-        var earlier = before(cursor)
-        while (earlier != null && rows.firstOrNull()?.let { id(it) in seenIds } != true) {
-            val readBack = when (val result = fetch(earlier)) {
-                is ApiResult.Success -> result.value
-                is ApiResult.Failure -> return result
-            }
-            if (readBack.total != page.total) {
-                delay(DUPLICATE_PAGE_BACKOFF_MS)
-                return ApiResult.Success(LoadedPage(emptyList(), knownTotal, cursor))
-            }
-            rows = readBack.rows + rows
-            earlier = before(earlier)
+    var earlier = before(cursor)
+    while (earlier != null && rows.firstOrNull()?.let { id(it) in seenIds } != true) {
+        val readBack = when (val result = fetch(earlier)) {
+            is ApiResult.Success -> result.value
+            is ApiResult.Failure -> return result
         }
+        if (readBack.total != page.total) {
+            delay(DUPLICATE_PAGE_BACKOFF_MS)
+            return ApiResult.Success(LoadedPage(emptyList(), readBack.total, cursor))
+        }
+        rows = readBack.rows + rows
+        earlier = before(earlier)
     }
     val unseen = rows.distinctBy(id).filterNot { id(it) in seenIds }
     if (unseen.isEmpty() && page.append == AppendState.Idle) delay(DUPLICATE_PAGE_BACKOFF_MS)
@@ -204,11 +202,10 @@ class PagedLoader<S, C : Any, T, R>(
 
     private fun appendNextPage() {
         val next = cursor ?: return
-        val knownTotal = paged.total ?: return
         val startedIn = generation
         update({ it.copy(append = AppendState.Loading) })
         job = scope.launch {
-            val result = fetchUnseen(next, knownTotal, seenIds, id, before, fetch)
+            val result = fetchUnseen(next, seenIds, id, before, fetch)
             // A refresh can land between the request and its response; appending then would
             // resurrect a page belonging to a list that no longer exists.
             if (startedIn != generation) return@launch

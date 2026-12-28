@@ -128,7 +128,7 @@ class MusicViewModelTest {
         assertEquals(listOf("1"), http.albumPages)
 
         actions.onLoadMore()
-        assertEquals(listOf("1", "2"), http.albumPages)
+        assertEquals(listOf("1", "2", "1"), http.albumPages)
 
         afterTabDebounce { actions.onSelectTab(MusicTab.Tracks) }
         assertEquals(listOf(""), http.trackCursors)

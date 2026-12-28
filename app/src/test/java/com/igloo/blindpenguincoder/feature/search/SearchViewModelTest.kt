@@ -697,7 +697,10 @@ class SearchViewModelTest {
 
         model.loadMore()
 
-        assertEquals("/api/search/movies?q=help&page=2", http.requests.last())
+        assertEquals(
+            listOf(1, 2, 1).map { "/api/search/movies?q=help&page=$it" },
+            http.requests.filter { "/movies" in it },
+        )
         assertEquals(listOf(10L, 11L, 12L, 20L, 21L, 22L), model.uiState.value.movies.items().map { it.id })
         assertEquals(AppendState.End, model.uiState.value.movies.append)
         assertEquals(6L, model.uiState.value.movies.total)

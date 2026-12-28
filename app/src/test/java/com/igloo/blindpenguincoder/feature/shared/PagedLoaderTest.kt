@@ -59,10 +59,10 @@ class PagedLoaderTest {
         assertEquals((1L..10L).toList(), loader.loaded)
         assertEquals(listOf(1L, 2L, 1L), library.requested)
 
-        // The count is steady again, so the next page costs one request.
         loader.loadMore()
-        assertEquals((1L..14L).toList(), loader.loaded)
-        assertEquals(listOf(1L, 2L, 1L, 3L), library.requested)
+        loader.loadMore()
+        assertEquals((1L..16L).toList(), loader.loaded)
+        assertEquals(AppendState.End, loader.paged.append)
     }
 
     @Test
@@ -76,12 +76,24 @@ class PagedLoaderTest {
         loader.loadMore()
 
         assertEquals((1L..20L).toList(), loader.loaded)
-        assertEquals(listOf(1L, 2L, 3L, 4L, 3L, 2L, 1L), library.requested)
+        assertEquals(listOf(4L, 3L, 2L, 1L), library.requested.takeLast(4))
         assertEquals(AppendState.End, loader.paged.append)
     }
 
     @Test
-    fun `rows an addition pushed down are not listed twice and nothing is read again`() = runTest {
+    fun `a deletion that an addition hides from the count is found too`() = runTest {
+        val library = Library((1L..12L).toList())
+        val loader = loaderOver(library)
+
+        library.ids = library.ids - listOf(1L, 2L) + listOf(13L, 14L)
+        loader.loadMore()
+
+        assertEquals((1L..10L).toList(), loader.loaded)
+        assertEquals(12L, loader.paged.total)
+    }
+
+    @Test
+    fun `rows an addition pushed down are not listed twice`() = runTest {
         val library = Library((1L..12L).toList())
         val loader = loaderOver(library)
 
@@ -90,7 +102,7 @@ class PagedLoaderTest {
         loader.loadMore()
 
         assertEquals((1L..10L).toList(), loader.loaded)
-        assertEquals(listOf(1L, 2L, 3L), library.requested)
+        assertEquals(listOf(1L, 2L, 3L, 2L), library.requested)
     }
 
     @Test

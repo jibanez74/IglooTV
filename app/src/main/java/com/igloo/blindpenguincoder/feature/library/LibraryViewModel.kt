@@ -44,9 +44,6 @@ class LibraryViewModel(
     /** Null once the last page is loaded. */
     private var nextPage: Long? = FIRST_PAGE
 
-    /** The total the last loaded page came with; [committedTotal] can also be the stat's. */
-    private var pagedTotal = 0L
-
     /** The page-1 tab, genre and sort the grid actually shows; appends page these. */
     private var committedTab: LibraryTab = LibraryTab.All
     private var committedGenre: LibraryFilter.Genre? = null
@@ -214,7 +211,6 @@ class LibraryViewModel(
                 is ApiResult.Success -> {
                     val first = result.value
                     nextPage = first.nextCursor
-                    pagedTotal = first.total
                     seenIds.clear()
                     seenIds += first.rows.map { it.id }
                     committedTab = tab
@@ -305,7 +301,7 @@ class LibraryViewModel(
         val filter = filterFor(committedTab, committedGenre) ?: return
         _uiState.update { it.copy(paged = it.paged.copy(append = AppendState.Loading)) }
         pageJob = viewModelScope.launch {
-            val result = fetchUnseen(page, pagedTotal, seenIds, { it.id }, ::previousPage) {
+            val result = fetchUnseen(page, seenIds, { it.id }, ::previousPage) {
                 fetchPage(filter, committedSort, it)
             }
             // A refresh can land in between; appending would resurrect a list that is gone.
@@ -316,7 +312,6 @@ class LibraryViewModel(
                     val loaded = _uiState.value.paged.loadedItems() ?: return@launch
                     // The cursor moves only once the write below is guaranteed.
                     nextPage = loadedPage.nextCursor
-                    pagedTotal = loadedPage.total
                     seenIds += loadedPage.rows.map { it.id }
                     committedTotal = loadedPage.total
                     _uiState.update { it.copy(paged = it.paged.withAppend(loadedPage, loaded + loadedPage.rows)) }
