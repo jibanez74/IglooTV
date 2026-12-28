@@ -884,8 +884,8 @@ found no card to land on. So while placeholders follow the last loaded line, a g
 list tell accessibility services that they end there (`screenReaderScrollEnd`): Down on that line
 does nothing until the page arrives. When the page fails, the range runs on to the error's Retry.
 This changes only the scroll a screen reader asks for. A reload can also drop every row on screen
-while focus is on the rail; the list then returns to its top (`ReturnToTopWhenLinesAreDropped`), so
-Right still finds a card.
+while focus is on the rail; the list then returns to the line the rail leads to
+(`ReturnToEntryWhenLinesAreDropped`): the remembered one if it is still there, else the first.
 
 **Rails pad their content and let the scroll surface bleed past it.** `IglooMediaRail` takes the
 pane's `contentInset` and splits it by node:
@@ -3553,8 +3553,8 @@ forgot to change the code.**
 
 - **§8.3** — TalkBack can no longer scroll a paged grid or the Tracks list to a screen of
   placeholders, where Down left the pane and Right from the rail found nothing to focus.
-- **§8.3** — When a reload drops every row on screen, the grid and the Tracks list return to their
-  top.
+- **§8.3** — When a reload drops every row on screen, the grid and the Tracks list return to the
+  remembered line, or to their top when it is gone.
 
 **2026-12-27 — A seek in a room no longer jumps back first (§11.10.2).**
 

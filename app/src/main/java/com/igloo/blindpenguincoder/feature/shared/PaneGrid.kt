@@ -113,13 +113,13 @@ internal fun PaneGridWiring.Prefetch(
  * [remaining] is how far that line still reaches below the viewport, null while it is not laid out.
  */
 internal fun Modifier.screenReaderScrollEnd(
-    enabled: Boolean,
+    append: AppendState,
     scrollable: ScrollableState,
     scope: CoroutineScope,
     firstVisibleItemIndex: () -> Int,
     firstVisibleItemScrollOffset: () -> Int,
     remaining: () -> Float?,
-): Modifier = if (!enabled) this else semantics {
+): Modifier = if (!append.showsPlaceholders) this else semantics {
     // The lazy layout's own pseudo-offset, so only where the range ends differs from its default.
     val position = { firstVisibleItemIndex() * 500f + firstVisibleItemScrollOffset() }
     verticalScrollAxisRange = ScrollAxisRange(
@@ -134,16 +134,16 @@ internal fun Modifier.screenReaderScrollEnd(
 
 /**
  * A reload can drop every line on screen while focus is outside the list, and the placeholders left
- * there give the rail no way back in.
+ * there give the rail no way back in. [scrollToEntry] brings back the line the rail leads to.
  */
 @Composable
-internal fun ReturnToTopWhenLinesAreDropped(
+internal fun ReturnToEntryWhenLinesAreDropped(
     items: List<*>,
     firstVisibleItemIndex: () -> Int,
-    scrollToTop: suspend () -> Unit,
+    scrollToEntry: suspend () -> Unit,
 ) {
     LaunchedEffect(items) {
-        if (firstVisibleItemIndex() > items.lastIndex) scrollToTop()
+        if (firstVisibleItemIndex() > items.lastIndex) scrollToEntry()
     }
 }
 
@@ -218,7 +218,7 @@ internal fun <T> PaneGridWiring.PaneGrid(
         lastFocusedId = lastFocusedId,
         onItemFocused = onItemFocused,
         testTag = testTag,
-        lastRowPinsDown = append !is AppendState.Error,
+        append = append,
         rememberedItemRequester = appendRetryReturnRequester,
         tail = {
             when (append) {
@@ -292,7 +292,7 @@ internal fun <T> PaneGridWiring.PaneCardGrid(
     lastFocusedId: Long?,
     onItemFocused: (Long) -> Unit,
     testTag: String,
-    lastRowPinsDown: Boolean = true,
+    append: AppendState = AppendState.End,
     rememberedItemRequester: FocusRequester? = null,
     tail: LazyGridScope.() -> Unit = {},
 ) {
@@ -380,7 +380,9 @@ internal fun <T> PaneGridWiring.PaneCardGrid(
         )
     }
 
-    ReturnToTopWhenLinesAreDropped(items, { gridState.firstVisibleItemIndex }) { gridState.scrollToItem(0) }
+    ReturnToEntryWhenLinesAreDropped(items, { gridState.firstVisibleItemIndex }) {
+        gridState.scrollToItem(items.indexOfFirst { itemId(it) == rememberedId }.coerceAtLeast(0))
+    }
 
     LazyVerticalGrid(
         columns = GridCells.Fixed(columns),
@@ -396,7 +398,7 @@ internal fun <T> PaneGridWiring.PaneCardGrid(
                 rowMove.onPreviewKey(it, Key.DirectionDown, Key.DirectionUp, columns)
             }
             .screenReaderScrollEnd(
-                enabled = lastRowPinsDown,
+                append = append,
                 scrollable = gridState,
                 scope = scope,
                 firstVisibleItemIndex = { gridState.firstVisibleItemIndex },
@@ -426,7 +428,7 @@ internal fun <T> PaneGridWiring.PaneCardGrid(
                         if (index % columns == 0) left = navigationRequester
                         // The rows above are the scroll surface's siblings: wired, not spatial.
                         if (index < columns) up = upRequester
-                        if (lastRowPinsDown && index / columns == lastRow) {
+                        if (append !is AppendState.Error && index / columns == lastRow) {
                             down = FocusRequester.Cancel
                         }
                         // A partial last row's final card is pinned too (the rest is skeletons):

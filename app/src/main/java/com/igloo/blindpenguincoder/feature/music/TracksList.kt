@@ -25,7 +25,7 @@ import com.igloo.blindpenguincoder.feature.shared.AppendState
 import com.igloo.blindpenguincoder.feature.shared.PagedState
 import com.igloo.blindpenguincoder.feature.shared.PaneGridWiring
 import com.igloo.blindpenguincoder.feature.shared.Prefetch
-import com.igloo.blindpenguincoder.feature.shared.ReturnToTopWhenLinesAreDropped
+import com.igloo.blindpenguincoder.feature.shared.ReturnToEntryWhenLinesAreDropped
 import com.igloo.blindpenguincoder.feature.shared.TrackMenuState
 import com.igloo.blindpenguincoder.feature.shared.TrackRow
 import com.igloo.blindpenguincoder.feature.shared.TrackRowColumn
@@ -63,7 +63,11 @@ internal fun PaneGridWiring.TracksList(
         listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index
     }
 
-    ReturnToTopWhenLinesAreDropped(entries, { listState.firstVisibleItemIndex }) { listState.scrollToItem(0) }
+    ReturnToEntryWhenLinesAreDropped(entries, { listState.firstVisibleItemIndex }) {
+        // The first track is not the first line: its letter header is.
+        val entryIndex = entries.indexOfFirst { it is TracksEntry.Track && it.track.id == entryId }
+        listState.scrollToItem(if (entryIndex == firstTrackIndex) 0 else entryIndex)
+    }
 
     LazyColumn(
         state = listState,
@@ -72,7 +76,7 @@ internal fun PaneGridWiring.TracksList(
         modifier = Modifier
             .fillMaxWidth()
             .screenReaderScrollEnd(
-                enabled = append !is AppendState.Error,
+                append = append,
                 scrollable = listState,
                 scope = scope,
                 firstVisibleItemIndex = { listState.firstVisibleItemIndex },

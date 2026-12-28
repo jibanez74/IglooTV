@@ -103,12 +103,14 @@ internal fun ComposeTestRule.openDestination(destination: IglooDestination) {
 internal fun ComposeTestRule.scrollToEndLikeAScreenReader(tag: String) {
     val node = onNodeWithTag(tag)
     val page = node.fetchSemanticsNode().size.height.toFloat()
-    fun canScroll() = node.fetchSemanticsNode().config[SemanticsProperties.VerticalScrollAxisRange]
-        .let { it.value() < it.maxValue() }
+    fun range() = node.fetchSemanticsNode().config[SemanticsProperties.VerticalScrollAxisRange]
+    fun canScroll() = range().let { it.value() < it.maxValue() }
     assertTrue("$tag has nothing to scroll", canScroll())
     while (canScroll()) {
+        val before = range().value()
         node.performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, page) }
         waitForIdle()
+        assertTrue("$tag offers a scroll that does not move it", range().value() > before)
     }
 }
 
