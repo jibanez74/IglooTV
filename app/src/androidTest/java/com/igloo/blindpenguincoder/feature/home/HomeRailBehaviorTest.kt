@@ -516,7 +516,7 @@ class HomeRailBehaviorTest {
     fun theLastCardOfARailLeavesTalkBackNothingToItsRight() {
         setShellContent(IglooRailState.Loaded(continueMovies))
 
-        continueCard(3).assertAccessibilityBoundsReachTheEnd(composeRule)
+        continueCard(3).requestFocus().assertAccessibilityBoundsReachTheEnd(composeRule)
         seeAll("movies").requestFocus().assertAccessibilityBoundsReachTheEnd(composeRule)
     }
 
@@ -678,7 +678,9 @@ class HomeRailBehaviorTest {
     fun anUnratedTheaterCardAnnouncesNoRating() {
         setShellContent(IglooRailState.Loaded(continueMovies))
 
-        theaterCard(23).assertContentDescriptionEquals("Now Playing in Theaters. Unrated")
+        theaterCard(23)
+            .performScrollTo()
+            .assertContentDescriptionEquals("Now Playing in Theaters. Unrated")
     }
 
     @Test

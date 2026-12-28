@@ -228,7 +228,7 @@ class MoviesGridAccessibilityTest {
         setContent(testLibraryState(tab = LibraryTab.Genres))
 
         for (tag in listOf("movies_tab_liked", "movies_genre_9")) {
-            composeRule.onNodeWithTag(tag).assertAccessibilityBoundsReachTheEnd(composeRule)
+            composeRule.onNodeWithTag(tag).requestFocus().assertAccessibilityBoundsReachTheEnd(composeRule)
         }
     }
 

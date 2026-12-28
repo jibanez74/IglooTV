@@ -629,11 +629,12 @@ it for a ≤1.5:1 effect.
 - **The last item of a row ends the row for TalkBack too.** `FocusRequester.Cancel` pins Right for
   the d-pad only. TalkBack answers Right with any visible node whose right edge lies farther right,
   so past the last card or chip it jumped to a card in another row, or scrolled that row to look
-  for one. `Modifier.endsRowForAccessibilityIf` (`core/ui/Semantics.kt`) runs the last item's
-  accessibility bounds on past the end of the screen, so nothing lies farther. Only the bounds grow,
-  and TalkBack's box with them; size, drawing and d-pad focus do not. `IglooMediaRail`,
-  `SelectableChipRow` and `PaneTabRow` apply it, the rail also to its loading cell and empty card.
-  Not to Retry, whose card clips the bounds. Give a new horizontal row the same.
+  for one. `Modifier.endsRowForAccessibility` (`core/ui/Semantics.kt`) runs the last item's
+  accessibility bounds on past the end of the screen while it has focus, so nothing lies farther.
+  Only the bounds grow, and TalkBack's box with them; size, drawing and d-pad focus do not.
+  `IglooMediaRail`, `SelectableChipRow` and `PaneTabRow` apply it, the rail also to its loading cell
+  and empty card. Not to Retry, whose card clips the bounds. Rows of buttons do not have it yet
+  ([#50](https://github.com/jibanez74/IglooTV/issues/50)).
 - **No traps.** Every focusable region has a reachable exit in every direction that looks like
   it should work.
 - **Skeletons are grid-matched** (§10) so focus does not jump when content arrives.
@@ -3569,8 +3570,8 @@ forgot to change the code.**
 
 **2026-12-28 — TalkBack stops at the end of a row (§6.3).**
 
-- **§6.3** — the last card, chip or tab of a row has accessibility bounds that reach the end of the
-  screen, so Right there no longer jumps to another row or scrolls it.
+- **§6.3** — the focused last card, chip or tab of a row has accessibility bounds that reach the end
+  of the screen, so Right there no longer jumps to another row or scrolls it.
 
 **2026-12-28 — A details hero is readable in the light palette (§3.2, §11.4.1).**
 

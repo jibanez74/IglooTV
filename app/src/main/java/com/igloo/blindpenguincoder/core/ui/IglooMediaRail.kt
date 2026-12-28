@@ -122,7 +122,7 @@ fun <T> IglooMediaRail(
             downFocusRequester?.let { down = it }
         }
     // Not on Retry: its card clips the bounds.
-    val lastAnchorModifier = Modifier.endsRowForAccessibilityIf(true).then(anchorModifier)
+    val lastAnchorModifier = Modifier.endsRowForAccessibility().then(anchorModifier)
 
     val direction = LocalLayoutDirection.current
     val insetStart = contentInset.calculateStartPadding(direction)
@@ -207,8 +207,7 @@ fun <T> IglooMediaRail(
                         CompositionLocalProvider(LocalMediaSectionTitle provides spokenTitle) {
                             itemContent(
                                 item,
-                                Modifier
-                                    .endsRowForAccessibilityIf(index == state.items.lastIndex)
+                                (if (index == state.items.lastIndex) Modifier.endsRowForAccessibility() else Modifier)
                                     .focusRequester(itemRequesters.getValue(key))
                                     .withRequester(entryRequester.takeIf { key == entryKey })
                                     .withRequester(returnRequester.takeIf { key == entryKey })
