@@ -2860,8 +2860,8 @@ untouched, or the server converts it to H.264 without HDR.
   never add one. Direct play and the converted qualities are not affected.
 - **Where the check fails the row stays**, off and dimmed, with the reason in place of the
   description and disabled to TalkBack. Left out, it would leave the page empty and the viewer
-  without an answer. The check runs again when the app returns to the foreground; the stored choice
-  survives a screen that fails it.
+  without an answer. The check runs again when the app returns to the foreground and when the display
+  changes; the stored choice survives a screen that fails it.
 - **It is this TV's setting, not a profile's** (`PlaybackPreferencesStore`, the `igloo_settings`
   store), since it describes the hardware. Each HLS session start waits for the stored value, so a
   change holds from the next video and a player restored at launch cannot run ahead of it.

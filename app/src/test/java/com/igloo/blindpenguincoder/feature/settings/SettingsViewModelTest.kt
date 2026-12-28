@@ -4,9 +4,11 @@ import androidx.lifecycle.viewModelScope
 import com.igloo.blindpenguincoder.MainDispatcherRule
 import com.igloo.blindpenguincoder.core.storage.InMemoryPreferencesDataStore
 import com.igloo.blindpenguincoder.core.storage.PlaybackPreferencesStore
-import kotlinx.coroutines.Dispatchers
+import com.igloo.blindpenguincoder.playback.model.HLS_VIDEO_CODEC_HEVC
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -18,10 +20,12 @@ class SettingsViewModelTest {
     val main = MainDispatcherRule()
 
     private val preferences = PlaybackPreferencesStore(InMemoryPreferencesDataStore())
-    private var deviceCanCopy = true
+    private val deviceCodecs = MutableSharedFlow<String?>()
     private val model by lazy {
-        SettingsViewModel(preferences, deviceCanCopyHevc = { deviceCanCopy }, dispatcher = Dispatchers.Main)
-            .also { model -> main.closeAfter { model.viewModelScope.cancel() } }
+        SettingsViewModel(preferences, deviceCodecs).also { model ->
+            model.uiState.launchIn(model.viewModelScope)
+            main.closeAfter { model.viewModelScope.cancel() }
+        }
     }
 
     private val shown get() = model.uiState.value.hevcCopy
@@ -30,14 +34,15 @@ class SettingsViewModelTest {
     fun `nothing is claimed before the device has been checked`() = runTest {
         assertNull(shown)
 
-        model.refresh()
+        deviceCodecs.emit(HLS_VIDEO_CODEC_HEVC)
 
         assertEquals(HevcCopySetting.On, shown)
     }
 
     @Test
     fun `a press is stored and shown`() = runTest {
-        model.refresh()
+        assertNull(shown)
+        deviceCodecs.emit(HLS_VIDEO_CODEC_HEVC)
 
         model.setHevcCopyEnabled(false)
 
@@ -47,15 +52,12 @@ class SettingsViewModelTest {
 
     @Test
     fun `a screen that loses 4K HDR makes the setting unavailable without forgetting the choice`() = runTest {
-        model.refresh()
         model.setHevcCopyEnabled(false)
 
-        deviceCanCopy = false
-        model.refresh()
+        deviceCodecs.emit(null)
         assertEquals(HevcCopySetting.Unavailable, shown)
 
-        deviceCanCopy = true
-        model.refresh()
+        deviceCodecs.emit(HLS_VIDEO_CODEC_HEVC)
         assertEquals(HevcCopySetting.Off, shown)
     }
 }

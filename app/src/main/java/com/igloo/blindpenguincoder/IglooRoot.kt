@@ -75,6 +75,7 @@ import com.igloo.blindpenguincoder.playback.media3.VideoPlaybackServices
 import com.igloo.blindpenguincoder.playback.media3.deviceCanDecodeVideoMime
 import com.igloo.blindpenguincoder.playback.media3.deviceCanPlayAudioMime
 import com.igloo.blindpenguincoder.playback.media3.deviceHlsVideoCodecs
+import com.igloo.blindpenguincoder.playback.media3.deviceHlsVideoCodecsUpdates
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -303,7 +304,7 @@ fun IglooRoot(container: IglooAppContainer) {
                     val settingsViewModel = sessionViewModel(authenticatedSessionOwner, "settings") {
                         SettingsViewModel(
                             container.playbackPreferencesStore,
-                            deviceCanCopyHevc = { deviceHlsVideoCodecs(appContext) != null },
+                            deviceHlsVideoCodecsUpdates(appContext),
                         )
                     }
                     val trackLikesViewModel =
@@ -334,7 +335,6 @@ fun IglooRoot(container: IglooAppContainer) {
                         albumDetailsViewModel::refresh,
                         musicianDetailsViewModel::refresh,
                         trackLikesViewModel::refresh,
-                        settingsViewModel::refresh,
                         // Page one only if the grid is empty: a TV woken from standby keeps its
                         // scrolled pages.
                         moviesViewModel::refresh,
