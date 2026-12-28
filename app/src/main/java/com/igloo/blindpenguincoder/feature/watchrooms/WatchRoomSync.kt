@@ -21,7 +21,8 @@ data class RoomSyncStep(val sync: WatchRoomSync, val send: WatchRoomClientEvent?
 
 // [followGeneration] moves when the player must check itself against the room; this TV's own press
 // moves [playhead] without it, since the player is already doing it. [settingsGeneration] moves on
-// every save of the owner's that changed something, which may be nothing a client can name.
+// every save of the owner's that changed something, which may be nothing a client can name, and
+// when one may have been missed.
 data class WatchRoomSync(
     val selfId: Long,
     val connection: RoomConnection = RoomConnection.Connecting,
@@ -106,7 +107,13 @@ data class WatchRoomSync(
         nowMs: Long,
     ): RoomSyncStep {
         val known = playhead
-        val live = copy(connection = RoomConnection.Live, connectedUserIds = connected, pendingEchoes = emptyList())
+        val live = copy(
+            connection = RoomConnection.Live,
+            connectedUserIds = connected,
+            pendingEchoes = emptyList(),
+            // A save missed meanwhile may have been a repair, which no later read shows.
+            settingsGeneration = settingsGeneration + 1,
+        )
         val ownPosition = known?.positionAt(nowMs) ?: 0.0
         // An emptied room (server restart, or this TV was the last link) resets to paused at 0;
         // coming back alone, this TV puts it back where it is. With a changedAt somebody set it to

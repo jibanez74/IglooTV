@@ -387,24 +387,37 @@ class WatchRoomViewModel(
 
     // §9.3: a failure closes the dialog and says why on the page.
     fun saveSettings() {
-        val id = openId ?: return
+        val source = source ?: return
+        val id = source.room.id
         val technical = settingsTracks ?: return
         val editing = room.value.editingSettings ?: return
         if (editing.saving) return
         room.update { it.copy(editingSettings = editing.copy(saving = true)) }
         savingSettings = true
         viewModelScope.launch {
-            val result = link.updateSettings(id, editing.settings.toRoomRequest(technical))
+            val generation = room.value.sync.settingsGeneration
+            // The numbers sent would name other tracks in a file that has replaced this one.
+            val tracks = movies.movieTechnicalDetails(source.room.movieId)
+            val replaced = tracks is ApiResult.Success && tracks.value != technical
+            val result = when {
+                replaced -> null
+                tracks is ApiResult.Failure -> tracks
+                else -> link.updateSettings(id, editing.settings.toRoomRequest(technical))
+            }
             // A server without the route answers as for a room that is gone, so ask for the room.
             val missing = (result as? ApiResult.Failure)?.error?.isRouteOrRoomMissing() == true
             val roomRead = if (missing) link.watchRoom(id) else null
             savingSettings = false
             if (openId != id) return@launch
             when {
+                replaced -> {
+                    room.update { it.copy(editingSettings = null, notice = ROOM_FILE_REPLACED_NOTICE) }
+                    loader.refresh()
+                }
                 result is ApiResult.Success -> {
                     room.update { it.copy(editingSettings = null) }
-                    followSettings(result.value.settings)
-                    // Has the last word if another device of the owner's saved meanwhile.
+                    // Anything the socket said meanwhile is this change or a newer one.
+                    if (room.value.sync.settingsGeneration == generation) followSettings(result.value.settings)
                     loader.refresh()
                 }
                 roomRead is ApiResult.Failure && roomRead.error.isRoomGone() -> roomGone(id, closedNotice())
@@ -513,10 +526,10 @@ class WatchRoomViewModel(
                                         loader.refresh()
                                     }
                                     WatchRoomEventType.RoomSnapshot -> {
+                                        // A change made during a drop, the background or a slow
+                                        // first connection never reached this TV.
+                                        if (roomSeen || attempt > 0) loader.refresh()
                                         attempt = 0
-                                        // A member change made during a drop or the background
-                                        // never reached this TV.
-                                        if (roomSeen) loader.refresh()
                                         roomSeen = true
                                     }
                                     else -> Unit
@@ -670,6 +683,9 @@ private fun AppError.isRouteOrRoomMissing() = this is AppError.Api && (status ==
 
 internal const val ROOM_SETTINGS_UNSUPPORTED_NOTICE =
     "This Igloo server can't change a room's settings yet. Update the server, or close the room and create a new one."
+
+internal const val ROOM_FILE_REPLACED_NOTICE =
+    "This movie's file was replaced. Open Playback settings and choose again."
 
 internal const val ROOM_UNAVAILABLE_NOTICE = "This room no longer exists or you were not invited."
 

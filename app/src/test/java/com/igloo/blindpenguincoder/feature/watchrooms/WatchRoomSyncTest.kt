@@ -269,7 +269,16 @@ class WatchRoomSyncTest {
         assertEquals(room.settingsGeneration + 1, settled(null).settingsGeneration)
         assertNull("the room went direct", settled(null).stream)
         // Following would correct this player's drift, and new subtitles must not move the picture.
-        assertEquals("same stream", room.copy(settingsGeneration = 1), settled(first))
+        assertEquals("same stream", room.copy(settingsGeneration = room.settingsGeneration + 1), settled(first))
+    }
+
+    @Test
+    fun `a repair missed while the link was down still lets a failed player try again`() {
+        val down = live(position = 3_600.0, stream = first).onDisconnected()
+
+        val back = down.onEvent(snapshot(paused = false, position = 3_605.0, connected = listOf(me), stream = second), 5_000).sync
+
+        assertEquals(down.settingsGeneration + 1, back.settingsGeneration)
     }
 
     @Test

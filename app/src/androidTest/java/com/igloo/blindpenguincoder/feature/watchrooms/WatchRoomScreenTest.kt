@@ -228,7 +228,7 @@ class WatchRoomScreenTest {
     }
 
     @Test
-    fun theSettingsDialogKeepsItsChoicesUntilSaveAndBackReturnsToItsButton() {
+    fun onlySaveSendsTheSettingsAndBackReturnsToTheirButton() {
         openRoom()
 
         composeRule.focusAndPress("watch_room_settings")

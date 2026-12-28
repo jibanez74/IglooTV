@@ -17,7 +17,7 @@ data class PlayerRoom(
     val stream: WatchRoomStream?,
     /** Moves whenever the player must check itself against [playhead]. */
     val followGeneration: Long,
-    /** Moves with the owner's settings, also when they repair the room without naming a change. */
+    /** Moves when a room that failed here may play again: the owner saved, or could have. */
     val settingsGeneration: Long,
     val notice: RoomNotice?,
     /** Read once at open; afterwards the room's state decides whether it plays. */

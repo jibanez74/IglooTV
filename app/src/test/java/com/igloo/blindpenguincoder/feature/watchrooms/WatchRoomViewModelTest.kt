@@ -1042,6 +1042,41 @@ class WatchRoomViewModelTest {
     }
 
     @Test
+    fun `tracks replaced after the dialog read them are not saved over`() = test { viewModel, link ->
+        viewModel.editSettings()
+        runCurrent()
+        technicalDetails = technicalDetailsJson(subtitles = listOf(subtitleJson(id = 8), subtitleJson(id = 9)))
+        viewModel.selectSubtitle(1)
+        viewModel.saveSettings()
+        runCurrent()
+
+        assertTrue(link.settingsSent.isEmpty())
+        assertNull(viewModel.uiState.value.editingSettings)
+        assertEquals(ROOM_FILE_REPLACED_NOTICE, viewModel.uiState.value.notice)
+        viewModel.editSettings()
+        assertEquals(3, viewModel.uiState.value.editingSettings!!.settings.subtitleTracks.size)
+    }
+
+    @Test
+    fun `a save answered after a newer change does not undo it`() = test(
+        FakeRoomLink(detail()).apply { settingsGate = CompletableDeferred() },
+    ) { viewModel, link ->
+        link.emit(snapshot(paused = false, position = 600.0, connected = listOf(1, 2)))
+        viewModel.editSettings()
+        viewModel.selectMode(PlaybackMode.P1080Mbps8)
+        viewModel.saveSettings()
+        runCurrent()
+        // The owner's other device saves next, and its event outruns the answer.
+        link.roomRead = ApiResult.Failure(AppError.Network)
+        link.emit(settingsChanged(mode = "1080p_8mbps"))
+        link.emit(settingsChanged(mode = "720p_3mbps"))
+        link.settingsGate!!.complete(Unit)
+        runCurrent()
+
+        assertEquals(PlaybackMode.P720Mbps3, viewModel.shownPage.playRequest.mode)
+    }
+
+    @Test
     fun `settings changed and changed back while the link was down are read as they were`() = test { viewModel, link ->
         link.emit(snapshot(paused = false, position = 600.0, connected = listOf(1, 2)))
         link.roomRead = ApiResult.Failure(AppError.Network)

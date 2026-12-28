@@ -3244,12 +3244,14 @@ Done: a choice changes nothing until the save, which sends quality, audio and su
 Original quality is offered only where the server allows a direct room (§11.10.3), and it plays the
 first audio track, so the last choice made moves the other. Save is live without a change, because
 saving is also how a room whose movie file was replaced plays again. The movie's tracks are read
-again as the dialog opens, and other tracks replace its rows and choices. "Saving settings…" stands
-in for the buttons meanwhile (§9.3). A failure closes the dialog and says why on the page ("Couldn't change
-the room's settings: …"); a server that has no such route is told from a closed room by reading the
-room again, and the page then says "This Igloo server can't change a room's settings yet. Update the
-server, or close the room and create a new one." A change reaches every member's page and player
-(§11.10.2) from the socket, or from the read of the room that follows each reconnect.
+again as the dialog opens, and other tracks replace its rows and choices; found only at the save,
+they close the dialog instead ("This movie's file was replaced. Open Playback settings and choose
+again."). "Saving settings…" stands in for the buttons meanwhile (§9.3). A failure closes the dialog
+and says why on the page ("Couldn't change the room's settings: …"); a server that has no such route
+is told from a closed room by reading the room again, and the page then says "This Igloo server
+can't change a room's settings yet. Update the server, or close the room and create a new one." A
+change reaches every member's page and player (§11.10.2) from the socket, or from the read of the
+room that follows each reconnect.
 
 **Leave room** asks first (§9.3 confirm, "Leave this watch room?", Destructive confirm "Leave
 room") and then leaves the room for good: it drops off the list on every device, and only the host
@@ -3336,10 +3338,11 @@ The room's player is §11.8's, given a `PlayerRoom`. What changes:
 - **New settings.** Another quality or audio track is a newer window, or for a direct room its file,
   loaded at the room's place. Another subtitle track never touches the picture: a room's session
   lists every subtitle track and opens only the chosen one (`OnDemandSubtitleSource`), so the change
-  is a track selection, and drift is not corrected with it either. A track that fails goes quiet with
-  the player's usual message, for this TV alone. A player that has failed loads the room again on
-  every save of the owner's, which may be the repair of a replaced file and then names no change. The
-  new file's tracks, read with the room, also give the player a new engine.
+  is a track selection, and drift is not corrected with it either. A track that fails goes quiet
+  with the player's usual message, for this TV alone. A player that has failed loads the room again
+  on every save of the owner's, which may be the repair of a replaced file and then names no change,
+  and when the link to the room comes back, since a save may have been missed. The new file's
+  tracks, read with the room, also give the player a new engine.
 - **Every press is the viewer's command to everyone.** Play, pause and seek — from the chrome, the
   keys, and the system's media controls and Assistant, which the engine hands up to the screen
   (§11.8) — go to the room with where the player is. A run of seeks (a held Left or Right) goes
