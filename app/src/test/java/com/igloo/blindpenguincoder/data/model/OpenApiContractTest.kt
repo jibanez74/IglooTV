@@ -481,6 +481,11 @@ class OpenApiContractTest {
                 "/api/watch-rooms/{id}/members",
                 body = UpdateWatchRoomMembersRequest.serializer(),
             ),
+            Route(
+                "PUT",
+                "/api/watch-rooms/{id}/settings",
+                body = UpdateWatchRoomSettingsRequest.serializer(),
+            ),
             Route("DELETE", "/api/watch-rooms/{id}"),
             Route("GET", "/api/watch-rooms/{id}/ws"),
             Route("GET", "/api/watch-rooms/{id}/stream"),
