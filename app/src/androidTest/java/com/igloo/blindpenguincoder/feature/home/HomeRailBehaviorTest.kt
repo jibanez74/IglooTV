@@ -35,6 +35,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.igloo.blindpenguincoder.AnimationScaleRule
 import com.igloo.blindpenguincoder.TestIglooApp
+import com.igloo.blindpenguincoder.assertAccessibilityBoundsReachTheEnd
 import com.igloo.blindpenguincoder.assertPlatformTree
 import com.igloo.blindpenguincoder.clickActionLabel
 import com.igloo.blindpenguincoder.clickActionLabelled
@@ -508,6 +509,27 @@ class HomeRailBehaviorTest {
         seeAll("albums").performKeyInput { pressKey(Key.DirectionRight) }
 
         seeAll("albums").assertIsFocused()
+    }
+
+    // §6.3
+    @Test
+    fun theLastCardOfARailLeavesTalkBackNothingToItsRight() {
+        setShellContent(IglooRailState.Loaded(continueMovies))
+
+        continueCard(3).requestFocus().assertAccessibilityBoundsReachTheEnd(composeRule)
+        seeAll("movies").requestFocus().assertAccessibilityBoundsReachTheEnd(composeRule)
+    }
+
+    // §6.3
+    @Test
+    fun aRailWithoutCardsLeavesTalkBackNothingToItsRight() {
+        setShellContent(IglooRailState.Loading)
+        composeRule.onNodeWithContentDescription("Loading continue watching")
+            .assertAccessibilityBoundsReachTheEnd(composeRule)
+
+        continueState = IglooRailState.Loaded(emptyList())
+        composeRule.onNodeWithContentDescription("Nothing in progress yet", substring = true)
+            .assertAccessibilityBoundsReachTheEnd(composeRule)
     }
 
     @Test

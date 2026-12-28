@@ -37,6 +37,7 @@ import com.igloo.blindpenguincoder.core.ui.IglooTab
 import com.igloo.blindpenguincoder.core.ui.IglooTabRow
 import com.igloo.blindpenguincoder.core.ui.IglooText
 import com.igloo.blindpenguincoder.core.ui.PoliteAnnouncement
+import com.igloo.blindpenguincoder.core.ui.endsRowForAccessibility
 import com.igloo.blindpenguincoder.core.ui.formatCount
 import com.igloo.blindpenguincoder.core.ui.insetHorizontally
 import com.igloo.blindpenguincoder.core.ui.withRequester
@@ -210,7 +211,7 @@ internal fun <T> PaneGridWiring.PaneTabRow(
                 onPress = { onPressTab(tab) },
                 semanticLabel = spec.semanticLabel,
                 actionLabel = "Show ${spec.semanticLabel.lowercase()}",
-                modifier = Modifier
+                modifier = (if (index == tabs.lastIndex) Modifier.endsRowForAccessibility() else Modifier)
                     .withRequester(focusOwnership.selectedTab.takeIf { tab == selected })
                     .onFocusChanged { focusOwnership.onChromeFocusChanged(spec.key, it.isFocused) }
                     .focusProperties {
