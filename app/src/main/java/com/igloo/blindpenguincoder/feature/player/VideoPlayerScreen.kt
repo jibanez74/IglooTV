@@ -16,6 +16,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableDoubleStateOf
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -195,12 +196,21 @@ fun VideoPlayerScreen(
     }
     val seekBy = { deltaSec: Double -> seekToSec(state.seekTarget(deltaSec)) }
 
+    var followedGeneration by remember { mutableLongStateOf(room?.followGeneration ?: 0) }
     LaunchedEffect(engine) {
         // In-place source switches keep the same engine, so their open menu deliberately survives.
         playerMenu = null
         if (resumeDecided) playPauseRequester.requestFocusSafely()
         var startReported = false
         engine.events.collect { event ->
+            // An end can arrive behind a seek away from it, or in the frame before the follow below
+            // makes that seek. It would pause everyone at a place they have just left.
+            if (
+                event is VideoPlayerEvent.Ended &&
+                (engine.hasLeftItsEnd() || latestRoom?.hasLeft(followedGeneration, state.currentTimeSec) == true)
+            ) {
+                return@collect
+            }
             val previous = state
             val next = previous.onEvent(event)
             state = next
@@ -311,6 +321,7 @@ fun VideoPlayerScreen(
     val settled = state.phase == VideoPlayerPhase.Playing || state.phase == VideoPlayerPhase.Paused
     LaunchedEffect(engine, room?.followGeneration, followable, settled) {
         val current = latestRoom ?: return@LaunchedEffect
+        followedGeneration = current.followGeneration
         val playhead = current.playhead ?: return@LaunchedEffect
         if (!followable) return@LaunchedEffect
         val follow = followRoom(state.currentTimeSec, playhead, current.clock())
@@ -377,8 +388,7 @@ fun VideoPlayerScreen(
     BackHandler {
         when {
             upNextOffer != null -> upNextDismissed = true
-            chrome.visible && playing && progressSyncError == null -> chrome.visible = false
-            else -> closeAndRelease()
+            !chrome.hide() -> closeAndRelease()
         }
     }
 
@@ -461,14 +471,14 @@ fun VideoPlayerScreen(
                 onTogglePlayPause = togglePlayPause,
                 onSeekBy = seekBy,
                 onOpenMenu = { playerMenu = it },
-                // An open menu clears the controls it covers from semantics, or TalkBack stays on
-                // its opener (§9.3), and refuses focus entry, or a touch-opened menu's first key
-                // wandered to Back and Select closed the player.
+                // A menu or the resume prompt clears the controls it covers from semantics, or
+                // TalkBack stays on them (§9.3). An open menu also refuses focus entry, or a
+                // touch-opened menu's first key wandered to Back and Select closed the player.
                 modifier = Modifier
                     .testTag("movie_chrome")
                     .focusProperties { onEnter = { if (playerMenu != null) cancelFocusChange() } }
                     .focusGroup()
-                    .clearedSemanticsIf(playerMenu != null),
+                    .clearedSemanticsIf(modalUp),
             )
         }
 
@@ -850,6 +860,10 @@ private fun ChapterMenuDialog(
         }
     }
 }
+
+/** Any seek or new source turns a player that has ended to buffering at once. */
+private fun VideoPlayerEngine.hasLeftItsEnd(): Boolean =
+    events.replayCache.takeLastWhile { it != VideoPlayerEvent.Ended }.any { it == VideoPlayerEvent.Buffering }
 
 private val PROGRESS_FLUSH_PHASES = setOf(
     VideoPlayerPhase.Playing,

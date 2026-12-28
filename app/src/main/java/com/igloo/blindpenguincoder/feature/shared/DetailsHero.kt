@@ -235,40 +235,25 @@ internal fun HeroReadingStop(
     downRequester: FocusRequester,
     description: String,
     modifier: Modifier = Modifier,
-    alignWithPlay: Boolean = false,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    if (enabled && alignWithPlay) {
-        // TalkBack searches from the node's centre. Keep the ring around all the prose,
-        // but put the accessibility target above Play, clear of Watch and Like.
-        var focused by remember { mutableStateOf(false) }
-        Box(modifier.readingStopRing(focused, IglooTheme.radius.lg, overMedia)) {
-            Column(
-                modifier = Modifier.clearAndSetSemantics {},
-                verticalArrangement = Arrangement.spacedBy(IglooTheme.spacing.sm),
-                content = content,
-            )
-            Spacer(
-                Modifier.matchParentSize()
-                    .wrapContentWidth(Alignment.Start)
-                    .width(IglooTheme.sizes.controlHeight * 2)
-                    .readingStopFocus(tag, requester, null, downRequester, { focused = it }, description),
-            )
-        }
-        return
+    val prose: @Composable (Modifier) -> Unit = {
+        Column(it, verticalArrangement = Arrangement.spacedBy(IglooTheme.spacing.sm), content = content)
     }
-    ReadingStopColumn(
-        enabled = enabled,
-        tag = tag,
-        requester = requester,
-        upRequester = null,
-        downRequester = downRequester,
-        description = description,
-        modifier = modifier,
-        radius = IglooTheme.radius.lg,
-        overMedia = overMedia,
-        content = content,
-    )
+    if (!enabled) return prose(modifier)
+
+    // TalkBack searches from the node's centre. Keep the ring around all the prose, but put the
+    // accessibility target above the first action, clear of the ones to its right.
+    var focused by remember { mutableStateOf(false) }
+    Box(modifier.readingStopRing(focused, IglooTheme.radius.lg, overMedia)) {
+        prose(Modifier.clearAndSetSemantics {})
+        Spacer(
+            Modifier.matchParentSize()
+                .wrapContentWidth(Alignment.Start)
+                .width(IglooTheme.sizes.controlHeight * 2)
+                .readingStopFocus(tag, requester, null, downRequester, { focused = it }, description),
+        )
+    }
 }
 
 @Composable
@@ -308,7 +293,6 @@ internal fun DetailsHeroInfo(
     requester: FocusRequester,
     downRequester: FocusRequester,
     modifier: Modifier = Modifier,
-    alignWithPlay: Boolean = false,
 ) {
     val colors = IglooTheme.colors
     HeroReadingStop(
@@ -318,7 +302,6 @@ internal fun DetailsHeroInfo(
         requester = requester,
         downRequester = downRequester,
         description = readingStopDescription,
-        alignWithPlay = alignWithPlay,
         modifier = modifier,
     ) {
         HeroTitle(title, overMedia)

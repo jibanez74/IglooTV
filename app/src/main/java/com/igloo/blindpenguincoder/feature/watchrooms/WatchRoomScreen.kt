@@ -40,6 +40,7 @@ import com.igloo.blindpenguincoder.core.ui.PoliteAnnouncement
 import com.igloo.blindpenguincoder.core.ui.SectionHeading
 import com.igloo.blindpenguincoder.core.ui.formatSpokenTime
 import com.igloo.blindpenguincoder.core.ui.formatTimecode
+import com.igloo.blindpenguincoder.core.ui.hiddenFromAccessibilityIf
 import com.igloo.blindpenguincoder.core.ui.rememberSpokenAccessibilityEnabled
 import com.igloo.blindpenguincoder.core.ui.requestFocusSafely
 import com.igloo.blindpenguincoder.core.ui.withRequester
@@ -393,7 +394,7 @@ private fun PeopleSection(
         )
     }
     Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(IglooTheme.spacing.sm)) {
-        SectionHeading(PEOPLE_HEADING)
+        SectionHeading(PEOPLE_HEADING, Modifier.hiddenFromAccessibilityIf(rememberSpokenAccessibilityEnabled()))
         Column(
             modifier = Modifier
                 .fillMaxWidth()

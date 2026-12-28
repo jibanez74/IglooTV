@@ -347,6 +347,26 @@ class WatchRoomViewModelTest {
     }
 
     @Test
+    fun `a player state that is behind knows that the room has gone elsewhere`() = test { viewModel, link ->
+        fun move(position: Double) = WatchRoomServerEvent(
+            WatchRoomEventType.PlaybackChanged,
+            playback = WatchRoomPlaybackState(paused = true, positionSec = position),
+        )
+        link.emit(snapshot(paused = false, position = 100.0, connected = listOf(1, 2)))
+        runCurrent()
+        val shown = viewModel.uiState.value.toPlayerRoom(viewModel.shownPage.playRequest, viewModel.actions())
+        fun hasLeft(position: Double) = shown.hasLeft(shown.followGeneration, position)
+        assertFalse("that is the state it shows", hasLeft(5_000.0))
+
+        link.emit(move(5_000.0))
+        runCurrent()
+        assertFalse("paused where this player is", hasLeft(5_000.0))
+        link.emit(move(1_000.0))
+        runCurrent()
+        assertTrue(hasLeft(5_000.0))
+    }
+
+    @Test
     fun `a run of seeks goes to the room as one, and a pause sends it first`() = test { viewModel, link ->
         link.emit(snapshot(paused = false, position = 100.0, connected = listOf(1, 2)))
         runCurrent()

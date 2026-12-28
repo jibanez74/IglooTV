@@ -30,6 +30,8 @@ data class PlayerRoom(
     /** Read once at open; afterwards the room's state decides whether it plays. */
     val startPlaying: Boolean,
     val clock: () -> Long,
+    /** Asks the room itself, which can be ahead of this state: has it gone elsewhere since that generation? */
+    val hasLeft: (seenGeneration: Long, positionSec: Double) -> Boolean,
     val onTransport: (command: TransportCommand, positionSec: Double) -> Unit,
     val onPlaybackStarted: (positionSec: Double) -> Unit,
     /** A failed player starts again at [confirmed], so this viewer's unanswered press is over, Watch too. */

@@ -28,11 +28,13 @@ import com.igloo.blindpenguincoder.core.design.focusFill
 import com.igloo.blindpenguincoder.core.ui.IglooText
 import com.igloo.blindpenguincoder.core.ui.SectionHeading
 import com.igloo.blindpenguincoder.core.ui.focusRing
+import com.igloo.blindpenguincoder.core.ui.hiddenFromAccessibilityIf
 import com.igloo.blindpenguincoder.core.ui.pinnedSideways
+import com.igloo.blindpenguincoder.core.ui.rememberSpokenAccessibilityEnabled
 
 /**
  * No focus scale because there is no action. [description] includes the heading so the
- * announcement stands alone. [overMedia] uses the §3.2 black ground.
+ * announcement stands alone.
  */
 @Composable
 internal fun Modifier.readingStopTarget(
@@ -44,9 +46,8 @@ internal fun Modifier.readingStopTarget(
     onFocusChanged: (Boolean) -> Unit,
     description: String,
     radius: Dp = IglooTheme.radius.xl,
-    overMedia: Boolean = false,
 ): Modifier {
-    return readingStopRing(focused, radius, overMedia)
+    return readingStopRing(focused, radius, overMedia = false)
         .readingStopFocus(tag, requester, upRequester, downRequester, onFocusChanged, description)
 }
 
@@ -94,8 +95,6 @@ internal fun ReadingStopColumn(
     downRequester: FocusRequester?,
     description: String,
     modifier: Modifier = Modifier,
-    radius: Dp = IglooTheme.radius.xl,
-    overMedia: Boolean = false,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     var focused by remember { mutableStateOf(false) }
@@ -110,8 +109,6 @@ internal fun ReadingStopColumn(
                     downRequester = downRequester,
                     onFocusChanged = { focused = it },
                     description = description,
-                    radius = radius,
-                    overMedia = overMedia,
                 )
             } else {
                 Modifier
@@ -145,7 +142,7 @@ internal fun FactsSection(
     val colors = IglooTheme.colors
     var focused by remember { mutableStateOf(false) }
     Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(IglooTheme.spacing.sm)) {
-        SectionHeading(heading)
+        SectionHeading(heading, Modifier.hiddenFromAccessibilityIf(rememberSpokenAccessibilityEnabled()))
         Column(
             modifier = Modifier
                 .fillMaxWidth()

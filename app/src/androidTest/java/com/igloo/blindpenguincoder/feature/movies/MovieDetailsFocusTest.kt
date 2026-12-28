@@ -25,6 +25,7 @@ import androidx.compose.ui.unit.width
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.igloo.blindpenguincoder.AnimationScaleRule
 import com.igloo.blindpenguincoder.TestIglooApp
+import com.igloo.blindpenguincoder.core.ui.ANNOUNCED_FOCUS_WAIT_MS
 import com.igloo.blindpenguincoder.data.model.AuthUser
 import com.igloo.blindpenguincoder.feature.home.HomeHeroState
 import com.igloo.blindpenguincoder.feature.shared.DetailsState
@@ -134,6 +135,39 @@ class MovieDetailsFocusTest {
 
         composeRule.onNodeWithTag("movie_details").assertDoesNotExist()
         composeRule.onNodeWithTag("continue_card_2").assertIsFocused()
+    }
+
+    // §6.3: TalkBack for TV can answer a closing overlay by focusing the pane's first control.
+    @Test
+    fun aRestoredCardTakesFocusBackFromAScreenReadersOwnPick() {
+        backToTheSecondCardThen { composeRule.onNodeWithTag("home_hero").requestFocus() }
+
+        composeRule.onNodeWithTag("continue_card_2").assertIsFocused()
+    }
+
+    @Test
+    fun aVisitToTheRailWithdrawsTheSecondRequestForARestoredCard() {
+        backToTheSecondCardThen {
+            val row = composeRule.onNodeWithContentDescription("Home").requestFocus()
+            composeRule.mainClock.advanceTimeByFrame()
+            row.performKeyInput { pressKey(Key.DirectionRight) }
+        }
+
+        composeRule.onNodeWithTag("home_hero").assertIsFocused()
+    }
+
+    private fun backToTheSecondCardThen(midway: () -> Unit) {
+        setShellContent(hero = HomeHeroState.Loaded(listOf(testHero)), spokenAccessibilityEnabled = true)
+        val card = composeRule.onNodeWithTag("continue_card_2")
+        card.requestFocus()
+        card.performKeyInput { pressKey(Key.DirectionCenter) }
+        composeRule.waitForIdle()
+
+        composeRule.mainClock.autoAdvance = false
+        composeRule.pressBack()
+        composeRule.mainClock.advanceTimeBy(ANNOUNCED_FOCUS_WAIT_MS / 2)
+        midway()
+        composeRule.mainClock.advanceTimeBy(ANNOUNCED_FOCUS_WAIT_MS)
     }
 
     @Test

@@ -210,6 +210,25 @@ class MoviesGridBehaviorTest {
         card(1).assertIsFocused()
     }
 
+    // §6.3: TalkBack for TV moves by geometry, so what it can find is what it can land on.
+    @Test
+    fun fromOutsideAScreenReaderFindsOnlyTheRememberedCardAndTheSelectedTab() {
+        setContent(spokenAccessibilityEnabled = true)
+        val hidden = SemanticsMatcher.keyIsDefined(SemanticsProperties.HideFromAccessibility)
+        card(1).performKeyInput { pressKey(Key.DirectionRight) }
+        card(2).assertIsFocused()
+        card(1).assert(!hidden)
+        // A tab selects on focus: landing on this one would swap the library.
+        composeRule.onNodeWithTag("movies_tab_liked").assert(hidden)
+
+        composeRule.onNodeWithTag("movies_tab_all").assert(!hidden).requestFocus()
+
+        composeRule.onNodeWithTag("movies_tab_liked").assert(!hidden)
+        card(1).assert(hidden)
+        card(2).assert(!hidden)
+        card(3).assert(hidden)
+    }
+
     @Test
     fun movingToTheRailDuringASkeletonSwapCancelsTheDelayedRestore() {
         setContent(testLibraryState(grid = IglooRailState.Loading), spokenAccessibilityEnabled = true)

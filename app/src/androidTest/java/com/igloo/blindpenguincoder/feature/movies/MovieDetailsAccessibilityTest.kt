@@ -214,7 +214,7 @@ class MovieDetailsAccessibilityTest {
         setContent()
 
         composeRule.onNodeWithTag("cast_card_101")
-            .assertContentDescriptionEquals("Al Pacino, Vincent Hanna")
+            .assertContentDescriptionEquals("Cast. Al Pacino, Vincent Hanna")
             .assertHasNoClickAction()
     }
 
@@ -225,7 +225,7 @@ class MovieDetailsAccessibilityTest {
 
         val card = composeRule.onNodeWithTag("extra_card_201")
         card
-            .assertContentDescriptionEquals("Official Trailer, Trailer")
+            .assertContentDescriptionEquals("Extra Videos. Official Trailer, Trailer")
             .assertHasClickAction()
         assertEquals("Play Official Trailer", card.clickActionLabel())
 

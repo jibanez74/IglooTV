@@ -23,8 +23,10 @@ import com.igloo.blindpenguincoder.feature.player.PlayerRoom
 import com.igloo.blindpenguincoder.feature.shared.DetailsState
 import com.igloo.blindpenguincoder.feature.shared.ReadOnlyDetailsLoader
 import com.igloo.blindpenguincoder.feature.shared.map
+import com.igloo.blindpenguincoder.playback.model.RoomPlayhead
 import com.igloo.blindpenguincoder.playback.model.TransportCommand
 import com.igloo.blindpenguincoder.playback.model.VideoPlayRequest
+import com.igloo.blindpenguincoder.playback.model.followRoom
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
@@ -60,6 +62,9 @@ data class WatchRoomUiState(
     val notice: String? = null,
 ) {
     val dialogOpen: Boolean get() = confirmingClose || confirmingLeave || editing != null || editingSettings != null
+
+    /** Where the player has to be; null while it is the one to start the room. */
+    val followedPlayhead: RoomPlayhead? get() = sync.playhead.takeUnless { startingAlone }
 }
 
 data class EditInviteesUi(
@@ -97,6 +102,7 @@ data class WatchRoomActions(
     val onTransport: (command: TransportCommand, positionSec: Double) -> Unit,
     val onPlaybackStarted: (positionSec: Double) -> Unit,
     val onPlayerRepaired: () -> Unit,
+    val hasLeft: (seenGeneration: Long, positionSec: Double) -> Boolean,
     val clock: () -> Long,
 )
 
@@ -230,6 +236,13 @@ class WatchRoomViewModel(
     }
 
     fun onPlayerRepaired() = room.update { it.copy(sync = it.sync.withoutOwn(), startingAlone = false) }
+
+    fun hasLeft(seenGeneration: Long, positionSec: Double): Boolean {
+        val state = room.value
+        val playhead = state.followedPlayhead ?: return false
+        return state.sync.followGeneration != seenGeneration &&
+            followRoom(positionSec, playhead, clock()).seekToSec != null
+    }
 
     fun requestClose() {
         if (room.value.closing) return
@@ -673,6 +686,7 @@ fun WatchRoomViewModel.actions() = WatchRoomActions(
     onTransport = ::onTransport,
     onPlaybackStarted = ::onPlaybackStarted,
     onPlayerRepaired = ::onPlayerRepaired,
+    hasLeft = ::hasLeft,
     clock = clock,
 )
 
@@ -701,7 +715,7 @@ fun WatchRoomUiState.toPlayerRoom(playing: VideoPlayRequest, actions: WatchRoomA
         ?: settings?.let(playing::withSettings)
         ?: playing
     return PlayerRoom(
-        playhead = sync.playhead.takeUnless { startingAlone },
+        playhead = followedPlayhead,
         confirmed = sync.confirmed.playhead,
         request = chosen,
         stream = sync.confirmed.stream,
@@ -710,6 +724,7 @@ fun WatchRoomUiState.toPlayerRoom(playing: VideoPlayRequest, actions: WatchRoomA
         notice = sync.notice,
         startPlaying = startPlaying,
         clock = actions.clock,
+        hasLeft = actions.hasLeft,
         onTransport = actions.onTransport,
         onPlaybackStarted = actions.onPlaybackStarted,
         onRepaired = actions.onPlayerRepaired,

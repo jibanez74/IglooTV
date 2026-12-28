@@ -73,6 +73,7 @@ import com.igloo.blindpenguincoder.playback.model.VideoPlayRequest
 import com.igloo.blindpenguincoder.playback.model.VideoPlayerEvent
 import com.igloo.blindpenguincoder.playback.model.playbackModeLabel
 import com.igloo.blindpenguincoder.pressBack
+import com.igloo.blindpenguincoder.setIglooContent
 import com.igloo.blindpenguincoder.testVideoPlayRequest
 import com.igloo.blindpenguincoder.tvTestConfig
 import kotlinx.coroutines.CompletableDeferred
@@ -110,6 +111,8 @@ class VideoPlayerScreenTest {
 
     private var room by mutableStateOf<PlayerRoom?>(null)
     private var roomClockMs = 0L
+    // The room's own generation when the screen has not been given it yet.
+    private var newestRoomGeneration: Long? = null
     private val roomReports = mutableListOf<Pair<TransportCommand, Double>>()
     private val roomStarts = mutableListOf<Double>()
     private var roomRepairs = 0
@@ -314,6 +317,7 @@ class VideoPlayerScreenTest {
             notice = notice,
             startPlaying = startPlaying,
             clock = { roomClockMs },
+            hasLeft = { seen, _ -> seen != (newestRoomGeneration ?: generation) },
             onTransport = { command, positionSec -> roomReports += command to positionSec },
             onPlaybackStarted = { roomStarts += it },
             onRepaired = { roomRepairs++ },
@@ -471,6 +475,8 @@ class VideoPlayerScreenTest {
         composeRule.onNodeWithText("Resume from 15:00?").assertExists()
         val resume = composeRule.onNodeWithTag("movie_resume")
         resume.assertIsFocused()
+        // §9.3: TalkBack for TV would move to the controls behind the prompt.
+        composeRule.onNodeWithTag("movie_back").assertDoesNotExist()
         // The heading shows a timecode; the button speaks it, because digits read as noise.
         resume.assertContentDescriptionEquals("Resume from 15 minutes")
 
@@ -855,6 +861,43 @@ class VideoPlayerScreenTest {
     }
 
     @Test
+    fun anEndThatOutrunsTheRoomsLatestMoveNeitherPausesTheRoomNorCloses() {
+        setRoomContent()
+        startPlaying()
+        engine.emit(VideoPlayerEvent.Time(currentSec = 7_199.9, durationSec = 7200.0))
+        composeRule.waitForIdle()
+
+        newestRoomGeneration = 2
+        engine.emit(VideoPlayerEvent.Ended)
+        composeRule.waitForIdle()
+        assertTrue("the others' seek would be undone", roomReports.isEmpty())
+        room = roomAt(RoomPlayhead(false, 1_000.0, atMs = 0), generation = 2)
+        composeRule.waitForIdle()
+        assertTrue("seek:1000.0" in engine.playbackCommands)
+        assertFalse("the player stays open", engine.released)
+
+        // Once followed, an end is the film's again.
+        engine.emit(VideoPlayerEvent.Ended)
+        composeRule.waitForIdle()
+        assertEquals(TransportCommand.Pause, roomReports.single().first)
+        assertTrue(engine.released)
+    }
+
+    @Test
+    fun anEndThatArrivesBehindASeekAwayFromItIsNotTheFilms() {
+        setRoomContent()
+        startPlaying()
+
+        // As the engine reports it: a seek or a new source turns it to buffering at once.
+        engine.emit(VideoPlayerEvent.Ended)
+        engine.emit(VideoPlayerEvent.Buffering)
+        composeRule.waitForIdle()
+
+        assertTrue(roomReports.isEmpty())
+        assertFalse("the player stays open", engine.released)
+    }
+
+    @Test
     fun whatAnotherMemberDidIsSpokenOverThePlayersOwnWords() {
         setRoomContent()
         startPlaying()
@@ -969,6 +1012,27 @@ class VideoPlayerScreenTest {
         composeRule.pressBack()
         assertEquals(1, closes)
         assertTrue(engine.released)
+    }
+
+    // TalkBack for TV takes a remote's arrows, so the chrome's keys never bring it back.
+    @Test
+    fun theChromeRestsHiddenOnlyWithoutAScreenReader() {
+        var screenReader by mutableStateOf(false)
+        lateinit var chrome: ChromeAutoHide
+        composeRule.setIglooContent {
+            chrome = rememberChromeAutoHide(canHide = true, mustShow = false, screenReader = screenReader)
+        }
+        composeRule.letChromeHide()
+        composeRule.runOnIdle { assertFalse(chrome.visible) }
+
+        screenReader = true
+        composeRule.waitForIdle()
+        composeRule.letChromeHide()
+
+        composeRule.runOnIdle {
+            assertFalse("Back has nothing to hide", chrome.hide())
+            assertTrue(chrome.visible)
+        }
     }
 
     @Test

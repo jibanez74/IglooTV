@@ -23,6 +23,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -67,6 +68,7 @@ import com.igloo.blindpenguincoder.core.ui.LocalFocusHandoffs
 import com.igloo.blindpenguincoder.core.ui.OnClosed
 import com.igloo.blindpenguincoder.core.ui.PosterCardProgress
 import com.igloo.blindpenguincoder.core.ui.SCRIM_ALPHA
+import com.igloo.blindpenguincoder.core.ui.SectionEdgeTargets
 import com.igloo.blindpenguincoder.core.ui.announcedSection
 import com.igloo.blindpenguincoder.core.ui.clearedSemanticsIf
 import com.igloo.blindpenguincoder.core.ui.enumKeyedSaver
@@ -203,10 +205,19 @@ private class ShellFocus {
     val rails = HomeRail.entries.associateWith { FocusRequester() }
     val returns = IglooDestination.entries.associateWith { FocusRequester() }
 
+    private var restored: FocusRequester? = null
+    var restores by mutableIntStateOf(0)
+        private set
+
     // Restore in the close callback, before the outgoing layer detaches.
     fun restore(requester: FocusRequester?) {
-        if (requester == null || !requester.requestFocusSafely()) contentStart.requestFocusSafely()
+        restored = requester?.takeIf { it.requestFocusSafely() }
+            ?: contentStart.also { it.requestFocusSafely() }
+        restores++
     }
+
+    /** Once only, so whatever ends the wait ends the request with it. */
+    fun takeRestored(): FocusRequester? = restored.also { restored = null }
 
     // Per row, not the rail's hasFocus: a restore cancelled while focus is parked on a row
     // leaves the rail focused with location still Content, and its hasFocus never changes.
@@ -623,6 +634,14 @@ fun IglooApp(
     val shellHidden = shellCovered || signOut.confirming
     val blocked = shellHidden || trackMenu.isOpen
     SideEffect { focus.handoffs.covered = blocked }
+    // The shell is still hidden from TalkBack when a closing layer restores focus into it, so TalkBack
+    // for TV can miss that and focus the pane's first control itself. Asked again once it has. The
+    // keys withdraw it, not a handoff checkpoint, which that control taking focus would spend.
+    LaunchedEffect(focus.restores, blocked, focus.location) {
+        if (blocked || focus.location != ShellLocation.Content) return@LaunchedEffect
+        val restored = focus.takeRestored()
+        if (spokenAccessibilityEnabled) restored?.requestFocusAnnounced(screenReader = true)
+    }
     BackHandler(enabled = !blocked && focus.location == ShellLocation.Content) {
         if (focus.navigation.getValue(currentDestination).requestFocusSafely()) {
             focus.handoffs.invalidate()
@@ -1342,106 +1361,112 @@ private fun HomeRails(
         }
     }
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .then(sectionColumn.modifier)
-            .verticalScroll(scrollState),
-        verticalArrangement = Arrangement.spacedBy(IglooTheme.spacing.lg),
-    ) {
-        // Inside the scroll, so it scrolls away rather than costing the hero its top edge.
-        if (mutationNotice != null) ShellMutationNotice(mutationNotice, contentInset)
+    SectionEdgeTargets(
+        column = sectionColumn,
+        edgeLabel = "More on Home",
+        contentInset = contentInset,
+    ) { viewport ->
+        Column(
+            modifier = viewport.verticalScroll(scrollState),
+            verticalArrangement = Arrangement.spacedBy(IglooTheme.spacing.lg),
+        ) {
+            // Inside the scroll, so it scrolls away rather than costing the hero its top edge.
+            if (mutationNotice != null) ShellMutationNotice(mutationNotice, contentInset)
 
-        if (heroVisible) {
-            HomeHero(
-                state = home.hero,
-                pageKind = heroPageKind,
-                onPageChange = onHeroPageChange,
-                entryRequester = contentStartRequester,
-                leftFocusRequester = navigationRequester,
-                downFocusRequester = heroDownRequester,
-                contentInset = contentInset,
-                onOpenMovie = { movieId -> open.movie(DetailsOrigin.Hero, movieId) },
-                onOpenShow = { showId -> open.show(DetailsOrigin.Hero, showId) },
-                onResumeEpisode = { episodeId -> onResumeEpisode(episodeId, true) },
-                modifier = Modifier.announcedSection(tools(HERO_SECTION)).onFocusChanged { onHeroFocus(it.hasFocus) },
-            )
-        }
-
-        if (progressSyncError != null) {
-            ProgressSyncRetry(
-                message = progressSyncError,
-                onRetry = onRetryProgressSync,
-                retryModifier = Modifier.announcedSection(tools(RETRY_SECTION))
-                    .focusRequester(tools(RETRY_SECTION).entry)
-                    .focusProperties {
-                        left = navigationRequester
-                        right = FocusRequester.Cancel
-                    }
-                    .onFocusChanged { onProgressRetryFocus(it.isFocused) }
-                    .testTag("home_progress_retry"),
-                modifier = Modifier
-                    .padding(contentInset)
-                    .testTag("home_progress_error"),
-            )
-        }
-
-        val wiring = HomeRailWiring(
-            contentInset = contentInset,
-            leftFocusRequester = navigationRequester,
-            lastFocusedByRail = lastFocusedByRail,
-            returnRequesters = railReturnRequesters,
-            onRetry = onRetryRail,
-            onSeeAll = onSeeAll,
-            screenReader = spokenAccessibilityEnabled,
-            tools = ::tools,
-        )
-
-        HomeRailSection(
-            rail = HomeRail.ContinueWatching,
-            state = home.continueWatching,
-            itemKey = { it.railKey },
-            wiring = wiring,
-            entryRequester = contentStartRequester.takeIf { !heroVisible },
-        ) { item, itemModifier, cardAspect ->
-            when (item) {
-                is HomeContinueItem.Movie -> PosterItemCard(
-                    item = item.movie,
-                    onClick = railOpener(open.movie, HomeRail.ContinueWatching, item.movie.id),
-                    progress = PosterCardProgress(item.progressFraction, item.progressDescription),
-                    aspect = cardAspect,
-                    modifier = itemModifier.testTag("continue_card_${item.movie.id}"),
-                )
-                is HomeContinueItem.Episode -> IglooPosterCard(
-                    title = item.showTitle,
-                    subtitle = item.subtitle,
-                    imageUrl = item.posterUrl,
-                    onClick = { onResumeEpisode(item.episodeId, false) },
-                    actionLabel = continueEpisodeActionLabel(item),
-                    progress = PosterCardProgress(item.progressFraction, item.progressDescription),
-                    aspect = cardAspect,
-                    fallbackIcon = IglooIcons.TvShows,
-                    modifier = itemModifier.testTag("continue_episode_card_${item.episodeId}"),
+            if (heroVisible) {
+                HomeHero(
+                    state = home.hero,
+                    pageKind = heroPageKind,
+                    onPageChange = onHeroPageChange,
+                    entryRequester = contentStartRequester,
+                    leftFocusRequester = navigationRequester,
+                    downFocusRequester = heroDownRequester,
+                    contentInset = contentInset,
+                    screenReader = spokenAccessibilityEnabled,
+                    onOpenMovie = { movieId -> open.movie(DetailsOrigin.Hero, movieId) },
+                    onOpenShow = { showId -> open.show(DetailsOrigin.Hero, showId) },
+                    onResumeEpisode = { episodeId -> onResumeEpisode(episodeId, true) },
+                    modifier = Modifier.announcedSection(tools(HERO_SECTION)).onFocusChanged { onHeroFocus(it.hasFocus) },
                 )
             }
-        }
 
-        wiring.LatestRail(HomeRail.LatestMovies, home.latestMovies, LibraryKind.Movies.cards, open.movie)
-        wiring.LatestRail(HomeRail.LatestShows, home.latestShows, LibraryKind.Shows.cards, open.show)
-        wiring.LatestRail(HomeRail.LatestAlbums, home.latestAlbums, albumCards, open.album)
+            if (progressSyncError != null) {
+                ProgressSyncRetry(
+                    message = progressSyncError,
+                    onRetry = onRetryProgressSync,
+                    retryModifier = Modifier.announcedSection(tools(RETRY_SECTION))
+                        .focusRequester(tools(RETRY_SECTION).entry)
+                        .focusProperties {
+                            left = navigationRequester
+                            right = FocusRequester.Cancel
+                        }
+                        .onFocusChanged { onProgressRetryFocus(it.isFocused) }
+                        .testTag("home_progress_retry"),
+                    modifier = Modifier
+                        .padding(contentInset)
+                        .testTag("home_progress_error"),
+                )
+            }
 
-        HomeRailSection(
-            rail = HomeRail.InTheaters,
-            state = home.inTheaters,
-            itemKey = { it.id },
-            wiring = wiring,
-        ) { movie, itemModifier, cardAspect ->
-            InTheatersCard(
-                movie = movie,
-                aspect = cardAspect,
-                onClick = railOpener(open.theaterMovie, HomeRail.InTheaters, movie.id),
-                modifier = itemModifier.testTag("theater_card_${movie.id}"),
+            val wiring = HomeRailWiring(
+                contentInset = contentInset,
+                leftFocusRequester = navigationRequester,
+                lastFocusedByRail = lastFocusedByRail,
+                returnRequesters = railReturnRequesters,
+                onRetry = onRetryRail,
+                onSeeAll = onSeeAll,
+                screenReader = spokenAccessibilityEnabled,
+                // Between rails the d-pad is spatial; only the hero's Down is wired to the entry card.
+                entryOnly = tools(HERO_SECTION).hasFocus,
+                tools = ::tools,
             )
+
+            HomeRailSection(
+                rail = HomeRail.ContinueWatching,
+                state = home.continueWatching,
+                itemKey = { it.railKey },
+                wiring = wiring,
+                entryRequester = contentStartRequester.takeIf { !heroVisible },
+            ) { item, itemModifier, cardAspect ->
+                when (item) {
+                    is HomeContinueItem.Movie -> PosterItemCard(
+                        item = item.movie,
+                        onClick = railOpener(open.movie, HomeRail.ContinueWatching, item.movie.id),
+                        progress = PosterCardProgress(item.progressFraction, item.progressDescription),
+                        aspect = cardAspect,
+                        modifier = itemModifier.testTag("continue_card_${item.movie.id}"),
+                    )
+                    is HomeContinueItem.Episode -> IglooPosterCard(
+                        title = item.showTitle,
+                        subtitle = item.subtitle,
+                        imageUrl = item.posterUrl,
+                        onClick = { onResumeEpisode(item.episodeId, false) },
+                        actionLabel = continueEpisodeActionLabel(item),
+                        progress = PosterCardProgress(item.progressFraction, item.progressDescription),
+                        aspect = cardAspect,
+                        fallbackIcon = IglooIcons.TvShows,
+                        modifier = itemModifier.testTag("continue_episode_card_${item.episodeId}"),
+                    )
+                }
+            }
+
+            wiring.LatestRail(HomeRail.LatestMovies, home.latestMovies, LibraryKind.Movies.cards, open.movie)
+            wiring.LatestRail(HomeRail.LatestShows, home.latestShows, LibraryKind.Shows.cards, open.show)
+            wiring.LatestRail(HomeRail.LatestAlbums, home.latestAlbums, albumCards, open.album)
+
+            HomeRailSection(
+                rail = HomeRail.InTheaters,
+                state = home.inTheaters,
+                itemKey = { it.id },
+                wiring = wiring,
+            ) { movie, itemModifier, cardAspect ->
+                InTheatersCard(
+                    movie = movie,
+                    aspect = cardAspect,
+                    onClick = railOpener(open.theaterMovie, HomeRail.InTheaters, movie.id),
+                    modifier = itemModifier.testTag("theater_card_${movie.id}"),
+                )
+            }
         }
     }
 }
@@ -1454,6 +1479,7 @@ private class HomeRailWiring(
     val onRetry: (HomeRail) -> Unit,
     val onSeeAll: (HomeRail) -> Unit,
     val screenReader: Boolean,
+    val entryOnly: Boolean,
     val tools: (HomeRail) -> AnnouncedSection,
 )
 
@@ -1498,7 +1524,7 @@ private fun <T> HomeRailSection(
     val tools = wiring.tools(rail)
     val entries = remember(state) { state.withSeeAll(itemKey, seeAll = seeAll != null) }
     IglooMediaRail(
-        announceSectionTitle = true,
+        entryOnly = wiring.entryOnly,
         screenReader = wiring.screenReader,
         contentInset = wiring.contentInset,
         title = copy.title,

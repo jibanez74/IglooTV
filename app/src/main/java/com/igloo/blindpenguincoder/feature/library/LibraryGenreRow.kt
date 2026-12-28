@@ -71,6 +71,7 @@ internal fun PaneGridWiring.LibraryGenreRow(
         downRequester = contentStartRequester,
         leftRequester = navigationRequester,
         contentInset = contentInset,
+        screenReader = screenReader,
         rowTag = "${kind.tagPrefix}_genre_row",
         onPress = { id ->
             genresById[id]?.let { genre -> onSelectGenre(LibraryFilter.Genre(genre.id, genre.tag)) }
