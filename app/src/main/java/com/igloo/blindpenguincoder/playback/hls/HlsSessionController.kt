@@ -68,8 +68,9 @@ class HlsSessionController(
     }
 
     /**
-     * [continued]: on what is left of the budget since the last [notePlayable], so a room that
-     * keeps moving on cannot wait for ever.
+     * In a room's named window it goes on with what is left of the budget since the last
+     * [notePlayable], so a room that keeps moving on, or whose files keep failing, is not waited
+     * for without end.
      */
     suspend fun start(
         profileId: String,
@@ -78,14 +79,13 @@ class HlsSessionController(
         startSec: Int,
         playOffsetSec: Int? = null,
         roomStream: WatchRoomStream? = null,
-        continued: Boolean = false,
         onStatus: (String?) -> Unit = {},
     ): HlsSessionStart {
         reserveGeneration()
         val startGeneration = generation
         val startUuid = sessionUuid
         val startedAtMs = elapsedMs()
-        val budget = unfinishedStart?.takeIf { continued } ?: StartBudget()
+        val budget = unfinishedStart?.takeIf { roomStream != null } ?: StartBudget()
         unfinishedStart = budget
         // Attempt budgets bound retries, not time: a server that never answers spends the
         // request timeout on each one.

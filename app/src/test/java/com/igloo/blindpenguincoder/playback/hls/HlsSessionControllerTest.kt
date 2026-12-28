@@ -612,7 +612,7 @@ class HlsSessionControllerTest {
         replaced.cancelAndJoin()
 
         try {
-            controller.start("remux", 0, null, 0, roomStream = newWindow, continued = true)
+            controller.start("remux", 0, null, 0, roomStream = newWindow)
             fail("expected the start to fail")
         } catch (failure: HlsStartException) {
             assertEquals(HLS_START_TOTAL_BUDGET_MS, currentTime)
@@ -620,15 +620,19 @@ class HlsSessionControllerTest {
     }
 
     @Test
-    fun `retries are counted on until a session has delivered`() = runTest {
+    fun `a room's retries are counted on until a session has delivered`() = runTest {
         val api = FakeHlsApi()
         val controller =
             HlsSessionController(movie, api, backgroundScope, backgroundScope, elapsedMs = { currentTime })
-        suspend fun startAfterBusy(times: Int) {
+        suspend fun startAfterBusy(times: Int, roomStream: WatchRoomStream? = newWindow) {
             repeat(times) { api.queuedResults += HlsManifestResult.Busy(retryAfterSec = 1) }
             api.queuedResults += HlsManifestResult.Ready("remux", 0.0)
-            controller.start("remux", 0, null, 0, roomStream = newWindow, continued = true)
+            controller.start("remux", 0, null, 0, roomStream = roomStream)
         }
+
+        // Without a room's window every start has retries of its own.
+        repeat(2) { startAfterBusy(HLS_CAPACITY_RETRY_MAX_ATTEMPTS, roomStream = null) }
+        controller.notePlayable()
 
         startAfterBusy(HLS_CAPACITY_RETRY_MAX_ATTEMPTS)
         controller.notePlayable()

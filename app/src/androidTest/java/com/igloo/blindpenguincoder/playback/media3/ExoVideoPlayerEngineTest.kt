@@ -73,6 +73,7 @@ class ExoVideoPlayerEngineTest {
         val fetchedAtMs = mutableListOf<Long>()
         val stopped = mutableListOf<String>()
         val subtitleUrls = mutableListOf<String>()
+        val queuedResults = ArrayDeque<HlsManifestResult>()
         var result: HlsManifestResult = HlsManifestResult.Ready("remux", 0.0)
         var throwOnFetch: (() -> Nothing)? = null
         var suspendedResult: CompletableDeferred<HlsManifestResult>? = null
@@ -84,7 +85,7 @@ class ExoVideoPlayerEngineTest {
             fetched += spec
             fetchedAtMs += SystemClock.elapsedRealtime()
             throwOnFetch?.invoke()
-            return suspendedResult?.await() ?: result
+            return suspendedResult?.await() ?: queuedResults.removeFirstOrNull() ?: result
         }
 
         override suspend fun stopHlsSession(media: PlaybackMediaRef, sessionUuid: String) {
@@ -1411,5 +1412,20 @@ class ExoVideoPlayerEngineTest {
         waitFor("the busy error", timeoutMs = 4_000) { engine.errors().isNotEmpty() }
         assertEquals(1 + HLS_CAPACITY_RETRY_MAX_ATTEMPTS, api.fetched.size)
         assertEquals(listOf(10L, 11L, 12L), api.fetched.map { it.roomStream?.window }.distinct())
+    }
+
+    @Test
+    fun aRoomFileThatFailsBeforeTheFirstPictureDoesNotRenewTheRetries() {
+        val server = SubtitleFixtureServer().apply { segmentFailure = 500 }
+        val api = FakeHlsApi(pathPrefix = "/api")
+        val busy = HlsManifestResult.Busy(retryAfterSec = 1)
+        api.queuedResults += List(3) { busy }
+        api.queuedResults += HlsManifestResult.Ready("remux", actualStartSec = 3_590.0)
+        api.result = busy
+        val engine = roomEngine(server, api, startSec = 3_594.0)
+
+        waitFor("the busy error", timeoutMs = 15_000) { engine.errors().isNotEmpty() }
+        assertTrue("a segment was asked for", server.requests.any { it.endsWith(".m4s") })
+        assertEquals("one answer and one budget of retries", 1 + 1 + HLS_CAPACITY_RETRY_MAX_ATTEMPTS, api.fetched.size)
     }
 }

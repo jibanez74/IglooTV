@@ -74,6 +74,10 @@ private fun isVideoHlsSegmentPath(path: String?): Boolean =
 fun isVideoHlsRequestPath(path: String?): Boolean =
     path != null && VIDEO_HLS_REQUEST_PATH.matches(path)
 
+/** The files that answer 500 once FFmpeg died: a segment, and in a room init.mp4 as well. */
+private fun isFailedHlsSessionPath(path: String?): Boolean =
+    isVideoHlsSegmentPath(path) || path != null && ROOM_HLS_INIT_PATH.matches(path)
+
 fun hlsResumeStartSec(requestedSec: Double): Int =
     floor(max(0.0, requestedSec - HLS_RESUME_REWIND_BUFFER_SEC)).toInt()
 
@@ -150,8 +154,7 @@ fun shouldRecoverLostHlsSession(
 ): Boolean = recoveries < HLS_SESSION_LOST_MAX_ATTEMPTS &&
     when (responseCode) {
         404 -> isVideoHlsRequestPath(requestPath)
-        500 -> isVideoHlsSegmentPath(requestPath) ||
-            requestPath != null && ROOM_HLS_INIT_PATH.matches(requestPath)
+        500 -> isFailedHlsSessionPath(requestPath)
         else -> false
     }
 
@@ -177,7 +180,7 @@ private fun headerValueFrom(headerFields: Map<out String?, List<String>>?, name:
 
 /**
  * A 503 (not encoded yet / no capacity) gets patient retries honoring `Retry-After`, not Media3's
- * three quick ones. A segment 500 fails at once: FFmpeg died and only session recovery helps.
+ * three quick ones. A 500 of a dead FFmpeg fails at once: only session recovery helps.
  */
 internal fun hlsLoadRetryDelayMs(
     responseCode: Int?,
@@ -191,7 +194,7 @@ internal fun hlsLoadRetryDelayMs(
     return when {
         responseCode == 503 && segment && errorCount > HLS_SEGMENT_NOT_READY_MAX_RETRIES -> null
         responseCode == 503 -> capacityRetryDelayMs(errorCount, retryAfterSec)
-        responseCode == 500 && segment -> null
+        responseCode == 500 && isFailedHlsSessionPath(requestPath) -> null
         defaultRetryDelayMs == null -> null
         errorCount > defaultRetryCount -> null
         else -> defaultRetryDelayMs

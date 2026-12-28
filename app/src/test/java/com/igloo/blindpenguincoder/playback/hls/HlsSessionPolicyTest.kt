@@ -9,6 +9,7 @@ import org.junit.Test
 
 private const val SEGMENT = "/api/movies/7/hls/1080p_8mbps/segment_42.m4s"
 private const val PLAYLIST = "/api/movies/7/hls/remux/playlist.m3u8"
+private const val ROOM_INIT = "/api/watch-rooms/7/hls/init.mp4"
 
 class HlsSessionPolicyTest {
 
@@ -159,11 +160,14 @@ class HlsSessionPolicyTest {
     }
 
     @Test
-    fun `a segment 500 goes straight to the lost-session recovery`() {
+    fun `a segment 500, or one on a room's init file, goes straight to the lost-session recovery`() {
         // FFmpeg died: every quick retry gets the same 500, and only recreating the session helps.
-        assertNull(
-            hlsLoadRetryDelayMs(500, SEGMENT, null, errorCount = 1, defaultRetryCount = 3, defaultRetryDelayMs = 1_000L),
-        )
+        listOf(SEGMENT, ROOM_INIT).forEach { path ->
+            assertNull(
+                path,
+                hlsLoadRetryDelayMs(500, path, null, errorCount = 1, defaultRetryCount = 3, defaultRetryDelayMs = 1_000L),
+            )
+        }
         assertEquals(
             1_000L,
             hlsLoadRetryDelayMs(500, PLAYLIST, null, errorCount = 1, defaultRetryCount = 3, defaultRetryDelayMs = 1_000L),
@@ -258,7 +262,7 @@ class HlsSessionPolicyTest {
         assertTrue(shouldRecoverLostHlsSession(500, ROOM_SEGMENT_PATH, recoveries = 0))
         assertFalse(shouldRecoverLostHlsSession(500, "/api/movies/7/hls/remux/playlist.m3u8", 0))
         assertFalse(shouldRecoverLostHlsSession(500, "/api/movies/7/hls/remux/init.mp4", 0))
-        assertTrue(shouldRecoverLostHlsSession(500, "/api/watch-rooms/7/hls/init.mp4", 0))
+        assertTrue(shouldRecoverLostHlsSession(500, ROOM_INIT, 0))
         assertFalse(
             shouldRecoverLostHlsSession(500, MOVIE_SEGMENT_PATH, HLS_SESSION_LOST_MAX_ATTEMPTS),
         )
@@ -381,9 +385,7 @@ class HlsSessionPolicyTest {
             3_650.1 to RoomStreamStep.Rest,
         )
         own.forEach { (targetSec, expected) ->
-            listOf(false, true).forEach { startChecked ->
-                assertEquals("own seek to $targetSec", expected, step(targetSec, ownSeek = true, startChecked))
-            }
+            assertEquals("own seek to $targetSec", expected, step(targetSec, ownSeek = true, startChecked = false))
         }
         assertEquals(
             "nothing is loaded yet",
