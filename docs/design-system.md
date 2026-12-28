@@ -1220,12 +1220,12 @@ the password form while the stop joined after 700 ms: a field that opens the key
 late. An answer later than the wait still lands there. Until the stop joins, the block is hidden from
 the accessibility tree, so the cursor cannot land on it either.
 
-The landing does not yield to a focus move made while it waits, as §6.3's handoffs do: on a new
-screen TalkBack's own first focus cannot be told from a user's.
+On a new screen, and for a new pairing code, the landing does not yield to a focus move made while
+it waits, as §6.3's handoffs do: TalkBack's own first focus cannot be told from a user's.
 
 A screen that takes focus away and gives it back (a failed attempt, an answered restore whose retry
-button had focus, a new pairing code) withdraws the stop and lets it join again the same way. "Try
-again" on a failed pairing hands focus on as it is pressed, so nothing moves it later.
+button had focus) does it at once, because the control is already in TalkBack's snapshot, and lets
+the stop join again after it. "Try again" on a failed pairing hands focus on as it is pressed.
 
 While a form is **busy** and every control in it is disabled, the block is hidden the same way: it
 would take the focus they lose and talk over "Signing in…". The picker leaves it in place while a

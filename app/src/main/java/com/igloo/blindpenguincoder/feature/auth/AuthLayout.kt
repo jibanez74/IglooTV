@@ -77,6 +77,8 @@ internal class AuthArrival(val spokenAccessibilityEnabled: Boolean) {
     var headlineIsStop by mutableStateOf(false)
         private set
 
+    private var hasLanded = false
+
     /** Counts the times [landAgainWithout] asks for a new landing, as a key for the screen's effect. */
     var returns by mutableIntStateOf(0)
         private set
@@ -88,12 +90,14 @@ internal class AuthArrival(val spokenAccessibilityEnabled: Boolean) {
 
     /**
      * Suspends until the identity block has joined; [onFocused] runs as soon as focus has moved.
-     * Focus that moved during the wait is overruled: TalkBack's own first focus looks like a user's.
+     * Only a [newTarget] waits to be heard. Focus that moves meanwhile is overruled: TalkBack's own
+     * first focus looks like a user's.
      */
-    suspend fun land(target: FocusRequester, onFocused: () -> Unit = {}) {
+    suspend fun land(target: FocusRequester, newTarget: Boolean = !hasLanded, onFocused: () -> Unit = {}) {
         withdrawHeadline()
         anchor = target
-        target.requestFocusAnnounced(spokenAccessibilityEnabled)
+        target.requestFocusAnnounced(spokenAccessibilityEnabled && newTarget)
+        hasLanded = true
         onFocused()
         if (spokenAccessibilityEnabled) {
             delay(HEADLINE_STOP_WAIT_MS)

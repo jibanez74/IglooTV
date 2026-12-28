@@ -354,7 +354,7 @@ private fun AccessiblePairingCode(
         focusManager.clearFocus(force = true)
         // VoiceView needs the character in Compose's accessibility snapshot before it can
         // follow input focus. A single frame can leave its cursor on the whole window.
-        arrival.land(focusRequesters.first())
+        arrival.land(focusRequesters.first(), newTarget = true)
     }
 
     Row(

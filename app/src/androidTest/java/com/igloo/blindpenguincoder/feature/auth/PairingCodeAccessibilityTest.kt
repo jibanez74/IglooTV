@@ -347,12 +347,14 @@ class PairingCodeAccessibilityTest {
         awaitIdentityStop()
         composeRule.onNodeWithContentDescription("Retry connecting to server").requestFocus()
         composeRule.runOnIdle { error = null }
-        awaitIdentityStop()
+        val changeServer = composeRule.onNodeWithContentDescription("Change server address")
+        // At once, so that nothing moves a user who goes on from here.
         composeRule.onNodeWithContentDescription("Use email and password instead").assertIsFocused()
+            .performKeyInput { pressKey(Key.DirectionRight) }
+        awaitIdentityStop()
+        changeServer.assertIsFocused()
 
         composeRule.runOnIdle { error = AppError.Network }
-        val changeServer = composeRule.onNodeWithContentDescription("Change server address")
-        changeServer.requestFocus()
         composeRule.runOnIdle { error = null }
         awaitIdentityStop()
         changeServer.assertIsFocused()

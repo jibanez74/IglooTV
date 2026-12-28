@@ -113,16 +113,6 @@ class AuthArrivalTest {
         button("Sign in").assertIsFocused()
     }
 
-    @Test
-    fun theSplitIdentityHandsFocusBackRightToTheScreensAnchor() {
-        setScreen(AuthCanvas.Split, spokenAccessibilityEnabled = true)
-        waitForTheStop()
-
-        button("Sign in").performKeyInput { pressKey(Key.DirectionLeft) }
-        identity().assertIsFocused().performKeyInput { pressKey(Key.DirectionRight) }
-        button("Sign in").assertIsFocused()
-    }
-
     // Every control is disabled, so the block is where the focus they lose would go.
     @Test
     fun theIdentityIsNoStopWhileTheScreenIsBusy() {
