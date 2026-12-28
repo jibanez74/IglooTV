@@ -78,6 +78,12 @@ class FakeVideoPlayerEngine : RecordingFakeEngine<VideoPlayerEvent>(), VideoPlay
         commands += "subtitle:$optionId"
     }
 
+    override fun selectRoomSubtitle(typeIndex: Int?) {
+        if (released || typeIndex == currentSubtitleTypeIndex) return
+        currentSubtitleTypeIndex = typeIndex
+        commands += "roomSubtitle:$typeIndex"
+    }
+
     fun setCurrentTrackSelection(audioTypeIndex: Int?, subtitleTypeIndex: Int?) {
         currentAudioTypeIndex = audioTypeIndex
         currentSubtitleTypeIndex = subtitleTypeIndex

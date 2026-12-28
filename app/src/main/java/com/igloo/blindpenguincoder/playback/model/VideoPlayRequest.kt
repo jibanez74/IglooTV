@@ -73,6 +73,8 @@ data class PlayableAudioTrack(
 @Serializable
 data class PlayableSubtitleTrack(
     val label: String,
+    /** A picture replaces the one before it; cues of text may overlap. */
+    val isBitmap: Boolean = false,
 )
 
 /** Title travels raw: the "Chapter N" fallback is display logic. */

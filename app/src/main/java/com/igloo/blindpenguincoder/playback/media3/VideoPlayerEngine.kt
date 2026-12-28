@@ -46,6 +46,9 @@ interface VideoPlayerEngine {
     /** Null = "None". */
     fun selectSubtitleTrack(optionId: String?)
 
+    /** The room's choice, null = off, changed without a pause in the picture. */
+    fun selectRoomSubtitle(typeIndex: Int?)
+
     /** A [com.igloo.blindpenguincoder.data.model.PlaybackMode] name. */
     fun selectPlaybackMode(optionId: String)
 

@@ -7,12 +7,14 @@ import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import androidx.media3.common.TrackSelectionOverride
 import androidx.media3.common.text.Cue
 import androidx.media3.common.text.CueGroup
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.HttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.hls.HlsMediaSource
+import androidx.media3.exoplayer.source.MediaSource
 import androidx.media3.exoplayer.source.MergingMediaSource
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -75,19 +77,51 @@ class SubtitleStreamSourceTest {
         onMain { player.release() }
     }
 
-    private fun play(trackIndex: Int, startMs: Long) {
+    private fun play(trackIndex: Int, startMs: Long) = play(startMs) { listOf(subtitles(trackIndex)) }
+
+    /** As a watch room plays: every track listed, none open. */
+    private fun playOnDemand(startMs: Long) = play(startMs) {
+        listOf(
+            OnDemandSubtitleSource(subtitles(trackIndex = 0), isBitmap = true),
+            OnDemandSubtitleSource(subtitles(trackIndex = 1), isBitmap = false),
+        )
+    }
+
+    private fun play(startMs: Long, subtitles: () -> List<MediaSource>) {
         onMain {
             val session = HlsMediaSource.Factory(server.factory)
                 .createMediaSource(MediaItem.fromUri("https://203.0.113.1/api/movies/7/hls/remux/playlist.m3u8"))
-            val subtitles = subtitleStreamSource(
-                url = "https://203.0.113.1/api/movies/7/subtitles/$trackIndex/stream.mkv",
-                dataSourceFactory = server.factory,
-                onLoadFailed = { loadFailures += it },
-            )
-            player.setMediaSource(MergingMediaSource(session, subtitles), startMs)
+            player.setMediaSource(MergingMediaSource(session, *subtitles().toTypedArray()), startMs)
             player.playWhenReady = true
             player.prepare()
         }
+    }
+
+    private fun subtitles(trackIndex: Int): MediaSource = subtitleStreamSource(
+        url = "https://203.0.113.1/api/movies/7/subtitles/$trackIndex/stream.mkv",
+        dataSourceFactory = server.factory,
+        onLoadFailed = { loadFailures += it },
+    )
+
+    private fun choose(trackIndex: Int?) {
+        onMain {
+            val builder = player.trackSelectionParameters.buildUpon()
+                .clearOverridesOfType(C.TRACK_TYPE_TEXT)
+                .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, trackIndex == null)
+            if (trackIndex != null) {
+                val optionId = requireNotNull(subtitleStreamOptionId(player.currentTracks, trackIndex))
+                val (group, track) = requireNotNull(resolveTrackOption(player.currentTracks, optionId))
+                builder.setOverrideForType(TrackSelectionOverride(group.mediaTrackGroup, track))
+            }
+            player.trackSelectionParameters = builder.build()
+        }
+    }
+
+    private fun assertPlayedThrough() {
+        val afterReady = synchronized(states) { states.dropWhile { it != Player.STATE_READY } }
+        assertTrue("rebuffered: $afterReady", Player.STATE_BUFFERING !in afterReady)
+        assertEquals("the session was opened again", 1, server.requests.count { it.endsWith("/playlist.m3u8") })
+        assertTrue("player errors: $errors", errors.isEmpty())
     }
 
     private fun position(): Long {
@@ -153,7 +187,7 @@ class SubtitleStreamSourceTest {
         val cleared = requireNotNull(firstChange(after = shownAt + 1) { it.cues.isEmpty() })
         assertWithin("the PGS clear", cleared.positionMs, 4_400, 5_200)
 
-        assertTrue("selected text format ${selectedTextFormatId()}", selectedTextFormatId()?.startsWith(SUBTITLE_STREAM_ID_PREFIX) == true)
+        assertTrue("selected text format ${selectedTextFormatId()}", selectedTextFormatId()?.startsWith("1:") == true)
         assertTrue("player errors: $errors", errors.isEmpty())
         assertTrue("load failures: $loadFailures", loadFailures.isEmpty())
     }
@@ -222,5 +256,59 @@ class SubtitleStreamSourceTest {
         assertTrue("$failure", failure is HttpDataSource.InvalidResponseCodeException)
         assertEquals(404, (failure as HttpDataSource.InvalidResponseCodeException).responseCode)
         assertEquals(1, server.subtitleRequests(1))
+    }
+
+    @Test
+    fun aRoomsSubtitlesChangeWithoutTouchingTheVideo() {
+        playOnDemand(startMs = 0)
+        waitFor("playback") { position() >= 200 }
+        assertEquals("a track nobody chose was opened", 0, server.subtitleRequests(0) + server.subtitleRequests(1))
+
+        choose(trackIndex = 1)
+        val isOne = { change: CueChange -> change.cues.any { it.text?.toString() == "One" } }
+        waitFor("the text cue at 1.0 s") { firstChange(predicate = isOne) != null }
+        assertWithin("One", requireNotNull(firstChange(predicate = isOne)).positionMs, 900, 2_500)
+
+        choose(trackIndex = 0)
+        val isPicture = { change: CueChange -> change.cues.any { it.bitmap != null } }
+        waitFor("the PGS cue at 3.0 s") { firstChange { isPicture(it) && it.positionMs > 2_900 } != null }
+
+        choose(trackIndex = null)
+        waitFor("no cues once off") { cueChanges.last().cues.isEmpty() }
+        val requests = server.subtitleRequests(0) + server.subtitleRequests(1)
+        waitFor("playback past the next cue") { position() >= 6_500 }
+        assertTrue("a cue showed with subtitles off; ${diagnostics()}", cueChanges.last().cues.isEmpty())
+        assertEquals("a closed track was read again", requests, server.subtitleRequests(0) + server.subtitleRequests(1))
+        assertPlayedThrough()
+        assertTrue("load failures: $loadFailures", loadFailures.isEmpty())
+    }
+
+    @Test
+    fun aRoomsFailedSubtitleOnlyGoesQuiet() {
+        server.subtitleFailure = 404
+        playOnDemand(startMs = 0)
+        waitFor("playback") { position() >= 200 }
+
+        choose(trackIndex = 1)
+        waitFor("the reported failure") { loadFailures.isNotEmpty() }
+        waitFor("playback past the failure") { position() >= 2_500 }
+
+        assertEquals(1, server.subtitleRequests(1))
+        assertPlayedThrough()
+    }
+
+    @Test
+    fun aRoomsSubtitleFollowsASeek() {
+        playOnDemand(startMs = 0)
+        waitFor("playback") { position() >= 200 }
+        choose(trackIndex = 1)
+        waitFor("the stream") { server.subtitleRequests(1) > 0 }
+
+        onMain { player.seekTo(7_700) }
+
+        val isThree = { change: CueChange -> change.cues.any { it.text?.toString() == "Three" } }
+        waitFor("the cue at 8.0 s after the seek") { firstChange(predicate = isThree) != null }
+        assertWithin("Three", requireNotNull(firstChange(predicate = isThree)).positionMs, 7_700, 8_700)
+        assertTrue("player errors: $errors", errors.isEmpty())
     }
 }

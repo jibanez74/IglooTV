@@ -378,6 +378,24 @@ internal class ExoVideoPlayerEngine(
         player.trackSelectionParameters = builder.build()
     }
 
+    override fun selectRoomSubtitle(typeIndex: Int?) {
+        if (!playbackIntent.acceptsCommands || typeIndex == currentSubtitleTypeIndex) return
+        currentSubtitleTypeIndex = typeIndex
+        // A source on its way applies it with its own first tracks.
+        if (initialSelectionApplied) applyRoomSubtitle()
+    }
+
+    private fun applyRoomSubtitle() {
+        val override = currentSubtitleTypeIndex
+            ?.let { subtitleOptionIdFor(player.currentTracks, it) }
+            ?.let { overrideFor(it) }
+        player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
+            .clearOverridesOfType(C.TRACK_TYPE_TEXT)
+            .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, override == null)
+            .apply { override?.let(::setOverrideForType) }
+            .build()
+    }
+
     /**
      * Under HLS a subtitle is its own stream next to the session; another track means a new source.
      */
@@ -631,6 +649,8 @@ internal class ExoVideoPlayerEngine(
                 )
                 .build(),
         )
+        // The owner may change a room's subtitles while it plays, which must not stop the picture.
+        if (roomSession) return MergingMediaSource(session, *roomSubtitleSources(start))
         val stream = subtitles.changeSource(currentSubtitleTypeIndex, recovering) ?: return session
         // The session's actual start puts the stream's packets on the session's timeline.
         val source = subtitleStreamSource(
@@ -644,6 +664,29 @@ internal class ExoVideoPlayerEngine(
             },
         )
         return MergingMediaSource(session, source)
+    }
+
+    private fun roomSubtitleSources(start: HlsSessionStart): Array<MediaSource> =
+        request.subtitleTracks.mapIndexed { typeIndex, track ->
+            OnDemandSubtitleSource(
+                subtitleStreamSource(
+                    url = services.hlsSessionApi.subtitleStreamUrl(request.media, typeIndex, start.actualStartSec),
+                    dataSourceFactory = services.hlsDataSourceFactory,
+                    onLoadFailed = { failure ->
+                        if (httpErrorCause(failure)?.responseCode !in AUTH_ERRORS) {
+                            handler.post { dropRoomSubtitle(start, typeIndex) }
+                        }
+                    },
+                ),
+                isBitmap = track.isBitmap,
+            )
+        }.toTypedArray()
+
+    private fun dropRoomSubtitle(start: HlsSessionStart, typeIndex: Int) {
+        if (!playbackIntent.acceptsCommands) return
+        if (start !== preparedHlsStart || typeIndex != currentSubtitleTypeIndex) return
+        selectRoomSubtitle(null)
+        emit(VideoPlayerEvent.StatusMessage(SUBTITLES_UNAVAILABLE_MESSAGE))
     }
 
     private fun recoverSubtitle(stream: SubtitleFailureRecovery.Stream, playerIdle: Boolean) {
@@ -700,7 +743,8 @@ internal class ExoVideoPlayerEngine(
     }
 
     private fun subtitleOptionIdFor(tracks: Tracks, typeIndex: Int): String? = when {
-        isHls -> subtitleStreamOptionId(tracks)
+        // A room lists every track, a personal session only the chosen one.
+        isHls -> subtitleStreamOptionId(tracks, ordinal = if (roomSession) typeIndex else 0)
         else -> trackOptionId(tracks, C.TRACK_TYPE_TEXT, typeIndex)
     }
 

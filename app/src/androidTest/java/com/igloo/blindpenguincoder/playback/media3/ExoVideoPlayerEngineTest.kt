@@ -862,7 +862,7 @@ class ExoVideoPlayerEngineTest {
         onMain {
             selected = (engine as ExoVideoPlayerEngine).currentTracks.groups.any {
                 it.type == C.TRACK_TYPE_TEXT && it.isSelected &&
-                    it.getTrackFormat(0).id?.startsWith(SUBTITLE_STREAM_ID_PREFIX) == true
+                    it.getTrackFormat(0).id?.startsWith("1:") == true
             }
         }
         return selected
@@ -884,9 +884,11 @@ class ExoVideoPlayerEngineTest {
         server: SubtitleFixtureServer,
         api: FakeHlsApi,
         subtitleTypeIndex: Int?,
+        watchRoomId: Long? = null,
     ): VideoPlayerEngine {
         val engine = engine(
-            playRequest(mode = PlaybackMode.Remux, subtitleTypeIndex = subtitleTypeIndex, subtitleTracks = mixedSubtitles()),
+            playRequest(mode = PlaybackMode.Remux, subtitleTypeIndex = subtitleTypeIndex, subtitleTracks = mixedSubtitles())
+                .copy(watchRoomId = watchRoomId),
             api,
             hlsDataSourceFactory = server.factory,
         )
@@ -926,6 +928,29 @@ class ExoVideoPlayerEngineTest {
         waitFor("playback past 3 s", timeoutMs = 15_000) { engine.latestTimeSec() >= 3.0 }
 
         assertEquals(1, server.subtitleRequests(1))
+        assertTrue("${engine.errors()}", engine.errors().isEmpty())
+    }
+
+    @Test
+    fun aRoomsSubtitleChangeLeavesItsStreamAlone() {
+        val server = SubtitleFixtureServer()
+        val api = FakeHlsApi(pathPrefix = "/api")
+        val engine = streamingEngine(server, api, subtitleTypeIndex = null, watchRoomId = 7)
+        waitFor("playback", timeoutMs = 15_000) { engine.latestTimeSec() > 0.0 }
+
+        onMain { engine.selectRoomSubtitle(1) }
+        waitFor("the cue at 1.0 s", timeoutMs = 15_000) { "One" in engine.cueTexts() }
+
+        server.subtitleFailure = 404
+        onMain { engine.selectRoomSubtitle(2) }
+        waitFor("the drop of a track that fails") { SUBTITLES_UNAVAILABLE_MESSAGE in engine.statusMessages() }
+        assertNull(engine.currentSubtitleTypeIndex)
+        waitFor("playback past 4 s", timeoutMs = 15_000) { engine.latestTimeSec() >= 4.0 }
+
+        assertEquals("only the chosen tracks open", 0, server.subtitleRequests(0))
+        assertEquals(1, server.playlistRequests())
+        val afterReady = engine.events.replayCache.dropWhile { it !is VideoPlayerEvent.Ready }
+        assertTrue("rebuffered: $afterReady", afterReady.none { it is VideoPlayerEvent.Buffering })
         assertTrue("${engine.errors()}", engine.errors().isEmpty())
     }
 
