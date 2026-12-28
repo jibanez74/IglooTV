@@ -60,7 +60,7 @@ class MovieDetailsViewModelTest : MovieDetailsTestHarness() {
     }
 
     @Test
-    fun `open fires all four requests and maps the movie`() = runTest {
+    fun `open fires all five requests and maps the movie`() = runTest {
         val paths = mutableListOf<String>()
         val http = TestHttp(UnconfinedTestDispatcher(testScheduler)) { request ->
             val path = request.url.encodedPath
@@ -72,6 +72,7 @@ class MovieDetailsViewModelTest : MovieDetailsTestHarness() {
                     watchProgressJson(progressSec = 1800.0, durationSec = 10200.0),
                 )
                 path.endsWith("/like-status") -> jsonResponse(likeStatusJson(isLiked = true))
+                path.endsWith("/preroll") -> jsonResponse(prerollJson())
                 else -> error("Unrouted path: $path")
             }
         }
@@ -87,6 +88,7 @@ class MovieDetailsViewModelTest : MovieDetailsTestHarness() {
                 "/api/movies/5/technical-details",
                 "/api/movies/5/watch-progress",
                 "/api/movies/5/like-status",
+                "/api/movies/5/preroll",
             ),
             paths.toSet(),
         )

@@ -1,6 +1,8 @@
 package com.igloo.blindpenguincoder.playback.youtube
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class TrailerPlayerStateMachineTest {
@@ -157,5 +159,11 @@ class TrailerPlayerStateMachineTest {
 
         assertEquals(143.0, state.durationSec, 0.0)
         assertEquals(12.0, state.currentTimeSec, 0.0)
+    }
+
+    @Test
+    fun `only a player that never arrived counts as unavailable`() {
+        assertTrue(TrailerPlayerState().onError(TrailerPlayerState.API_LOAD_TIMEOUT).playerUnavailable)
+        assertFalse(TrailerPlayerState().onError(150).playerUnavailable)
     }
 }

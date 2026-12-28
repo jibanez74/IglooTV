@@ -13,6 +13,8 @@ data class TrailerPlayerState(
     val currentTimeSec: Double = 0.0,
     val durationSec: Double = 0.0,
     val errorMessage: String? = null,
+    /** YouTube's player itself never arrived, so another video would fail the same way. */
+    val playerUnavailable: Boolean = false,
 ) {
     /** Autoplay's PLAYING event moves the phase, not this. */
     fun onReady(durationSec: Double): TrailerPlayerState = when (phase) {
@@ -48,7 +50,11 @@ data class TrailerPlayerState(
 
     fun onError(code: Int): TrailerPlayerState = when (phase) {
         TrailerPhase.Error -> this
-        else -> copy(phase = TrailerPhase.Error, errorMessage = errorMessage(code))
+        else -> copy(
+            phase = TrailerPhase.Error,
+            errorMessage = errorMessage(code),
+            playerUnavailable = code == API_LOAD_TIMEOUT,
+        )
     }
 
     fun onTime(currentSec: Double, durationSec: Double): TrailerPlayerState = when (phase) {

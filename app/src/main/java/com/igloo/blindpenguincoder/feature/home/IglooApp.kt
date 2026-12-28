@@ -112,6 +112,7 @@ import com.igloo.blindpenguincoder.feature.music.albumCards
 import com.igloo.blindpenguincoder.feature.music.emptyMessage
 import com.igloo.blindpenguincoder.feature.music.toMusicPlayRequest
 import com.igloo.blindpenguincoder.feature.player.MusicPlayerScreen
+import com.igloo.blindpenguincoder.feature.player.PrerollScreen
 import com.igloo.blindpenguincoder.feature.player.ProgressSyncUiState
 import com.igloo.blindpenguincoder.feature.player.TrailerPlayerScreen
 import com.igloo.blindpenguincoder.feature.player.VideoPlayerScreen
@@ -864,7 +865,15 @@ fun IglooApp(
                 spokenAccessibilityEnabled = spokenAccessibilityEnabled,
             )
         }
-        videoPlayRequest?.let { request ->
+        videoPlayRequest?.takeIf { it.prerollDue }?.let { request ->
+            PrerollScreen(
+                trailers = request.preroll,
+                onStartMovie = { videoPlayRequest = videoPlayRequest?.copy(preroll = emptyList()) },
+                onClose = closeVideoPlayer,
+                engineFactory = trailerEngineFactory,
+            )
+        }
+        videoPlayRequest?.takeUnless { it.prerollDue }?.let { request ->
             // Keyed on the media: a hand-off disposes this screen (exit save, engine release) and
             // mounts a fresh one; mode and track changes copy the request and keep the key.
             key(request.media) {
@@ -895,6 +904,9 @@ fun IglooApp(
                     } else {
                         null
                     },
+                    // Without its position the request is due its trailers, then plays from zero.
+                    onStartOver = { videoPlayRequest = videoPlayRequest?.copy(resumeAtSec = null) }
+                        .takeIf { request.preroll.isNotEmpty() },
                 )
             }
         }

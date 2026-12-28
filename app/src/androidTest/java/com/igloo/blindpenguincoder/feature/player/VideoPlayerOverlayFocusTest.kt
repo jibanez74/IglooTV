@@ -24,6 +24,7 @@ import com.igloo.blindpenguincoder.AnimationScaleRule
 import com.igloo.blindpenguincoder.TestIglooApp
 import com.igloo.blindpenguincoder.core.error.ApiResult
 import com.igloo.blindpenguincoder.core.error.AppError
+import com.igloo.blindpenguincoder.data.model.PrerollTrailer
 import com.igloo.blindpenguincoder.data.model.WatchedData
 import com.igloo.blindpenguincoder.feature.home.HomeHeroState
 import com.igloo.blindpenguincoder.feature.movies.MovieDetailsUiState
@@ -620,5 +621,59 @@ class VideoPlayerOverlayFocusTest {
         composeRule.pressBack()
         composeRule.onNodeWithTag("movie_player").assertDoesNotExist()
         composeRule.onNodeWithTag("details_play").assertIsFocused()
+    }
+
+    // §11.8.3
+    @Test
+    fun trailersRunBeforeTheMovieThenHandItTheFocus() {
+        setShellContent { playRequest.copy(preroll = listOf(PrerollTrailer("Dune", "dune"))) }
+        pressPlay()
+
+        composeRule.onNodeWithTag("preroll_skip").assertIsFocused()
+        composeRule.onNodeWithTag("details_layer")
+            .assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.HideFromAccessibility))
+        assertTrue("the movie must not load under a trailer", engines.isEmpty())
+
+        composeRule.onNodeWithTag("preroll_skip").performKeyInput { pressKey(Key.DirectionCenter) }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("trailer_player").assertDoesNotExist()
+        composeRule.onNodeWithTag("movie_play_pause").assertIsFocused()
+        assertEquals(listOf("start:null:true"), engines.single().playbackCommands)
+    }
+
+    @Test
+    fun backFromATrailerReturnsToPlayWithoutTheMovie() {
+        setShellContent { playRequest.copy(preroll = listOf(PrerollTrailer("Dune", "dune"))) }
+        pressPlay()
+
+        composeRule.pressBack()
+
+        composeRule.onNodeWithTag("trailer_player").assertDoesNotExist()
+        composeRule.onNodeWithTag("movie_player").assertDoesNotExist()
+        composeRule.onNodeWithTag("details_play").assertIsFocused()
+        assertTrue(engines.isEmpty())
+    }
+
+    @Test
+    fun resumingSkipsTheTrailersAndStartingOverPlaysThem() {
+        setShellContent {
+            playRequest.copy(resumeAtSec = 1800.0, preroll = listOf(PrerollTrailer("Dune", "dune")))
+        }
+        pressPlay()
+        composeRule.onNodeWithTag("movie_resume").performKeyInput { pressKey(Key.DirectionCenter) }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("trailer_player").assertDoesNotExist()
+        assertEquals(listOf("start:1800.0:true"), engines.single().playbackCommands)
+
+        composeRule.pressBack()
+        pressPlay()
+        composeRule.focusAndPress("movie_start_over")
+        composeRule.onNodeWithTag("preroll_skip").assertIsFocused()
+
+        composeRule.focusAndPress("preroll_start_movie")
+        composeRule.onNodeWithTag("movie_resume_prompt").assertDoesNotExist()
+        composeRule.onNodeWithTag("movie_play_pause").assertIsFocused()
+        assertEquals(listOf("start:null:true"), engines.last().playbackCommands)
     }
 }

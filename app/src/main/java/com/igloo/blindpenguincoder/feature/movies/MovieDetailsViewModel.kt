@@ -13,6 +13,7 @@ import com.igloo.blindpenguincoder.core.ui.ratingBadgeSpecOrNull
 import com.igloo.blindpenguincoder.data.model.MovieDetailsData
 import com.igloo.blindpenguincoder.data.model.MovieTechnicalDetailsData
 import com.igloo.blindpenguincoder.data.model.PlaybackMode
+import com.igloo.blindpenguincoder.data.model.PrerollTrailer
 import com.igloo.blindpenguincoder.data.model.WatchProgress
 import com.igloo.blindpenguincoder.data.repository.MovieRepository
 import com.igloo.blindpenguincoder.feature.auth.toFailureNotice
@@ -38,6 +39,7 @@ import com.igloo.blindpenguincoder.playback.model.evaluatePlaybackGate
 import com.igloo.blindpenguincoder.playback.model.languageDisplayName
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -146,7 +148,7 @@ class MovieDetailsViewModel(
     private val playRequestChannel = Channel<VideoPlayRequest>(Channel.CONFLATED)
     val playRequests: Flow<VideoPlayRequest> = playRequestChannel.receiveAsFlow()
 
-    private enum class Read { Details, Technical, Progress, Like }
+    private enum class Read { Details, Technical, Progress, Like, Preroll, PrerollWait }
 
     private enum class MutationType(val action: String) {
         Watched("update watched status"),
@@ -182,11 +184,12 @@ class MovieDetailsViewModel(
     }
     private var nextMutationId = 0L
 
-    // The four requests land in any order; each arrival republishes from what has arrived. A
+    // The page's requests land in any order; each arrival republishes from what has arrived. A
     // response for a movie no longer open is dropped.
     private var wireDetails: MovieDetailsData? = null
     private var technicalRead = PlaybackRead<MovieTechnicalDetailsData>()
     private var progressRead = PlaybackRead<WatchProgress>()
+    private var prerollRead = PlaybackRead<List<PrerollTrailer>>()
     private var playIntentPending = false
 
     // Session-only and never persisted. Not cleared with the fragments, so a Retry of the same
@@ -271,7 +274,10 @@ class MovieDetailsViewModel(
         publishLoaded()
     }
 
-    /** Launches only after both required reads succeed; repeated presses coalesce. */
+    /**
+     * Launches only after both required reads succeed; repeated presses coalesce. The trailers are
+     * wanted, not required: the press waits [PREROLL_WAIT_MS] for them at most.
+     */
     fun requestPlayback() {
         if (playIntentPending) return
         val movieId = _uiState.value.openMovieId ?: return
@@ -280,6 +286,14 @@ class MovieDetailsViewModel(
 
         if (technicalRead.readiness == PlaybackReadiness.Failed) loadTechnical(movieId)
         if (progressRead.readiness == PlaybackReadiness.Failed) loadProgress(movieId)
+        if (prerollRead.readiness == PlaybackReadiness.Failed) loadPreroll(movieId)
+        launchRead(Read.PrerollWait) {
+            delay(PREROLL_WAIT_MS)
+            if (playIntentPending && prerollRead.readiness == PlaybackReadiness.Pending) {
+                dropPreroll()
+                completePlayIntentIfReady()
+            }
+        }
         completePlayIntentIfReady()
     }
 
@@ -307,8 +321,12 @@ class MovieDetailsViewModel(
         )
         when (val gate = evaluatePlaybackGate(request, canPlayVideoMime, canPlayAudioMime)) {
             PlaybackGateResult.Proceed -> {
+                if (prerollRead.readiness == PlaybackReadiness.Pending) return
                 playIntentPending = false
-                playRequestChannel.trySend(request)
+                val preroll = prerollRead.freshValueOrNull().orEmpty()
+                // Spent: every play asks the server for its own list.
+                dropPreroll()
+                playRequestChannel.trySend(request.copy(preroll = preroll))
             }
             is PlaybackGateResult.Blocked -> {
                 playIntentPending = false
@@ -322,6 +340,8 @@ class MovieDetailsViewModel(
         loadTechnical(movieId)
         loadProgress(movieId)
         loadLikeStatus(movieId)
+        // With the page, not with Play: a cold in-theaters list takes the server up to 5 seconds.
+        loadPreroll(movieId)
     }
 
     private fun loadDetails(movieId: Long, userInitiated: Boolean) {
@@ -373,6 +393,22 @@ class MovieDetailsViewModel(
             publishLoaded()
             onPreparationReadSettled(result)
         }
+    }
+
+    private fun loadPreroll(movieId: Long) {
+        prerollRead = prerollRead.begin()
+        launchRead(Read.Preroll) {
+            val result = movies.moviePreroll(movieId)
+            if (_uiState.value.openMovieId != movieId) return@launchRead
+            prerollRead = prerollRead.settle(result)
+            completePlayIntentIfReady()
+        }
+    }
+
+    /** The next Play asks again. */
+    private fun dropPreroll() {
+        readJobs[Read.Preroll]?.cancel()
+        prerollRead = PlaybackRead(readiness = PlaybackReadiness.Failed)
     }
 
     private fun onPreparationReadSettled(result: ApiResult<*>) {
@@ -429,6 +465,7 @@ class MovieDetailsViewModel(
         wireDetails = null
         technicalRead = PlaybackRead()
         progressRead = PlaybackRead()
+        prerollRead = PlaybackRead()
         playIntentPending = false
     }
 
@@ -635,5 +672,6 @@ class MovieDetailsViewModel(
 
     private companion object {
         const val SURROUND_MIN_CHANNELS = 6
+        const val PREROLL_WAIT_MS = 3_000L
     }
 }

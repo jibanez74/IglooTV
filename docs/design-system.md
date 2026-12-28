@@ -3135,6 +3135,32 @@ quality/audio/subtitle selection, timeline offsets, progress saves. Play-stats r
 at all: screen + engine + reducer + the queue controller, which is pure Kotlin and would move
 into that ViewModel unchanged.
 
+#### 11.8.3 Trailers before a movie
+
+An account can ask for trailers before a movie, as in the web client. The choice is the server's:
+`GET /api/movies/{id}/preroll` answers with the trailers to play, in order, and an empty list when
+the account has them off. The TV has no control for that choice yet. Trailers run for a movie that
+starts from the beginning — a fresh Play, or **Start over** on the Resume prompt. Resuming skips
+them, and episodes and watch rooms never carry any.
+
+The details page asks for the list with its other reads, and each play spends one list. The list is
+wanted, not required: Play waits for it at most **3s**, and a slow or failed request starts the
+movie without trailers and without a word.
+
+Each trailer runs in the §11.8.1 player with these differences. The top bar names the advertised
+movie over "Trailer 1 of 2". The transport row gains **Skip trailer** and **Start movie** after
+Forward. **Skip trailer** has the entry focus and keeps it from one trailer to the next. The chrome
+never hides, so one press always skips and one Back always leaves. Back returns to the details page's
+Play without starting the movie. The movie's own player does not exist until the last trailer is over,
+so nothing loads under a trailer and no progress is saved.
+
+A trailer never shows an error. One that fails gives way to the next. When YouTube's player does not
+load at all (8s), or a trailer loads or buffers for **12s**, the remaining trailers are dropped and
+the movie starts. These limits count only while the app is in front, so nothing starts in standby.
+
+TalkBack hears the pane title "Trailers before the movie", the Skip button, and each trailer once,
+politely: "Trailer 1 of 2: Dune". The movie then opens as §11.8 describes, on Play/Pause.
+
 ### 11.9 Notifications
 
 A badge on the spine when unread. At 10 feet a small anchored popover reads poorly — prefer a
@@ -3538,6 +3564,12 @@ forgot to change the code.**
 ---
 
 ## Changelog
+
+**2026-12-27 — Trailers before a movie (§11.8.3).**
+
+- **§11.8.3** — new: the account's trailers play before a movie that starts from the beginning, in the
+  trailer player, with Skip trailer and Start movie. A slow or failed list, or YouTube out of reach,
+  starts the movie.
 
 **2026-12-27 — A seek in a room no longer jumps back first (§11.10.2).**
 
