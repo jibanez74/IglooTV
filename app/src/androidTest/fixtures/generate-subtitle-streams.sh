@@ -4,6 +4,8 @@
 # starting at 0 — a PGS track and a SubRip track, each alone in a non-seekable Matroska stream
 # with the server's primer (an empty Cluster at timestamp 0) right after Tracks. direct.mkv is a
 # whole file as direct play reads it, with one SubRip cue that spells a hard space as "\h".
+# direct-webvtt.mkv is another, with a SubRip, a WebVTT, an ASS and a second WebVTT track. FFmpeg
+# gives its WebVTT tracks WebM's codec id, D_WEBVTT/SUBTITLES.
 #
 # The cues match the server's own fixtures (server/cmd/internal/ffmpeg/subtitletestutil):
 # 1.0-2.5, 3.0-4.5, 6.0-7.0 and 8.0-9.5 s. The PGS track is built by hand, a solid 64x16 box per
@@ -53,6 +55,22 @@ for start, end, _ in cues:
     out += seg(pts, 0x16, composition(number, 0x00, 0)) + seg(pts, 0x17, window) + seg(pts, 0x80, b"")
     number += 1
 open(work + "/cues.sup", "wb").write(out)
+
+def write_vtt(name, word, identifier, settings):
+    with open(work + "/" + name, "w") as f:
+        f.write("WEBVTT\n\n")
+        for start, end, text in cues:
+            times = "%s --> %s" % (srt_time(start), srt_time(end))
+            f.write("%s%s%s\n%s %s\n\n" % (identifier, times.replace(",", "."), settings, word, text))
+
+write_vtt("signs.vtt", "Sign", "a sign\n", " align:start position:0%")
+write_vtt("german.vtt", "Deutsch", "", "")
+with open(work + "/french.ass", "w") as f:
+    f.write("[Script Info]\nScriptType: v4.00+\n\n[V4+ Styles]\nFormat: Name, Fontname, Fontsize\n"
+            "Style: Default,Arial,16\n\n[Events]\nFormat: Layer, Start, End, Style, Name, "
+            "MarginL, MarginR, MarginV, Effect, Text\n")
+    for start, end, text in cues:
+        f.write("Dialogue: 0,0:00:%05.2f,0:00:%05.2f,Default,,0,0,0,,Ligne %s\n" % (start, end, text))
 EOF
 
 "$FFMPEG" -y -v error -nostdin \
@@ -104,4 +122,10 @@ done
 printf '1\n00:00:00,000 --> 00:00:02,000\nTen <i>10\\h000</i>\n' > "$WORK/hard-space.srt"
 "$FFMPEG" -y -v error -nostdin -f lavfi -i testsrc2=size=320x180:rate=24:duration=2 -i "$WORK/hard-space.srt" \
   -map 0:v -map 1:s -c:v libx264 -preset ultrafast -crf 45 -pix_fmt yuv420p -c:s copy "$OUT/direct.mkv"
+
+"$FFMPEG" -y -v error -nostdin -f lavfi -i color=size=320x180:rate=24:duration=12 \
+  -i "$WORK/cues.srt" -i "$WORK/signs.vtt" -i "$WORK/french.ass" -i "$WORK/german.vtt" \
+  -map 0:v -map 1:s -map 2:s -map 3:s -map 4:s -c:v libx264 -preset ultrafast -crf 45 -pix_fmt yuv420p \
+  -g 48 -c:s copy -metadata:s:s:0 language=spa -metadata:s:s:1 language=eng -metadata:s:s:1 title=Signs \
+  -disposition:s:1 default -metadata:s:s:2 language=fre -metadata:s:s:3 language=ger "$OUT/direct-webvtt.mkv"
 ls -la "$OUT"
