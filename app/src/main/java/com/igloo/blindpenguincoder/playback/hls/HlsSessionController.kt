@@ -41,7 +41,7 @@ class HlsSessionController(
     private val videoCodecs: suspend () -> String? = { null },
     private val elapsedMs: () -> Long = { System.nanoTime() / 1_000_000 },
 ) {
-    /** What one start has spent on retries and on waiting for the server. */
+    /** What was spent on retries and on waiting for the server; see [start] for how long it counts. */
     private class StartBudget {
         var spentMs = 0L
         var busyAttempts = 0
