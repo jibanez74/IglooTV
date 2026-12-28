@@ -16,7 +16,6 @@ import com.igloo.blindpenguincoder.feature.music.MusicianCardUi
 import com.igloo.blindpenguincoder.feature.music.TracksEntry
 import com.igloo.blindpenguincoder.feature.music.toCardUi
 import com.igloo.blindpenguincoder.feature.music.trackListPlayRequest
-import com.igloo.blindpenguincoder.feature.shared.AppendState
 import com.igloo.blindpenguincoder.feature.shared.FIRST_PAGE
 import com.igloo.blindpenguincoder.feature.shared.LoadedPage
 import com.igloo.blindpenguincoder.feature.shared.PagedLoader
@@ -25,6 +24,7 @@ import com.igloo.blindpenguincoder.feature.shared.PosterItem
 import com.igloo.blindpenguincoder.feature.shared.TabbedPagers
 import com.igloo.blindpenguincoder.feature.shared.loadedItems
 import com.igloo.blindpenguincoder.feature.shared.pageNumberedPage
+import com.igloo.blindpenguincoder.feature.shared.previousPage
 import com.igloo.blindpenguincoder.feature.shows.toPosterItem
 import com.igloo.blindpenguincoder.playback.model.MusicPlayRequest
 import kotlinx.coroutines.Job
@@ -103,7 +103,7 @@ class SearchViewModel(
         write: (SearchUiState, PagedState<R>) -> SearchUiState,
         id: (T) -> Long,
         present: (List<T>) -> List<R>,
-        fetch: suspend (page: Long) -> ApiResult<LoadedPage<T>>,
+        fetch: suspend (page: Long) -> ApiResult<LoadedPage<Long, T>>,
     ) = PagedLoader(
         scope = viewModelScope,
         state = _uiState,
@@ -113,9 +113,10 @@ class SearchViewModel(
         present = present,
         firstCursor = FIRST_PAGE,
         fetch = fetch,
+        before = ::previousPage,
     )
 
-    private fun <T, R> SearchPageData<T>.toLoadedPage(page: Long, present: (T) -> R): LoadedPage<R> =
+    private fun <T, R> SearchPageData<T>.toLoadedPage(page: Long, present: (T) -> R): LoadedPage<Long, R> =
         pageNumberedPage(results.map(present), page, total, totalPages)
 
     private val allLoader = loader<SearchSectionUi, SearchSectionUi>(
@@ -126,7 +127,7 @@ class SearchViewModel(
         fetch = {
             search.searchAll(searched).withApiBaseUrl(serverUrl).map { (data, apiBaseUrl) ->
                 val sections = data.toSections(apiBaseUrl)
-                LoadedPage(sections, sections.totalMatches(), FIRST_PAGE, AppendState.End)
+                LoadedPage(sections, sections.totalMatches(), nextCursor = null)
             }
         },
     )
