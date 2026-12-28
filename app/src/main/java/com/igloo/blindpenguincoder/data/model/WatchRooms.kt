@@ -140,6 +140,11 @@ enum class WatchRoomEventType {
 data class WatchRoomPlaybackState(
     val paused: Boolean,
     @SerialName("position_sec") val positionSec: Double,
+    /**
+     * When somebody last played, paused or sought; absent until then in a room the server has just
+     * started or forgotten. Servers before Igloo #474 never send it.
+     */
+    @SerialName("changed_at") val changedAt: String? = null,
 )
 
 /** Every member may send one; the last to arrive wins. */

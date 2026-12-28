@@ -16,6 +16,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 
 // Fixtures from `fixtures/generate-subtitle-streams.sh`: track 0 is PGS, 1 SubRip, served with no
 // length like the server's chunked stream. Cues sit at 1.0–2.5, 3.0–4.5, 6.0–7.0, 8.0–9.5 s.
+// A direct play request gets direct.mkv, a whole file.
 internal class SubtitleFixtureServer {
     private val context = InstrumentationRegistry.getInstrumentation().context
 
@@ -64,7 +65,7 @@ internal class SubtitleFixtureServer {
                 )
             }
             val asset = when (subtitle?.groupValues?.get(1)) {
-                null -> path.substringAfterLast('/')
+                null -> if (path.endsWith("/stream")) "direct.mkv" else path.substringAfterLast('/')
                 "0" -> "pgs.mkv"
                 else -> "srt.mkv"
             }

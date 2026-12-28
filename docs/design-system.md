@@ -3268,9 +3268,10 @@ The app going to the background takes the link down — the others see this view
 web's page hide does — and the foreground brings it back. The server forgets an empty room's
 position and starts it again paused at 0
 ([Igloo #529](https://github.com/jibanez74/Igloo/issues/529)); a viewer who comes back to such a
-room alone puts it back where it was. The app takes "paused at 0" as the sign, when its own position
-is later and no other user is connected, so a room that somebody paused at 0 looks the same
-([#47](https://github.com/jibanez74/IglooTV/issues/47)).
+room alone puts it back where it was. The sign is a room paused at 0 whose state carries no
+`changed_at`, when this TV's own position is later and no other user is connected. With a
+`changed_at`, somebody took the room back to the start, and this TV follows. A server older than the
+field never sends it, so there a room that somebody paused at 0 is still put back.
 
 **Focus.** Watch is the entry anchor; under a screen reader the hero's summary stop takes it, as
 on every details page, with Watch one press down. The action row walks left and right between its
@@ -3555,6 +3556,11 @@ forgot to change the code.**
 - **§11.10.2** — The player follows the stream window the room names: late joins and far seeks no
   longer wait for the encoder, and an own seek outside the loaded stream rests at its target until
   the room answers. An older server's rooms play as before.
+
+**2026-12-27 — A room that somebody took back to the start stays there (§11.10.1).**
+
+- **§11.10.1** — `changed_at` tells a room the server has forgotten from one paused at 0 on purpose,
+  so a TV that comes back alone no longer puts its old position over the latter.
 
 **2026-12-27 — A seek in a room no longer jumps back first (§11.10.2).**
 

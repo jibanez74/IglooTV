@@ -58,6 +58,7 @@ class HlsSessionController(
         audioTypeIndex: Int?,
         audioProfile: HlsAudioProfile?,
         startSec: Int,
+        playOffsetSec: Int? = null,
         roomStream: WatchRoomStream? = null,
         onStatus: (String?) -> Unit = {},
     ): HlsSessionStart {
@@ -70,7 +71,7 @@ class HlsSessionController(
             withTimeout(HLS_START_TOTAL_BUDGET_MS) {
                 startLoop(
                     startGeneration, startUuid, profileId, audioTypeIndex, audioProfile,
-                    startSec, roomStream, onStatus,
+                    startSec, playOffsetSec, roomStream, onStatus,
                 )
             }
         } catch (_: TimeoutCancellationException) {
@@ -85,6 +86,7 @@ class HlsSessionController(
         audioTypeIndex: Int?,
         requestedAudioProfile: HlsAudioProfile?,
         startSec: Int,
+        playOffsetSec: Int?,
         requestedRoomStream: WatchRoomStream?,
         onStatus: (String?) -> Unit,
     ): HlsSessionStart {
@@ -103,6 +105,7 @@ class HlsSessionController(
                 reload = reload,
                 audioProfile = audioProfile,
                 videoCodecs = videoCodecs,
+                playOffsetSec = playOffsetSec,
                 roomStream = roomStream,
             )
             manifestRequestIssued = true
