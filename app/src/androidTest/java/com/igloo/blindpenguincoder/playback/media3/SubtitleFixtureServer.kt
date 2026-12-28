@@ -14,6 +14,7 @@ import androidx.media3.datasource.HttpDataSource
 import androidx.media3.datasource.TransferListener
 import androidx.test.platform.app.InstrumentationRegistry
 import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Semaphore
 
 // Fixtures from `fixtures/generate-subtitle-streams.sh`: track 0 is PGS, 1 SubRip, served with no
 // length like the server's chunked stream. Cues sit at 1.0–2.5, 3.0–4.5, 6.0–7.0, 8.0–9.5 s.
@@ -29,6 +30,9 @@ internal class SubtitleFixtureServer(private val directFile: String = "direct.mk
     /** Holds a subtitle's answer, [subtitleFailure] too, until it opens. */
     @Volatile
     var subtitleGate: CountDownLatch? = null
+
+    /** One permit for each subtitle answered with [subtitleFailure]. */
+    val subtitleRefusals = Semaphore(0)
 
     @Volatile
     var segmentFailure: Int? = null
@@ -61,6 +65,7 @@ internal class SubtitleFixtureServer(private val directFile: String = "direct.mk
             if (subtitle != null) subtitleGate?.await()
             val failure = if (subtitle != null) subtitleFailure else segmentFailure.takeIf { path.endsWith(".m4s") }
             if (failure != null) {
+                if (subtitle != null) subtitleRefusals.release()
                 throw HttpDataSource.InvalidResponseCodeException(
                     failure,
                     /* responseMessage= */ null,

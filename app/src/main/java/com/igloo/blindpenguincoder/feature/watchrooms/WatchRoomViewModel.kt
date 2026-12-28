@@ -124,7 +124,7 @@ class WatchRoomViewModel(
     private val room = MutableStateFlow(WatchRoomUiState(sync = WatchRoomSync(selfId)))
 
     val uiState: StateFlow<WatchRoomUiState> = combine(room, loader.uiState) { room, page ->
-        room.copy(openRoomId = page.id, details = page.details.map { it.toPageUi(room.sync.settings) })
+        room.copy(openRoomId = page.id, details = page.details.map { it.toPageUi(room.sync.confirmed.settings) })
     }.stateIn(viewModelScope, SharingStarted.Eagerly, room.value)
 
     init {
@@ -161,7 +161,7 @@ class WatchRoomViewModel(
 
     private val source: WatchRoomSource? get() = (loader.uiState.value.details as? DetailsState.Loaded)?.value
 
-    private val page: WatchRoomPageUi? get() = source?.toPageUi(room.value.sync.settings)
+    private val page: WatchRoomPageUi? get() = source?.toPageUi(room.value.sync.confirmed.settings)
 
     fun open(roomId: Long) {
         leave()
@@ -195,10 +195,13 @@ class WatchRoomViewModel(
     // A paused room with others is joined paused so this press doesn't start it for everyone.
     fun watch() {
         val page = page ?: return
-        val sync = room.value.sync
+        // Not at a seek that the room has not answered. Without a link there is only this TV's place.
+        val sync = room.value.sync.let { if (it.connection == RoomConnection.Live) it.copy(own = null) else it }
         val playhead = sync.playhead ?: return
         val startingAlone = sync.pausedAlone
-        room.update { it.copy(startPlaying = !playhead.paused || startingAlone, startingAlone = startingAlone) }
+        room.update {
+            it.copy(sync = sync, startPlaying = !playhead.paused || startingAlone, startingAlone = startingAlone)
+        }
         playRequestChannel.trySend(
             page.playRequest.copy(resumeAtSec = playhead.positionAt(clock()).takeIf { it > 0.0 }),
         )
@@ -343,7 +346,7 @@ class WatchRoomViewModel(
 
     fun editSettings() {
         val source = source ?: return
-        val settings = room.value.sync.settings ?: return
+        val settings = room.value.sync.confirmed.settings ?: return
         // A save still out answers first.
         if (!source.room.isOwner || room.value.editingSettings != null || savingSettings) return
         settingsTracks = source.technical
@@ -360,7 +363,7 @@ class WatchRoomViewModel(
     private fun followTracks(technical: MovieTechnicalDetailsData) {
         if (technical == settingsTracks) return
         room.update { state ->
-            val settings = state.sync.settings ?: return@update state
+            val settings = state.sync.confirmed.settings ?: return@update state
             val editing = state.editingSettings?.takeUnless { it.saving } ?: return@update state
             settingsTracks = technical
             state.copy(editingSettings = editing.copy(settings = roomSettingsOn(technical, settings)))
@@ -399,13 +402,13 @@ class WatchRoomViewModel(
             // The numbers sent would name other tracks in a file that has replaced this one.
             val tracks = movies.movieTechnicalDetails(source.room.movieId)
             val replaced = tracks is ApiResult.Success && tracks.value != technical
-            val result = when {
-                replaced -> null
-                tracks is ApiResult.Failure -> tracks
-                else -> link.updateSettings(id, editing.settings.toRoomRequest(technical))
+            val saved = if (tracks is ApiResult.Success && !replaced) {
+                link.updateSettings(id, editing.settings.toRoomRequest(technical))
+            } else {
+                null
             }
             // A server without the route answers as for a room that is gone, so ask for the room.
-            val missing = (result as? ApiResult.Failure)?.error?.isRouteOrRoomMissing() == true
+            val missing = (saved as? ApiResult.Failure)?.error?.isRouteOrRoomMissing() == true
             val roomRead = if (missing) link.watchRoom(id) else null
             savingSettings = false
             if (openId != id) return@launch
@@ -414,12 +417,12 @@ class WatchRoomViewModel(
                     room.update { it.copy(editingSettings = null, notice = ROOM_FILE_REPLACED_NOTICE) }
                     loader.refresh()
                 }
-                result is ApiResult.Success -> {
-                    val known = room.value.sync.settings
+                saved is ApiResult.Success -> {
+                    val known = room.value.sync.confirmed.settings
                     room.update {
                         it.copy(
                             editingSettings = null,
-                            sync = it.sync.withSettings(result.value.settings, result.value.stream),
+                            sync = it.sync.withSettings(saved.value.settings, saved.value.stream),
                         )
                     }
                     if (hasOtherSettingsThan(known)) loader.refresh()
@@ -431,7 +434,7 @@ class WatchRoomViewModel(
                         notice = if (roomRead is ApiResult.Success) {
                             ROOM_SETTINGS_UNSUPPORTED_NOTICE
                         } else {
-                            (result as ApiResult.Failure).error.toFailureNotice("change the room's settings")
+                            ((saved ?: tracks) as ApiResult.Failure).error.toFailureNotice("change the room's settings")
                         },
                     )
                 }
@@ -440,13 +443,13 @@ class WatchRoomViewModel(
     }
 
     // Each new settings are followed by one read: they may be for a new file, with its own tracks.
-    private fun hasOtherSettingsThan(known: WatchRoomSettings?) = known != null && room.value.sync.settings != known
+    private fun hasOtherSettingsThan(known: WatchRoomSettings?) = known != null && room.value.sync.confirmed.settings != known
 
     // After the read that follows a change, also a failed one: a repair of the room for a replaced
     // file names that file's tracks.
     private fun announceSettings(technical: MovieTechnicalDetailsData) {
         val known = announcedSettings
-        val next = room.value.sync.settings ?: return
+        val next = room.value.sync.confirmed.settings ?: return
         announcedSettings = next
         if (known == null || known == next) return
         val change = RoomChoices(technical, known).changeTo(RoomChoices(technical, next))
@@ -530,7 +533,7 @@ class WatchRoomViewModel(
                                     }
                                     else -> Unit
                                 }
-                                val known = room.value.sync.settings
+                                val known = room.value.sync.confirmed.settings
                                 val step = room.value.sync.onEvent(event, clock())
                                 room.update { state ->
                                     state.copy(
@@ -692,10 +695,11 @@ fun WatchRoomUiState.toPlayerRoom(playing: VideoPlayRequest, actions: WatchRoomA
     val chosen = (details as? DetailsState.Loaded)?.value?.playRequest ?: playing
     return PlayerRoom(
         playhead = sync.playhead.takeUnless { startingAlone },
+        confirmed = sync.confirmed.playhead.takeUnless { startingAlone },
         request = chosen,
-        stream = sync.stream,
+        stream = sync.confirmed.stream,
         followGeneration = sync.followGeneration,
-        settingsVersion = sync.settings?.version ?: 0,
+        settingsVersion = sync.confirmed.settings?.version ?: 0,
         notice = sync.notice,
         startPlaying = startPlaying,
         clock = actions.clock,

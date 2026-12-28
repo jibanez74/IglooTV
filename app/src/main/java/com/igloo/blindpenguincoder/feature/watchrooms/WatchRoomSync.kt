@@ -20,22 +20,56 @@ data class PendingEcho(val command: WatchRoomClientEvent, val sentAtMs: Long)
 
 data class RoomSyncStep(val sync: WatchRoomSync, val send: WatchRoomClientEvent? = null)
 
-// [followGeneration] moves when the player must check itself against the room; this TV's own press
-// moves [playhead] without it, since the player is already doing it.
+/** The room as its server last described it; nothing this viewer does is in it before the answer. */
+data class ConfirmedRoom(
+    // Null until the first snapshot: an HTTP answer brings no play state.
+    val playhead: RoomPlayhead? = null,
+    val stream: WatchRoomStream? = null,
+    val settings: WatchRoomSettings? = null,
+) {
+    /**
+     * The one way in, whatever the server said it with. Older [chosen] settings are ignored, and
+     * the stream [named] with them. A window only grows: a smaller one is from before an HTTP
+     * answer that overtook it.
+     */
+    fun told(
+        now: RoomPlayhead? = null,
+        named: WatchRoomStream? = null,
+        chosen: WatchRoomSettings? = null,
+    ): ConfirmedRoom {
+        val age = chosen?.version?.compareTo(settings?.version ?: -1) ?: 0
+        return ConfirmedRoom(
+            playhead = now ?: playhead,
+            stream = when {
+                age > 0 -> named
+                age < 0 -> stream
+                else -> listOfNotNull(stream, named).maxByOrNull { it.window }
+            },
+            settings = if (age > 0) chosen else settings,
+        )
+    }
+
+    fun hasSourceOf(other: ConfirmedRoom): Boolean =
+        stream == other.stream && settings?.playbackMode == other.settings?.playbackMode
+}
+
 data class WatchRoomSync(
     val selfId: Long,
     val connection: RoomConnection = RoomConnection.Connecting,
-    val playhead: RoomPlayhead? = null,
-    val stream: WatchRoomStream? = null,
+    val confirmed: ConfirmedRoom = ConfirmedRoom(),
+    // This viewer's seek or press without an answer yet. The player is already there, until it
+    // follows the room.
+    val own: RoomPlayhead? = null,
+    // Moves when the player must check itself against [confirmed].
     val followGeneration: Long = 0,
-    // The newest that anything brought: [withSettings]. Null until the room is read.
-    val settings: WatchRoomSettings? = null,
     val connectedUserIds: List<Long> = emptyList(),
     val pendingEchoes: List<PendingEcho> = emptyList(),
     // This viewer's last seek while it waits to be sent: newer than anything the room answers.
     val heldSeekSec: Double? = null,
     val notice: RoomNotice? = null,
 ) {
+    val playhead: RoomPlayhead? get() = own ?: confirmed.playhead
+
     // This user's other devices count as them.
     val alone: Boolean get() = connectedUserIds.all { it == selfId }
 
@@ -48,19 +82,14 @@ data class WatchRoomSync(
         WatchRoomEventType.PlaybackChanged -> RoomSyncStep(
             event.playback?.let { onPlaybackChanged(it, event.stream, nowMs) } ?: this,
         )
-        // Nobody did this, so there is nothing to say, and it does not undo a seek about to be sent:
-        // the answer to that one names the stream too.
+        // Nobody did this, so there is nothing to say, and it does not undo this viewer's own seek.
         WatchRoomEventType.StreamChanged -> RoomSyncStep(
-            event.playback?.takeIf { heldSeekSec == null }?.let { following(it, event.stream, nowMs) } ?: this,
+            event.playback?.at(nowMs)
+                ?.let { if (ownUnanswered(nowMs)) passing(it) else following(confirmed.told(it, event.stream)) } ?: this,
         )
         // What it says needs the movie's track names: [withNotice].
-        WatchRoomEventType.SettingsChanged -> {
-            val settled = withSettings(event.settings, event.stream)
-            // Another stream starts where the room is: a seek of this TV's still on its way there
-            // is followed with its answer.
-            val place = event.playback.takeIf { settled.followGeneration != followGeneration }
-            RoomSyncStep(settled.copy(playhead = place?.at(nowMs) ?: playhead))
-        }
+        WatchRoomEventType.SettingsChanged ->
+            RoomSyncStep(settled(confirmed.told(event.playback?.at(nowMs), event.stream, event.settings)))
         WatchRoomEventType.MemberJoined -> RoomSyncStep(
             onPresence(event, "joined the room"),
         )
@@ -83,9 +112,11 @@ data class WatchRoomSync(
             WatchRoomCommandType.Pause -> true
             WatchRoomCommandType.Seek -> current.paused
         }
+        val wasHeld = type == WatchRoomCommandType.Seek && heldSeekSec != null
         // A stale notice would stand in for what the player says about this press.
         val moved = copy(
-            playhead = RoomPlayhead(paused, positionSec, nowMs),
+            // The player may have followed the room since a held seek; then it waits for the answer.
+            own = if (wasHeld) own else RoomPlayhead(paused, positionSec, nowMs),
             heldSeekSec = heldSeekSec.takeIf { type != WatchRoomCommandType.Seek },
             notice = null,
         )
@@ -99,25 +130,15 @@ data class WatchRoomSync(
     fun onSeekHeld(positionSec: Double, nowMs: Long): WatchRoomSync {
         val current = playhead ?: return this
         return copy(
-            playhead = current.copy(positionSec = positionSec, atMs = nowMs),
+            own = current.copy(positionSec = positionSec, atMs = nowMs),
             heldSeekSec = positionSec,
             notice = null,
         )
     }
 
-    /**
-     * The one way in for the room's settings: an event, a snapshot, a read or the answer to a save.
-     * [current] is the stream that came with them. The same stream is not followed: correcting this
-     * player's drift would move the picture for new subtitles.
-     */
-    fun withSettings(next: WatchRoomSettings?, current: WatchRoomStream?): WatchRoomSync {
-        val known = settings
-        return when {
-            next == null || (known != null && next.version <= known.version) -> this
-            current == stream -> copy(settings = next)
-            else -> copy(settings = next, stream = current, followGeneration = followGeneration + 1)
-        }
-    }
+    /** The settings and the stream of a room read or of the answer to a save. */
+    fun withSettings(chosen: WatchRoomSettings, named: WatchRoomStream?): WatchRoomSync =
+        settled(confirmed.told(named = named, chosen = chosen))
 
     fun onDisconnected(): WatchRoomSync = copy(
         connection = if (playhead == null) RoomConnection.Connecting else RoomConnection.Reconnecting,
@@ -132,15 +153,8 @@ data class WatchRoomSync(
         nowMs: Long,
     ): RoomSyncStep {
         val known = playhead
-        val live = copy(
-            connection = RoomConnection.Live,
-            connectedUserIds = connected,
-            pendingEchoes = emptyList(),
-            settings = withSettings(chosen, named).settings,
-        )
-        // From before a save that this TV already has the answer to.
-        val outdated = chosen != null && chosen != live.settings
-        val current = if (outdated) stream else named
+        val next = confirmed.told(playback.at(nowMs), named, chosen)
+        val live = copy(connection = RoomConnection.Live, connectedUserIds = connected, pendingEchoes = emptyList())
         val ownPosition = known?.positionAt(nowMs) ?: 0.0
         // An emptied room (server restart, or this TV was the last link) resets to paused at 0;
         // coming back alone, this TV puts it back where it is. With a changedAt somebody set it to
@@ -154,45 +168,62 @@ data class WatchRoomSync(
                 ownPosition,
             )
             return RoomSyncStep(
-                live.copy(playhead = kept, pendingEchoes = listOf(PendingEcho(command, nowMs))),
+                live.copy(
+                    confirmed = confirmed.copy(settings = next.settings),
+                    own = kept,
+                    pendingEchoes = listOf(PendingEcho(command, nowMs)),
+                ),
                 send = command,
             )
         }
         // The forgotten room's last stream outlived it and starts after this position. Asking for
         // the same position makes the server open one that holds it, named in the answer.
-        if (current != null && playback.changedAt == null && playback.positionSec < current.startSec) {
+        if (next.stream != null && playback.changedAt == null && playback.positionSec < next.stream.startSec) {
             val command = WatchRoomClientEvent(WatchRoomCommandType.Seek, playback.positionSec)
             return RoomSyncStep(
-                live.copy(playhead = playback.at(nowMs), pendingEchoes = listOf(PendingEcho(command, nowMs))),
+                live.copy(
+                    confirmed = next.copy(stream = confirmed.stream),
+                    own = null,
+                    pendingEchoes = listOf(PendingEcho(command, nowMs)),
+                ),
                 send = command,
             )
         }
-        return RoomSyncStep(live.following(playback, current, nowMs))
+        return RoomSyncStep(live.following(next))
     }
 
     private fun onPlaybackChanged(
         playback: WatchRoomPlaybackState,
-        current: WatchRoomStream?,
+        named: WatchRoomStream?,
         nowMs: Long,
     ): WatchRoomSync {
+        val now = playback.at(nowMs)
+        val followed = following(confirmed.told(now, named))
         val echoes = pendingEchoes.unexpired(nowMs)
         val head = echoes.firstOrNull()
         if (head != null && head.command.isEchoedBy(playback)) {
             val rest = echoes.drop(1)
             // With newer commands in flight or about to be sent this echo is stale. The last one is
             // followed: another member's command may have landed between the press and its echo.
-            if (rest.isNotEmpty() || heldSeekSec != null) return copy(pendingEchoes = rest)
-            return following(playback, current, nowMs).copy(pendingEchoes = rest)
+            if (rest.isNotEmpty() || heldSeekSec != null) return passing(now).copy(pendingEchoes = rest)
+            return followed.copy(pendingEchoes = rest)
         }
-        return following(playback, current, nowMs).copy(pendingEchoes = echoes)
-            .withNotice(describeChange(playhead, playback.at(nowMs), nowMs))
+        return followed.copy(pendingEchoes = echoes).withNotice(describeChange(playhead, now, nowMs))
     }
 
-    private fun following(playback: WatchRoomPlaybackState, current: WatchRoomStream?, nowMs: Long) = copy(
-        playhead = playback.at(nowMs),
-        stream = current,
-        followGeneration = followGeneration + 1,
-    )
+    private fun ownUnanswered(nowMs: Long) =
+        own != null && (heldSeekSec != null || pendingEchoes.unexpired(nowMs).isNotEmpty())
+
+    /** The player goes where the room is, so what it did by itself is over. */
+    private fun following(next: ConfirmedRoom) =
+        copy(confirmed = next, own = null, followGeneration = followGeneration + 1)
+
+    /** The room on its way to this viewer's newest command, whose answer names the stream too. */
+    private fun passing(now: RoomPlayhead) = copy(confirmed = confirmed.copy(playhead = now))
+
+    /** New subtitles alone are not followed: to correct this player's drift would move the picture. */
+    private fun settled(next: ConfirmedRoom) =
+        if (next.hasSourceOf(confirmed)) copy(confirmed = next) else following(next)
 
     private fun onPresence(event: WatchRoomServerEvent, verb: String): WatchRoomSync {
         val moved = copy(connectedUserIds = event.connectedUserIds ?: connectedUserIds)

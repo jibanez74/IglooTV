@@ -3323,7 +3323,7 @@ from a closed room by reading the room again, and the page then says "This Igloo
 a room's settings yet. Update the server, or close the room and create a new one." A change reaches
 every member's page and player (§11.10.2) whatever brings it first, the socket, a read of the room
 or the answer to the save: the server numbers a room's settings, and only a larger number counts
-(`WatchRoomSync.withSettings`). TalkBack hears what changed once the room has been read again, so
+(`ConfirmedRoom.told`). TalkBack hears what changed once the room has been read again, so
 the repair of a replaced file names that file's tracks. Under a screen reader no notice of the page
 is there as a dialog closes: it would take TalkBack's cursor or go unread, so it comes once the
 cursor has found the page again.
@@ -3410,23 +3410,26 @@ The room's player is §11.8's, given a `PlayerRoom`. What changes:
   can stand before the start of its last window; the app then sends a seek to that same place, and
   the answer names a window that holds it. A server that names no stream has one session from 0, and
   a far seek waits for its encoder.
-- **New settings.** Another quality or audio track is a newer window, or for a direct room its file,
-  loaded at the room's place. Another subtitle track, or the same one read again after a save, never
+- **New settings.** Another quality or audio track is a newer window, or for a direct room its file.
+  The player loads it with the room's subtitles in one step, where the server last said that the
+  room is, playing or paused. A seek of this viewer's that the room has not answered yet is not that
+  place: it is followed with its answer. Another subtitle track, or the same one read again after a save, never
   touches the picture: a room's session has a slot for subtitles that opens the chosen file
   (`OnDemandSubtitleSource`), so the change is a track selection, and drift is not corrected with it
   either. A track that fails goes quiet with the player's usual message, for this TV alone. A player
-  that fails, or has failed, on older settings than the newest loads the room again, once for each
-  save: it may be the repair of a replaced file, which names no change.
+  that fails, or has failed, on older settings than the newest loads the room again at the room's
+  place, once for each save: it may be the repair of a replaced file, which names no change.
 - **Every press is the viewer's command to everyone.** Play, pause and seek — from the chrome, the
   keys, and the system's media controls and Assistant, which the engine hands up to the screen
   (§11.8) — go to the room with where the player is. A run of seeks (a held Left or Right) goes
   out as one once it has been quiet for 400 ms, so the others are not dragged through every step;
-  a play or pause sends the pending seek first. This player takes the new place as the room's at the
-  press itself, so neither the Buffering check below nor the room's answer to an earlier seek can
-  pull it back while the seek waits. The end of the movie pauses the room, as on the web.
-  While the link is down a press only moves this player, and the room's state wins when it is back,
-  except in the restore case of §11.10.1. This is deliberate: sending the presses later would replay
-  a viewer's pauses onto a room that moved on without them. Only a seek still inside its 400 ms goes out if the link is back first.
+  a play or pause sends the pending seek first. This player keeps the new place as its own from the
+  press until it follows the room, so neither the Buffering check below nor the room's answer to an
+  earlier seek can pull it back while the seek waits. The end of the movie pauses the room, as on
+  the web. While the link is down a press only moves this player, and the room's state wins when it
+  is back, except in the restore case of §11.10.1. This is deliberate: sending the presses later
+  would replay a viewer's pauses onto a room that moved on without them. Only a seek still inside
+  its 400 ms goes out if the link is back first.
 - **Following the room.** On each new room state — another member's command, a snapshot, or the
   server's echo of this viewer's own — and again once a new engine can take commands, the player
   matches the room: it seeks only when it is more than **1.5 s** off where the room is now (the

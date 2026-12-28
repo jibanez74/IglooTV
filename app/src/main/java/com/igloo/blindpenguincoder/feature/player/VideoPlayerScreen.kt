@@ -282,37 +282,33 @@ fun VideoPlayerScreen(
                 watched ?: chosenStartSec.takeIf { it > 0.0 },
                 initialPlayWhenReady = host.playWhenReadyIntent,
                 rewindOnResume = watched == null,
-                roomStream = latestRoom?.stream,
+                room = latestRoom?.playback,
             )
         }
     }
 
     // The settings this engine's source was started with.
     var sourceSettings by remember(engine) { mutableLongStateOf(room?.settingsVersion ?: 0) }
-    // Before the follow below, which then measures a player already on the room's stream.
-    LaunchedEffect(engine, room?.followGeneration, room?.request?.mode) {
+    // Before the follow below, which then measures a player already on the room's source.
+    LaunchedEffect(engine, room?.playback) {
         val current = latestRoom ?: return@LaunchedEffect
-        val restarted = engine.followRoomStream(
-            current.request.mode,
-            current.stream,
-            current.playhead?.positionAt(current.clock()) ?: state.currentTimeSec,
+        val restarted = engine.followRoom(
+            current.playback,
+            positionSec = current.confirmed?.positionAt(current.clock()) ?: state.currentTimeSec,
+            paused = current.confirmed?.paused ?: !state.playWhenReady,
         )
         if (restarted) sourceSettings = current.settingsVersion
     }
-    // Once per change: a track that failed here stays off until new settings or a new engine.
-    LaunchedEffect(
-        engine,
-        room?.request?.subtitleTypeIndex,
-        room?.request?.subtitleIsBitmap,
-        room?.settingsVersion,
-    ) {
-        latestRoom?.request?.let { engine.selectRoomSubtitle(it.subtitleTypeIndex, it.subtitleIsBitmap) }
-    }
     // A save is also how the owner repairs a room whose file was replaced, and may come while the
-    // source that then fails is still loading.
+    // source that then fails is still loading. The room may have moved on since: start where it is.
     val failed = state.phase == VideoPlayerPhase.Error
     LaunchedEffect(failed, room?.settingsVersion) {
-        if (failed && room != null && room.settingsVersion > sourceSettings) retry()
+        if (!failed || room == null || room.settingsVersion <= sourceSettings) return@LaunchedEffect
+        room.confirmed?.let {
+            chosenStartSec = it.positionAt(room.clock())
+            lastPositionSec = 0.0
+        }
+        host.rebuildEngine(playWhenReady = room.confirmed?.paused != true)
     }
 
     val followable = state.phase == VideoPlayerPhase.Playing ||

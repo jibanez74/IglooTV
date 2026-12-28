@@ -56,6 +56,7 @@ import com.igloo.blindpenguincoder.playback.model.HlsAudioProfile
 import com.igloo.blindpenguincoder.playback.model.VideoPlayRequest
 import com.igloo.blindpenguincoder.playback.model.VideoPlayerEvent
 import com.igloo.blindpenguincoder.playback.model.PlaybackGateResult
+import com.igloo.blindpenguincoder.playback.model.RoomPlayback
 import com.igloo.blindpenguincoder.playback.model.SUBTITLES_UNAVAILABLE_MESSAGE
 import com.igloo.blindpenguincoder.playback.model.TrackOption
 import com.igloo.blindpenguincoder.playback.model.TransportCommand
@@ -127,6 +128,7 @@ internal class ExoVideoPlayerEngine(
     private var sessionStepInFlight = false
     private var sessionLostRecoveries = 0
     private var lastSessionLostRecoveryAtMs = 0L
+    /** Whether the prepared source's first tracks have been given the remembered choices. */
     private var initialSelectionApplied = false
     private var roomSubtitleIsBitmap = request.subtitleIsBitmap
     private var roomSubtitleChoice = 0
@@ -139,12 +141,16 @@ internal class ExoVideoPlayerEngine(
     // A watch room's shared session is everyone's and the server alone moves it: never rebase a
     // seek or rewind a resume.
     private val roomSession = request.watchRoomId != null
+    /** What the room last asked for. */
+    private var room: RoomPlayback? = null
     /** The window of that session in use or being opened; null when the server names none. */
     private var roomStream: WatchRoomStream? = null
     /** A held seek only the room can place; the picture rests until its answer. */
     private val awaitingRoom: Boolean get() = roomStream != null && heldRebaseTargetSec != null
     /** The window is open but not on screen: the viewer sought while it loaded. */
     private var sourceAwaitsRoom = false
+    /** The source on screen is frozen: the next one is on its way, or waits for the room. */
+    private val sourceOutgoing: Boolean get() = pendingRestart != null || sourceAwaitsRoom
     /** The window already loaded a second time for its start; see [seekTo]. */
     private var startCheckedWindow: Long? = null
 
@@ -177,7 +183,7 @@ internal class ExoVideoPlayerEngine(
             when (playbackState) {
                 Player.STATE_READY -> {
                     // During a restart it is the outgoing source that is ready.
-                    if (pendingRestart == null && !sourceAwaitsRoom) controller.notePlayable()
+                    if (!sourceOutgoing) controller.notePlayable()
                     // A resting picture is ready, but the viewer still waits for the room.
                     if (!awaitingRoom) emit(VideoPlayerEvent.Ready(durationSec()))
                 }
@@ -200,7 +206,7 @@ internal class ExoVideoPlayerEngine(
             if (!initialSelectionApplied && tracks.groups.isNotEmpty()) {
                 initialSelectionApplied = true
                 applySelectionAfterSourceSwap(tracks)
-            } else if (roomSession && initialSelectionApplied) {
+            } else if (roomSession) {
                 settleRoomSubtitle(tracks)
             }
             emit(
@@ -225,7 +231,7 @@ internal class ExoVideoPlayerEngine(
         override fun onPlayerError(error: PlaybackException) {
             if (!playbackIntent.acceptsCommands) return
             // Asking for the room's new window ends the one still on screen.
-            if (roomStream != null && (pendingRestart != null || sourceAwaitsRoom)) return
+            if (roomStream != null && sourceOutgoing) return
             subtitleFailureStream(error)?.let { stream ->
                 recoverSubtitle(stream, playerIdle = player.playbackState == Player.STATE_IDLE)
                 return
@@ -286,10 +292,11 @@ internal class ExoVideoPlayerEngine(
         startPositionSec: Double?,
         initialPlayWhenReady: Boolean,
         rewindOnResume: Boolean,
-        roomStream: WatchRoomStream?,
+        room: RoomPlayback?,
     ) {
         if (!playbackIntent.start(initialPlayWhenReady)) return
-        this.roomStream = roomStream
+        this.room = room
+        roomStream = room?.stream
         emitDesiredPlayWhenReady()
         // A step from before playback started was dropped; it must not swallow the first tick.
         sessionStepInFlight = false
@@ -361,28 +368,46 @@ internal class ExoVideoPlayerEngine(
         }
     }
 
-    override fun followRoomStream(mode: PlaybackMode, stream: WatchRoomStream?, positionSec: Double): Boolean {
+    override fun followRoom(room: RoomPlayback, positionSec: Double, paused: Boolean): Boolean {
         if (!playbackIntent.acceptsCommands) return false
-        val direct = (pendingMode ?: committedRequestedMode) == PlaybackMode.Direct
-        val known = roomStream
+        val last = this.room
+        this.room = room
+        // A direct file has only its own tracks, so new settings give it nothing to load again.
+        val otherSubtitle = room.subtitleTypeIndex != last?.subtitleTypeIndex ||
+            room.subtitleIsBitmap != last?.subtitleIsBitmap ||
+            isHls && room.settingsVersion > last.settingsVersion
+        if (otherSubtitle) rememberRoomSubtitle(room.subtitleTypeIndex, room.subtitleIsBitmap)
         val before = restartGeneration
+        followRoomSource(room, positionSec, moved = room.followGeneration != last?.followGeneration)
+        val restarted = restartGeneration != before
+        if (restarted) {
+            if (paused) pause() else play()
+        } else if (otherSubtitle) {
+            settleRoomSubtitle(player.currentTracks)
+        }
+        return restarted
+    }
+
+    private fun followRoomSource(room: RoomPlayback, positionSec: Double, moved: Boolean) {
+        val direct = (pendingMode ?: committedRequestedMode) == PlaybackMode.Direct
+        val stream = room.stream
+        val known = roomStream
         when {
-            mode == PlaybackMode.Direct -> if (!direct) {
+            room.mode == PlaybackMode.Direct -> if (!direct) {
                 roomStream = null
-                restartInPlace(mode, currentAudioTypeIndex, positionSec, awaitsRoom = false)
+                restartInPlace(room.mode, currentAudioTypeIndex, positionSec, awaitsRoom = false)
             }
             stream == null -> Unit
             // A 404 can teach the engine a window before that window's own event arrives.
             direct || known == null || stream.window > known.window -> {
                 roomStream = stream
-                restartInPlace(mode, currentAudioTypeIndex, positionSec, awaitsRoom = false)
+                restartInPlace(room.mode, currentAudioTypeIndex, positionSec, awaitsRoom = false)
             }
-            stream.window == known.window && (
+            moved && stream.window == known.window && (
                 awaitingRoom || pendingRestart?.awaitsRoom == true ||
                     roomStep(positionSec, awaitsRoom = false) == RoomStreamStep.LoadAgain
                 ) -> seekTo(positionSec)
         }
-        return restartGeneration != before
     }
 
     private fun roomStep(seconds: Double, awaitsRoom: Boolean): RoomStreamStep {
@@ -471,24 +496,19 @@ internal class ExoVideoPlayerEngine(
         player.trackSelectionParameters = builder.build()
     }
 
-    override fun selectRoomSubtitle(typeIndex: Int?, isBitmap: Boolean) {
-        if (!playbackIntent.acceptsCommands) return
-        // A direct stream has only its own tracks, so there is nothing to load again.
-        if (!isHls && typeIndex == currentSubtitleTypeIndex) return
+    private fun rememberRoomSubtitle(typeIndex: Int?, isBitmap: Boolean) {
         currentSubtitleTypeIndex = typeIndex
         roomSubtitleIsBitmap = isBitmap
         roomSubtitleChoice += 1
-        // A source on its way applies a track with its own first tracks, but was prepared with text
-        // on: without one Media3 would pick a track that the file flags.
-        if (initialSelectionApplied || typeIndex == null) settleRoomSubtitle(player.currentTracks)
     }
 
     /**
      * One step towards the last choice; [Player.Listener.onTracksChanged] brings the next. What is
      * open is closed first, so that the same slot loads another file and a late failure of the old
-     * one is told apart.
+     * one is told apart. A source on its way takes the choice with its own first tracks.
      */
     private fun settleRoomSubtitle(tracks: Tracks) {
+        if (!initialSelectionApplied || sourceOutgoing) return
         val open = tracks.isTypeSelected(C.TRACK_TYPE_TEXT)
         when {
             currentSubtitleTypeIndex == null -> disableText()
@@ -530,7 +550,6 @@ internal class ExoVideoPlayerEngine(
     private fun rebuildHlsSourceInPlace(positionMs: Long = player.currentPosition) {
         if (pendingRestart != null || heldRebaseTargetSec != null || pendingMode != null) return
         val start = preparedHlsStart ?: return
-        initialSelectionApplied = false
         prepareSource(hlsMediaSource(start, recovering = subtitles.needsReplacement), positionMs)
     }
 
@@ -607,7 +626,6 @@ internal class ExoVideoPlayerEngine(
         pendingMode = mode
         currentAudioTypeIndex = audioTypeIndex
         // currentSubtitleTypeIndex is the cross-mode memory of the choice; deliberately kept.
-        initialSelectionApplied = false
         controller.cancelKeepalive()
         // Freeze the old source while preflight runs without changing transport intent.
         player.pause()
@@ -690,9 +708,11 @@ internal class ExoVideoPlayerEngine(
     private fun prepareSource(source: MediaSource, positionMs: Long) {
         if (!playbackIntent.acceptsCommands) return
         sourceAwaitsRoom = false
+        initialSelectionApplied = false
         // No subtitle: renderer off and stale overrides cleared, so Media3 never auto-selects
-        // a track the container flags.
-        val subtitleOn = currentSubtitleTypeIndex != null
+        // a track the container flags. In a room not even for a chosen one: its slot looks like the
+        // last source's, whose override would open it before it is told which file.
+        val subtitleOn = currentSubtitleTypeIndex != null && !roomSession
         player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
             .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, !subtitleOn)
             .apply { if (!subtitleOn) clearOverridesOfType(C.TRACK_TYPE_TEXT) }
@@ -810,10 +830,11 @@ internal class ExoVideoPlayerEngine(
     }
 
     private fun dropRoomSubtitle(start: HlsSessionStart) {
-        if (!playbackIntent.acceptsCommands || !initialSelectionApplied || start !== preparedHlsStart) return
+        if (!playbackIntent.acceptsCommands || sourceOutgoing || start !== preparedHlsStart) return
         // Closed, or about to be, for a newer choice.
         if (textDisabled || openedRoomSubtitleChoice != roomSubtitleChoice) return
-        selectRoomSubtitle(null, isBitmap = false)
+        rememberRoomSubtitle(null, isBitmap = false)
+        settleRoomSubtitle(player.currentTracks)
         emit(VideoPlayerEvent.StatusMessage(SUBTITLES_UNAVAILABLE_MESSAGE))
     }
 

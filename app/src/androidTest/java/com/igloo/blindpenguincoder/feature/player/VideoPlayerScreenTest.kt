@@ -64,6 +64,7 @@ import com.igloo.blindpenguincoder.playback.model.PlayableSubtitleTrack
 import com.igloo.blindpenguincoder.playback.model.PlaybackChapter
 import com.igloo.blindpenguincoder.playback.model.PlaybackMediaRef
 import com.igloo.blindpenguincoder.playback.model.RoomNotice
+import com.igloo.blindpenguincoder.playback.model.RoomPlayback
 import com.igloo.blindpenguincoder.playback.model.RoomPlayhead
 import com.igloo.blindpenguincoder.playback.model.TrackOption
 import com.igloo.blindpenguincoder.playback.model.TransportCommand
@@ -300,9 +301,11 @@ class VideoPlayerScreenTest {
         stream: WatchRoomStream? = null,
         request: VideoPlayRequest = roomRequest,
         settingsVersion: Long = 0,
+        confirmed: RoomPlayhead? = playhead,
     ) =
         PlayerRoom(
             playhead = playhead,
+            confirmed = confirmed,
             request = request,
             stream = stream,
             followGeneration = generation,
@@ -693,7 +696,8 @@ class VideoPlayerScreenTest {
         val second = WatchRoomStream(window = 11, startSec = 3_590)
         setRoomContent(stream = first)
         startPlaying()
-        assertEquals(listOf<WatchRoomStream?>(first), engine.startRoomStreams)
+        assertEquals(first, engine.room?.stream)
+        assertTrue("the start says it all", engine.roomFollows.isEmpty())
 
         // This viewer's own seek leaves it to the engine whether it has to wait for the room.
         composeRule.onNodeWithTag("movie_play_pause").performKeyInput { pressKey(Key.MediaRewind) }
@@ -703,29 +707,28 @@ class VideoPlayerScreenTest {
         roomClockMs = 5_000
         room = roomAt(RoomPlayhead(false, 3_600.0, atMs = 3_000), generation = 2, stream = second)
         composeRule.waitForIdle()
-        assertEquals(second to 3_602.0, engine.roomStreams.last())
+        val followed = engine.roomFollows.single()
+        assertEquals(second to 3_602.0, followed.room.stream to followed.positionSec)
         assertEquals("following never waits for the room", listOf(90.0), engine.seeksAwaitingRoom)
     }
 
     @Test
-    fun theOwnersSettingsReachThePlayerWithoutACommandFromHere() {
-        val playhead = RoomPlayhead(false, 100.0, atMs = 0)
-        setRoomContent(stream = WatchRoomStream(window = 10, startSec = 90))
+    fun theOwnersSettingsReachThePlayerInOneStepAtTheRoomsOwnPlace() {
+        val confirmed = RoomPlayhead(false, 100.0, atMs = 0)
+        val second = WatchRoomStream(window = 11, startSec = 90)
+        setRoomContent(playhead = confirmed, stream = WatchRoomStream(window = 10, startSec = 90))
         startPlaying()
 
-        val subtitled = roomRequest.copy(subtitleTypeIndex = 1)
-        room = roomAt(playhead, generation = 1, stream = room!!.stream, request = subtitled)
+        // The room has not answered this viewer's own seek yet.
+        val seeking = RoomPlayhead(false, 500.0, atMs = 0)
+        val saved = roomRequest.copy(mode = PlaybackMode.P720Mbps3, subtitleTypeIndex = 1)
+        room = roomAt(seeking, generation = 1, stream = second, request = saved, settingsVersion = 1, confirmed = confirmed)
         composeRule.waitForIdle()
-        assertEquals("roomSubtitle:1", engine.commands.last { it.startsWith("roomSubtitle") })
 
-        room = roomAt(playhead, generation = 2, request = subtitled.copy(mode = PlaybackMode.Direct))
-        composeRule.waitForIdle()
-        assertEquals(PlaybackMode.Direct, engine.roomModes.last())
-        // Read from the room after a reconnect: the state had come before its new mode.
-        room = roomAt(playhead, generation = 2, request = subtitled.copy(mode = PlaybackMode.P720Mbps3))
-        composeRule.waitForIdle()
-        assertEquals(PlaybackMode.P720Mbps3, engine.roomModes.last())
-
+        val followed = engine.roomFollows.single()
+        assertEquals(RoomPlayback(saved.mode, second, 1, false, settingsVersion = 1, followGeneration = 1), followed.room)
+        assertEquals(100.0, followed.positionSec, 0.0)
+        assertFalse(followed.paused)
         assertTrue(roomReports.isEmpty())
     }
 
@@ -784,12 +787,13 @@ class VideoPlayerScreenTest {
         composeRule.waitForIdle()
         assertFalse("a member's command is not a repair", failed.released)
 
-        // A direct room's repair names no stream and the settings it had.
-        room = roomAt(room!!.playhead, generation = 2, request = direct, settingsVersion = 1)
+        // A direct room's repair names no stream and the settings it had. Others have moved on.
+        roomClockMs = 5_000
+        room = roomAt(RoomPlayhead(true, 900.0, atMs = 4_000), generation = 3, request = direct, settingsVersion = 1)
         composeRule.waitForIdle()
 
         assertTrue(failed.released)
-        assertEquals("start:100.0:true", engine.playbackCommands.first())
+        assertEquals("start:900.0:false", engine.playbackCommands.first())
         composeRule.onNodeWithContentDescription("Retry playing movie").assertDoesNotExist()
         composeRule.onNodeWithTag("movie_play_pause").assertIsFocused()
 
@@ -797,7 +801,7 @@ class VideoPlayerScreenTest {
         val reloaded = engine
         engine = FakeVideoPlayerEngine()
         val replaced = direct.copy(subtitleTracks = listOf(PlayableSubtitleTrack("English")), subtitleTypeIndex = 0)
-        room = roomAt(room!!.playhead, generation = 2, request = replaced, settingsVersion = 1)
+        room = roomAt(room!!.playhead, generation = 3, request = replaced, settingsVersion = 1)
         composeRule.waitForIdle()
         assertFalse("other tracks alone do not stop the picture", reloaded.released)
         assertEquals(0, reloaded.currentSubtitleTypeIndex)

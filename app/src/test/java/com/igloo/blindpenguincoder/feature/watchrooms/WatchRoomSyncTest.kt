@@ -246,107 +246,131 @@ class WatchRoomSyncTest {
     @Test
     fun `the room's stream comes with its state and an own far seek's answer names the new one`() {
         val room = live(stream = first)
-        assertEquals(first, room.stream)
+        assertEquals(first, room.confirmed.stream)
         val sent = room.onLocalCommand(WatchRoomCommandType.Seek, 3_600.0, nowMs = 1_000).sync
-        assertEquals(first, sent.stream)
+        assertEquals(first, sent.confirmed.stream)
 
         val answered = sent.onEvent(changed(paused = false, position = 3_600.0, stream = second), 1_050).sync
 
-        assertEquals(second, answered.stream)
+        assertEquals(second, answered.confirmed.stream)
         assertEquals(sent.followGeneration + 1, answered.followGeneration)
         assertNull(answered.notice)
     }
 
-    /** Each row: the version that came, its stream, and the version, stream and follow it leaves. */
-    @Test
-    fun `the settings with the larger version win, whatever brought them, and only then their stream`() {
-        val known = 5L
-        val rows = listOf(
-            SettingsRow("older", 4, second, known, first, follows = false),
-            SettingsRow("equal", 5, second, known, first, follows = false),
-            SettingsRow("newer, another window", 6, second, 6, second, follows = true),
-            SettingsRow("newer, gone direct", 6, null, 6, null, follows = true),
-            // A repair or new subtitles: correcting this player's drift would move the picture.
-            SettingsRow("newer, the same window", 6, first, 6, first, follows = false),
-        )
-        val room = live(position = 3_600.0, stream = first).copy(settings = settings(known))
-        for (row in rows) {
-            val incoming = settings(row.version)
-            val event = changed(false, 3_605.0, row.stream, WatchRoomEventType.SettingsChanged).copy(settings = incoming)
-            val told = room.onEvent(event, 5_000).sync
-            assertEquals(row.name, if (row.follows) RoomPlayhead(false, 3_605.0, 5_000) else room.playhead, told.playhead)
-            for (after in listOf(room.withSettings(incoming, row.stream), told)) {
-                assertEquals(row.name, row.settled, after.settings?.version)
-                assertEquals(row.name, row.settledStream, after.stream)
-                assertEquals(row.name, room.followGeneration + if (row.follows) 1 else 0, after.followGeneration)
-            }
+    private fun WatchRoomSync.knowing(settings: WatchRoomSettings) =
+        copy(confirmed = confirmed.copy(settings = settings))
 
-            // A snapshot's state counts in any case, so it is always followed; an equal one names
-            // the stream the room has now.
-            val back = room.onDisconnected()
-                .onEvent(snapshot(false, 3_605.0, listOf(me, 2), stream = row.stream, settings = incoming), 5_000).sync
-            assertEquals(row.name, row.settled, back.settings?.version)
-            assertEquals(row.name, if (row.version < known) first else row.stream, back.stream)
-            assertEquals(row.name, room.followGeneration + 1, back.followGeneration)
-            assertEquals(row.name, RoomPlayhead(false, 3_605.0, 5_000), back.playhead)
+    private class Arrival(val name: String, val playing: Boolean, val follows: Boolean, val on: (WatchRoomSync) -> WatchRoomSync)
+
+    /** The ways in which the settings of [version] and their [stream] reach this TV, one second after the start. */
+    private fun arrivals(version: Long, stream: WatchRoomStream?): List<Arrival> {
+        val chosen = settings(version)
+        return listOf(
+            Arrival("event", playing = true, follows = false) {
+                val event = changed(false, 3_601.5, stream, WatchRoomEventType.SettingsChanged).copy(settings = chosen)
+                it.onEvent(event, 1_000).sync
+            },
+            Arrival("PUT answer or room read", playing = false, follows = false) { it.withSettings(chosen, stream) },
+            Arrival("snapshot", playing = true, follows = true) {
+                it.onEvent(snapshot(false, 3_601.5, listOf(me, 2), "now", stream, chosen), 1_000).sync
+            },
+        )
+    }
+
+    private val before = live(position = 3_600.0, stream = first).knowing(settings(5))
+    private val told = RoomPlayhead(false, 3_601.5, 1_000)
+
+    private fun WatchRoomSync.seekHeld() = onSeekHeld(500.0, 900)
+    private fun WatchRoomSync.seekSent() = onLocalCommand(WatchRoomCommandType.Seek, 500.0, 900).sync
+
+    private val ownSeeks = mapOf<String, (WatchRoomSync) -> WatchRoomSync>(
+        "no seek" to { it },
+        "a held seek" to { it.seekHeld() },
+        "a sent seek" to { it.seekHeld().seekSent() },
+    )
+
+    @Test
+    fun `another stream starts where the server said the room is, in every order, and an own seek waits for its answer`() {
+        for (stream in listOf(second, null)) for ((own, seek) in ownSeeks) {
+            for (one in arrivals(6, stream)) for (two in arrivals(6, stream)) {
+                val order = "$own, ${one.name}, ${two.name}, to $stream"
+                val started = one.on(seek(before))
+                assertEquals(order, settings(6), started.confirmed.settings)
+                assertEquals(order, stream, started.confirmed.stream)
+                assertEquals(order, before.followGeneration + 1, started.followGeneration)
+                assertEquals(order, if (one.playing) told else before.playhead, started.confirmed.playhead)
+                assertEquals(order, started.confirmed.playhead, started.playhead)
+
+                val again = two.on(started)
+                assertEquals(order, if (one.playing || two.playing) told else before.playhead, again.confirmed.playhead)
+                assertEquals(order, again.confirmed.playhead, again.playhead)
+                assertEquals(order, started.confirmed.copy(playhead = null), again.confirmed.copy(playhead = null))
+                assertEquals(order, started.followGeneration + if (two.follows) 1 else 0, again.followGeneration)
+
+                val sent = if (again.heldSeekSec != null) again.seekSent() else again
+                assertEquals("$order: the player is not at the seek", again.playhead, sent.playhead)
+                val answered = sent.onEvent(changed(paused = false, position = 500.0, stream = stream), 1_100).sync
+                assertEquals(order, RoomPlayhead(false, 500.0, 1_100), answered.playhead)
+            }
+        }
+    }
+
+    /** New subtitles, a repair, or what another way in has already told. */
+    @Test
+    fun `settings with the same stream or a smaller version leave the player and an own seek alone`() {
+        for ((own, seek) in ownSeeks) for ((version, stream) in listOf(6L to first, 5L to first, 4L to second, 4L to null)) {
+            val known = seek(before)
+            for (arrival in arrivals(version, stream)) {
+                val case = "$own, ${arrival.name} of $version with $stream"
+                val after = arrival.on(known)
+                assertEquals(case, maxOf(version, 5), after.confirmed.settings?.version)
+                assertEquals(case, first, after.confirmed.stream)
+                assertEquals(case, if (arrival.playing) told else before.playhead, after.confirmed.playhead)
+                assertEquals(case, known.own.takeUnless { arrival.follows }, after.own)
+                assertEquals(case, before.followGeneration + if (arrival.follows) 1 else 0, after.followGeneration)
+            }
         }
     }
 
     @Test
-    fun `new settings during a seek about to be sent start where the room is, and the seek still goes`() {
-        val held = live(position = 3_600.0, stream = first).copy(settings = settings(5)).onSeekHeld(500.0, 1_000)
-        for (stream in listOf(second, null)) {
-            val event = changed(false, 3_601.0, stream, WatchRoomEventType.SettingsChanged).copy(settings = settings(6))
-            val after = held.onEvent(event, 1_000).sync
-            assertEquals(stream, after.stream)
-            assertEquals(RoomPlayhead(false, 3_601.0, 1_000), after.playhead)
-            assertEquals(500.0, after.heldSeekSec!!, 0.0)
+    fun `what the server said before an HTTP answer that overtook it does not bring the old stream back`() {
+        val answered = before.withSettings(settings(6), second)
 
-            val sent = after.onLocalCommand(WatchRoomCommandType.Seek, 500.0, 1_400).sync
-            val answered = sent.onEvent(changed(paused = false, position = 500.0, stream = stream), 1_500).sync
-            assertEquals(RoomPlayhead(false, 500.0, 1_500), answered.playhead)
-        }
+        val late = answered.onEvent(changed(paused = true, position = 900.0, stream = first), 1_000).sync
+
+        assertEquals(second, late.confirmed.stream)
+        assertEquals(RoomPlayhead(true, 900.0, 1_000), late.playhead)
     }
 
     @Test
     fun `a first read newer than the first snapshot keeps its stream`() {
-        val room = WatchRoomSync(selfId = me).withSettings(settings(6), second)
+        val read = WatchRoomSync(selfId = me).withSettings(settings(6), second)
 
-        val live = room.onEvent(snapshot(false, 3_600.0, listOf(me, 2), "now", first, settings(5)), 0).sync
+        val live = read.onEvent(snapshot(false, 3_600.0, listOf(me, 2), "now", first, settings(5)), 0).sync
 
-        assertEquals(6L, live.settings?.version)
-        assertEquals(second, live.stream)
+        assertEquals(ConfirmedRoom(RoomPlayhead(false, 3_600.0, 0), second, settings(6)), live.confirmed)
     }
-
-    private class SettingsRow(
-        val name: String,
-        val version: Long,
-        val stream: WatchRoomStream?,
-        val settled: Long,
-        val settledStream: WatchRoomStream?,
-        val follows: Boolean,
-    )
 
     private fun settings(version: Long) =
         WatchRoomSettings(playbackMode = "remux", audioTrack = 0, subtitleTrack = null, version = version)
 
     @Test
     fun `an older server's settings have no version and stay as they were read`() {
-        val room = WatchRoomSync(selfId = me).withSettings(settings(0), second)
-        val live = room.onEvent(snapshot(false, 100.0, listOf(me, 2), stream = first), 0).sync
+        val live = WatchRoomSync(selfId = me).withSettings(settings(0), first)
+            .onEvent(snapshot(false, 3_600.0, listOf(me, 2), stream = second), 0).sync
 
-        assertEquals(settings(0), live.settings)
-        assertEquals(first, live.stream)
+        assertEquals(settings(0), live.confirmed.settings)
+        assertEquals(second, live.confirmed.stream)
     }
 
     @Test
     fun `a forgotten room that is put back takes the snapshot's settings but not its stream`() {
-        val down = live(position = 3_600.0, connected = listOf(me), stream = first).copy(settings = settings(5)).onDisconnected()
+        val down = live(position = 3_600.0, connected = listOf(me), stream = first).knowing(settings(5)).onDisconnected()
 
         val back = down.onEvent(snapshot(true, 0.0, listOf(me), stream = second, settings = settings(6)), 1_000)
 
-        assertEquals(6L, back.sync.settings?.version)
-        assertEquals(first, back.sync.stream)
+        assertEquals(6L, back.sync.confirmed.settings?.version)
+        assertEquals(first, back.sync.confirmed.stream)
         assertEquals(WatchRoomCommandType.Play, back.send?.type)
     }
 
@@ -359,7 +383,7 @@ class WatchRoomSyncTest {
             nowMs = 1_000,
         ).sync
 
-        assertEquals(second, moved.stream)
+        assertEquals(second, moved.confirmed.stream)
         assertEquals(RoomPlayhead(false, 3_605.0, 1_000), moved.playhead)
         assertEquals(room.followGeneration + 1, moved.followGeneration)
         assertNull(moved.notice)
@@ -372,10 +396,10 @@ class WatchRoomSyncTest {
         val back = down.onEvent(snapshot(paused = true, position = 0.0, connected = listOf(me), stream = second), 1_000)
 
         assertEquals(WatchRoomClientEvent(WatchRoomCommandType.Play, 3_601.0), back.send)
-        assertEquals(first, back.sync.stream)
+        assertEquals(first, back.sync.confirmed.stream)
         val third = WatchRoomStream(window = 12, startSec = 3_591)
         val answered = back.sync.onEvent(changed(paused = false, position = 3_601.0, stream = third), 1_050).sync
-        assertEquals(third, answered.stream)
+        assertEquals(third, answered.confirmed.stream)
         assertEquals(down.followGeneration + 1, answered.followGeneration)
     }
 
@@ -385,12 +409,12 @@ class WatchRoomSyncTest {
             .onEvent(snapshot(paused = true, position = 0.0, connected = listOf(me, 2), stream = second), 0)
 
         assertEquals(WatchRoomClientEvent(WatchRoomCommandType.Seek, 0.0), step.send)
-        assertNull("a player must not open a stream without the room's place", step.sync.stream)
+        assertNull("a player must not open a stream without the room's place", step.sync.confirmed.stream)
         assertEquals("nothing to follow before the answer", 0L, step.sync.followGeneration)
         assertEquals(RoomPlayhead(true, 0.0, 0), step.sync.playhead)
         val third = WatchRoomStream(window = 12, startSec = 0)
         val answered = step.sync.onEvent(changed(paused = true, position = 0.0, stream = third), 50).sync
-        assertEquals(third, answered.stream)
+        assertEquals(third, answered.confirmed.stream)
         assertNull(answered.notice)
     }
 
@@ -402,6 +426,6 @@ class WatchRoomSyncTest {
         )
 
         assertNull(step.send)
-        assertEquals(second, step.sync.stream)
+        assertEquals(second, step.sync.confirmed.stream)
     }
 }

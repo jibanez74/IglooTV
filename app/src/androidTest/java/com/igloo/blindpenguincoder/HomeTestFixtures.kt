@@ -61,6 +61,7 @@ import com.igloo.blindpenguincoder.feature.shows.SeasonUi
 import com.igloo.blindpenguincoder.feature.shows.ShowDetailsActions
 import com.igloo.blindpenguincoder.feature.shows.ShowDetailsUi
 import com.igloo.blindpenguincoder.feature.shows.ShowDetailsUiState
+import com.igloo.blindpenguincoder.feature.watchrooms.ConfirmedRoom
 import com.igloo.blindpenguincoder.feature.watchrooms.RoomConnection
 import com.igloo.blindpenguincoder.feature.watchrooms.RoomMemberUi
 import com.igloo.blindpenguincoder.feature.watchrooms.WatchRoomActions
@@ -841,7 +842,7 @@ internal fun testWatchRoomState(
     sync = WatchRoomSync(
         selfId = 1,
         connection = if (playhead == null) RoomConnection.Connecting else RoomConnection.Live,
-        playhead = playhead,
+        confirmed = ConfirmedRoom(playhead = playhead),
         connectedUserIds = connected,
     ),
     confirmingClose = confirmingClose,

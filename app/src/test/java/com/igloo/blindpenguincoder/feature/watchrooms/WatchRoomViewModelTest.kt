@@ -26,6 +26,7 @@ import com.igloo.blindpenguincoder.feature.shared.DetailsState
 import com.igloo.blindpenguincoder.playback.model.RoomPlayhead
 import com.igloo.blindpenguincoder.playback.model.TransportCommand
 import com.igloo.blindpenguincoder.playback.model.VideoPlayRequest
+import io.ktor.http.HttpStatusCode
 import java.io.EOFException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -148,7 +149,7 @@ class WatchRoomViewModelTest {
     }
 
     private val gone = mutableListOf<Pair<Long, String?>>()
-    private var technicalDetails = technicalDetailsJson()
+    private var technicalDetails: String? = technicalDetailsJson()
 
     private fun detail(isOwner: Boolean = true) = WatchRoomDetail(
         id = 7,
@@ -170,7 +171,8 @@ class WatchRoomViewModelTest {
         val http = TestHttp(UnconfinedTestDispatcher(testScheduler)) { request ->
             when (request.url.encodedPath) {
                 "/api/movies/details/1" -> jsonResponse(movieDetailsJson())
-                "/api/movies/1/technical-details" -> jsonResponse(technicalDetails)
+                "/api/movies/1/technical-details" -> technicalDetails?.let { jsonResponse(it) }
+                    ?: jsonResponse("""{"error":true,"message":"movie not found"}""", HttpStatusCode.NotFound)
                 else -> error("unexpected request to ${request.url.encodedPath}")
             }
         }
@@ -256,6 +258,23 @@ class WatchRoomViewModelTest {
         assertEquals(605.0, requests.single().resumeAtSec!!, 0.01)
         assertTrue(viewModel.uiState.value.startPlaying)
         assertFalse(viewModel.uiState.value.startingAlone)
+    }
+
+    @Test
+    fun `watch does not open at a seek that the room has not answered`() = test { viewModel, link ->
+        link.emit(snapshot(paused = false, position = 600.0, connected = listOf(1, 2)))
+        runCurrent()
+        viewModel.onTransport(TransportCommand.SeekTo(3_600.0), 3_600.0)
+
+        assertEquals(600.0, watched(viewModel).single().resumeAtSec!!, 0.01)
+        advanceTimeBy(ROOM_SEEK_SETTLE_MS + 1)
+        assertEquals(listOf(WatchRoomClientEvent(WatchRoomCommandType.Seek, 3_600.0)), link.sent)
+
+        // Without a link there is no other place than this TV's.
+        link.hangUp()
+        runCurrent()
+        viewModel.onTransport(TransportCommand.Pause, 700.0)
+        assertEquals(700.0, watched(viewModel).single().resumeAtSec!!, 0.01)
     }
 
     @Test
@@ -364,7 +383,7 @@ class WatchRoomViewModelTest {
         runCurrent()
         val settled = viewModel.uiState.value.sync
         assertEquals(320.0, settled.playhead!!.positionSec, 0.0)
-        assertEquals(13L, settled.stream?.window)
+        assertEquals(13L, settled.confirmed.stream?.window)
         assertEquals(held.followGeneration + 1, settled.followGeneration)
     }
 
@@ -1054,6 +1073,18 @@ class WatchRoomViewModelTest {
         assertEquals(ROOM_SETTINGS_UNSUPPORTED_NOTICE, viewModel.uiState.value.notice)
         assertNull(viewModel.uiState.value.editingSettings)
         assertTrue(gone.isEmpty())
+    }
+
+    @Test
+    fun `tracks that cannot be read before a save are not an old server's answer`() = test { viewModel, link ->
+        viewModel.editSettings()
+        runCurrent()
+        technicalDetails = null
+        viewModel.saveSettings()
+        runCurrent()
+
+        assertEquals("Couldn't change the room's settings: movie not found", viewModel.uiState.value.notice)
+        assertTrue(link.settingsSent.isEmpty())
     }
 
     @Test
