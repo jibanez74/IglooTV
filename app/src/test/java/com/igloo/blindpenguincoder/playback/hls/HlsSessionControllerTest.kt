@@ -1,5 +1,7 @@
 package com.igloo.blindpenguincoder.playback.hls
 
+import com.igloo.blindpenguincoder.core.storage.InMemoryPreferencesDataStore
+import com.igloo.blindpenguincoder.core.storage.PlaybackPreferencesStore
 import com.igloo.blindpenguincoder.playback.model.HLS_AUDIO_CONVERSION_UNAVAILABLE_MESSAGE
 import com.igloo.blindpenguincoder.playback.model.HLS_VIDEO_CODEC_HEVC
 import com.igloo.blindpenguincoder.playback.model.HlsAudioProfile
@@ -290,7 +292,7 @@ class HlsSessionControllerTest {
             api,
             backgroundScope,
             backgroundScope,
-            videoCodecs = HLS_VIDEO_CODEC_HEVC,
+            videoCodecs = { HLS_VIDEO_CODEC_HEVC },
         )
 
         controller.start("remux", 0, null, 0)
@@ -300,6 +302,51 @@ class HlsSessionControllerTest {
 
         assertEquals(listOf(false, false, false, true, false), api.keepaliveFlags)
         assertTrue(api.fetchedSpecs.all { it.videoCodecs == HLS_VIDEO_CODEC_HEVC })
+    }
+
+    @Test
+    fun `no manifest is asked for before the video codecs are known`() = runTest {
+        val api = FakeHlsApi()
+        val codecs = CompletableDeferred<String?>()
+        val controller = HlsSessionController(
+            movie,
+            api,
+            backgroundScope,
+            backgroundScope,
+            videoCodecs = codecs::await,
+        )
+
+        val start = launch { controller.start("remux", 0, null, 0) }
+        runCurrent()
+        assertTrue(api.fetchedSpecs.isEmpty())
+
+        codecs.complete(null)
+        start.join()
+        assertNull(api.fetchedSpecs.single().videoCodecs)
+    }
+
+    @Test
+    fun `a changed HEVC setting reaches the next start`() = runTest {
+        val api = FakeHlsApi()
+        val preferences = PlaybackPreferencesStore(InMemoryPreferencesDataStore())
+        val controller = HlsSessionController(
+            movie,
+            api,
+            backgroundScope,
+            backgroundScope,
+            videoCodecs = { preferences.hlsVideoCodecs(HLS_VIDEO_CODEC_HEVC) },
+        )
+
+        controller.start("remux", 0, null, 0)
+        preferences.saveHevcCopyEnabled(false)
+        controller.start("remux", 0, null, 0)
+        preferences.saveHevcCopyEnabled(true)
+        controller.start("remux", 0, null, 0)
+
+        assertEquals(
+            listOf(HLS_VIDEO_CODEC_HEVC, null, HLS_VIDEO_CODEC_HEVC),
+            api.fetchedSpecs.map { it.videoCodecs },
+        )
     }
 
     @Test
@@ -337,7 +384,7 @@ class HlsSessionControllerTest {
             api,
             backgroundScope,
             backgroundScope,
-            videoCodecs = HLS_VIDEO_CODEC_HEVC,
+            videoCodecs = { HLS_VIDEO_CODEC_HEVC },
         )
 
         controller.start("remux", 0, HlsAudioProfile.DolbyDigital, 0)

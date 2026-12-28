@@ -32,6 +32,8 @@ import com.igloo.blindpenguincoder.feature.player.VideoPlayerViewModel
 import com.igloo.blindpenguincoder.feature.search.SearchActions
 import com.igloo.blindpenguincoder.feature.search.SearchUiState
 import com.igloo.blindpenguincoder.feature.search.VoiceSearch
+import com.igloo.blindpenguincoder.feature.settings.HevcCopySetting
+import com.igloo.blindpenguincoder.feature.settings.SettingsUiState
 import com.igloo.blindpenguincoder.feature.shared.PosterItem
 import com.igloo.blindpenguincoder.feature.shows.EpisodeLaunchSite
 import com.igloo.blindpenguincoder.feature.shows.ShowDetailsActions
@@ -111,6 +113,8 @@ internal fun TestIglooApp(
     onOpenWatchTogether: () -> Unit = {},
     createdRooms: Flow<CreatedRoom> = emptyFlow(),
     voiceSearch: VoiceSearch = remember { FakeVoiceSearch() },
+    settings: SettingsUiState = SettingsUiState(HevcCopySetting.On),
+    onSetHevcCopy: (Boolean) -> Unit = {},
     searchPlayRequests: Flow<MusicPlayRequest> = emptyFlow(),
     details: MovieDetailsUiState = MovieDetailsUiState(),
     detailsActions: MovieDetailsActions = inertDetailsActions,
@@ -174,6 +178,8 @@ internal fun TestIglooApp(
         onOpenWatchTogether = onOpenWatchTogether,
         createdRooms = createdRooms,
         voiceSearch = voiceSearch,
+        settings = settings,
+        onSetHevcCopy = onSetHevcCopy,
         searchPlayRequests = searchPlayRequests,
         details = details,
         detailsActions = detailsActions,
