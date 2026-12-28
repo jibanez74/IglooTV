@@ -13,6 +13,9 @@ sealed interface AppendState {
     data object End : AppendState
 }
 
+internal val AppendState.showsPlaceholders: Boolean
+    get() = this == AppendState.Idle || this == AppendState.Loading
+
 /** Tabs select on focus, so without this a slide across the strip requests every tab it passes. */
 internal const val TAB_SWITCH_DEBOUNCE_MS = 300L
 

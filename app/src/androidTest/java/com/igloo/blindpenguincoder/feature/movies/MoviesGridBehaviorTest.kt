@@ -288,6 +288,40 @@ class MoviesGridBehaviorTest {
     }
 
     @Test
+    fun aRefreshThatDropsTheRowsOnScreenStillLeavesAWayBackFromTheRail() {
+        setContent()
+        val row = (testMovieGridItems.size / columns - 1) * columns
+        composeRule.onNodeWithTag("movies_grid").performScrollToIndex(row)
+        card(row + 1L).requestFocus()
+        card(row + 1L).performKeyInput { pressKey(Key.DirectionLeft) }
+        composeRule.onNodeWithContentDescription("Movies").assertIsFocused()
+
+        moviesState = testLibraryState(
+            grid = IglooRailState.Loaded(testMovieGridItems.take(columns * 2)),
+            contentGeneration = 1,
+        )
+        composeRule.waitForIdle()
+        composeRule.onNodeWithContentDescription("Movies")
+            .performKeyInput { pressKey(Key.DirectionRight) }
+
+        card(1).assertIsFocused()
+    }
+
+    @Test
+    fun aScrollThatEndsOnPlaceholdersComesBackToTheRememberedCard() {
+        setContent()
+        val grid = composeRule.onNodeWithTag("movies_grid")
+        val remembered = 3 * columns
+        grid.performScrollToIndex(remembered)
+        card(remembered + 1L).requestFocus()
+
+        grid.performScrollToIndex(testMovieGridItems.size + columns)
+        composeRule.waitForIdle()
+
+        card(remembered + 1L).assertIsDisplayed()
+    }
+
+    @Test
     fun upFromTheFirstRowLandsOnTheSelectedTab() {
         setContent()
 
