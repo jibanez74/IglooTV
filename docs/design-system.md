@@ -3205,8 +3205,8 @@ so nothing loads under a trailer and no progress is saved.
 
 A trailer never shows an error. One that fails gives way to the next. When the player itself is
 missing — YouTube's script does not load (8s), or the WebView cannot start or dies — or a trailer
-loads or buffers for **12s**, the remaining trailers are dropped and the movie starts. Whatever fails
-in standby, nothing starts until the app is in front again, and a trailer that was still loading when
+that should be playing does not play for **12s**, the remaining trailers are dropped and the movie
+starts. A trailer the viewer paused waits. Whatever fails in standby, nothing starts until the app is in front again, and a trailer that was still loading when
 the TV went to standby comes back paused.
 
 TalkBack hears the pane title "Trailers before the movie", the Skip button, and each trailer once,

@@ -77,9 +77,9 @@ internal fun PrerollAdvance(
         }
     }
 
-    // Loading or buffering this long means YouTube is out of reach, for the next trailer too.
-    val stalled = state.playWhenReady &&
-        (state.phase == TrailerPhase.Loading || state.phase == TrailerPhase.Buffering)
+    // Asked to play and still not playing this long means YouTube is out of reach, for the next
+    // trailer too. Paused counts: it stays the phase after Play until YouTube answers.
+    val stalled = state.playWhenReady && !over && state.phase != TrailerPhase.Playing
     LaunchedEffect(engine, stalled) {
         if (!stalled) return@LaunchedEffect
         lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {

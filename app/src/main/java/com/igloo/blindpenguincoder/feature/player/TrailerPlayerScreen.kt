@@ -117,7 +117,10 @@ internal fun TrailerPlayerScreen(
     DisposableEffect(engine, lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
-                Lifecycle.Event.ON_PAUSE -> engine.onHostPaused()
+                Lifecycle.Event.ON_PAUSE -> {
+                    state = state.onPauseRequested()
+                    engine.onHostPaused()
+                }
                 Lifecycle.Event.ON_RESUME -> engine.onHostResumed()
                 else -> Unit
             }

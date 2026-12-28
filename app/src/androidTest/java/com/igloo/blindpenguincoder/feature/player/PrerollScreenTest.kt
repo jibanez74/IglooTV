@@ -166,6 +166,31 @@ class PrerollScreenTest {
     }
 
     @Test
+    fun playOnAPausedTrailerThatNeverAnswersStartsTheMovie() {
+        setContent()
+        emit(PLAYING, TrailerPlayerEvent.StateChange(2))
+
+        composeRule.onNodeWithTag("preroll_skip")
+            .performKeyInput { pressKey(Key.MediaPlayPause) }
+        assertEquals(listOf("play"), engines.single().playbackCommands)
+        waitOutTheWatchdog()
+
+        assertEquals(1, movieStarts)
+    }
+
+    @Test
+    fun onePressPlaysATrailerThatWasStillLoadingAtStandby() {
+        setContent()
+        lifecycleOwner.moveTo(composeRule, Lifecycle.State.CREATED)
+        lifecycleOwner.moveTo(composeRule, Lifecycle.State.RESUMED)
+
+        composeRule.onNodeWithTag("preroll_skip")
+            .performKeyInput { pressKey(Key.MediaPlayPause) }
+
+        assertEquals(listOf("play"), engines.single().playbackCommands)
+    }
+
+    @Test
     fun nothingStartsWhileTheTvIsInStandby() {
         setContent()
         lifecycleOwner.moveTo(composeRule, Lifecycle.State.CREATED)
