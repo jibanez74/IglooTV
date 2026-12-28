@@ -57,6 +57,7 @@ class HlsSessionController(
         audioTypeIndex: Int?,
         audioProfile: HlsAudioProfile?,
         startSec: Int,
+        playOffsetSec: Int? = null,
         onStatus: (String?) -> Unit = {},
     ): HlsSessionStart {
         reserveGeneration()
@@ -68,7 +69,7 @@ class HlsSessionController(
             withTimeout(HLS_START_TOTAL_BUDGET_MS) {
                 startLoop(
                     startGeneration, startUuid, profileId, audioTypeIndex, audioProfile,
-                    startSec, onStatus,
+                    startSec, playOffsetSec, onStatus,
                 )
             }
         } catch (_: TimeoutCancellationException) {
@@ -83,6 +84,7 @@ class HlsSessionController(
         audioTypeIndex: Int?,
         requestedAudioProfile: HlsAudioProfile?,
         startSec: Int,
+        playOffsetSec: Int?,
         onStatus: (String?) -> Unit,
     ): HlsSessionStart {
         var busyAttempts = 0
@@ -99,6 +101,7 @@ class HlsSessionController(
                 reload = reload,
                 audioProfile = audioProfile,
                 videoCodecs = videoCodecs,
+                playOffsetSec = playOffsetSec,
             )
             manifestRequestIssued = true
             val result = api.fetchHlsManifest(spec)

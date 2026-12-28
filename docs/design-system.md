@@ -632,7 +632,8 @@ it for a ≤1.5:1 effect.
   for one. `Modifier.endsRowForAccessibilityIf` (`core/ui/Semantics.kt`) runs the last item's
   accessibility bounds on to the end of the screen, so nothing lies farther. Only the bounds grow,
   and TalkBack's box with them; size, drawing and d-pad focus do not. `IglooMediaRail`,
-  `SelectableChipRow` and `PaneTabRow` apply it. Give a new horizontal row the same.
+  `SelectableChipRow` and `PaneTabRow` apply it, the rail also to its loading cell, Retry and empty
+  card. Give a new horizontal row the same.
 - **No traps.** Every focusable region has a reachable exit in every direction that looks like
   it should work.
 - **Skeletons are grid-matched** (§10) so focus does not jump when content arrives.
@@ -3275,9 +3276,10 @@ The app going to the background takes the link down — the others see this view
 web's page hide does — and the foreground brings it back. The server forgets an empty room's
 position and starts it again paused at 0
 ([Igloo #529](https://github.com/jibanez74/Igloo/issues/529)); a viewer who comes back to such a
-room alone puts it back where it was. The app takes "paused at 0" as the sign, when its own position
-is later and no other user is connected, so a room that somebody paused at 0 looks the same
-([#47](https://github.com/jibanez74/IglooTV/issues/47)).
+room alone puts it back where it was. The sign is a room paused at 0 whose state carries no
+`changed_at`, when this TV's own position is later and no other user is connected. With a
+`changed_at`, somebody took the room back to the start, and this TV follows. A server older than the
+field never sends it, so there a room that somebody paused at 0 is still put back.
 
 **Focus.** Watch is the entry anchor; under a screen reader the hero's summary stop takes it, as
 on every details page, with Watch one press down. The action row walks left and right between its
@@ -3413,6 +3415,14 @@ Non-negotiable. This section covers the design-system side.
   `rememberSpokenAccessibilityEnabled()` reports a spoken service (§11.4.1). Hide redundant
   captions from accessibility so users hear the information once.
 - **State changes are announced**: loading → loaded, empty results, errors, and action failures.
+- **A pane's count does not speak ahead of a card the d-pad lands on.** TalkBack may let a live region
+  finish before it reads the next card, so while a card or a track row has focus a changed count
+  waits until focus has rested for `ITEM_REST_MS` (`PaneFocusOwnership.awaitItemRest`). Away from
+  the cards (a first load, another tab or genre) it is spoken at once. The line itself changes
+  only when there is news (`showingCountLine`): "Showing 96 shows" from the first page on, however
+  many more land, "Loading more shows" for a page still on its way after the rest, "Showing 96 of
+  96 shows" at the end, and "Showing 48 of 96 shows" when a page fails. Pressing Retry says "Loading
+  more shows" at once, as the answer to that press.
 - **A long-press affordance is mirrored as a named custom action on the same node.** TalkBack for
   TV has no long-click idiom; the episode card's held Center and its "Mark watched" custom action
   are the as-built pair (§11.4.3).
@@ -3550,6 +3560,16 @@ forgot to change the code.**
 
 - **§6.3** — the last card, chip or tab of a row has accessibility bounds that reach the end of the
   screen, so Right there no longer jumps to another row or scrolls it.
+
+**2026-12-28 — A room that somebody took back to the start stays there (§11.10.1).**
+
+- **§11.10.1** — `changed_at` tells a room the server has forgotten from one paused at 0 on purpose,
+  so a TV that comes back alone no longer puts its old position over the latter.
+
+**2026-12-28 — TalkBack reads the card before the pane's count (§12).**
+
+- **§12** — A count that changes while a card has focus waits for focus to rest, and pages that land
+  midway no longer change it.
 
 **2026-12-27 — A seek in a room no longer jumps back first (§11.10.2).**
 
