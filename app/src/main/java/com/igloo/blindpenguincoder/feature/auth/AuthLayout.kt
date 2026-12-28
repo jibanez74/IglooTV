@@ -164,7 +164,10 @@ internal fun AuthSurface(
                     stacked = false,
                     mark = mark,
                     modifier = Modifier.fillMaxWidth().then(headlineModifier).then(
-                        headlineStop(title, subtitle, arrival, busy) { down = arrival.anchor },
+                        headlineStop(title, subtitle, arrival, busy) {
+                            right = arrival.anchor
+                            down = arrival.anchor
+                        },
                     ),
                 )
                 content()
