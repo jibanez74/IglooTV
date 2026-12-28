@@ -37,7 +37,7 @@ class HlsSessionController(
     /** App-lifetime scope; the stop POST must survive the engine's release. */
     private val stopScope: CoroutineScope,
     sessionUuid: String = UUID.randomUUID().toString(),
-    private val videoCodecs: String? = null,
+    private val videoCodecs: suspend () -> String? = { null },
 ) {
     private var sessionUuid: String = sessionUuid
     private var currentSpec: HlsSessionSpec? = null
@@ -90,6 +90,7 @@ class HlsSessionController(
         var busyAttempts = 0
         var lostAttempts = 0
         var audioProfile = requestedAudioProfile
+        val declaredVideoCodecs = videoCodecs()
         while (true) {
             ensureCurrent(startGeneration, startUuid)
             val spec = HlsSessionSpec(
@@ -100,7 +101,7 @@ class HlsSessionController(
                 sessionUuid = startUuid,
                 reload = reload,
                 audioProfile = audioProfile,
-                videoCodecs = videoCodecs,
+                videoCodecs = declaredVideoCodecs,
                 playOffsetSec = playOffsetSec,
             )
             manifestRequestIssued = true
