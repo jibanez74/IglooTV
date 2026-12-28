@@ -27,6 +27,7 @@ import com.igloo.blindpenguincoder.feature.library.LibraryTab
 import com.igloo.blindpenguincoder.feature.library.LibraryUiState
 import com.igloo.blindpenguincoder.feature.shared.AppendState
 import com.igloo.blindpenguincoder.isPoliteLiveRegion
+import com.igloo.blindpenguincoder.letFocusRest
 import com.igloo.blindpenguincoder.openDestination
 import com.igloo.blindpenguincoder.setIglooContent
 import com.igloo.blindpenguincoder.testLibraryState
@@ -66,7 +67,7 @@ class ShowsGridAccessibilityTest {
             grid = IglooRailState.Loaded(testShowGridItems.take(columns)),
             append = append,
         )
-        composeRule.waitForIdle()
+        composeRule.letFocusRest()
     }
 
     @Test
@@ -86,7 +87,7 @@ class ShowsGridAccessibilityTest {
         setContent()
 
         composeRule.onNodeWithTag("shows_count")
-            .assertContentDescriptionEquals("Showing 40 of 96 shows")
+            .assertContentDescriptionEquals("Showing 96 shows")
         composeRule.onNodeWithContentDescription("Refresh the TV show library")
             .assertHasClickAction()
     }
@@ -105,7 +106,7 @@ class ShowsGridAccessibilityTest {
         showOneRow(AppendState.Loading)
 
         composeRule.onNodeWithTag("shows_count")
-            .assertContentDescriptionEquals("Showing $columns of 96 shows. Loading more shows.")
+            .assertContentDescriptionEquals("Loading more shows")
             .assert(isPoliteLiveRegion())
     }
 
@@ -185,7 +186,7 @@ class ShowsGridAccessibilityTest {
         )
 
         composeRule.onNodeWithTag("shows_count")
-            .assertContentDescriptionEquals("Showing 2 of 2 Comedy shows")
+            .assertContentDescriptionEquals("Showing 2 Comedy shows")
     }
 
     @Test

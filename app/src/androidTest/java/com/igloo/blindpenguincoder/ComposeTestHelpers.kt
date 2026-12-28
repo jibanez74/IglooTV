@@ -47,6 +47,7 @@ import com.igloo.blindpenguincoder.core.design.LocalIglooReducedMotion
 import com.igloo.blindpenguincoder.core.design.UiScale
 import com.igloo.blindpenguincoder.core.design.viewportFactor
 import com.igloo.blindpenguincoder.core.navigation.IglooDestination
+import com.igloo.blindpenguincoder.feature.shared.ITEM_REST_MS
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 
@@ -112,6 +113,13 @@ internal fun ComposeTestRule.scrollToEndLikeAScreenReader(tag: String) {
         waitForIdle()
         assertTrue("$tag offers a scroll that does not move it", range().value() > before)
     }
+}
+
+/** A pane's count that changes while a card has focus is spoken once focus has rested. */
+internal fun ComposeTestRule.letFocusRest() {
+    waitForIdle()
+    mainClock.advanceTimeBy(ITEM_REST_MS)
+    waitForIdle()
 }
 
 internal fun ComposeTestRule.focusAndPress(tag: String) {

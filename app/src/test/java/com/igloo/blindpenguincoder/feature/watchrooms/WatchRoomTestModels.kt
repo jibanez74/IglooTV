@@ -5,8 +5,13 @@ import com.igloo.blindpenguincoder.data.model.WatchRoomPlaybackState
 import com.igloo.blindpenguincoder.data.model.WatchRoomServerEvent
 
 /** The room's state as the server sends it on connect, with who is [connected]. */
-internal fun snapshot(paused: Boolean, position: Double, connected: List<Long>) = WatchRoomServerEvent(
+internal fun snapshot(
+    paused: Boolean,
+    position: Double,
+    connected: List<Long>,
+    changedAt: String? = null,
+) = WatchRoomServerEvent(
     type = WatchRoomEventType.RoomSnapshot,
-    playback = WatchRoomPlaybackState(paused, position),
+    playback = WatchRoomPlaybackState(paused, position, changedAt),
     connectedUserIds = connected,
 )

@@ -29,6 +29,7 @@ import com.igloo.blindpenguincoder.core.ui.IglooRailState
 import com.igloo.blindpenguincoder.feature.shared.AppendState
 import com.igloo.blindpenguincoder.feature.shared.PagedState
 import com.igloo.blindpenguincoder.isPoliteLiveRegion
+import com.igloo.blindpenguincoder.letFocusRest
 import com.igloo.blindpenguincoder.openDestination
 import com.igloo.blindpenguincoder.pressBack
 import com.igloo.blindpenguincoder.scrollToEndLikeAScreenReader
@@ -98,9 +99,9 @@ class TracksListAccessibilityTest {
             tab = MusicTab.Tracks,
             tracks = PagedState(IglooRailState.Loaded(testTrackEntries), total = 500, append = AppendState.Loading),
         )
-        composeRule.waitForIdle()
+        composeRule.letFocusRest()
         composeRule.onNodeWithTag("music_count")
-            .assertContentDescriptionEquals("Showing 5 of 500 tracks. Loading more tracks.")
+            .assertContentDescriptionEquals("Loading more tracks")
     }
 
     @Test
