@@ -3282,7 +3282,10 @@ why on the page ("Couldn't change the room's settings: …"); a server that has 
 from a closed room by reading the room again, and the page then says "This Igloo server can't change
 a room's settings yet. Update the server, or close the room and create a new one." A change reaches
 every member's page and player (§11.10.2) from the socket, or from the read of the room that follows
-each reconnect.
+each reconnect. TalkBack hears what changed once the room has been read again, so the repair of a
+replaced file names that file's tracks. A notice that comes while any dialog of the page is open
+waits until the dialog has closed and TalkBack's cursor has found the page again; it would take that
+cursor otherwise.
 
 **Leave room** asks first (§9.3 confirm, "Leave this watch room?", Destructive confirm "Leave
 room") and then leaves the room for good: it drops off the list on every device, and only the host

@@ -15,6 +15,7 @@ import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performKeyInput
@@ -225,6 +226,20 @@ class WatchRoomScreenTest {
         assertEquals(0, leaves)
         composeRule.onNodeWithTag("edit_invitees_dialog").assertDoesNotExist()
         composeRule.onNodeWithTag("watch_room_edit").assertIsFocused()
+    }
+
+    /** On the page as the dialog closes, it would take TalkBack's cursor from the page. */
+    @Test
+    fun aNoticeWaitsForTheDialogToCloseAndForTheCursorAfterIt() {
+        openRoom()
+        composeRule.focusAndPress("watch_room_settings")
+
+        composeRule.mainClock.autoAdvance = false
+        room = room.copy(editingSettings = null, sync = room.sync.onSettingsChanged("Quality changed"))
+        composeRule.mainClock.advanceTimeBy(500)
+        composeRule.onNodeWithContentDescription("Quality changed").assertDoesNotExist()
+        composeRule.mainClock.advanceTimeBy(1_000)
+        composeRule.onNodeWithContentDescription("Quality changed").assertExists()
     }
 
     @Test

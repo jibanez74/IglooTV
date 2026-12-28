@@ -27,6 +27,8 @@ import com.igloo.blindpenguincoder.core.design.IglooTheme
 import com.igloo.blindpenguincoder.core.design.OVER_MEDIA_SECONDARY
 import com.igloo.blindpenguincoder.core.design.overMedia
 import com.igloo.blindpenguincoder.core.design.scaled
+import com.igloo.blindpenguincoder.core.ui.ANNOUNCED_FOCUS_WAIT_MS
+import com.igloo.blindpenguincoder.core.ui.ANNOUNCED_LINE_WAIT_MS
 import com.igloo.blindpenguincoder.core.ui.IglooButton
 import com.igloo.blindpenguincoder.core.ui.IglooButtonVariant
 import com.igloo.blindpenguincoder.core.ui.IglooConfirmDialog
@@ -54,6 +56,7 @@ import com.igloo.blindpenguincoder.feature.shared.MissingBackdrop
 import com.igloo.blindpenguincoder.feature.shared.detailsSections
 import com.igloo.blindpenguincoder.feature.shared.heroHeaderModifier
 import com.igloo.blindpenguincoder.feature.shared.readingStopTarget
+import com.igloo.blindpenguincoder.playback.model.RoomNotice
 import com.igloo.blindpenguincoder.playback.model.RoomPlayhead
 import kotlinx.coroutines.delay
 
@@ -102,8 +105,7 @@ fun WatchRoomScreen(
             )
         },
         overlays = {
-            // §12
-            PoliteAnnouncement(state.sync.notice?.text)
+            SpokenRoomNotice(state.sync.notice, dialogOpen = state.dialogOpen)
 
             if (state.confirmingClose && page != null) {
                 IglooConfirmDialog(
@@ -139,8 +141,8 @@ fun WatchRoomScreen(
                 EditInviteesDialog(title = page.title, editing = editing, actions = actions)
             }
             val editingSettings = state.editingSettings
-            if (editingSettings != null && page != null) {
-                RoomSettingsDialog(title = page.title, editing = editingSettings, actions = actions)
+            if (editingSettings != null) {
+                RoomSettingsDialog(editing = editingSettings, actions = actions)
             }
         },
     ) { loaded, entryRequester ->
@@ -157,6 +159,24 @@ fun WatchRoomScreen(
             spokenAccessibilityEnabled = spokenAccessibilityEnabled,
         )
     }
+}
+
+/**
+ * §12. TalkBack puts its cursor on a notice that is there as a dialog closes, and Select then
+ * presses nothing, so a notice waits until the cursor has found the page again.
+ */
+@Composable
+private fun SpokenRoomNotice(notice: RoomNotice?, dialogOpen: Boolean) {
+    var shown by remember { mutableStateOf(notice) }
+    var heard by remember { mutableStateOf(notice) }
+    LaunchedEffect(notice, dialogOpen) {
+        if (dialogOpen) shown = null
+        if (dialogOpen || notice == heard) return@LaunchedEffect
+        delay(ANNOUNCED_FOCUS_WAIT_MS + ANNOUNCED_LINE_WAIT_MS)
+        shown = notice
+        heard = notice
+    }
+    PoliteAnnouncement(shown?.text)
 }
 
 @Composable
@@ -309,6 +329,7 @@ private fun RoomActionRow(
                 // The full names of these two do not fit beside the others at the Large scale.
                 text = "Settings",
                 semanticLabel = "Playback settings",
+                actionLabel = "Change the playback settings",
                 onClick = actions.onEditSettings,
                 variant = IglooButtonVariant.Ghost,
                 overMedia = overMedia,

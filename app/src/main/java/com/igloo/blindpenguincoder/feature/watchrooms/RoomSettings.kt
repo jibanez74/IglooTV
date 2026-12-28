@@ -108,7 +108,7 @@ internal fun PlaybackSettingsUi.toRoomRequest(technical: MovieTechnicalDetailsDa
 
 // §11.10.1. Save is live without a change: it is also how a room whose file was replaced plays again.
 @Composable
-fun RoomSettingsDialog(title: String, editing: EditRoomSettingsUi, actions: WatchRoomActions) {
+fun RoomSettingsDialog(editing: EditRoomSettingsUi, actions: WatchRoomActions) {
     PlaybackSettingsDialog(
         settings = editing.settings,
         onSelectMode = actions.onSelectRoomMode,
@@ -116,10 +116,8 @@ fun RoomSettingsDialog(title: String, editing: EditRoomSettingsUi, actions: Watc
         onSelectSubtitle = actions.onSelectRoomSubtitle,
         onDismiss = actions.onDismissSettings,
         header = {
-            DialogProse(
-                "Everyone in the room for $title gets these settings. A new quality or audio track " +
-                    "stops the picture for a moment.",
-            )
+            // One line: the choices need the height at the Large scale.
+            DialogProse("Everyone in the room gets these.")
         },
         buttons = { entry, up ->
             if (editing.saving) {

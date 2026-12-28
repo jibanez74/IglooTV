@@ -118,7 +118,9 @@ class WatchRoomViewModel(
         openId = PageState::id,
         details = PageState::details,
         withDetails = { state, details -> state.copy(details = details) },
-        fetch = ::fetchSource,
+        fetch = { id ->
+            fetchSource(id).also { if (it is ApiResult.Failure) source?.technical?.let(::announceSettings) }
+        },
         toUi = { it },
     )
     private val room = MutableStateFlow(WatchRoomUiState(sync = WatchRoomSync(selfId)))
@@ -133,6 +135,7 @@ class WatchRoomViewModel(
                 val loaded = (state.details as? DetailsState.Loaded)?.value ?: return@collect
                 followMembers(loaded.room.owner.id, loaded.room.members.map { it.id }.toSet())
                 followSettings(loaded.room.settings)
+                announceSettings(loaded.technical)
                 followTracks(loaded.technical)
             }
         }
@@ -148,6 +151,7 @@ class WatchRoomViewModel(
     private var savingSettings = false
     // The tracks the settings dialog lists: what is saved is what its rows say.
     private var settingsTracks: MovieTechnicalDetailsData? = null
+    private var announcedSettings: WatchRoomSettings? = null
     // After a drop or a return from the background, the next snapshot is a reconnect: re-read.
     private var roomSeen = false
     private var socket: RoomSocket? = null
@@ -174,6 +178,7 @@ class WatchRoomViewModel(
         inviteesJob?.cancel()
         disconnect()
         loader.close()
+        announcedSettings = null
         room.value = WatchRoomUiState(sync = WatchRoomSync(selfId))
     }
 
@@ -436,21 +441,17 @@ class WatchRoomViewModel(
     }
 
     // From the socket at once, and from every read of the room for a change made while it was down.
-    private fun followSettings(next: WatchRoomSettings) {
-        val technical = source?.technical ?: return
-        room.update { state ->
-            val known = state.settings
-            when (known) {
-                next -> state
-                null -> state.copy(settings = next)
-                else -> state.copy(
-                    settings = next,
-                    sync = state.sync.onSettingsChanged(
-                        RoomChoices(technical, known).changeTo(RoomChoices(technical, next)),
-                    ),
-                )
-            }
-        }
+    private fun followSettings(next: WatchRoomSettings) = room.update { it.copy(settings = next) }
+
+    // After the read that follows a change, also a failed one: a repair of the room for a replaced
+    // file names that file's tracks.
+    private fun announceSettings(technical: MovieTechnicalDetailsData) {
+        val known = announcedSettings
+        val next = room.value.settings ?: return
+        announcedSettings = next
+        if (known == null || known == next) return
+        val change = RoomChoices(technical, known).changeTo(RoomChoices(technical, next))
+        room.update { it.copy(sync = it.sync.onSettingsChanged(change)) }
     }
 
     // The PUT replaces the whole list, so follow other devices' member changes or a save would undo

@@ -1042,6 +1042,21 @@ class WatchRoomViewModelTest {
     }
 
     @Test
+    fun `the repair of a replaced file is announced with the new file's tracks`() = test { viewModel, link ->
+        link.emit(snapshot(paused = false, position = 600.0, connected = listOf(1, 2)))
+        runCurrent()
+        technicalDetails = technicalDetailsJson(
+            subtitles = listOf(subtitleJson(id = 8, language = "fra"), subtitleJson(id = 9, language = "spa")),
+        )
+        link.room = detail().copy(subtitleTrack = 1)
+
+        link.emit(settingsChanged(mode = "direct", subtitleTrack = 1))
+        runCurrent()
+
+        assertEquals("Subtitles changed to Spanish", viewModel.uiState.value.sync.notice?.text)
+    }
+
+    @Test
     fun `tracks replaced after the dialog read them are not saved over`() = test { viewModel, link ->
         viewModel.editSettings()
         runCurrent()
