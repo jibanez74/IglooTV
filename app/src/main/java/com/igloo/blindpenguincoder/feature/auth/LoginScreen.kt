@@ -36,6 +36,7 @@ fun LoginScreen(
     val keyboard = LocalSoftwareKeyboardController.current
     val submit = {
         keyboard?.hide()
+        arrival.expectFocusToMove()
         viewModel.submit()
     }
 

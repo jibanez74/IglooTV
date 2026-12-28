@@ -322,6 +322,22 @@ class PairingCodeAccessibilityTest {
         composeRule.onNodeWithTag(characterTag(0)).assertIsFocused()
     }
 
+    @Test
+    fun aReplacementCodeLeavesFocusTheUserMovesBeforeItsLanding() {
+        var code by mutableStateOf("ABC123")
+        setSignIn(phase = { QuickConnectPhase.CodeReady(code) })
+        awaitFirstCharacterFocus()
+        awaitIdentityStop()
+
+        composeRule.runOnIdle { code = "XYZ789" }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(characterTag(0)).assertIsFocused()
+            .performKeyInput { pressKey(Key.DirectionRight) }
+        awaitIdentityStop()
+
+        composeRule.onNodeWithTag(characterTag(1)).assertIsFocused()
+    }
+
     // A retry button leaves with the focus on it, and dropped focus would go to the identity block.
     @Test
     fun retryingAFailedPairingHandsFocusOnAtOnceAndLeavesTheUserAlone() {

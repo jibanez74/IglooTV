@@ -1,5 +1,6 @@
 package com.igloo.blindpenguincoder.feature.auth
 
+import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -79,6 +80,25 @@ internal class AuthArrival(val spokenAccessibilityEnabled: Boolean) {
 
     private var hasLanded = false
 
+    /** Whether focus is where the user put it, and not where a landing or a lost control left it. */
+    private var userMoved = false
+
+    /** Whether the next control to get focus gets it by itself. */
+    private var dropped = false
+
+    private val staysWithUser get() = hasLanded && userMoved
+
+    /** Around the surface: focus leaves the group only if the control that had it went or was disabled. */
+    val surfaceFocus = Modifier.onFocusChanged { if (!it.hasFocus) expectFocusToMove() }.focusGroup()
+
+    /** Directly around the controls: a scroll container is a focus group too and hides their moves. */
+    val controlFocus = Modifier.onFocusChanged {
+        if (it.hasFocus) {
+            userMoved = !dropped
+            dropped = false
+        }
+    }
+
     /** Counts the times [landAgainWithout] asks for a new landing, as a key for the screen's effect. */
     var returns by mutableIntStateOf(0)
         private set
@@ -88,15 +108,29 @@ internal class AuthArrival(val spokenAccessibilityEnabled: Boolean) {
         headlineIsStop = false
     }
 
+    /** For a press that may leave its control enabled, and still asks the screen to move focus. */
+    fun expectFocusToMove() {
+        userMoved = false
+        dropped = true
+    }
+
     /**
      * Suspends until the identity block has joined; [onFocused] runs as soon as focus has moved.
-     * Only a [newTarget] waits to be heard. Focus that moves meanwhile is overruled: TalkBack's own
-     * first focus looks like a user's.
+     * Only a [newTarget] waits to be heard. The first landing overrules focus that moves meanwhile:
+     * TalkBack's own first focus looks like a user's. A later one leaves focus where the user put it.
      */
     suspend fun land(target: FocusRequester, newTarget: Boolean = !hasLanded, onFocused: () -> Unit = {}) {
-        withdrawHeadline()
         anchor = target
-        target.requestFocusAnnounced(spokenAccessibilityEnabled && newTarget)
+        if (!staysWithUser) withdrawHeadline()
+        var takesFocus = false
+        target.requestFocusAnnounced(spokenAccessibilityEnabled && newTarget) {
+            takesFocus = !staysWithUser
+            takesFocus
+        }
+        if (takesFocus) {
+            userMoved = false
+            dropped = false
+        }
         hasLanded = true
         onFocused()
         if (spokenAccessibilityEnabled) {
@@ -142,6 +176,7 @@ internal fun AuthSurface(
     Box(
         modifier = modifier
             .fillMaxSize()
+            .then(arrival.surfaceFocus)
             .iglooAuroraBackdrop(ambient)
             .semantics { paneTitle = title }
             .testTag("auth_surface"),
@@ -164,7 +199,7 @@ internal fun AuthSurface(
                         headlineStop(title, subtitle, arrival, busy) { right = arrival.anchor },
                     ),
                 )
-                AuthFormColumn(modifier = Modifier.weight(1f), content = content)
+                AuthFormColumn(arrival = arrival, modifier = Modifier.weight(1f), content = content)
             }
 
             AuthCanvas.Stacked -> Column(
@@ -172,7 +207,8 @@ internal fun AuthSurface(
                     .fillMaxSize()
                     .iglooSafeArea()
                     .verticalScroll(rememberScrollState())
-                    .testTag("auth_form"),
+                    .testTag("auth_form")
+                    .then(arrival.controlFocus),
                 verticalArrangement = Arrangement.spacedBy(
                     space = IglooTheme.spacing.lg,
                     alignment = Alignment.CenterVertically,
@@ -293,6 +329,7 @@ private fun AuthHeadline(
 
 @Composable
 private fun AuthFormColumn(
+    arrival: AuthArrival,
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit,
 ) {
@@ -302,7 +339,8 @@ private fun AuthFormColumn(
             .fillMaxHeight()
             .verticalScroll(rememberScrollState())
             .semantics { isTraversalGroup = true }
-            .testTag("auth_form"),
+            .testTag("auth_form")
+            .then(arrival.controlFocus),
         verticalArrangement = Arrangement.spacedBy(
             space = IglooTheme.spacing.lg,
             alignment = Alignment.CenterVertically,

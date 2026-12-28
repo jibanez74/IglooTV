@@ -53,6 +53,7 @@ import com.igloo.blindpenguincoder.core.ui.IglooNotice
 import com.igloo.blindpenguincoder.core.ui.IglooText
 import com.igloo.blindpenguincoder.core.ui.focusRing
 import com.igloo.blindpenguincoder.core.ui.iglooSurface
+import com.igloo.blindpenguincoder.core.ui.rememberSpokenAccessibilityEnabled
 import com.igloo.blindpenguincoder.data.model.ProfileSummary
 import com.igloo.blindpenguincoder.images.serverImageUrl
 
@@ -60,6 +61,7 @@ import com.igloo.blindpenguincoder.images.serverImageUrl
 fun ProfilePickerScreen(
     viewModel: ProfilePickerViewModel,
     state: AppAuthState.ChooseProfile,
+    spokenAccessibilityEnabled: Boolean = rememberSpokenAccessibilityEnabled(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val tileRequesters = remember(state.profiles) {
@@ -67,7 +69,7 @@ fun ProfilePickerScreen(
     }
     val addProfileFocus = remember { FocusRequester() }
     val changeServerFocus = remember { FocusRequester() }
-    val arrival = rememberAuthArrival()
+    val arrival = rememberAuthArrival(spokenAccessibilityEnabled)
     // Read while composing: the gate resets the view model as it opens, which would lose the tile
     // Back from the PIN screen returns to.
     val returningFromUserId = remember { uiState.lastAttemptedUserId }
@@ -109,7 +111,11 @@ fun ProfilePickerScreen(
                     serverOrigin = state.serverAddress.origin,
                     signingIn = uiState.signingInUserId == profile.userId,
                     enabled = uiState.signingInUserId == null,
-                    onClick = { viewModel.select(profile) },
+                    onClick = {
+                        // The tiles are disabled until the answer, whose landing sets it again.
+                        arrival.anchor = changeServerFocus
+                        viewModel.select(profile)
+                    },
                     modifier = Modifier
                         .focusRequester(tileFocus)
                         .onFocusChanged { if (it.isFocused) arrival.anchor = tileFocus }

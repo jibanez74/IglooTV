@@ -2,6 +2,7 @@ package com.igloo.blindpenguincoder.feature.auth
 
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -42,6 +43,9 @@ class AuthArrivalTest {
     val composeRule = createComposeRule(tvTestConfig)
 
     private var busy by mutableStateOf(false)
+    private var retryEnabled by mutableStateOf(true)
+    private var signInEnabled by mutableStateOf(true)
+    private var landings by mutableIntStateOf(0)
 
     private fun setScreen(canvas: AuthCanvas, spokenAccessibilityEnabled: Boolean) {
         composeRule.setContent {
@@ -55,15 +59,15 @@ class AuthArrivalTest {
                     canvas = canvas,
                     busy = busy,
                 ) {
-                    IglooButton(text = "Retry", onClick = {}, enabled = !busy)
+                    IglooButton(text = "Retry", onClick = {}, enabled = !busy && retryEnabled)
                     IglooButton(
                         text = "Sign in",
                         onClick = {},
-                        enabled = !busy,
+                        enabled = !busy && signInEnabled,
                         modifier = Modifier.focusRequester(target),
                     )
                 }
-                LaunchedEffect(arrival) { arrival.land(target) }
+                LaunchedEffect(arrival, landings) { arrival.land(target) }
             }
         }
         composeRule.waitForIdle()
@@ -126,10 +130,38 @@ class AuthArrivalTest {
     }
 
     @Test
-    fun withoutAScreenReaderFocusIsImmediateAndTheIdentityStaysText() {
-        setScreen(AuthCanvas.Stacked, spokenAccessibilityEnabled = false)
-        button("Sign in").assertIsFocused()
+    fun aLaterLandingLeavesTheControlTheUserIsOnUntilItIsDisabled() {
+        setScreen(AuthCanvas.Stacked, spokenAccessibilityEnabled = true)
+        waitForTheStop()
+        button("Sign in").performKeyInput { pressKey(Key.DirectionUp) }
 
+        landings++
+        waitForTheStop()
+        button("Retry").assertIsFocused()
+
+        retryEnabled = false
+        landings++
+        composeRule.waitForIdle()
+        button("Sign in").assertIsFocused()
+    }
+
+    // As on the picker: the pressed tile is disabled, and its focus falls on a control nobody chose.
+    @Test
+    fun aLaterLandingTakesFocusBackFromWhereALostControlDroppedIt() {
+        setScreen(AuthCanvas.Stacked, spokenAccessibilityEnabled = false)
+        signInEnabled = false
+        composeRule.waitForIdle()
+        button("Retry").assertIsFocused()
+
+        signInEnabled = true
+        landings++
+        composeRule.waitForIdle()
+        button("Sign in").assertIsFocused()
+    }
+
+    @Test
+    fun withoutAScreenReaderTheIdentityStaysText() {
+        setScreen(AuthCanvas.Stacked, spokenAccessibilityEnabled = false)
         waitForTheStop()
         identity().assertDoesNotExist()
         composeRule.onNodeWithText("Sign in to Igloo").assertExists()

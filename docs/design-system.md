@@ -1229,16 +1229,23 @@ the password form while the stop joined after 700 ms: a field that opens the key
 late. An answer later than the wait still lands there. Until the stop joins, the block is hidden from
 the accessibility tree, so the cursor cannot land on it either.
 
-Opening a screen, or a new pairing code, overrules focus that moved during the wait: TalkBack's own
-first focus cannot be told from a user's. Every later landing on the same screen (a failed attempt, a
-blank field, a code that has gone, an answered restore whose retry button had focus) is for a control
-TalkBack already knows, so it does not wait, and a user who then moves on is left alone. The stop
-withdraws and joins again after it. "Try again" on a failed pairing hands focus on as it is pressed.
-When a restore's retry button leaves, the block can hold the dropped focus for a moment before that.
+**When a landing may move focus.** Opening a screen overrules focus that moved during the wait:
+TalkBack's own first focus cannot be told from a user's. Every later landing on the same screen (a
+failed attempt, a code that has gone or is new, an answered restore whose retry button had focus)
+leaves focus on a control the user has moved to: "Change server" keeps it when a code expires or a
+sign-in fails. It takes focus when the control that had it went away or was disabled, wherever that
+dropped focus fell, as long as the user has not moved on from there. A new code clears focus to
+start again at its first character, and leaves the user alone who moves during its wait. The other
+later landings are for a control TalkBack already knows, so they do not wait. Submitting a form asks
+for the answer's focus, also when a blank field leaves the pressed button enabled. The stop
+withdraws while a landing takes focus and joins again after it. "Try again" on a failed pairing
+hands focus on as it is pressed. When a restore's retry button leaves, the block can hold the
+dropped focus for a moment before that.
 
 While a form is **busy** and every control in it is disabled, the block is hidden the same way: it
 would take the focus they lose and talk over "Signing in…". The picker leaves it in place while a
-profile signs in, because "Change server" stays enabled there and would take that focus instead.
+profile signs in, because "Change server" stays enabled there and would take that focus instead. The
+block leads to that button until the answer, as the tiles are disabled.
 
 ⚑ *Until 2026-08-19 this was a **card form**: a 480dp card centred on a 960dp panel, with 840dp
 for the two row screens. Half the panel's width was empty background. It is the single clearest
