@@ -314,16 +314,22 @@ class WatchRoomViewModelTest {
         val held = viewModel.uiState.value.sync
 
         link.emit(playbackChanged(300.0, window = 11))
-        // Nor does a window that moved by itself, which nobody asked for.
-        link.emit(playbackChanged(300.1, window = 12, type = WatchRoomEventType.StreamChanged))
         runCurrent()
 
         val afterAnswer = viewModel.uiState.value.sync
         assertEquals(320.0, afterAnswer.playhead!!.positionSec, 0.0)
         assertEquals(held.followGeneration, afterAnswer.followGeneration)
+        // Nor does a window that moved by itself, before the seek is sent or answered.
+        link.emit(playbackChanged(300.1, window = 12, type = WatchRoomEventType.StreamChanged))
+        runCurrent()
+        assertEquals(afterAnswer, viewModel.uiState.value.sync)
 
         advanceTimeBy(ROOM_SEEK_SETTLE_MS + 1)
         assertEquals(listOf(300.0, 320.0), link.sent.map { it.positionSec })
+        val sent = viewModel.uiState.value.sync
+        link.emit(playbackChanged(300.5, window = 12, type = WatchRoomEventType.StreamChanged))
+        runCurrent()
+        assertEquals(sent, viewModel.uiState.value.sync)
         link.emit(playbackChanged(320.0, window = 13))
         runCurrent()
         val settled = viewModel.uiState.value.sync

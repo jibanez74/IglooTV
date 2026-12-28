@@ -288,7 +288,7 @@ class WatchRoomSyncTest {
     @Test
     fun `a room that stands before its stream's start is asked for one that holds it`() {
         val step = WatchRoomSync(selfId = me)
-            .onEvent(snapshot(paused = true, position = 0.0, connected = listOf(me, 2), stream = second), 0)
+            .onEvent(snapshot(paused = true, position = 0.0, connected = listOf(me), stream = second), 0)
 
         assertEquals(WatchRoomClientEvent(WatchRoomCommandType.Seek, 0.0), step.send)
         assertNull("a player must not open a stream without the room's place", step.sync.stream)
@@ -298,6 +298,18 @@ class WatchRoomSyncTest {
         val answered = step.sync.onEvent(changed(paused = true, position = 0.0, stream = third), 50).sync
         assertEquals(third, answered.stream)
         assertNull(answered.notice)
+    }
+
+    @Test
+    fun `with others in it a forgotten room is left for them to put back`() {
+        val step = live(position = 3_600.0, stream = first).onDisconnected()
+            .onEvent(snapshot(paused = true, position = 0.0, connected = listOf(me, 2), stream = second), 1_000)
+
+        assertNull("a seek to 0 could undo the other's return to the room's place", step.send)
+        val third = WatchRoomStream(window = 12, startSec = 3_591)
+        val back = step.sync.onEvent(changed(paused = false, position = 3_601.0, stream = third), 1_050).sync
+        assertEquals(RoomPlayhead(false, 3_601.0, 1_050), back.playhead)
+        assertEquals(third, back.stream)
     }
 
     @Test

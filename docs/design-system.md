@@ -3385,9 +3385,10 @@ The room's player is §11.8's, given a `PlayerRoom`. What changes:
   the seek bar shows the target and the picture rests, buffering, until the room's answer says which
   window to play, or, while the link is down, until it is back. A 404 means the window is over: the
   room is read for the current one, within the lost session's usual tries. A room the server forgot
-  can stand before the start of its last window; the app then sends a seek to that same place, and
-  the answer names a window that holds it. A server that names no stream has one session from 0, and
-  a far seek waits for its encoder.
+  can stand before the start of its last window. A viewer alone in it then sends a seek to that same
+  place, and the answer names a window that holds it; with others there the app sends nothing, since
+  one of them can be about to put the room back. A server that names no stream has one session from
+  0, and a far seek waits for its encoder.
 - **Every press is the viewer's command to everyone.** Play, pause and seek — from the chrome, the
   keys, and the system's media controls and Assistant, which the engine hands up to the screen
   (§11.8) — go to the room with where the player is. A run of seeks (a held Left or Right) goes

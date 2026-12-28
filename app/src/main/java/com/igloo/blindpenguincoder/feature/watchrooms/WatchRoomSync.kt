@@ -45,10 +45,11 @@ data class WatchRoomSync(
         WatchRoomEventType.PlaybackChanged -> RoomSyncStep(
             event.playback?.let { onPlaybackChanged(it, event.stream, nowMs) } ?: this,
         )
-        // Nobody did this, so there is nothing to say, and it does not undo a seek about to be sent:
+        // Nobody did this, so there is nothing to say, and it does not undo an own command under way:
         // the answer to that one names the stream too.
         WatchRoomEventType.StreamChanged -> RoomSyncStep(
-            event.playback?.takeIf { heldSeekSec == null }?.let { following(it, event.stream, nowMs) } ?: this,
+            event.playback?.takeUnless { ownCommandUnanswered(pendingEchoes.unexpired(nowMs)) }
+                ?.let { following(it, event.stream, nowMs) } ?: this,
         )
         WatchRoomEventType.MemberJoined -> RoomSyncStep(
             onPresence(event, "joined the room"),
@@ -125,8 +126,9 @@ data class WatchRoomSync(
             )
         }
         // The forgotten room's last stream outlived it and starts after this position. Asking for
-        // the same position makes the server open one that holds it, named in the answer.
-        if (current != null && playback.changedAt == null && playback.positionSec < current.startSec) {
+        // the same position makes the server open one that holds it, named in the answer. With
+        // others here the first one back can be about to put the room where it was.
+        if (live.alone && current != null && playback.changedAt == null && playback.positionSec < current.startSec) {
             val command = WatchRoomClientEvent(WatchRoomCommandType.Seek, playback.positionSec)
             return RoomSyncStep(
                 live.copy(playhead = playback.at(nowMs), pendingEchoes = listOf(PendingEcho(command, nowMs))),
@@ -147,12 +149,14 @@ data class WatchRoomSync(
             val rest = echoes.drop(1)
             // With newer commands in flight or about to be sent this echo is stale. The last one is
             // followed: another member's command may have landed between the press and its echo.
-            if (rest.isNotEmpty() || heldSeekSec != null) return copy(pendingEchoes = rest)
+            if (ownCommandUnanswered(rest)) return copy(pendingEchoes = rest)
             return following(playback, current, nowMs).copy(pendingEchoes = rest)
         }
         return following(playback, current, nowMs).copy(pendingEchoes = echoes)
             .withNotice(describeChange(playhead, playback.at(nowMs), nowMs))
     }
+
+    private fun ownCommandUnanswered(echoes: List<PendingEcho>) = heldSeekSec != null || echoes.isNotEmpty()
 
     private fun following(playback: WatchRoomPlaybackState, current: WatchRoomStream?, nowMs: Long) = copy(
         playhead = playback.at(nowMs),
