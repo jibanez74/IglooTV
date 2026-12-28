@@ -121,11 +121,8 @@ class IglooBaseAppTest {
         composeRule.openDestination(IglooDestination.TvShows)
         composeRule.onNodeWithTag("shows_grid").assertIsDisplayed()
 
-        // The placeholder is one cleared node (§10), so it is found by what it announces.
         composeRule.openDestination(IglooDestination.Settings)
-        composeRule.onNodeWithContentDescription(
-            "Settings. ${IglooDestination.Settings.supportingText}",
-        ).assertIsDisplayed()
+        composeRule.onNodeWithTag("settings_hevc_copy").assertIsDisplayed()
     }
 
     @Test

@@ -58,6 +58,7 @@ import com.igloo.blindpenguincoder.feature.music.actions
 import com.igloo.blindpenguincoder.feature.player.VideoPlayerViewModel
 import com.igloo.blindpenguincoder.feature.search.SearchViewModel
 import com.igloo.blindpenguincoder.feature.search.actions
+import com.igloo.blindpenguincoder.feature.settings.SettingsViewModel
 import com.igloo.blindpenguincoder.feature.shared.DetailsState
 import com.igloo.blindpenguincoder.feature.shows.EpisodePlayPreparer
 import com.igloo.blindpenguincoder.feature.shows.ShowDetailsActions
@@ -299,6 +300,12 @@ fun IglooRoot(container: IglooAppContainer) {
                                 onNotice = detailsViewModel::showNotice,
                             )
                         }
+                    val settingsViewModel = sessionViewModel(authenticatedSessionOwner, "settings") {
+                        SettingsViewModel(
+                            container.playbackPreferencesStore,
+                            deviceCanCopyHevc = { deviceHlsVideoCodecs(appContext) != null },
+                        )
+                    }
                     val trackLikesViewModel =
                         sessionViewModel(authenticatedSessionOwner, "track-likes") {
                             TrackLikesViewModel(container.musicRepository)
@@ -327,6 +334,7 @@ fun IglooRoot(container: IglooAppContainer) {
                         albumDetailsViewModel::refresh,
                         musicianDetailsViewModel::refresh,
                         trackLikesViewModel::refresh,
+                        settingsViewModel::refresh,
                         // Page one only if the grid is empty: a TV woken from standby keeps its
                         // scrolled pages.
                         moviesViewModel::refresh,
@@ -401,6 +409,8 @@ fun IglooRoot(container: IglooAppContainer) {
                         },
                         createdRooms = watchTogetherViewModel.createdRooms,
                         voiceSearch = container.voiceSearch,
+                        settings = settingsViewModel.uiState.collectAsStateWithLifecycle().value,
+                        onSetHevcCopy = settingsViewModel::setHevcCopyEnabled,
                         searchPlayRequests = searchViewModel.playRequests,
                         details = if (theaterOpen) theaterDetails else libraryDetails,
                         detailsActions = if (theaterOpen) {
@@ -424,6 +434,7 @@ fun IglooRoot(container: IglooAppContainer) {
                             val movies = container.videoPlaybackRepository
                             val rooms = container.watchRoomRepository
                             val roomId = request.watchRoomId
+                            val deviceCodecs = deviceHlsVideoCodecs(context)
                             ExoVideoPlayerEngine(
                                 context = context,
                                 request = request,
@@ -437,7 +448,9 @@ fun IglooRoot(container: IglooAppContainer) {
                                     canPlayVideoMime = ::deviceCanDecodeVideoMime,
                                     canPlayAudioMime = canPlayAudioMime,
                                     stopScope = container.applicationScope,
-                                    hlsVideoCodecs = deviceHlsVideoCodecs(context),
+                                    hlsVideoCodecs = {
+                                        container.playbackPreferencesStore.hlsVideoCodecs(deviceCodecs)
+                                    },
                                 ),
                             )
                         },

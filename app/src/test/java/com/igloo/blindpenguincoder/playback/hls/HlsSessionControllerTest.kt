@@ -290,7 +290,7 @@ class HlsSessionControllerTest {
             api,
             backgroundScope,
             backgroundScope,
-            videoCodecs = HLS_VIDEO_CODEC_HEVC,
+            videoCodecs = { HLS_VIDEO_CODEC_HEVC },
         )
 
         controller.start("remux", 0, null, 0)
@@ -300,6 +300,27 @@ class HlsSessionControllerTest {
 
         assertEquals(listOf(false, false, false, true, false), api.keepaliveFlags)
         assertTrue(api.fetchedSpecs.all { it.videoCodecs == HLS_VIDEO_CODEC_HEVC })
+    }
+
+    @Test
+    fun `no manifest is asked for before the video codecs are known`() = runTest {
+        val api = FakeHlsApi()
+        val codecs = CompletableDeferred<String?>()
+        val controller = HlsSessionController(
+            movie,
+            api,
+            backgroundScope,
+            backgroundScope,
+            videoCodecs = codecs::await,
+        )
+
+        val start = launch { controller.start("remux", 0, null, 0) }
+        runCurrent()
+        assertTrue(api.fetchedSpecs.isEmpty())
+
+        codecs.complete(null)
+        start.join()
+        assertNull(api.fetchedSpecs.single().videoCodecs)
     }
 
     @Test
@@ -325,7 +346,7 @@ class HlsSessionControllerTest {
             api,
             backgroundScope,
             backgroundScope,
-            videoCodecs = HLS_VIDEO_CODEC_HEVC,
+            videoCodecs = { HLS_VIDEO_CODEC_HEVC },
         )
 
         controller.start("remux", 0, HlsAudioProfile.DolbyDigital, 0)

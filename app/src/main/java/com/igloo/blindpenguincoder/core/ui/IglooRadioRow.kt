@@ -4,7 +4,9 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -33,6 +35,7 @@ import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.unit.dp
@@ -92,6 +95,54 @@ fun IglooCheckRow(
     }
 }
 
+/**
+ * One switch with the prose that says what it does. A null [onToggle] stays focusable but announces
+ * itself disabled; [description] then carries the reason.
+ */
+@Composable
+fun IglooSwitchRow(
+    label: String,
+    description: String,
+    checked: Boolean,
+    onToggle: ((Boolean) -> Unit)?,
+    modifier: Modifier = Modifier,
+) {
+    val colors = IglooTheme.colors
+    val interactive = onToggle != null
+    ChoiceRowFrame(
+        onPress = onToggle?.let { { it(!checked) } },
+        actionLabel = if (checked) "Turn off" else "Turn on",
+        modifier = modifier,
+        semantics = {
+            contentDescription = "$label. $description"
+            role = Role.Switch
+            toggleableState = ToggleableState(checked)
+            // Compose 1.13 reports a toggle as a "checked" change, which TalkBack 14.2 leaves
+            // unspoken; a state description change it reads.
+            stateDescription = if (checked) "On" else "Off"
+        },
+    ) {
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .padding(vertical = IglooTheme.spacing.md),
+            verticalArrangement = Arrangement.spacedBy(IglooTheme.spacing.xs),
+        ) {
+            IglooText(
+                text = label,
+                style = IglooTheme.typography.bodyLarge,
+                color = if (interactive) colors.foreground else colors.mutedForeground,
+            )
+            IglooText(
+                text = description,
+                style = IglooTheme.typography.bodyMedium,
+                color = colors.mutedForeground,
+            )
+        }
+        SwitchGlyph(checked = checked, dimmed = !interactive)
+    }
+}
+
 @Composable
 private fun ChoiceRow(
     label: String,
@@ -104,6 +155,33 @@ private fun ChoiceRow(
     semantics: SemanticsPropertyReceiver.() -> Unit,
 ) {
     val colors = IglooTheme.colors
+    ChoiceRowFrame(onPress, actionLabel, modifier, semantics) {
+        glyph()
+        leading?.invoke()
+        IglooText(
+            text = label,
+            style = IglooTheme.typography.bodyMedium,
+            color = if (onPress != null) colors.cardForeground else colors.mutedForeground,
+            modifier = if (detail != null) Modifier.weight(1f) else Modifier,
+        )
+        if (detail != null) {
+            IglooText(
+                text = detail,
+                style = IglooTheme.typography.bodyMedium,
+                color = colors.mutedForeground,
+            )
+        }
+    }
+}
+
+@Composable
+private fun ChoiceRowFrame(
+    onPress: (() -> Unit)?,
+    actionLabel: String,
+    modifier: Modifier,
+    semantics: SemanticsPropertyReceiver.() -> Unit,
+    content: @Composable RowScope.() -> Unit,
+) {
     var focused by remember { mutableStateOf(false) }
     val interactive = onPress != null
 
@@ -115,7 +193,7 @@ private fun ChoiceRow(
                 focused = focused,
                 radius = IglooTheme.radius.lg,
                 // Muted: the transparent resting fill would leave a focused row invisible on card.
-                fill = if (focused) colors.muted else Color.Transparent,
+                fill = if (focused) IglooTheme.colors.muted else Color.Transparent,
             )
             .then(modifier)
             .onFocusChanged { focused = it.isFocused }
@@ -144,23 +222,8 @@ private fun ChoiceRow(
             .padding(horizontal = IglooTheme.spacing.md),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(IglooTheme.spacing.md),
-    ) {
-        glyph()
-        leading?.invoke()
-        IglooText(
-            text = label,
-            style = IglooTheme.typography.bodyMedium,
-            color = if (interactive) colors.cardForeground else colors.mutedForeground,
-            modifier = if (detail != null) Modifier.weight(1f) else Modifier,
-        )
-        if (detail != null) {
-            IglooText(
-                text = detail,
-                style = IglooTheme.typography.bodyMedium,
-                color = colors.mutedForeground,
-            )
-        }
-    }
+        content = content,
+    )
 }
 
 @Composable
@@ -211,9 +274,40 @@ private fun CheckGlyph(checked: Boolean) {
     }
 }
 
+/** The thumb's side says on or off as well as the fill, so colour is never the only cue. */
+@Composable
+private fun SwitchGlyph(checked: Boolean, dimmed: Boolean) {
+    val colors = IglooTheme.colors
+    val outline = if (dimmed || !checked) colors.mutedForeground else colors.primary
+    Canvas(modifier = Modifier.size(width = SWITCH_WIDTH.scaled(), height = SWITCH_HEIGHT.scaled())) {
+        val stroke = RADIO_RING_WIDTH.toPx()
+        val corner = CornerRadius(size.height / 2)
+        if (checked) {
+            drawRoundRect(color = outline, cornerRadius = corner)
+        } else {
+            drawRoundRect(
+                color = outline,
+                topLeft = Offset(stroke / 2, stroke / 2),
+                size = Size(size.width - stroke, size.height - stroke),
+                cornerRadius = corner,
+                style = Stroke(stroke),
+            )
+        }
+        val centre = size.height / 2
+        drawCircle(
+            color = if (checked) colors.primaryForeground else outline,
+            radius = size.height * SWITCH_THUMB_FRACTION,
+            center = Offset(if (checked) size.width - centre else centre, centre),
+        )
+    }
+}
+
 private val RADIO_GLYPH_SIZE = 20.dp
+private val SWITCH_WIDTH = 44.dp
+private val SWITCH_HEIGHT = 24.dp
 
 /** Unscaled, like the focus tokens. */
 private val RADIO_RING_WIDTH = 2.dp
 private const val RADIO_DOT_FRACTION = 0.25f
 private const val CHECK_CORNER_FRACTION = 0.2f
+private const val SWITCH_THUMB_FRACTION = 0.3f

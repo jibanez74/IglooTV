@@ -66,19 +66,19 @@ const val GRID_PREFETCH_ROWS = 2
 const val SKELETON_ROWS = 3
 
 /**
- * §12: the count line is a polite live region that re-announces on every appended page, so it
+ * A pane with nothing to count passes no count. §12: the count line is a polite live region that re-announces on every appended page, so it
  * speaks counts only, never titles.
  */
 @Composable
 internal fun PaneHeader(
     title: String,
-    countText: String,
-    countDescription: String,
-    countTag: String,
     notice: String?,
     contentInset: PaddingValues,
+    countText: String? = null,
+    countDescription: String? = null,
+    countTag: String = "",
     noticeTag: String? = null,
-    actions: @Composable RowScope.() -> Unit,
+    actions: @Composable RowScope.() -> Unit = {},
 ) {
     val colors = IglooTheme.colors
     Row(
@@ -108,14 +108,16 @@ internal fun PaneHeader(
                 // any
                 // text or layout change, so one shared node re-announced counts on tab switches
                 // (Shield).
-                Box(modifier = Modifier.alignByBaseline().weight(1f)) {
-                    IglooText(
-                        text = countText,
-                        style = IglooTheme.typography.bodyMedium,
-                        color = colors.mutedForeground,
-                        modifier = Modifier.semantics { hideFromAccessibility() },
-                    )
-                    PoliteAnnouncement(countDescription, Modifier.testTag(countTag))
+                if (countText != null) {
+                    Box(modifier = Modifier.alignByBaseline().weight(1f)) {
+                        IglooText(
+                            text = countText,
+                            style = IglooTheme.typography.bodyMedium,
+                            color = colors.mutedForeground,
+                            modifier = Modifier.semantics { hideFromAccessibility() },
+                        )
+                        PoliteAnnouncement(countDescription, Modifier.testTag(countTag))
+                    }
                 }
             }
             if (notice != null) {

@@ -137,7 +137,7 @@ adb -s "${serial:?Set the target serial}" uninstall com.igloo.blindpenguincoder.
 - Save and switch between household profiles, including PIN-protected profiles. Signing out
   removes the selected profile and keeps the others and the server address.
 
-**Current limitations.** Settings is a placeholder. Playback for TV show extras is pending.
+**Current limitations.** Settings holds a single playback switch so far. Playback for TV show extras is pending.
 Playlists, music play-stat reporting, and background music playback are unfinished.
 [Known TalkBack navigation gaps](https://github.com/jibanez74/IglooTV/issues/50)
 
