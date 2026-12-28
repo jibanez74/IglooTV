@@ -60,19 +60,22 @@ class ProfilePickerGateTest {
     @Test
     fun backFromThePinScreenReturnsToTheTileThatOpenedIt() {
         val server = LocalApiServer(hasPin = true)
-        seedTwoProfiles(server.apiBaseUrl)
+        try {
+            seedTwoProfiles(server.apiBaseUrl)
 
-        ActivityScenario.launch(MainActivity::class.java).use {
-            composeRule.awaitScreen("Who's watching?")
-            composeRule.onNodeWithContentDescription("Jose, PIN required").performClick()
-            composeRule.awaitScreen("Enter Jose's PIN")
-            composeRule.onNodeWithContentDescription("Back to profiles").performClick()
-            composeRule.awaitScreen("Who's watching?")
-            composeRule.waitForIdle()
+            ActivityScenario.launch(MainActivity::class.java).use {
+                composeRule.awaitScreen("Who's watching?")
+                composeRule.onNodeWithContentDescription("Jose, PIN required").performClick()
+                composeRule.awaitScreen("Enter Jose's PIN")
+                composeRule.onNodeWithContentDescription("Back to profiles").performClick()
+                composeRule.awaitScreen("Who's watching?")
+                composeRule.waitForIdle()
 
-            composeRule.onNodeWithContentDescription("Jose, PIN required").assertIsFocused()
+                composeRule.onNodeWithContentDescription("Jose, PIN required").assertIsFocused()
+            }
+        } finally {
+            server.close()
         }
-        server.close()
     }
 
     @Test

@@ -1213,8 +1213,9 @@ the accessibility tree, so the cursor cannot land on it either.
 
 A screen that takes focus away and gives it back (a failed attempt, a pressed "Try again", a new
 pairing code) withdraws the stop and lets it join again the same way. While a form is **busy** and
-every control in it is disabled, the block is hidden the same way: it would take the focus they lose and talk
-over "Signing in…".
+every control in it is disabled, the block is hidden the same way: it would take the focus they lose
+and talk over "Signing in…". The picker leaves it in place while a profile signs in, because "Change
+server" stays enabled there and would take that focus instead.
 
 ⚑ *Until 2026-08-19 this was a **card form**: a 480dp card centred on a 960dp panel, with 840dp
 for the two row screens. Half the panel's width was empty background. It is the single clearest
