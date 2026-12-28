@@ -951,6 +951,49 @@ class ExoVideoPlayerEngineTest {
         assertEquals(4..10, text.getSpanStart(italic)..text.getSpanEnd(italic))
     }
 
+    private fun directEngine(server: SubtitleFixtureServer, subtitleTypeIndex: Int?): VideoPlayerEngine {
+        val engine = engine(
+            playRequest(subtitleTypeIndex = subtitleTypeIndex, audioTracks = emptyList()),
+            progressiveDataSourceFactory = server.factory,
+        )
+        onMain { engine.startPlayback(null, initialPlayWhenReady = true, rewindOnResume = false) }
+        return engine
+    }
+
+    /** The file mixes SubRip, WebVTT (`D_WEBVTT/SUBTITLES`), ASS and WebVTT, in that order. */
+    @Test
+    fun directPlayOffersEveryTextTrackOfTheFileOnceInItsOrder() {
+        val engine = directEngine(SubtitleFixtureServer("direct-webvtt.mkv"), subtitleTypeIndex = 1)
+        waitFor("the WebVTT cue at 1.0 s", timeoutMs = 15_000) { engine.cueTexts().isNotEmpty() }
+
+        assertEquals(listOf("Sign One"), engine.cueTexts())
+        assertEquals(
+            listOf("Spanish", "English · Signs · Default", "French", "German"),
+            engine.subtitleRows().map { it.label },
+        )
+        assertEquals(listOf(false, true, false, false), engine.subtitleRows().map { it.selected })
+        assertTrue("${engine.errors()}", engine.errors().isEmpty())
+    }
+
+    @Test
+    fun aWebVttTrackPickedInDirectPlayShowsInPlaceAndSurvivesSeeks() {
+        val server = SubtitleFixtureServer("direct-webvtt.mkv")
+        val engine = directEngine(server, subtitleTypeIndex = null)
+        waitFor("the text tracks", timeoutMs = 15_000) { engine.subtitleRows().size == 4 }
+        assertTrue(engine.subtitleRows().none { it.selected })
+
+        onMain { engine.selectSubtitleTrack(engine.subtitleRows().last().id) }
+        waitFor("the cue at 1.0 s", timeoutMs = 15_000) { "Deutsch One" in engine.cueTexts() }
+        onMain { engine.seekTo(7.5) }
+        waitFor("the cue at 8.0 s", timeoutMs = 15_000) { "Deutsch Three" in engine.cueTexts() }
+        onMain { engine.seekTo(0.0) }
+        waitFor("the cue at 1.0 s again", timeoutMs = 15_000) { "Deutsch One" in engine.cueTexts() }
+
+        assertEquals(3, engine.currentSubtitleTypeIndex)
+        assertEquals("/movies/7/stream", synchronized(server.requests) { server.requests.distinct().single() })
+        assertTrue("${engine.errors()}", engine.errors().isEmpty())
+    }
+
     // The SubRip fixture has no default flag, so Media3's first selection skipped it and the
     // override reopened the stream: two requests, two FFmpeg slots.
     @Test
@@ -1338,16 +1381,61 @@ class ExoVideoPlayerEngineTest {
     }
 
     @Test
-    fun aRoomBeforeTheAssumedStartOfItsWindowMakesThePlayerAskForTheMeasuredOne() {
+    fun aRoomBeforeTheAssumedStartOfItsWindowMakesThePlayerAskOnceForTheMeasuredOne() {
         val api = FakeHlsApi(pathPrefix = "/api")
         api.result = HlsManifestResult.Ready("remux", actualStartSec = 3_590.0)
         val engine = roomEngine(SubtitleFixtureServer(), api, startSec = 3_594.0)
         engine.waitForTimeIn(3_594.5..3_602.0)
 
         api.result = HlsManifestResult.Ready("remux", actualStartSec = 3_584.0)
-        onMain { engine.followRoomStream(PlaybackMode.Remux, roomWindow, 3_587.0) }
-
+        onMain { engine.seekTo(3_587.0) }
         engine.waitForTimeIn(3_587.0..3_589.9)
         assertEquals(listOf(roomWindow, roomWindow), api.fetched.map { it.roomStream })
+
+        onMain { engine.seekTo(3_580.0) }
+        SystemClock.sleep(1_000)
+        assertEquals("a start that stays later must not reload for ever", 2, api.fetched.size)
+        assertEquals(VideoPlayerEvent.Buffering, engine.events.replayCache.last())
+    }
+
+    @Test
+    fun aViewersSeekWhileTheRoomsWindowLoadsStillRestsUntilTheRoomAnswers() {
+        val api = FakeHlsApi(pathPrefix = "/api")
+        val loading = CompletableDeferred<HlsManifestResult>()
+        api.suspendedResult = loading
+        val engine = roomEngine(SubtitleFixtureServer(), api, startSec = 3_594.0)
+        waitFor("the playlist request") { api.fetched.isNotEmpty() }
+
+        // Past what the playlist holds, which is not known before it is loaded.
+        onMain { engine.seekTo(5_000.0, awaitsRoom = true) }
+        loading.complete(HlsManifestResult.Ready("remux", actualStartSec = 3_590.0))
+        SystemClock.sleep(1_500)
+        assertTrue("nothing plays before the answer", engine.events.replayCache.none { it is VideoPlayerEvent.Time })
+
+        // Late news of a window the room has left is not the answer.
+        onMain { engine.followRoomStream(PlaybackMode.Remux, WatchRoomStream(window = 9, startSec = 0), 3_595.0) }
+        SystemClock.sleep(500)
+        assertTrue(engine.events.replayCache.none { it is VideoPlayerEvent.Time })
+
+        onMain { engine.followRoomStream(PlaybackMode.Remux, roomWindow, 3_595.0) }
+        engine.waitForTimeIn(3_595.0..3_602.0)
+        assertEquals(1, api.fetched.size)
+    }
+
+    @Test
+    fun aRoomPlaceBeforeTheAssumedStartIsAskedAboutAgainAlsoWhenItCameWhileLoading() {
+        val api = FakeHlsApi(pathPrefix = "/api")
+        val loading = CompletableDeferred<HlsManifestResult>()
+        api.suspendedResult = loading
+        val engine = roomEngine(SubtitleFixtureServer(), api, startSec = 3_594.0)
+        waitFor("the playlist request") { api.fetched.isNotEmpty() }
+
+        onMain { engine.seekTo(3_587.0) }
+        api.suspendedResult = null
+        api.result = HlsManifestResult.Ready("remux", actualStartSec = 3_584.0)
+        loading.complete(HlsManifestResult.Ready("remux", actualStartSec = 3_590.0))
+
+        engine.waitForTimeIn(3_587.0..3_589.9)
+        assertEquals(2, api.fetched.size)
     }
 }

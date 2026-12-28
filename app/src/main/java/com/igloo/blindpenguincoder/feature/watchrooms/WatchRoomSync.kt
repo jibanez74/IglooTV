@@ -136,7 +136,7 @@ data class WatchRoomSync(
         if (current != null && playback.changedAt == null && playback.positionSec < current.startSec) {
             val command = WatchRoomClientEvent(WatchRoomCommandType.Seek, playback.positionSec)
             return RoomSyncStep(
-                live.following(playback, stream, nowMs).copy(pendingEchoes = listOf(PendingEcho(command, nowMs))),
+                live.copy(playhead = playback.at(nowMs), pendingEchoes = listOf(PendingEcho(command, nowMs))),
                 send = command,
             )
         }

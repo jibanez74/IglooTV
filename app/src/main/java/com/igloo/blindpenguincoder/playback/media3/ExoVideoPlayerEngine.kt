@@ -29,7 +29,6 @@ import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.source.MediaSource
 import androidx.media3.exoplayer.source.MergingMediaSource
 import androidx.media3.exoplayer.source.ProgressiveMediaSource
-import androidx.media3.extractor.DefaultExtractorsFactory
 import androidx.media3.ui.SubtitleView
 import androidx.media3.ui.compose.ContentFrame
 import androidx.media3.ui.compose.SURFACE_TYPE_SURFACE_VIEW
@@ -134,6 +133,8 @@ internal class ExoVideoPlayerEngine(
     private var roomStream: WatchRoomStream? = null
     /** A held seek only the room can place; the picture rests until its answer. */
     private val awaitingRoom: Boolean get() = roomStream != null && heldRebaseTargetSec != null
+    /** The window already loaded a second time for its start; see [seekTo]. */
+    private var startCheckedWindow: Long? = null
 
     private val loadControl = heapBoundedLoadControl()
 
@@ -162,7 +163,8 @@ internal class ExoVideoPlayerEngine(
         override fun onPlaybackStateChanged(playbackState: Int) {
             loadControl.playerNeedsData = playbackState == Player.STATE_BUFFERING
             when (playbackState) {
-                Player.STATE_READY -> emit(VideoPlayerEvent.Ready(durationSec()))
+                // A resting picture is ready, but the viewer still waits for the room.
+                Player.STATE_READY -> if (!awaitingRoom) emit(VideoPlayerEvent.Ready(durationSec()))
                 Player.STATE_BUFFERING -> emit(VideoPlayerEvent.Buffering)
                 Player.STATE_ENDED -> emit(VideoPlayerEvent.Ended)
                 else -> Unit
@@ -311,9 +313,16 @@ internal class ExoVideoPlayerEngine(
                 holdRebase(seconds)
             } else {
                 dropHeldRebase()
-                pendingRestart = pending.copy(targetSec = seconds)
+                pendingRestart = pending.copy(targetSec = seconds, awaitsRoom = awaitsRoom)
             }
             !isHls -> player.seekTo(seconds.secToMs())
+            // The room is in this window but before the start the player knows: the server had not
+            // measured it yet when it answered the playlist.
+            !awaitsRoom && seconds < timelineOffsetSec && roomStream != null &&
+                roomStream?.window != startCheckedWindow -> {
+                startCheckedWindow = roomStream?.window
+                restartInPlace(committedRequestedMode, currentAudioTypeIndex, seconds, awaitsRoom = false)
+            }
             roomStream != null && (seconds < timelineOffsetSec || awaitsRoom && seconds > loadedEndSec()) ->
                 awaitRoom(seconds)
             !roomSession && shouldRebaseHlsSeek(seconds, timelineOffsetSec, settledAbsoluteSec) ->
@@ -333,21 +342,19 @@ internal class ExoVideoPlayerEngine(
         if (!playbackIntent.acceptsCommands) return
         val direct = (pendingMode ?: committedRequestedMode) == PlaybackMode.Direct
         val known = roomStream
-        // The server measured this window's true start after it answered the playlist without one.
-        val startsEarlier = known != null && stream?.window == known.window && pendingRestart == null &&
-            positionSec < timelineOffsetSec
         when {
             mode == PlaybackMode.Direct -> if (!direct) {
                 roomStream = null
-                restartInPlace(mode, currentAudioTypeIndex, positionSec)
+                restartInPlace(mode, currentAudioTypeIndex, positionSec, awaitsRoom = false)
             }
             stream == null -> Unit
             // A 404 can teach the engine a window before that window's own event arrives.
-            direct || known == null || stream.window > known.window || startsEarlier -> {
+            direct || known == null || stream.window > known.window -> {
                 roomStream = stream
-                restartInPlace(mode, currentAudioTypeIndex, positionSec)
+                restartInPlace(mode, currentAudioTypeIndex, positionSec, awaitsRoom = false)
             }
-            awaitingRoom -> seekTo(positionSec)
+            stream.window == known.window && (awaitingRoom || pendingRestart?.awaitsRoom == true) ->
+                seekTo(positionSec)
         }
     }
 
@@ -532,6 +539,7 @@ internal class ExoVideoPlayerEngine(
         audioTypeIndex: Int?,
         targetAbsoluteSec: Double,
         startDelayMs: Long = 0L,
+        awaitsRoom: Boolean = awaitingRoom || pendingRestart?.awaitsRoom == true,
         onStart: (() -> Unit)? = null,
     ) {
         if (!playbackIntent.acceptsCommands) return
@@ -562,7 +570,7 @@ internal class ExoVideoPlayerEngine(
         }
         val profileId = requireNotNull(mode.hlsProfileId)
         val startSec = floor(targetAbsoluteSec).toInt().coerceAtLeast(0)
-        pendingRestart = PendingRestart(startSec, targetAbsoluteSec)
+        pendingRestart = PendingRestart(startSec, targetAbsoluteSec, awaitsRoom)
         // Reserve synchronously so selecting Direct again can rotate even before launch runs.
         controller.reserveGeneration()
         restartJob = scope.launch {
@@ -586,7 +594,8 @@ internal class ExoVideoPlayerEngine(
                 timelineOffsetSec = start.actualStartSec
                 roomStream = start.roomStream
                 // Seeks made during the preflight may have moved the target within the session.
-                val targetSec = pendingRestart?.targetSec ?: targetAbsoluteSec
+                val pending = pendingRestart
+                val targetSec = pending?.targetSec ?: targetAbsoluteSec
                 val relativeMs = (targetSec - start.actualStartSec).coerceAtLeast(0.0).secToMs()
                 preparedHlsStart = start
                 prepareSource(hlsMediaSource(start), relativeMs)
@@ -594,6 +603,11 @@ internal class ExoVideoPlayerEngine(
                 pendingMode = null
                 controller.startKeepalive(::onKeepaliveSessionLost)
                 emitQualityOptions()
+                pendingRestart = null
+                if (roomStream != null) when {
+                    pending?.awaitsRoom == true -> awaitRoom(targetSec)
+                    targetSec < timelineOffsetSec -> seekTo(targetSec)
+                }
             } catch (failure: HlsStartException) {
                 failRestart(generation, failure.message ?: "Playback failed.", failure.unauthorized)
             } catch (cancellation: CancellationException) {
@@ -675,7 +689,7 @@ internal class ExoVideoPlayerEngine(
     private fun directMediaSource(): MediaSource =
         ProgressiveMediaSource.Factory(
             services.progressiveDataSourceFactory,
-            DefaultExtractorsFactory().setSubtitleParserFactory(SubRipHardSpaceParserFactory()),
+            DirectPlayExtractorsFactory(SubRipHardSpaceParserFactory()),
         )
             .createMediaSource(
                 MediaItem.Builder()
@@ -752,7 +766,7 @@ internal class ExoVideoPlayerEngine(
             SubtitleFailureRecovery.Action.Prepare -> {
                 // A late fatal error can idle the already-installed replacement. Preparing
                 // that source retains its session, position and track selection.
-                player.playWhenReady = pendingMode == null && playbackIntent.shouldPlay
+                player.playWhenReady = pendingMode == null && !awaitingRoom && playbackIntent.shouldPlay
                 player.prepare()
             }
             SubtitleFailureRecovery.Action.Ignore -> Unit
@@ -977,6 +991,7 @@ internal class ExoVideoPlayerEngine(
         val AUTH_ERRORS = setOf(401, 403)
     }
 
-    private data class PendingRestart(val startSec: Int, val targetSec: Double)
+    /** [awaitsRoom]: see [VideoPlayerEngine.seekTo]. */
+    private data class PendingRestart(val startSec: Int, val targetSec: Double, val awaitsRoom: Boolean)
 }
 

@@ -149,6 +149,7 @@ fun MusicScreen(
                 countTag = "music_count",
                 notice = headerNotice,
                 contentInset = contentInset,
+                focusOwnership = focusOwnership,
                 noticeTag = "music_notice",
             ) {
                 PaneRefreshButton(

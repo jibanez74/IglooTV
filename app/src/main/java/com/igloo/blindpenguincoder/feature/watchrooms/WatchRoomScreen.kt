@@ -306,7 +306,7 @@ private fun RoomActionRow(
         )
         if (page.isOwner) {
             IglooButton(
-                // The full name does not fit beside the others at the Large scale.
+                // The full names of these two do not fit beside the others at the Large scale.
                 text = "Settings",
                 semanticLabel = "Playback settings",
                 onClick = actions.onEditSettings,
@@ -317,7 +317,8 @@ private fun RoomActionRow(
                     .inRow(settingsRequester),
             )
             IglooButton(
-                text = "Edit invitees",
+                text = "Invitees",
+                semanticLabel = "Edit invitees",
                 onClick = actions.onEditInvitees,
                 variant = IglooButtonVariant.Ghost,
                 overMedia = overMedia,

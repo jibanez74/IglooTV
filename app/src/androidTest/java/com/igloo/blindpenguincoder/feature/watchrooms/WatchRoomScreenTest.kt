@@ -164,7 +164,7 @@ class WatchRoomScreenTest {
         openRoom()
 
         composeRule.onNodeWithTag("watch_room_edit").assertHasClickAction()
-        composeRule.onNodeWithText("Edit invitees", useUnmergedTree = true).assertExists()
+        composeRule.onNodeWithText("Invitees", useUnmergedTree = true).assertExists()
         composeRule.onNodeWithTag("watch_room_close").assertHasClickAction()
         composeRule.onNodeWithTag("watch_room_leave").assertDoesNotExist()
         composeRule.onNodeWithTag("watch_room_watch").performKeyInput { pressKey(Key.DirectionRight) }

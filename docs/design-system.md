@@ -317,7 +317,8 @@ rather than theme tokens:
   while it was a clipped card about 752dp wide; across a full-bleed panel that ramp decays to
   almost nothing by the end of the metadata line. Both full-bleed heroes also end in a short
   theme-tracking fade into `background` — the web's third scrim — which is a blend into the canvas
-  below the art, not a colour over the text column.
+  below the art, not a colour over the text column: it starts below the last line of text, so in
+  light no white word ever stands on it (§11.3.1, §11.4.1).
 - Text over media: `Color.White`, with a shadow for legibility. Secondary text over media —
   the detail hero's tagline, runtime and date line, and resume caption, and the theater card's
   year — steps to `Color.White.copy(alpha = 0.85f)`, and tertiary text (the detail hero's
@@ -345,13 +346,12 @@ rather than theme tokens:
 - A removal over media (an `OutlineDestructive` button, §9.1): label and resting hairline
   `#FCA5A5` (`OVER_MEDIA_DESTRUCTIVE`) on `Color.Black.copy(alpha = 0.70f)`
   (`OVER_MEDIA_DESTRUCTIVE_FILL`), both fixed across the themes and the ground held through focus.
-  The ground is heavier than the control ground above because a hero's action row sits deep in
-  its fade into `background`, and in light that canvas is near-white: on the 0.45 ground the
-  label falls under 2:1 over the bare light canvas, on 0.70 it holds 4.68:1 there — the lightest
-  ground a hero can put under a control — and 8.3:1 or better everywhere in dark. It is one step
-  lighter than dark `destructive` (`#F87171`), which reaches only 3.21:1 on that same ground.
-  `IglooColorsContrastTest` pins the pair over both canvases, the side scrim's far stop on white
-  art, and black.
+  The ground is heavier than the control ground above so the pair holds even over a bare light
+  canvas, which is lighter than anything a hero puts under a control: on the 0.45 ground the
+  label falls under 2:1 there, on 0.70 it holds 4.68:1, and 8.3:1 or better on a hero in either
+  theme. It is one step lighter than dark `destructive` (`#F87171`), which reaches only 3.21:1 on
+  that same ground. `IglooColorsContrastTest` pins the pair over both canvases, the side scrim's
+  far stop on white art, and black.
 - Picture-tile band (§11.4's genre tile): `Color.Black.copy(alpha = 0.70f)`
   (`OVER_MEDIA_TILE_BAND`) behind the name and count, with a short fade to transparent above it.
   White on it is 8.5:1 over a white picture; `IglooColorsContrastTest` pins both lines. Selected, the
@@ -847,6 +847,20 @@ the pane replays it. The item list itself lives in the view model and never in `
 — a five-thousand-item library would exceed the saved-state `Bundle` limit and crash on process
 death.
 
+**A list that pages by number reads back when the total changes.** A page number counts rows, so a
+scan that adds or deletes titles between two requests moves the rows that follow. Rows that come
+again are dropped by id. Rows a deletion pulled onto a page already read are on no later page, so
+when a page's `total` is not that of the pages before it, `PageJoiner` reads every page before it
+again and appends what was missed. Reading back only as far as a loaded row is not enough: a scan
+can rename that one, or change its rank in Search. If the total changes again while it reads back,
+it takes nothing and starts over, so far down a list the skeletons can stay longer during a scan.
+Rows are only ever added at the end, so focus never moves. A library that stays the same costs no
+extra request. Until the server has cursors for these lists ([Igloo
+#546](https://github.com/jibanez74/Igloo/issues/546)), a row can still be left out until Refresh:
+when a change leaves the total the same, or when the library changes while the server puts one
+answer together. Deleted rows stay on screen until Refresh, and rows added above the end of the list
+come at its end, or are missing if it was complete. The Tracks tab has a cursor (§11.5).
+
 **Under a screen reader, a grid reveals a row before focusing into it, and holds its scroll
 while it does.** Compose's own Down from the bottom visible row composes the next row and focuses
 its card in the same frame, so the card was never in an accessibility snapshot and no focus
@@ -925,7 +939,7 @@ the way the cut card at the panel's end reads as it continuing right (§8.2).
 | `PoliteAnnouncement` | Words for TalkBack wherever its focus is, drawn nowhere: a 1dp cleared node with `liveRegion = Polite` whose description is the text, and nothing at all while the text is null. The players' play-state flips driven by media keys (§11.8), and what another member of a watch room did (§11.10.1). |
 | `IglooIconButton` | The square icon-only control for row ends (the detail hero's More trigger, a track row's three actions): `controlHeight` both ways, radius `lg`, focus per §6.1, glyph at `icons.md`. `semanticLabel` is mandatory — the glyph alone says nothing to TalkBack. With a null `onClick` it stays a focus target but announces no action, the inert-poster-card contract. Takes `overMedia` for the §3.2 over-media ground like `IglooButton`, and `IglooButton`'s toggle semantics — `stateDescription`, `actionLabel` — plus `iconTint` for a glyph that changes weight while the ground stays. |
 | `TrackRow` | §11.5's three-action row (`feature/shared`): Play, Like, More as `IglooIconButton`s, all focusable, none hidden until focus, the row itself never a target and painting `muted @ 0.50` at `radius.lg` while a child holds focus. Between Play and the title, a row with no track number wears its album's cover (§11.5). Play is the entry column and speaks the row's one sentence with "Liked" as its state; Like carries the like state and an action naming the track; More names the track, or says "None available." while inert. `TrackRowFocus` answers up/down **per column** so vertical moves keep their column, a null answer leaving the direction to the spatial search (a lazy list wires only its edges); `riders` park a host's requesters on one control of one row. `TrackRowSkeleton` is the row-shaped placeholder; `TrackRowMenu` the row's `IglooMenu` ("Go to album" / "Go to artist"). |
-| `PagedLoader` | One infinite list's paging machine (`feature/shared`): cursor, loaded rows, job and generation, writing its `PagedState` into one field of a view model's state through `read`/`write`, with `fetch` the only place `page`/`per_page` and `limit`/`offset` lists differ. `ensureLoaded`, `loadFirstPage(userInitiated)`, `loadMore`, `retryAppend` and `reset` (back to the skeleton, late answers dropped, generations kept monotonic). First-page hooks let a view model keep whole-state flags in step (Music's `refreshing`/`notice`). The Music and Search panes keep one per tab. |
+| `PagedLoader` | One infinite list's paging machine (`feature/shared`): cursor, loaded rows, job and generation, writing its `PagedState` into one field of a view model's state through `read`/`write`, with `fetch`, the cursor's type and `before` (the page to read back to, §8.3) the only places a list paged by number and one paged by cursor differ. `ensureLoaded`, `loadFirstPage(userInitiated)`, `loadMore`, `retryAppend` and `reset` (back to the skeleton, late answers dropped, generations kept monotonic). First-page hooks let a view model keep whole-state flags in step (Music's `refreshing`/`notice`). The Music and Search panes keep one per tab. |
 | `TracksList` | The flat track list (`feature/music`): letter headers the eye reads, `TrackRow`s with per-column vertical moves, the paging tail, the Tracks tab's and the Search pane's. `TracksListSkeleton` is its row-shaped wait. |
 | `MusicianCard` | The circular musician card (`feature/music`), the Music grid's and a search result's: `IglooPosterCard` at `radius.pill`, text centred, speaking the mapping's one sentence. |
 | `IglooScrim` | The paint-only dim: `background @ 0.60` by default (§3.1), no `clickable`/`focusable`/`semantics`, so it can never intercept the d-pad and TalkBack does not know it exists. Used by the rail (§8.1) and the modal (§9.3) — **never both at once**. |
@@ -2037,10 +2051,21 @@ the screen owns only its entry anchor.
 **Hero.** The backdrop is full-bleed (§2.5) at `w1280`, `ContentScale.Crop`, fading in at
 `page` once it decodes. Two scrims with two different jobs: the §3.2 black side gradient
 licenses the white text column against busy art, and a **vertical fade to the `background`
-token** blends the backdrop into the canvas the sections sit on. That token fade is the blend
+token** (the dark one, see below) blends the backdrop into the canvas the sections sit on. That
+token fade is the blend
 §3.2's side-gradient note describes — the detail backdrop is unclipped and really does meet the
 page, as the full-bleed home hero's now does too. Alpha-zero stops are written `color.copy(alpha = 0f)`, never `Color.Transparent`, which
 is black at zero and greys the fade. Chrome and text keep the safe-area inset.
+
+**Over media the hero is the dark one in both themes.** White text needs a dark ground, and in
+light a fade straight into the near-white canvas put the lower lines on it (the remaining time
+under Play at about 1.35:1). So while the §3.2 treatment is on, the header is composed in
+`IglooDarkColors` — its buttons, notices, inline error, progress strip and focus ring with it —
+and the vertical fade, from 45% of the hero's height, runs into the **dark** `background`. In
+light a second fade, only in the `spacing.lg` gap under the header, turns that into the page's own
+`background`. `IglooColorsContrastTest` pins the genres line, the first in the fade, at 4.5:1 over
+white art as far right as the side gradient holds `0.55`, and `DetailsHeroPaletteTest` pins the
+hero alike in both themes over a backdrop, a blurred poster, the bare tile and a decoded cover.
 
 The side gradient runs `0.80` → `0.55` at `0.65` → `0`, not the `0.70 → 0.35 at 0.5 → 0` ramp
 the home hero used while it was a *clipped card* about 752dp wide; stretched across a full-bleed
@@ -2523,10 +2548,13 @@ with its content staying on screen; the host's START effect re-reads the stats a
 the selected tab if it is empty.
 
 **Paging.** Musicians and albums page by `page`/`per_page` at the contract's 48; the track list
-by `limit`/`offset` at 50 with `has_more` as the cursor, an empty page stopping the walk
-regardless (a library shrinking between requests). Prefetch fires two grid rows or six list rows
-from the end; the tail is skeleton geometry matching the real cells (circles, squares, rows) on
-Idle and Loading, a full-width Retry on failure, nothing at the end.
+by cursor at 50: `after` is empty for the first page and then each answer's `next_cursor`, which
+names the last track sent and not a row count, so files that a scan adds or deletes make it neither
+skip nor repeat tracks. `has_more = false` is the end. An older server knows no `after`, so each request also carries
+`offset`, which a newer one ignores. The count is never shown as fewer than the rows on screen.
+Prefetch fires two grid rows or six list rows from the end; the tail is skeleton geometry matching
+the real cells (circles, squares, rows) on Idle and Loading, a full-width Retry on failure, nothing
+at the end.
 
 **Musicians** are `IglooPosterCard`s with `artworkRadius = radius.pill` — §8.2's circle is a
 radius, not a component — the Person glyph as fallback, text centred beneath, and one sentence:
@@ -3041,12 +3069,14 @@ what it changes:
 are finite and fully known at launch — **Album** (Play Album, Shuffle, or a row's Play, §11.5.1),
 **Musician** (§11.5.2), **TrackList** (a Tracks-tab row: every track loaded so far, starting at
 that row) — and two are **endless**: **LibraryInOrder** (Play all: the loaded rows, then pages
-of `GET /music/tracks` appended in order until the library's total) and **LibraryShuffle**
+of `GET /music/tracks` from the list's own cursor, appended in order until `has_more` is false)
+and **LibraryShuffle**
 (Shuffle all: `GET /music/tracks/shuffle` batches). Display metadata rides **per track**
 (artist, album, cover), because a library queue crosses albums; an album queue repeats its own
 on every entry. The source names the top bar, the session id (`music-album-<id>-<n>`,
 `music-musician-<id>-<n>`, `music-tracks-<n>`, `music-library-<n>`, `music-shuffle-<n>`) and
-the position line: "Track N of M" for a finite queue, "Track N of <library total>" for Play all,
+the position line: "Track N of M" for a finite queue, "Track N of <library total>" for Play all
+(or of the queue's length, when deleted tracks make it the longer),
 "Track N" for a shuffle with no end to count to, then `· artist`, then `· album` unless the
 source is the album.
 
@@ -3223,21 +3253,21 @@ poster and a prose column — the title, "Hosted by {name}" with "(you)", the ro
 in the Playback Settings dialog's words ("Original quality — audio adjusted · English · 5.1
 surround · Subtitles off", `roomSettingsLine`, shared with §11.10.3), and where the room is now:
 "● Playing · 1:02:10" moving each second, "Paused at 0:00", "Connecting…" or "Reconnecting…".
-Under it the action row: **Watch** (Primary, play glyph), for the owner **Settings** (spoken in full
-as "Playback settings", which would not fit beside the others at the Large scale) and **Edit
-invitees** (Ghost) and **Close room** (Destructive), and for an invitee **Leave room**
-(OutlineDestructive, §9.1: a removal that its confirmation, not this button, carries out). Below the
-hero, **People in this room**: everyone, the host first, each with an avatar at `icons.lg`, "(you)"
-on this viewer, a "Host" tag and a status dot — `primary` and "Watching" while connected (on this
-screen or in the player), `muted` and "Away" otherwise.
+Under it the action row: **Watch** (Primary, play glyph), for the owner **Settings** and
+**Invitees** (Ghost; spoken in full as "Playback settings" and "Edit invitees", which would not fit
+beside the others at the Large scale) and **Close room** (Destructive), and for an invitee **Leave
+room** (OutlineDestructive, §9.1: a removal that its confirmation, not this button, carries out).
+Below the hero, **People in this room**: everyone, the host first, each with an avatar at
+`icons.lg`, "(you)" on this viewer, a "Host" tag and a status dot — `primary` and "Watching" while
+connected (on this screen or in the player), `muted` and "Away" otherwise.
 
-**Edit invitees** opens a §9.3 list dialog over the room, the Watch Together dialog's shell
-(§11.10.3): everyone on the server as `IglooCheckRow`s with the room's invitees checked, then
-Cancel and **Save invitees**, inert (state "No changes") until a check differs. A save re-reads the
-room; a failure closes the dialog and says why on the page, as a dialog carries no inline error.
-Anyone unchecked leaves the room at once on every device: the server sends their sockets
-`room_access_revoked`, which leaves the room with "You're no longer in the watch room for {title}.",
-and the others `members_changed`, which re-reads the page.
+**Invitees** opens the "Edit invitees" dialog, a §9.3 list dialog over the room, the Watch Together
+dialog's shell (§11.10.3): everyone on the server as `IglooCheckRow`s with the room's invitees
+checked, then Cancel and **Save invitees**, inert (state "No changes") until a check differs. A save
+re-reads the room; a failure closes the dialog and says why on the page, as a dialog carries no
+inline error. Anyone unchecked leaves the room at once on every device: the server sends their
+sockets `room_access_revoked`, which leaves the room with "You're no longer in the watch room for
+{title}.", and the others `members_changed`, which re-reads the page.
 
 **Settings** opens the movie page's Playback Settings dialog (§11.4.1) on the room's own choices,
 under a line that says who gets them, with **Cancel** and **Save for everyone** in place of Done: a
@@ -3444,6 +3474,14 @@ Non-negotiable. This section covers the design-system side.
   `rememberSpokenAccessibilityEnabled()` reports a spoken service (§11.4.1). Hide redundant
   captions from accessibility so users hear the information once.
 - **State changes are announced**: loading → loaded, empty results, errors, and action failures.
+- **A pane's count does not speak ahead of a card the d-pad lands on.** TalkBack may let a live region
+  finish before it reads the next card, so while a card or a track row has focus a changed count
+  waits until focus has rested for `ITEM_REST_MS` (`PaneFocusOwnership.awaitItemRest`). Away from
+  the cards (a first load, another tab or genre) it is spoken at once. The line itself changes
+  only when there is news (`showingCountLine`): "Showing 96 shows" from the first page on, however
+  many more land, "Loading more shows" for a page still on its way after the rest, "Showing 96 of
+  96 shows" at the end, and "Showing 48 of 96 shows" when a page fails. Pressing Retry says "Loading
+  more shows" at once, as the answer to that press.
 - **A long-press affordance is mirrored as a named custom action on the same node.** TalkBack for
   TV has no long-click idiom; the episode card's held Center and its "Mark watched" custom action
   are the as-built pair (§11.4.3).
@@ -3580,7 +3618,7 @@ forgot to change the code.**
 **2026-12-28 — A room's owner changes its quality, audio and subtitles (§11.10.1, §11.10.2).**
 
 - **§11.10.1** — Settings on the room's screen, for the owner alone, is the movie page's
-  dialog with Cancel and Save for everyone. Everyone hears what changed.
+  dialog with Cancel and Save for everyone. Everyone hears what changed. Edit invitees reads Invitees.
 - **§11.10.2** — The player follows the new settings at the room's place. A room's subtitles change
   without a pause in the picture.
 
@@ -3590,10 +3628,27 @@ forgot to change the code.**
   longer wait for the encoder, and an own seek outside the loaded stream rests at its target until
   the room answers. An older server's rooms play as before.
 
+**2026-12-28 — Lists keep their place while the server scans (§8.3, §9.1, §11.5, §11.8.2).**
+
+- **§11.5, §11.8.2** — the Tracks tab and Play all page by the server's cursor.
+- **§8.3** — a list paged by number reads back when the total changed between two pages, so rows a
+  deletion moved up are not left out.
+
+**2026-12-28 — A details hero is readable in the light palette (§3.2, §11.4.1).**
+
+- **§11.4.1** — over media a details hero is composed in the dark palette in both themes, and its
+  fade reaches the page's canvas only in the gap under its text. In light the lower lines used to
+  stand on near-white. Dark is unchanged.
+
 **2026-12-28 — A room that somebody took back to the start stays there (§11.10.1).**
 
 - **§11.10.1** — `changed_at` tells a room the server has forgotten from one paused at 0 on purpose,
   so a TV that comes back alone no longer puts its old position over the latter.
+
+**2026-12-28 — TalkBack reads the card before the pane's count (§12).**
+
+- **§12** — A count that changes while a card has focus waits for focus to rest, and pages that land
+  midway no longer change it.
 
 **2026-12-27 — A seek in a room no longer jumps back first (§11.10.2).**
 

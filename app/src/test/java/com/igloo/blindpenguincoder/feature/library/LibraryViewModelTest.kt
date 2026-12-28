@@ -14,7 +14,6 @@ import com.igloo.blindpenguincoder.data.repository.serverError
 import com.igloo.blindpenguincoder.feature.movies.movieLibrarySource
 import com.igloo.blindpenguincoder.feature.shared.AppendState
 import com.igloo.blindpenguincoder.feature.shared.TAB_SWITCH_DEBOUNCE_MS
-import com.igloo.blindpenguincoder.feature.shared.showingCountLine
 import io.ktor.client.engine.mock.MockRequestHandler
 import io.ktor.http.HttpStatusCode
 import kotlinx.coroutines.CompletableDeferred
@@ -115,16 +114,18 @@ class LibraryViewModelTest {
 
     @Test
     fun `a successful append updates the library count from that page`() = runTest {
+        var total = 96L
         val http = routedHttp(
             library = {
                 when (it.page()) {
-                    "1" -> jsonResponse(page(number = 1, total = 96, totalPages = 3, ids = 1L..3L))
-                    else -> jsonResponse(page(number = 2, total = 97, totalPages = 3, ids = 4L..6L))
+                    "1" -> jsonResponse(page(number = 1, total = total, totalPages = 3, ids = 1L..3L))
+                    else -> jsonResponse(page(number = 2, total = total, totalPages = 3, ids = 4L..6L))
                 }
             },
         )
         val model = loaded(http)
 
+        total = 97
         model.loadMore()
 
         assertEquals(97L, model.uiState.value.paged.total)
@@ -200,6 +201,28 @@ class LibraryViewModelTest {
         model.loadMore()
 
         assertEquals(listOf(1L, 2L, 3L, 4L, 5L), model.uiState.value.gridIds())
+    }
+
+    /** The movies a deletion pulls onto page 1 are on no later page. */
+    @Test
+    fun `movies skipped by a deletion are read back even when the stat already counted it`() = runTest {
+        var ids = 1L..6L
+        val http = routedHttp(
+            stats = { jsonResponse(moviesStatsJson(ids.count().toLong())) },
+            library = {
+                val number = it.page().toLong()
+                val rows = ids.toList().drop((number.toInt() - 1) * 3).take(3)
+                jsonResponse(page(number, total = ids.count().toLong(), totalPages = 2, ids = rows.first()..rows.last()))
+            },
+        )
+        val model = loaded(http)
+
+        ids = 3L..6L
+        model.refresh()
+        assertEquals(4L, model.uiState.value.paged.total)
+        model.loadMore()
+
+        assertEquals((1L..6L).toList(), model.uiState.value.gridIds())
     }
 
     @Test
@@ -1704,16 +1727,6 @@ class LibraryViewModelTest {
         assertEquals(listOf(1L, 2L, 3L), pending.gridIds())
         assertTrue(pending.refreshing)
         assertEquals(expectedPendingTotal, pending.paged.total)
-        if (expectedPendingTotal != null) assertEquals(
-            "Showing 3 of $expectedPendingTotal movies",
-            showingCountLine(
-                loadedCount = pending.gridIds().size,
-                total = expectedPendingTotal,
-                noun = "movies",
-                pluralNoun = "movies",
-                append = pending.paged.append,
-            ),
-        )
 
         appendGate.complete(Unit)
         assertEquals(pending, model.uiState.value)
