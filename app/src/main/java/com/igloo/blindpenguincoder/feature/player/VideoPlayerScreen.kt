@@ -16,6 +16,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableDoubleStateOf
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -195,12 +196,21 @@ fun VideoPlayerScreen(
     }
     val seekBy = { deltaSec: Double -> seekToSec(state.seekTarget(deltaSec)) }
 
+    var followedGeneration by remember { mutableLongStateOf(room?.followGeneration ?: 0) }
     LaunchedEffect(engine) {
         // In-place source switches keep the same engine, so their open menu deliberately survives.
         playerMenu = null
         if (resumeDecided) playPauseRequester.requestFocusSafely()
         var startReported = false
         engine.events.collect { event ->
+            // The follow below runs a frame after the room moves. An end in between would pause
+            // everyone at a place they have just left.
+            if (
+                event is VideoPlayerEvent.Ended &&
+                latestRoom?.hasLeft(followedGeneration, state.currentTimeSec) == true
+            ) {
+                return@collect
+            }
             val previous = state
             val next = previous.onEvent(event)
             state = next
@@ -296,6 +306,7 @@ fun VideoPlayerScreen(
     val settled = state.phase == VideoPlayerPhase.Playing || state.phase == VideoPlayerPhase.Paused
     LaunchedEffect(engine, room?.followGeneration, followable, settled) {
         val current = latestRoom ?: return@LaunchedEffect
+        followedGeneration = current.followGeneration
         val playhead = current.playhead ?: return@LaunchedEffect
         if (!followable) return@LaunchedEffect
         val follow = followRoom(state.currentTimeSec, playhead, current.clock())

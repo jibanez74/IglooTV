@@ -19,6 +19,7 @@ import com.igloo.blindpenguincoder.feature.shared.DetailsState
 import com.igloo.blindpenguincoder.feature.shared.ReadOnlyDetailsLoader
 import com.igloo.blindpenguincoder.playback.model.TransportCommand
 import com.igloo.blindpenguincoder.playback.model.VideoPlayRequest
+import com.igloo.blindpenguincoder.playback.model.followRoom
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
@@ -83,6 +84,7 @@ data class WatchRoomActions(
     val onBackground: () -> Unit,
     val onTransport: (command: TransportCommand, positionSec: Double) -> Unit,
     val onPlaybackStarted: (positionSec: Double) -> Unit,
+    val hasLeft: (seenGeneration: Long, positionSec: Double) -> Boolean,
     val clock: () -> Long,
 )
 
@@ -199,6 +201,12 @@ class WatchRoomViewModel(
         if (!room.value.startingAlone) return
         room.update { it.copy(startingAlone = false) }
         send(WatchRoomCommandType.Play, positionSec)
+    }
+
+    fun hasLeft(seenGeneration: Long, positionSec: Double): Boolean {
+        val sync = room.value.sync
+        val playhead = sync.playhead ?: return false
+        return sync.followGeneration != seenGeneration && followRoom(positionSec, playhead, clock()).seekToSec != null
     }
 
     fun requestClose() {
@@ -521,6 +529,7 @@ fun WatchRoomViewModel.actions() = WatchRoomActions(
     onBackground = ::onBackground,
     onTransport = ::onTransport,
     onPlaybackStarted = ::onPlaybackStarted,
+    hasLeft = ::hasLeft,
     clock = clock,
 )
 
@@ -541,6 +550,7 @@ fun WatchRoomUiState.toPlayerRoom(actions: WatchRoomActions) = PlayerRoom(
     notice = sync.notice,
     startPlaying = startPlaying,
     clock = actions.clock,
+    hasLeft = actions.hasLeft,
     onTransport = actions.onTransport,
     onPlaybackStarted = actions.onPlaybackStarted,
 )

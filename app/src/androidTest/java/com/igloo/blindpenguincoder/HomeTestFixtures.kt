@@ -867,6 +867,7 @@ internal val inertWatchRoomActions = WatchRoomActions(
     onBackground = {},
     onTransport = { _, _ -> },
     onPlaybackStarted = {},
+    hasLeft = { _, _ -> false },
     clock = { 0L },
 )
 
