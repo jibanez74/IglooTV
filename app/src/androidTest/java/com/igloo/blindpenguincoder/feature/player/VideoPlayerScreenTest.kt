@@ -760,9 +760,12 @@ class VideoPlayerScreenTest {
         setRoomContent()
         startPlaying()
 
-        // As the engine reports it: a seek or a new source turns it to buffering at once.
-        engine.emit(VideoPlayerEvent.Ended)
-        engine.emit(VideoPlayerEvent.Buffering)
+        // As the engine reports it: a seek or a new source turns it to buffering at once. In one turn
+        // of the UI thread, or the screen can collect the end before the buffering is there.
+        composeRule.runOnUiThread {
+            engine.emit(VideoPlayerEvent.Ended)
+            engine.emit(VideoPlayerEvent.Buffering)
+        }
         composeRule.waitForIdle()
 
         assertTrue(roomReports.isEmpty())
