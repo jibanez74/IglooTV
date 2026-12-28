@@ -27,7 +27,7 @@ internal class WatchRoomHlsSession(
                 HlsManifestResult.Failed(WATCH_ROOM_TRACKS_CHANGED_MESSAGE)
             } else {
                 // The media starts where the room's stream does, whatever start this player wants.
-                parseHlsManifestResponse(status, spec.copy(startSec = asked?.startSec?.toInt() ?: 0), header)
+                parseHlsManifestResponse(status, spec.copy(startSec = asked?.startSec ?: 0), header)
             }
         }
         if (result != HlsManifestResult.Lost || asked == null || keepalive) return result

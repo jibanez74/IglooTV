@@ -552,8 +552,8 @@ class HlsSessionControllerTest {
         assertEquals(listOf(episode to firstUuid), api.stops)
     }
 
-    private val oldWindow = WatchRoomStream(window = 10, startSec = 0.0)
-    private val newWindow = WatchRoomStream(window = 11, startSec = 3_590.0)
+    private val oldWindow = WatchRoomStream(window = 10, startSec = 0)
+    private val newWindow = WatchRoomStream(window = 11, startSec = 3_590)
 
     @Test
     fun `a watch room that moved is followed to its new window at once`() = runTest {

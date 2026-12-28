@@ -684,8 +684,8 @@ class VideoPlayerScreenTest {
 
     @Test
     fun theRoomsStreamIsPlayedFromTheStartAndFollowedWhenItMoves() {
-        val first = WatchRoomStream(window = 10, startSec = 90.0)
-        val second = WatchRoomStream(window = 11, startSec = 3_590.0)
+        val first = WatchRoomStream(window = 10, startSec = 90)
+        val second = WatchRoomStream(window = 11, startSec = 3_590)
         setRoomContent(stream = first)
         startPlaying()
         assertEquals(listOf<WatchRoomStream?>(first), engine.startRoomStreams)

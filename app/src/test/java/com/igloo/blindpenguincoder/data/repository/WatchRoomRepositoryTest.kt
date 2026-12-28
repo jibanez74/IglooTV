@@ -200,7 +200,7 @@ class WatchRoomRepositoryTest {
             WatchRoomServerEvent(
                 type = WatchRoomEventType.StreamChanged,
                 playback = WatchRoomPlaybackState(paused = true, positionSec = 3_600.0),
-                stream = WatchRoomStream(window = 1_766_836_800_123, startSec = 3_590.0),
+                stream = WatchRoomStream(window = 1_766_836_800_123, startSec = 3_590),
             ),
             decodeRoomEvent(
                 """{"type":"stream_changed","room_id":7,"playback":{"paused":true,"position_sec":3600,""" +
@@ -340,7 +340,7 @@ class WatchRoomRepositoryTest {
         assertEquals("$TEST_SERVER/watch-rooms/7/stream", http.watchRoomRepository.streamUrl(7))
     }
 
-    private val roomSpec = movieSessionSpec.copy(roomStream = WatchRoomStream(window = 10, startSec = 590.0))
+    private val roomSpec = movieSessionSpec.copy(roomStream = WatchRoomStream(window = 10, startSec = 590))
 
     @Test
     fun `a named window is asked for and an unmeasured start is the one the room asked for`() = runTest {
@@ -374,7 +374,7 @@ class WatchRoomRepositoryTest {
         val session = http.watchRoomRepository.hlsSession(7, http.videoPlaybackRepository)
 
         assertEquals(
-            HlsManifestResult.Moved(WatchRoomStream(window = 11, startSec = 3_590.0)),
+            HlsManifestResult.Moved(WatchRoomStream(window = 11, startSec = 3_590)),
             session.fetchHlsManifest(roomSpec),
         )
         stream = """{"window":10,"start_sec":590}"""

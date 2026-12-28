@@ -19,8 +19,8 @@ class WatchRoomSyncTest {
     private val me = 1L
     private val maria = UserSummary(id = 2, name = "Maria", avatar = null)
 
-    private val first = WatchRoomStream(window = 10, startSec = 0.0)
-    private val second = WatchRoomStream(window = 11, startSec = 3_590.0)
+    private val first = WatchRoomStream(window = 10, startSec = 0)
+    private val second = WatchRoomStream(window = 11, startSec = 3_590)
 
     private fun changed(
         paused: Boolean,
@@ -265,7 +265,7 @@ class WatchRoomSyncTest {
 
         assertEquals(WatchRoomClientEvent(WatchRoomCommandType.Play, 3_601.0), back.send)
         assertEquals(first, back.sync.stream)
-        val third = WatchRoomStream(window = 12, startSec = 3_591.0)
+        val third = WatchRoomStream(window = 12, startSec = 3_591)
         val answered = back.sync.onEvent(changed(paused = false, position = 3_601.0, stream = third), 1_050).sync
         assertEquals(third, answered.stream)
         assertEquals(down.followGeneration + 1, answered.followGeneration)
@@ -279,7 +279,7 @@ class WatchRoomSyncTest {
         assertEquals(WatchRoomClientEvent(WatchRoomCommandType.Seek, 0.0), step.send)
         assertNull("a player must not open a stream without the room's place", step.sync.stream)
         assertEquals(RoomPlayhead(true, 0.0, 0), step.sync.playhead)
-        val third = WatchRoomStream(window = 12, startSec = 0.0)
+        val third = WatchRoomStream(window = 12, startSec = 0)
         val answered = step.sync.onEvent(changed(paused = true, position = 0.0, stream = third), 50).sync
         assertEquals(third, answered.stream)
         assertNull(answered.notice)

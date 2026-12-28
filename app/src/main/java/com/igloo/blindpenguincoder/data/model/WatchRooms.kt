@@ -55,7 +55,7 @@ data class WatchRoomStream(
     /** A newer window has the larger number. */
     val window: Long,
     /** Where it was asked to start; copied video starts at the keyframe at or before this. */
-    @SerialName("start_sec") val startSec: Double,
+    @SerialName("start_sec") val startSec: Int,
 )
 
 /**
