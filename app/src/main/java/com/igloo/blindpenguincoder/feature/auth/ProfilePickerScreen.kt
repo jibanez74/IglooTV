@@ -152,7 +152,7 @@ fun ProfilePickerScreen(
         arrival,
         state.profiles,
         state.initialFocusUserId,
-        state.restoreError,
+        state.restoreError != null,
         uiState.completedAttempts,
     ) {
         val userId = uiState.lastAttemptedUserId ?: returningFromUserId ?: state.initialFocusUserId

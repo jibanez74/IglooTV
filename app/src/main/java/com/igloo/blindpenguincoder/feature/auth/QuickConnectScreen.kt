@@ -205,7 +205,7 @@ internal fun QuickConnectContent(
     // Keyed on whether the code characters exist, not on the phase: re-firing on a phase flip
     // with spoken accessibility off would drag the user off their button mid-approval.
     val accessibleCodeShown = spokenAccessibilityEnabled && phase is QuickConnectPhase.CodeReady
-    LaunchedEffect(arrival, accessibleCodeShown, retries, restoreError) {
+    LaunchedEffect(arrival, accessibleCodeShown, retries, restoreError != null) {
         if (!accessibleCodeShown) arrival.land(switchFocus)
     }
 }

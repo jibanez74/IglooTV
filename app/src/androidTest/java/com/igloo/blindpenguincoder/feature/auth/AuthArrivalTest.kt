@@ -16,6 +16,7 @@ import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.pressKey
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -91,7 +92,10 @@ class AuthArrivalTest {
 
         waitForAnnouncement()
         button("Sign in").assertIsFocused()
+        // TalkBack can take longer than the announcement did, and its cursor can land on text.
+        waitForAnnouncement()
         identity().assertDoesNotExist()
+        composeRule.onNodeWithText("Sign in to Igloo").assertDoesNotExist()
 
         waitForTheStop()
         button("Sign in").assertIsFocused()
@@ -138,5 +142,6 @@ class AuthArrivalTest {
 
         waitForTheStop()
         identity().assertDoesNotExist()
+        composeRule.onNodeWithText("Sign in to Igloo").assertExists()
     }
 }

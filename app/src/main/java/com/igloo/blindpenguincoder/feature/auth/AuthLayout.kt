@@ -193,7 +193,8 @@ private fun headlineStop(
                 heading()
             }
     } else {
-        Modifier
+        // As text it would hold a screen reader's cursor and not the focus.
+        Modifier.clearAndSetSemantics {}
     }
     // The ring's inset is there before the stop is, so its joining moves nothing.
     return stop.padding(IglooTheme.spacing.md)

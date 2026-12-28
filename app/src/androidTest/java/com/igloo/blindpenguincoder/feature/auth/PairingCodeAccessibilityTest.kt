@@ -333,30 +333,6 @@ class PairingCodeAccessibilityTest {
         composeRule.onNodeWithTag(characterTag(0)).assertIsFocused()
     }
 
-    private fun showCode(
-        code: String,
-        spokenAccessibilityEnabled: Boolean,
-    ) {
-        composeRule.setIglooContent {
-            PairingCode(
-                phase = QuickConnectPhase.CodeReady(code),
-                arrival = rememberAuthArrival(spokenAccessibilityEnabled),
-            )
-        }
-        composeRule.waitForIdle()
-        if (spokenAccessibilityEnabled) awaitFirstCharacterFocus()
-    }
-
-    private fun awaitFirstCharacterFocus() {
-        // The arrival deliberately waits for the platform accessibility snapshot. An idle
-        // composition alone does not mean the delayed focus handoff has completed.
-        composeRule.waitUntil(5_000) {
-            composeRule.onAllNodesWithTag(characterTag(0)).fetchSemanticsNodes().any {
-                it.config[SemanticsProperties.Focused]
-            }
-        }
-    }
-
     // The button leaves with the focus on it, and dropped focus would go to the identity block.
     @Test
     fun retryingAFailedPairingHandsFocusToAControlAndNotToTheIdentity() {
@@ -389,6 +365,30 @@ class PairingCodeAccessibilityTest {
 
         switch.assertIsFocused()
         identity.assertExists()
+    }
+
+    private fun showCode(
+        code: String,
+        spokenAccessibilityEnabled: Boolean,
+    ) {
+        composeRule.setIglooContent {
+            PairingCode(
+                phase = QuickConnectPhase.CodeReady(code),
+                arrival = rememberAuthArrival(spokenAccessibilityEnabled),
+            )
+        }
+        composeRule.waitForIdle()
+        if (spokenAccessibilityEnabled) awaitFirstCharacterFocus()
+    }
+
+    private fun awaitFirstCharacterFocus() {
+        // The arrival deliberately waits for the platform accessibility snapshot. An idle
+        // composition alone does not mean the delayed focus handoff has completed.
+        composeRule.waitUntil(5_000) {
+            composeRule.onAllNodesWithTag(characterTag(0)).fetchSemanticsNodes().any {
+                it.config[SemanticsProperties.Focused]
+            }
+        }
     }
 
     /** The replaced code can have focus back before its announced arrival, so this allows for both waits. */

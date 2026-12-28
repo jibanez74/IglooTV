@@ -1194,11 +1194,12 @@ The stop joins `HEADLINE_STOP_WAIT_MS` (3 s) *after* the announced focus. TalkBa
 window's first focus by sending its own to the first target in the tree, and the identity block
 precedes the controls. The PIN screen opened on it while it was focusable from the first frame, and
 the password form while the stop joined after 700 ms: a field that opens the keyboard makes TalkBack
-late. An answer later than the wait still lands there.
+late. An answer later than the wait still lands there. Until the stop joins, the block is hidden from
+the accessibility tree, so the cursor cannot land on it either.
 
 A screen that takes focus away and gives it back (a failed attempt, a pressed "Try again", a new
 pairing code) withdraws the stop and lets it join again the same way. While a form is **busy** and
-every control in it is disabled, the block is no stop: it would take the focus they lose and talk
+every control in it is disabled, the block is hidden the same way: it would take the focus they lose and talk
 over "Signing in…".
 
 ⚑ *Until 2026-08-19 this was a **card form**: a 480dp card centred on a 960dp panel, with 840dp
