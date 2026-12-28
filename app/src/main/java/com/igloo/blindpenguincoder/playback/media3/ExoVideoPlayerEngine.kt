@@ -350,7 +350,7 @@ internal class ExoVideoPlayerEngine(
                 positionSec,
                 awaitsRoom = false,
             )
-        } else if (awaitingRoom || pendingRestart?.awaitsRoom == true) {
+        } else if (stream.window == known.window && (awaitingRoom || pendingRestart?.awaitsRoom == true)) {
             seekTo(positionSec)
         }
     }
@@ -578,11 +578,15 @@ internal class ExoVideoPlayerEngine(
                 val relativeMs = (targetSec - start.actualStartSec).coerceAtLeast(0.0).secToMs()
                 preparedHlsStart = start
                 prepareSource(hlsMediaSource(start), relativeMs)
-                if (pending?.awaitsRoom == true && targetSec < timelineOffsetSec) awaitRoom(targetSec)
                 committedRequestedMode = mode
                 pendingMode = null
                 controller.startKeepalive(::onKeepaliveSessionLost)
                 emitQualityOptions()
+                pendingRestart = null
+                if (roomStream != null) when {
+                    pending?.awaitsRoom == true -> awaitRoom(targetSec)
+                    targetSec < timelineOffsetSec -> seekTo(targetSec)
+                }
             } catch (failure: HlsStartException) {
                 failRestart(generation, failure.message ?: "Playback failed.", failure.unauthorized)
             } catch (cancellation: CancellationException) {

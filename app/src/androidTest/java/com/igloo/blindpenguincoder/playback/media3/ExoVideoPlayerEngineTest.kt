@@ -1352,14 +1352,36 @@ class ExoVideoPlayerEngineTest {
         val engine = roomEngine(SubtitleFixtureServer(), api, startSec = 3_594.0)
         waitFor("the playlist request") { api.fetched.isNotEmpty() }
 
-        onMain { engine.seekTo(100.0, awaitsRoom = true) }
+        // Past what the playlist holds, which is not known before it is loaded.
+        onMain { engine.seekTo(5_000.0, awaitsRoom = true) }
         loading.complete(HlsManifestResult.Ready("remux", actualStartSec = 3_590.0))
         SystemClock.sleep(1_500)
-        assertTrue("the start of the wrong window must not play", engine.events.replayCache.none { it is VideoPlayerEvent.Time })
+        assertTrue("nothing plays before the answer", engine.events.replayCache.none { it is VideoPlayerEvent.Time })
 
+        // Late news of a window the room has left is not the answer.
+        onMain { engine.followRoomStream(WatchRoomStream(window = 9, startSec = 0), 3_595.0) }
+        SystemClock.sleep(500)
+        assertTrue(engine.events.replayCache.none { it is VideoPlayerEvent.Time })
+
+        onMain { engine.followRoomStream(roomWindow, 3_595.0) }
+        engine.waitForTimeIn(3_595.0..3_602.0)
+        assertEquals(1, api.fetched.size)
+    }
+
+    @Test
+    fun aRoomPlaceBeforeTheAssumedStartIsAskedAboutAgainAlsoWhenItCameWhileLoading() {
+        val api = FakeHlsApi(pathPrefix = "/api")
+        val loading = CompletableDeferred<HlsManifestResult>()
+        api.suspendedResult = loading
+        val engine = roomEngine(SubtitleFixtureServer(), api, startSec = 3_594.0)
+        waitFor("the playlist request") { api.fetched.isNotEmpty() }
+
+        onMain { engine.seekTo(3_587.0) }
         api.suspendedResult = null
-        api.result = HlsManifestResult.Ready("remux", actualStartSec = 88.0)
-        onMain { engine.followRoomStream(WatchRoomStream(window = 11, startSec = 90), 98.0) }
-        engine.waitForTimeIn(98.0..100.0)
+        api.result = HlsManifestResult.Ready("remux", actualStartSec = 3_584.0)
+        loading.complete(HlsManifestResult.Ready("remux", actualStartSec = 3_590.0))
+
+        engine.waitForTimeIn(3_587.0..3_589.9)
+        assertEquals(2, api.fetched.size)
     }
 }
