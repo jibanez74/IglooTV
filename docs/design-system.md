@@ -3561,7 +3561,7 @@ forgot to change the code.**
 
 ## Changelog
 
-**2026-12-27 — The first real Settings page: a switch for original HEVC video (§9.1, §11.7, Appendix A, Appendix B).**
+**2026-12-28 — The first real Settings page: a switch for original HEVC video (§9.1, §11.7, Appendix A, Appendix B).**
 
 - **§11.7** — Settings opens on a Playback section with one switch, stored for this TV: whether the
   server may send HEVC video untouched. The device check stays the default and the gate, and where

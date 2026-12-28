@@ -66,8 +66,8 @@ const val GRID_PREFETCH_ROWS = 2
 const val SKELETON_ROWS = 3
 
 /**
- * A pane with nothing to count passes no count. §12: the count line is a polite live region that re-announces on every appended page, so it
- * speaks counts only, never titles.
+ * A pane with nothing to count leaves [countText] null. §12: the count line is a polite live region
+ * that re-announces on every appended page, so it speaks counts only, never titles.
  */
 @Composable
 internal fun PaneHeader(
