@@ -40,13 +40,14 @@ abstract class MovieDetailsTestHarness {
     ).also { main.closeAfter(it::close) }
 
     /**
-     * `open` fires four requests in parallel. The engine shares the caller's scheduler, or a thread
+     * `open` fires five requests in parallel. The engine shares the caller's scheduler, or a thread
      * hop can resume after the test ends and fail whichever test is running by then. */
     protected fun TestScope.routedHttp(
         details: MockRequestHandler = { jsonResponse(populatedDetailsJson()) },
         technical: MockRequestHandler = { jsonResponse(technicalDetailsJson()) },
         progress: MockRequestHandler = { jsonResponse(watchProgressJson()) },
         likeStatus: MockRequestHandler = { jsonResponse(likeStatusJson()) },
+        preroll: MockRequestHandler = { jsonResponse(prerollJson()) },
         likeToggle: MockRequestHandler = { jsonResponse(likeToggleJson()) },
         setWatched: MockRequestHandler = { jsonResponse(watchedUpdateJson()) },
     ) = TestHttp(UnconfinedTestDispatcher(testScheduler)) { request ->
@@ -57,12 +58,20 @@ abstract class MovieDetailsTestHarness {
             path.endsWith("/watch-progress/watched") -> setWatched(request)
             path.endsWith("/watch-progress") -> progress(request)
             path.endsWith("/like-status") -> likeStatus(request)
+            path.endsWith("/preroll") -> preroll(request)
             path.endsWith("/like") -> likeToggle(request)
             else -> error("Unrouted path: $path")
         }
     }
 
     protected companion object {
+        fun prerollJson(vararg youtubeKeys: String): String {
+            val trailers = youtubeKeys.joinToString(",") {
+                """{"title":"Movie $it","youtube_key":"$it","source":"library","movie_id":7,"tmdb_id":null}"""
+            }
+            return """{"error":false,"data":{"trailers":[$trailers]}}"""
+        }
+
         fun populatedDetailsJson(id: Long = 1) = movieDetailsJson(
             id = id,
             cast = listOf(

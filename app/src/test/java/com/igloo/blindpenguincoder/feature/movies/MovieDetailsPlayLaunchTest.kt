@@ -15,6 +15,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -294,5 +295,84 @@ class MovieDetailsPlayLaunchTest : MovieDetailsTestHarness() {
         assertEquals(1, launches.size)
         assertEquals(3600.0, launches.single().resumeAtSec)
         assertEquals("Spanish · 5.1 surround", launches.single().selectedAudioTrack?.label)
+    }
+
+    // §11.8.3
+    @Test
+    fun `a movie launches with its trailers and every play asks for its own list`() = runTest {
+        var asked = 0
+        val http = routedHttp(
+            preroll = {
+                asked += 1
+                jsonResponse(if (asked == 1) prerollJson("first", "second") else prerollJson("third"))
+            },
+        )
+        val viewModel = viewModel(http)
+        viewModel.open(1)
+        viewModel.awaitTracksResolved()
+
+        val first = viewModel.requestAndAwaitLaunch()
+        val second = viewModel.requestAndAwaitLaunch()
+
+        assertEquals(listOf("first", "second"), first.preroll.map { it.youtubeKey })
+        assertEquals(listOf("third"), second.preroll.map { it.youtubeKey })
+    }
+
+    @Test
+    fun `a failed trailer list never holds the movie`() = runTest {
+        val http = routedHttp(preroll = { jsonResponse("""{"error":true,"message":"x"}""", HttpStatusCode.InternalServerError) })
+        val viewModel = viewModel(http)
+        viewModel.open(1)
+        viewModel.awaitTracksResolved()
+
+        val request = viewModel.requestAndAwaitLaunch()
+
+        assertTrue(request.preroll.isEmpty())
+        assertNull(viewModel.uiState.value.playbackNotice)
+    }
+
+    @Test
+    fun `a slow trailer list holds the movie for three seconds at most`() = runTest {
+        val http = routedHttp(preroll = { CompletableDeferred<Unit>().await(); error("never answers") })
+        val viewModel = viewModel(http)
+        val launches = mutableListOf<com.igloo.blindpenguincoder.playback.model.VideoPlayRequest>()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            viewModel.playRequests.collect { launches += it }
+        }
+        viewModel.open(1)
+        viewModel.awaitTracksResolved()
+
+        viewModel.requestPlayback()
+        advanceTimeBy(2_900)
+        assertTrue(launches.isEmpty())
+
+        advanceTimeBy(200)
+        assertTrue(launches.single().preroll.isEmpty())
+    }
+
+    @Test
+    fun `a refresh that asks for the trailers again does not extend the wait`() = runTest {
+        val releaseTechnical = CompletableDeferred<Unit>()
+        val http = routedHttp(
+            technical = {
+                releaseTechnical.await()
+                jsonResponse(technicalDetailsJson())
+            },
+            preroll = { CompletableDeferred<Unit>().await(); error("never answers") },
+        )
+        val viewModel = viewModel(http)
+        val launches = mutableListOf<com.igloo.blindpenguincoder.playback.model.VideoPlayRequest>()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            viewModel.playRequests.collect { launches += it }
+        }
+        viewModel.open(1)
+        viewModel.requestPlayback()
+        advanceTimeBy(3_100)
+
+        viewModel.refresh()
+        releaseTechnical.complete(Unit)
+        runCurrent()
+
+        assertTrue(launches.single().preroll.isEmpty())
     }
 }

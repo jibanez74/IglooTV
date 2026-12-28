@@ -5,10 +5,12 @@ import android.content.Context
 import android.graphics.Color
 import android.os.Handler
 import android.os.Looper
+import android.util.AndroidRuntimeException
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.webkit.JavascriptInterface
+import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
@@ -20,10 +22,29 @@ import kotlinx.coroutines.flow.SharedFlow
 
 /**
  * [embedOrigin] is the Igloo server's origin, used as the page's base URL: a borrowed youtube.com
- * origin is rejected with embed error 152 (device-verified).
+ * origin is rejected with embed error 152 (device-verified). A device whose WebView is disabled or
+ * being updated throws on construction, and gets an engine that only reports the failure.
  */
 fun youTubeIFrameEngine(context: Context, videoKey: String, embedOrigin: String): TrailerPlayerEngine =
-    YouTubeIFrameEngine(context, videoKey, embedOrigin)
+    try {
+        YouTubeIFrameEngine(context, videoKey, embedOrigin)
+    } catch (_: AndroidRuntimeException) {
+        UnavailableTrailerEngine()
+    }
+
+private class UnavailableTrailerEngine : TrailerPlayerEngine {
+    override val events = MutableSharedFlow<TrailerPlayerEvent>(replay = 1).apply {
+        tryEmit(TrailerPlayerEvent.Error(TrailerPlayerState.WEB_VIEW_UNAVAILABLE))
+    }
+
+    override fun surface(): View? = null
+    override fun play() = Unit
+    override fun pause() = Unit
+    override fun seekTo(seconds: Double) = Unit
+    override fun onHostPaused() = Unit
+    override fun onHostResumed() = Unit
+    override fun release() = Unit
+}
 
 /**
  * Bridge callbacks arrive on a WebView thread; they are posted to the main thread before emitting.
@@ -39,8 +60,12 @@ private class YouTubeIFrameEngine(
     private val _events = MutableSharedFlow<TrailerPlayerEvent>(replay = ENGINE_EVENT_REPLAY)
     override val events: SharedFlow<TrailerPlayerEvent> = _events
 
+    /** Asked by the page once YouTube's player exists: until then a command has nothing to act on. */
+    @Volatile
+    private var playWanted = true
+
     @SuppressLint("SetJavaScriptEnabled")
-    private val webView: WebView = WebView(context).apply {
+    private var webView: WebView? = WebView(context).apply {
         settings.javaScriptEnabled = true
         settings.mediaPlaybackRequiresUserGesture = false
         settings.domStorageEnabled = true
@@ -57,6 +82,13 @@ private class YouTubeIFrameEngine(
                 view: WebView,
                 request: WebResourceRequest,
             ): Boolean = request.isForMainFrame
+
+            // Unhandled, a renderer that crashed or was killed for memory takes the app with it.
+            override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
+                post(TrailerPlayerEvent.Error(TrailerPlayerState.WEB_VIEW_UNAVAILABLE))
+                destroyWebView()
+                return true
+            }
         }
         // HTML5 <video> only composites frames when a WebChromeClient is installed; without
         // one the embed decodes audio over a black surface.
@@ -80,7 +112,7 @@ private class YouTubeIFrameEngine(
     init {
         // A key outside the backend's charset must not be interpolated into the page's script.
         if (SAFE_KEY.matches(videoKey)) {
-            webView.loadDataWithBaseURL(embedOrigin, playerHtml(videoKey, embedOrigin), "text/html", "utf-8", null)
+            webView?.loadDataWithBaseURL(embedOrigin, playerHtml(videoKey, embedOrigin), "text/html", "utf-8", null)
         } else {
             post(TrailerPlayerEvent.Error(INVALID_VIDEO_ID))
         }
@@ -88,33 +120,47 @@ private class YouTubeIFrameEngine(
 
     override fun surface(): View = container
 
-    override fun play() = command("igloo.play()")
+    override fun play() {
+        playWanted = true
+        command("igloo.play()")
+    }
 
-    override fun pause() = command("igloo.pause()")
+    override fun pause() {
+        playWanted = false
+        command("igloo.pause()")
+    }
 
     override fun seekTo(seconds: Double) = command("igloo.seek($seconds)")
 
     override fun onHostPaused() {
         pause()
-        webView.onPause()
+        webView?.onPause()
     }
 
     override fun onHostResumed() {
-        webView.onResume()
+        webView?.onResume()
     }
 
     override fun release() {
-        webView.removeJavascriptInterface(JS_INTERFACE)
-        webView.stopLoading()
-        webView.loadUrl("about:blank")
+        webView?.run {
+            removeJavascriptInterface(JS_INTERFACE)
+            stopLoading()
+            loadUrl("about:blank")
+        }
+        destroyWebView()
+    }
+
+    private fun destroyWebView() {
+        val view = webView ?: return
+        webView = null
         // destroy() requires the view out of the hierarchy; destroying an attached WebView crashes
         // its renderer.
-        (webView.parent as? ViewGroup)?.removeView(webView)
-        webView.destroy()
+        container.removeView(view)
+        view.destroy()
     }
 
     private fun command(script: String) {
-        webView.evaluateJavascript(script, null)
+        webView?.evaluateJavascript(script, null)
     }
 
     private fun post(event: TrailerPlayerEvent) {
@@ -122,6 +168,9 @@ private class YouTubeIFrameEngine(
     }
 
     private inner class Bridge {
+        @JavascriptInterface
+        fun playWanted(): Boolean = playWanted
+
         @JavascriptInterface
         fun onReady(durationSec: Double) = post(TrailerPlayerEvent.Ready(durationSec))
 
@@ -181,11 +230,19 @@ private class YouTubeIFrameEngine(
                   width: '100%',
                   height: '100%',
                   playerVars: {
-                    autoplay: 1, controls: 0, playsinline: 1, rel: 0, modestbranding: 1,
+                    autoplay: $JS_INTERFACE.playWanted() ? 1 : 0, controls: 0, playsinline: 1, rel: 0, modestbranding: 1,
                     enablejsapi: 1, disablekb: 1, fs: 0, origin: '$embedOrigin'
                   },
                   events: {
-                    onReady: function (e) { $JS_INTERFACE.onReady(e.target.getDuration()); },
+                    onReady: function (e) {
+                      $JS_INTERFACE.onReady(e.target.getDuration());
+                      if ($JS_INTERFACE.playWanted()) {
+                        e.target.playVideo();
+                      } else {
+                        e.target.pauseVideo();
+                        $JS_INTERFACE.onStateChange(2);
+                      }
+                    },
                     onStateChange: function (e) {
                       if (e.data === 1) startTicks(); else stopTicks();
                       $JS_INTERFACE.onStateChange(e.data);
