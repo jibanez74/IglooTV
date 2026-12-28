@@ -268,6 +268,8 @@ class WatchRoomSyncTest {
         assertEquals(room.followGeneration + 1, settled(second).followGeneration)
         assertEquals(room.settingsGeneration + 1, settled(null).settingsGeneration)
         assertNull("the room went direct", settled(null).stream)
+        // Following would correct this player's drift, and new subtitles must not move the picture.
+        assertEquals("same stream", room.copy(settingsGeneration = 1), settled(first))
     }
 
     @Test

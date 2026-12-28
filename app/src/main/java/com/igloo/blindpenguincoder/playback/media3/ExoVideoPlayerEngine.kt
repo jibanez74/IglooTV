@@ -725,11 +725,7 @@ internal class ExoVideoPlayerEngine(
                 subtitleStreamSource(
                     url = services.hlsSessionApi.subtitleStreamUrl(request.media, typeIndex, start.actualStartSec),
                     dataSourceFactory = services.hlsDataSourceFactory,
-                    onLoadFailed = { failure ->
-                        if (httpErrorCause(failure)?.responseCode !in AUTH_ERRORS) {
-                            handler.post { dropRoomSubtitle(start, typeIndex) }
-                        }
-                    },
+                    onLoadFailed = { handler.post { dropRoomSubtitle(start, typeIndex) } },
                 ),
                 isBitmap = track.isBitmap,
             )

@@ -133,6 +133,7 @@ class WatchRoomViewModel(
                 val loaded = (state.details as? DetailsState.Loaded)?.value ?: return@collect
                 followMembers(loaded.room.owner.id, loaded.room.members.map { it.id }.toSet())
                 followSettings(loaded.room.settings)
+                followTracks(loaded.technical)
             }
         }
     }
@@ -145,6 +146,8 @@ class WatchRoomViewModel(
     private var inviteesJob: Job? = null
     private var savingInvitees = false
     private var savingSettings = false
+    // The tracks the settings dialog lists: what is saved is what its rows say.
+    private var settingsTracks: MovieTechnicalDetailsData? = null
     // After a drop or a return from the background, the next snapshot is a reconnect: re-read.
     private var roomSeen = false
     private var socket: RoomSocket? = null
@@ -342,8 +345,25 @@ class WatchRoomViewModel(
         val settings = room.value.settings ?: return
         // A save still out answers first.
         if (!source.room.isOwner || room.value.editingSettings != null || savingSettings) return
-        val current = roomPlaybackSettings(source.technical, RoomChoices(source.technical, settings).selection)
-        room.update { it.copy(editingSettings = EditRoomSettingsUi(current), notice = null) }
+        settingsTracks = source.technical
+        room.update {
+            it.copy(editingSettings = EditRoomSettingsUi(roomSettingsOn(source.technical, settings)), notice = null)
+        }
+        // The room may need new settings because its movie's file was replaced: [followTracks].
+        loader.refresh()
+    }
+
+    private fun roomSettingsOn(technical: MovieTechnicalDetailsData, settings: WatchRoomSettings) =
+        roomPlaybackSettings(technical, RoomChoices(technical, settings).selection)
+
+    private fun followTracks(technical: MovieTechnicalDetailsData) {
+        if (technical == settingsTracks) return
+        room.update { state ->
+            val settings = state.settings ?: return@update state
+            val editing = state.editingSettings?.takeUnless { it.saving } ?: return@update state
+            settingsTracks = technical
+            state.copy(editingSettings = editing.copy(settings = roomSettingsOn(technical, settings)))
+        }
     }
 
     fun selectMode(mode: PlaybackMode) = editSelection { withRoomMode(it, mode) }
@@ -353,7 +373,7 @@ class WatchRoomViewModel(
     fun selectSubtitle(streamId: Long?) = editSelection { withRoomSubtitle(it, streamId) }
 
     private fun editSelection(change: PlaybackSettingsUi.(MovieTechnicalDetailsData) -> PlaybackSettingsUi) {
-        val technical = source?.technical ?: return
+        val technical = settingsTracks ?: return
         room.update { state ->
             val editing = state.editingSettings?.takeUnless { it.saving } ?: return@update state
             state.copy(editingSettings = editing.copy(settings = editing.settings.change(technical)))
@@ -367,14 +387,14 @@ class WatchRoomViewModel(
 
     // §9.3: a failure closes the dialog and says why on the page.
     fun saveSettings() {
-        val source = source ?: return
-        val id = source.room.id
+        val id = openId ?: return
+        val technical = settingsTracks ?: return
         val editing = room.value.editingSettings ?: return
         if (editing.saving) return
         room.update { it.copy(editingSettings = editing.copy(saving = true)) }
         savingSettings = true
         viewModelScope.launch {
-            val result = link.updateSettings(id, editing.settings.toRoomRequest(source.technical))
+            val result = link.updateSettings(id, editing.settings.toRoomRequest(technical))
             // A server without the route answers as for a room that is gone, so ask for the room.
             val missing = (result as? ApiResult.Failure)?.error?.isRouteOrRoomMissing() == true
             val roomRead = if (missing) link.watchRoom(id) else null
@@ -383,6 +403,8 @@ class WatchRoomViewModel(
             when {
                 result is ApiResult.Success -> {
                     room.update { it.copy(editingSettings = null) }
+                    followSettings(result.value.settings)
+                    // Has the last word if another device of the owner's saved meanwhile.
                     loader.refresh()
                 }
                 roomRead is ApiResult.Failure && roomRead.error.isRoomGone() -> roomGone(id, closedNotice())
@@ -658,8 +680,7 @@ fun WatchRoomUiState.toPlayerRoom(playing: VideoPlayRequest, actions: WatchRoomA
     val chosen = (details as? DetailsState.Loaded)?.value?.playRequest ?: playing
     return PlayerRoom(
         playhead = sync.playhead.takeUnless { startingAlone },
-        mode = chosen.mode,
-        subtitleTypeIndex = chosen.subtitleTypeIndex,
+        request = chosen,
         stream = sync.stream,
         followGeneration = sync.followGeneration,
         settingsGeneration = sync.settingsGeneration,

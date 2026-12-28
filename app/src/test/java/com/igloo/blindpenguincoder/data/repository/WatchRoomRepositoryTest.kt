@@ -190,7 +190,7 @@ class WatchRoomRepositoryTest {
         val http = TestHttp {
             request = it
             body = String(it.body.toByteArray())
-            jsonResponse(watchRoomDetailJson())
+            jsonResponse(watchRoomDetailJson(id = 7))
         }
 
         val result = http.watchRoomRepository.updateSettings(
@@ -198,7 +198,7 @@ class WatchRoomRepositoryTest {
             UpdateWatchRoomSettingsRequest(mode = "1080p_8mbps", audioTrack = 1, subtitleTrack = null),
         )
 
-        assertEquals(ApiResult.Success(Unit), result)
+        assertEquals(7L, (result as ApiResult.Success).value.id)
         assertEquals(HttpMethod.Put to "/api/watch-rooms/7/settings", request!!.method to request!!.url.encodedPath)
         assertEquals("""{"mode":"1080p_8mbps","audio_track":1}""", body)
     }

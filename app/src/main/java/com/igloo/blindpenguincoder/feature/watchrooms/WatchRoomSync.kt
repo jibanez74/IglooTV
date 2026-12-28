@@ -49,11 +49,11 @@ data class WatchRoomSync(
         WatchRoomEventType.StreamChanged -> RoomSyncStep(
             event.playback?.let { following(it, event.stream, nowMs) } ?: this,
         )
-        // What it says needs the movie's track names: [onSettingsChanged].
+        // What it says needs the movie's track names: [onSettingsChanged]. In the same stream only
+        // the subtitles changed, and correcting this player's drift would move the picture.
         WatchRoomEventType.SettingsChanged -> RoomSyncStep(
-            event.playback?.let {
-                following(it, event.stream, nowMs).copy(settingsGeneration = settingsGeneration + 1)
-            } ?: this,
+            (event.playback?.takeIf { event.stream != stream }?.let { following(it, event.stream, nowMs) } ?: this)
+                .copy(settingsGeneration = settingsGeneration + 1),
         )
         WatchRoomEventType.MemberJoined -> RoomSyncStep(
             onPresence(event, "joined the room"),

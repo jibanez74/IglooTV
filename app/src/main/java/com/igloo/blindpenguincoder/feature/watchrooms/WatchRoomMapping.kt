@@ -85,8 +85,11 @@ data class WatchRoomPageUi(
     val playRequest: VideoPlayRequest,
 )
 
-/** A room's page before its wording: the settings can change while the rest stands. */
-internal data class WatchRoomSource(
+/**
+ * A room's page before its wording: the settings can change while the rest stands. Not a data class,
+ * so that a read equal to the last one still arrives and overrules an event between them.
+ */
+internal class WatchRoomSource(
     val room: WatchRoomDetail,
     val movie: Movie?,
     val technical: MovieTechnicalDetailsData,

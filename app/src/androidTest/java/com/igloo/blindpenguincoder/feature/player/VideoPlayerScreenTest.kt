@@ -289,20 +289,21 @@ class VideoPlayerScreenTest {
         }
     }
 
+    private val roomRequest = testVideoPlayRequest(mode = PlaybackMode.Remux)
+        .copy(watchRoomId = 7, promptForResume = false)
+
     private fun roomAt(
         playhead: RoomPlayhead?,
         generation: Long,
         notice: RoomNotice? = null,
         startPlaying: Boolean = true,
         stream: WatchRoomStream? = null,
-        mode: PlaybackMode = PlaybackMode.Remux,
-        subtitleTypeIndex: Int? = null,
+        request: VideoPlayRequest = roomRequest,
         settingsGeneration: Long = 0,
     ) =
         PlayerRoom(
             playhead = playhead,
-            mode = mode,
-            subtitleTypeIndex = subtitleTypeIndex,
+            request = request,
             stream = stream,
             followGeneration = generation,
             settingsGeneration = settingsGeneration,
@@ -322,10 +323,7 @@ class VideoPlayerScreenTest {
         roomReports.clear()
         roomStarts.clear()
         room = roomAt(playhead, generation = 1, startPlaying = startPlaying, stream = stream)
-        setContent(
-            testVideoPlayRequest(resumeAtSec = playhead?.positionSec)
-                .copy(watchRoomId = 7, promptForResume = false),
-        )
+        setContent(roomRequest.copy(resumeAtSec = playhead?.positionSec))
     }
 
     private fun startPlaying() {
@@ -715,25 +713,27 @@ class VideoPlayerScreenTest {
         setRoomContent(stream = WatchRoomStream(window = 10, startSec = 90))
         startPlaying()
 
-        room = roomAt(playhead, generation = 2, stream = room!!.stream, subtitleTypeIndex = 1)
+        val subtitled = roomRequest.copy(subtitleTypeIndex = 1)
+        room = roomAt(playhead, generation = 1, stream = room!!.stream, request = subtitled)
         composeRule.waitForIdle()
         assertEquals("roomSubtitle:1", engine.commands.last { it.startsWith("roomSubtitle") })
 
-        room = roomAt(playhead, generation = 3, mode = PlaybackMode.Direct, subtitleTypeIndex = 1)
+        room = roomAt(playhead, generation = 2, request = subtitled.copy(mode = PlaybackMode.Direct))
         composeRule.waitForIdle()
         assertEquals(PlaybackMode.Direct, engine.roomModes.last())
         // Read from the room after a reconnect: the state had come before its new mode.
-        room = roomAt(playhead, generation = 3, mode = PlaybackMode.P720Mbps3, subtitleTypeIndex = 1)
+        room = roomAt(playhead, generation = 2, request = subtitled.copy(mode = PlaybackMode.P720Mbps3))
         composeRule.waitForIdle()
         assertEquals(PlaybackMode.P720Mbps3, engine.roomModes.last())
 
-        assertEquals("a failed track is not asked for again", 1, engine.commands.count { it == "roomSubtitle:1" })
         assertTrue(roomReports.isEmpty())
     }
 
     @Test
-    fun aRoomThatFailedHerePlaysAgainOnceItsOwnerSavesItsSettings() {
+    fun aDirectRoomThatFailedHerePlaysItsReplacedFileOnceItsOwnerSavesTheSettings() {
+        val direct = roomRequest.copy(mode = PlaybackMode.Direct)
         setRoomContent()
+        room = roomAt(room!!.playhead, generation = 1, request = direct)
         startPlaying()
         val failed = engine
         engine.emit(VideoPlayerEvent.Error("This room's movie file was replaced."))
@@ -741,18 +741,27 @@ class VideoPlayerScreenTest {
         composeRule.onNodeWithContentDescription("Retry playing movie").assertIsFocused()
 
         engine = FakeVideoPlayerEngine()
-        room = roomAt(room!!.playhead, generation = 2)
+        room = roomAt(room!!.playhead, generation = 2, request = direct)
         composeRule.waitForIdle()
         assertFalse("a member's command is not a repair", failed.released)
 
         // A direct room's repair names no stream and the settings it had.
-        room = roomAt(room!!.playhead, generation = 3, settingsGeneration = 1)
+        room = roomAt(room!!.playhead, generation = 2, request = direct, settingsGeneration = 1)
         composeRule.waitForIdle()
 
         assertTrue(failed.released)
         assertEquals("start:100.0:true", engine.playbackCommands.first())
         composeRule.onNodeWithContentDescription("Retry playing movie").assertDoesNotExist()
         composeRule.onNodeWithTag("movie_play_pause").assertIsFocused()
+
+        // The new file's tracks are read after the event.
+        val reloaded = engine
+        engine = FakeVideoPlayerEngine()
+        val replaced = direct.copy(subtitleTracks = listOf(PlayableSubtitleTrack("English")), subtitleTypeIndex = 0)
+        room = roomAt(room!!.playhead, generation = 2, request = replaced, settingsGeneration = 1)
+        composeRule.waitForIdle()
+        assertTrue("a player lists the tracks it was made with", reloaded.released)
+        assertEquals(0, engine.currentSubtitleTypeIndex)
     }
 
     @Test

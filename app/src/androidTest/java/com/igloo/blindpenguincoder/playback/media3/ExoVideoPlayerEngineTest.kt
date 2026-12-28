@@ -976,7 +976,8 @@ class ExoVideoPlayerEngineTest {
         onMain { engine.selectRoomSubtitle(1) }
         waitFor("the cue at 1.0 s", timeoutMs = 15_000) { "One" in engine.cueTexts() }
 
-        server.subtitleFailure = 404
+        // Even a refusal: the picture is not the subtitles' to stop, and the session hears of a 401.
+        server.subtitleFailure = 403
         onMain { engine.selectRoomSubtitle(2) }
         waitFor("the drop of a track that fails") { SUBTITLES_UNAVAILABLE_MESSAGE in engine.statusMessages() }
         assertNull(engine.currentSubtitleTypeIndex)

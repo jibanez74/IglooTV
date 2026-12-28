@@ -90,7 +90,10 @@ fun VideoPlayerScreen(
     val host = rememberPlayerHostLifecycle(
         initialPlayWhenReady = room?.startPlaying ?: (request.resumePromptSec == null),
     )
-    val engine = remember(host.reloadKey) { engineFactory(context, request) }
+    // Other tracks mean that a room's file was replaced under it.
+    val engine = remember(host.reloadKey, room?.request?.subtitleTracks) {
+        engineFactory(context, room?.request ?: request)
+    }
     val latestRequest by rememberUpdatedState(request)
     val latestOnPlaybackModeRequested by rememberUpdatedState(onPlaybackModeRequested)
     val latestOnTrackSelectionChanged by rememberUpdatedState(onTrackSelectionChanged)
@@ -287,21 +290,20 @@ fun VideoPlayerScreen(
     }
 
     // Before the follow below, which then measures a player already on the room's stream.
-    LaunchedEffect(engine, room?.followGeneration, room?.mode) {
+    LaunchedEffect(engine, room?.followGeneration, room?.request?.mode) {
         val current = latestRoom ?: return@LaunchedEffect
         engine.followRoomStream(
-            current.mode,
+            current.request.mode,
             current.stream,
             current.playhead?.positionAt(current.clock()) ?: state.currentTimeSec,
         )
     }
     // Once per change: a track that failed here stays off until new settings or a new engine.
-    LaunchedEffect(engine, room?.subtitleTypeIndex, room?.settingsGeneration) {
-        latestRoom?.let { engine.selectRoomSubtitle(it.subtitleTypeIndex) }
+    LaunchedEffect(engine, room?.request?.subtitleTypeIndex, room?.settingsGeneration) {
+        latestRoom?.let { engine.selectRoomSubtitle(it.request.subtitleTypeIndex) }
     }
-    // The owner's change can end the stream before this TV hears of it, and also repairs a room
-    // whose file was replaced.
-    LaunchedEffect(room?.settingsGeneration, room?.stream) {
+    // A save is also how the owner repairs a room whose file was replaced.
+    LaunchedEffect(room?.settingsGeneration) {
         if (state.phase == VideoPlayerPhase.Error) retry()
     }
 
