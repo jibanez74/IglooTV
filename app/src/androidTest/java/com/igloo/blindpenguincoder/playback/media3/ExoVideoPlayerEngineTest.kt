@@ -1350,17 +1350,25 @@ class ExoVideoPlayerEngineTest {
 
     @Test
     fun aViewersSeekWhileTheRoomsWindowLoadsStillRestsUntilTheRoomAnswers() {
+        // Past what the playlist holds, which is not known before it is loaded.
+        aSeekWhileTheRoomsWindowLoadsRests(5_000.0)
+    }
+
+    @Test
+    fun aViewersSeekToTheVeryStartOfTheLoadingWindowRestsToo() = aSeekWhileTheRoomsWindowLoadsRests(3_590.0)
+
+    private fun aSeekWhileTheRoomsWindowLoadsRests(targetSec: Double) {
         val api = FakeHlsApi(pathPrefix = "/api")
         val loading = CompletableDeferred<HlsManifestResult>()
         api.suspendedResult = loading
         val engine = roomEngine(SubtitleFixtureServer(), api, startSec = 3_594.0)
         waitFor("the playlist request") { api.fetched.isNotEmpty() }
 
-        // Past what the playlist holds, which is not known before it is loaded.
-        onMain { engine.seekTo(5_000.0, awaitsRoom = true) }
+        onMain { engine.seekTo(targetSec, awaitsRoom = true) }
         loading.complete(HlsManifestResult.Ready("remux", actualStartSec = 3_590.0))
         SystemClock.sleep(1_500)
         assertTrue("nothing plays before the answer", engine.isStillResting())
+        assertTrue("the window is not put on screen either", api.subtitleUrls.isEmpty())
 
         // Late news of a window the room has left is not the answer.
         onMain { engine.followRoomStream(WatchRoomStream(window = 9, startSec = 0), 3_595.0) }
@@ -1402,5 +1410,6 @@ class ExoVideoPlayerEngineTest {
 
         waitFor("the busy error", timeoutMs = 4_000) { engine.errors().isNotEmpty() }
         assertEquals(1 + HLS_CAPACITY_RETRY_MAX_ATTEMPTS, api.fetched.size)
+        assertEquals(listOf(10L, 11L, 12L), api.fetched.map { it.roomStream?.window }.distinct())
     }
 }

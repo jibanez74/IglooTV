@@ -258,6 +258,7 @@ class HlsSessionPolicyTest {
         assertTrue(shouldRecoverLostHlsSession(500, ROOM_SEGMENT_PATH, recoveries = 0))
         assertFalse(shouldRecoverLostHlsSession(500, "/api/movies/7/hls/remux/playlist.m3u8", 0))
         assertFalse(shouldRecoverLostHlsSession(500, "/api/movies/7/hls/remux/init.mp4", 0))
+        assertTrue(shouldRecoverLostHlsSession(500, "/api/watch-rooms/7/hls/init.mp4", 0))
         assertFalse(
             shouldRecoverLostHlsSession(500, MOVIE_SEGMENT_PATH, HLS_SESSION_LOST_MAX_ATTEMPTS),
         )
@@ -384,5 +385,10 @@ class HlsSessionPolicyTest {
                 assertEquals("own seek to $targetSec", expected, step(targetSec, ownSeek = true, startChecked))
             }
         }
+        assertEquals(
+            "nothing is loaded yet",
+            RoomStreamStep.Rest,
+            roomStreamStep(0.0, startSec = 0.0, endSec = null, ownSeek = true, startChecked = false),
+        )
     }
 }
