@@ -2,7 +2,10 @@
 
 package com.igloo.blindpenguincoder.playback.media3
 
+import android.graphics.Typeface
 import android.os.SystemClock
+import android.text.Spanned
+import android.text.style.StyleSpan
 import androidx.media3.common.C
 import androidx.media3.common.Player
 import androidx.media3.common.TrackSelectionParameters
@@ -119,12 +122,13 @@ class ExoVideoPlayerEngineTest {
         canPlayAudioMime: (String, Int?) -> Boolean = { _, _ -> true },
         canPlayVideoMime: (String) -> Boolean = { true },
         hlsDataSourceFactory: DataSource.Factory = DefaultHttpDataSource.Factory(),
+        progressiveDataSourceFactory: DataSource.Factory = DefaultHttpDataSource.Factory(),
     ): VideoPlayerEngine = releases.track({ it.release() }) {
         ExoVideoPlayerEngine(
             context = context,
             request = request,
             services = VideoPlaybackServices(
-                progressiveDataSourceFactory = DefaultHttpDataSource.Factory(),
+                progressiveDataSourceFactory = progressiveDataSourceFactory,
                 hlsDataSourceFactory = hlsDataSourceFactory,
                 directStreamUrl = { "https://203.0.113.1/movies/${it.id}/stream" },
                 hlsSessionApi = api,
@@ -912,6 +916,23 @@ class ExoVideoPlayerEngineTest {
         var texts = emptyList<String>()
         onMain { texts = (this as ExoVideoPlayerEngine).currentCues.mapNotNull { it.text?.toString() } }
         return texts
+    }
+
+    @Test
+    fun aSubRipHardSpaceInADirectFileShowsAsOneAndKeepsTheStyling() {
+        val engine = engine(
+            playRequest(subtitleTypeIndex = 0),
+            progressiveDataSourceFactory = SubtitleFixtureServer().factory,
+        )
+        onMain { engine.startPlayback(null, initialPlayWhenReady = false, rewindOnResume = false) }
+
+        waitFor("the cue", timeoutMs = 15_000) { engine.cueTexts().isNotEmpty() }
+
+        assertEquals(listOf("Ten 10\u00A0000"), engine.cueTexts())
+        val text = readOnMain { (engine as ExoVideoPlayerEngine).currentCues.single().text as Spanned }
+        val italic = text.getSpans(0, text.length, StyleSpan::class.java).single()
+        assertEquals(Typeface.ITALIC, italic.style)
+        assertEquals(4..10, text.getSpanStart(italic)..text.getSpanEnd(italic))
     }
 
     // The SubRip fixture has no default flag, so Media3's first selection skipped it and the
