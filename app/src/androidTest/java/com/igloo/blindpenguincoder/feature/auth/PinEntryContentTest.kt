@@ -77,7 +77,7 @@ class PinEntryContentTest {
             }
         }
         // The announced arrival, then the identity stop joining after it.
-        composeRule.mainClock.advanceTimeBy(2 * ANNOUNCED_FOCUS_WAIT_MS + 100L)
+        composeRule.mainClock.advanceTimeBy(ANNOUNCED_FOCUS_WAIT_MS + HEADLINE_STOP_WAIT_MS + 100L)
         composeRule.waitForIdle()
     }
 

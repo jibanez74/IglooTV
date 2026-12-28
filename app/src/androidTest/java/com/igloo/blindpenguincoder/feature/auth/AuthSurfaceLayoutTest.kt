@@ -43,6 +43,7 @@ class AuthSurfaceLayoutTest {
                 AuthSurface(
                     title = "Sign in to Igloo",
                     subtitle = "https://igloo.test",
+                    arrival = rememberAuthArrival(),
                     canvas = canvas,
                 ) {
                     IglooButton(

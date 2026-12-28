@@ -44,7 +44,9 @@ import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.requestFocus
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.constrainWidth
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.withResumed
 import com.igloo.blindpenguincoder.core.design.IglooEasing
 import com.igloo.blindpenguincoder.core.design.IglooMotion
 import com.igloo.blindpenguincoder.core.design.IglooTheme
@@ -100,6 +102,7 @@ import com.igloo.blindpenguincoder.feature.music.albumCards
 import com.igloo.blindpenguincoder.feature.music.emptyMessage
 import com.igloo.blindpenguincoder.feature.music.toMusicPlayRequest
 import com.igloo.blindpenguincoder.feature.player.MusicPlayerScreen
+import com.igloo.blindpenguincoder.feature.player.PrerollScreen
 import com.igloo.blindpenguincoder.feature.player.ProgressSyncUiState
 import com.igloo.blindpenguincoder.feature.player.TrailerPlayerScreen
 import com.igloo.blindpenguincoder.feature.player.VideoPlayerScreen
@@ -378,11 +381,15 @@ fun IglooApp(
     LaunchedEffect(details.openMovieId, detailsActions::class) {
         deferredPlayArmed = false
     }
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
     LaunchedEffect(playRequests) {
         playRequests.collect { request ->
-            val eligible = deferredPlayArmed && request.media == eligibleMovie
-            deferredPlayArmed = false
-            if (eligible) launchVideo(request, VideoPlayOrigin.MovieDetails)
+            // A trailer or movie mounted in standby would play there: its pause has already passed.
+            lifecycle.withResumed {
+                val eligible = deferredPlayArmed && request.media == eligibleMovie
+                deferredPlayArmed = false
+                if (eligible) launchVideo(request, VideoPlayOrigin.MovieDetails)
+            }
         }
     }
     // Only while Home is on screen: a late preparation must not put a player over another surface.
@@ -512,6 +519,12 @@ fun IglooApp(
             null -> null
         }
         focus.restore(returnRequester)
+    }
+    // Between the trailers and the movie, focus goes by the page's Play: dying with the outgoing
+    // screen, it would leave TalkBack on the first node of the next one instead of its entry.
+    val swapPrerollAndMovie: (VideoPlayRequest?) -> Unit = { next ->
+        focus.restore(playReturnRequester)
+        videoPlayRequest = next
     }
     fun roomReturnRequester(origin: RoomOrigin?): FocusRequester? = when (origin) {
         RoomOrigin.WatchRoomsPane -> focus.returns.getValue(IglooDestination.WatchRooms)
@@ -858,7 +871,15 @@ fun IglooApp(
                 spokenAccessibilityEnabled = spokenAccessibilityEnabled,
             )
         }
-        videoPlayRequest?.let { request ->
+        videoPlayRequest?.takeIf { it.prerollDue }?.let { request ->
+            PrerollScreen(
+                trailers = request.preroll,
+                onStartMovie = { swapPrerollAndMovie(videoPlayRequest?.copy(preroll = emptyList())) },
+                onClose = closeVideoPlayer,
+                engineFactory = trailerEngineFactory,
+            )
+        }
+        videoPlayRequest?.takeUnless { it.prerollDue }?.let { request ->
             // Keyed on the media: a hand-off disposes this screen (exit save, engine release) and
             // mounts a fresh one; mode and track changes copy the request and keep the key.
             key(request.media) {
@@ -889,6 +910,9 @@ fun IglooApp(
                     } else {
                         null
                     },
+                    // Without its position the request is due its trailers, then plays from zero.
+                    onStartOver = { swapPrerollAndMovie(videoPlayRequest?.copy(resumeAtSec = null)) }
+                        .takeIf { request.preroll.isNotEmpty() },
                 )
             }
         }

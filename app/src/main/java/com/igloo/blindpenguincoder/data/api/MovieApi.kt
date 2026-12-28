@@ -56,6 +56,9 @@ class MovieApi(
     suspend fun movieTechnicalDetails(id: Long): HttpResponse =
         client.get(serverUrl.api("/movies/$id/technical-details"))
 
+    suspend fun moviePreroll(id: Long): HttpResponse =
+        client.get(serverUrl.api("/movies/$id/preroll"))
+
     suspend fun movieWatchProgress(id: Long): HttpResponse =
         client.get(serverUrl.api("/movies/$id/watch-progress"))
 
