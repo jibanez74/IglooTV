@@ -14,6 +14,9 @@ class TrackRowMappingTest {
         assertEquals("#", letterBucket("1999"))
         assertEquals("#", letterBucket(" Leading space"))
         assertEquals("#", letterBucket("Élan"))
+        // Kotlin's uppercase of these two is I and S.
+        assertEquals("#", letterBucket("ısı"))
+        assertEquals("#", letterBucket("ſ"))
         assertEquals("#", letterBucket(""))
     }
 
