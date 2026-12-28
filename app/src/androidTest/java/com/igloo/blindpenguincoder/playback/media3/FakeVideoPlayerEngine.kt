@@ -4,6 +4,7 @@ import android.view.View
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.viewinterop.AndroidView
+import com.igloo.blindpenguincoder.data.model.PlaybackMode
 import com.igloo.blindpenguincoder.data.model.WatchRoomStream
 import com.igloo.blindpenguincoder.playback.RecordingFakeEngine
 import com.igloo.blindpenguincoder.playback.model.VideoPlayerEvent
@@ -34,7 +35,8 @@ class FakeVideoPlayerEngine : RecordingFakeEngine<VideoPlayerEvent>(), VideoPlay
     /** Whether each [startPlayback] was a genuine resume point; kept off [commands]. */
     val startRewinds = mutableListOf<Boolean>()
     val startRoomStreams = mutableListOf<WatchRoomStream?>()
-    val roomStreams = mutableListOf<Pair<WatchRoomStream, Double>>()
+    val roomStreams = mutableListOf<Pair<WatchRoomStream?, Double>>()
+    val roomModes = mutableListOf<PlaybackMode>()
     val seeksAwaitingRoom = mutableListOf<Double>()
 
     override fun startPlayback(
@@ -68,8 +70,9 @@ class FakeVideoPlayerEngine : RecordingFakeEngine<VideoPlayerEvent>(), VideoPlay
         if (awaitsRoom) seeksAwaitingRoom += seconds
     }
 
-    override fun followRoomStream(stream: WatchRoomStream, positionSec: Double) {
+    override fun followRoomStream(mode: PlaybackMode, stream: WatchRoomStream?, positionSec: Double) {
         if (released) return
+        roomModes += mode
         roomStreams += stream to positionSec
     }
 

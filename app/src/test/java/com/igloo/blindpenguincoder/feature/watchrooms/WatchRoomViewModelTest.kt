@@ -259,11 +259,11 @@ class WatchRoomViewModelTest {
         link.emit(snapshot(paused = true, position = 0.0, connected = listOf(1)))
         runCurrent()
 
-        watched(viewModel)
+        val playing = watched(viewModel).single()
         val state = viewModel.uiState.value
         assertTrue(state.startPlaying)
         // Until that frame the player has no room to follow, so the paused room cannot pause it.
-        assertNull(state.toPlayerRoom(viewModel.actions()).playhead)
+        assertNull(state.toPlayerRoom(playing, viewModel.actions()).playhead)
 
         viewModel.onPlaybackStarted(0.4)
         runCurrent()
@@ -271,7 +271,7 @@ class WatchRoomViewModelTest {
         assertEquals(listOf(WatchRoomClientEvent(WatchRoomCommandType.Play, 0.4)), link.sent)
         assertEquals(
             RoomPlayhead(paused = false, positionSec = 0.4, atMs = testScheduler.currentTime),
-            viewModel.uiState.value.toPlayerRoom(viewModel.actions()).playhead,
+            viewModel.uiState.value.toPlayerRoom(playing, viewModel.actions()).playhead,
         )
     }
 
@@ -964,6 +964,7 @@ class WatchRoomViewModelTest {
     fun `a settings change reaches the page, the next Watch and the ear at once`() = test { viewModel, link ->
         link.emit(snapshot(paused = false, position = 600.0, connected = listOf(1, 2)))
         runCurrent()
+        val before = viewModel.shownPage
         // The re-read that follows cannot help: the event has to be enough.
         link.roomRead = ApiResult.Failure(AppError.Network)
 
@@ -973,7 +974,10 @@ class WatchRoomViewModelTest {
         val page = viewModel.shownPage
         assertTrue(page.settingsLine, page.settingsLine.startsWith("1080p — best quality"))
         assertEquals(PlaybackMode.P1080Mbps8, watched(viewModel).single().mode)
-        assertEquals(0, page.playRequest.subtitleTypeIndex)
+        // An open player hears it too, over the request it was opened with.
+        val playerRoom = viewModel.uiState.value.toPlayerRoom(before.playRequest, viewModel.actions())
+        assertEquals(PlaybackMode.P1080Mbps8 to 0, playerRoom.mode to playerRoom.subtitleTypeIndex)
+        assertTrue(playerRoom.settingsGeneration > 0)
         assertEquals(
             "Quality changed to 1080p — best quality. Subtitles changed to English",
             viewModel.uiState.value.sync.notice?.text,

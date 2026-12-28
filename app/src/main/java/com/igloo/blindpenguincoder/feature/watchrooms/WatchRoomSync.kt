@@ -20,13 +20,15 @@ data class PendingEcho(val command: WatchRoomClientEvent, val sentAtMs: Long)
 data class RoomSyncStep(val sync: WatchRoomSync, val send: WatchRoomClientEvent? = null)
 
 // [followGeneration] moves when the player must check itself against the room; this TV's own press
-// moves [playhead] without it, since the player is already doing it.
+// moves [playhead] without it, since the player is already doing it. [settingsGeneration] moves on
+// every save of the owner's that changed something, which may be nothing a client can name.
 data class WatchRoomSync(
     val selfId: Long,
     val connection: RoomConnection = RoomConnection.Connecting,
     val playhead: RoomPlayhead? = null,
     val stream: WatchRoomStream? = null,
     val followGeneration: Long = 0,
+    val settingsGeneration: Long = 0,
     val connectedUserIds: List<Long> = emptyList(),
     val pendingEchoes: List<PendingEcho> = emptyList(),
     val notice: RoomNotice? = null,
@@ -47,13 +49,18 @@ data class WatchRoomSync(
         WatchRoomEventType.StreamChanged -> RoomSyncStep(
             event.playback?.let { following(it, event.stream, nowMs) } ?: this,
         )
+        // What it says needs the movie's track names: [onSettingsChanged].
+        WatchRoomEventType.SettingsChanged -> RoomSyncStep(
+            event.playback?.let {
+                following(it, event.stream, nowMs).copy(settingsGeneration = settingsGeneration + 1)
+            } ?: this,
+        )
         WatchRoomEventType.MemberJoined -> RoomSyncStep(
             onPresence(event, "joined the room"),
         )
         WatchRoomEventType.MemberLeft -> RoomSyncStep(
             onPresence(event, "left the room"),
         )
-        WatchRoomEventType.SettingsChanged -> RoomSyncStep(this)
         // A pong answers a ping the TV never sends.
         WatchRoomEventType.RoomDeleted,
         WatchRoomEventType.RoomAccessRevoked,
@@ -84,7 +91,8 @@ data class WatchRoomSync(
         notice = null,
     )
 
-    fun onSettingsChanged(announcement: String): WatchRoomSync = withNotice(announcement)
+    fun onSettingsChanged(announcement: String): WatchRoomSync =
+        copy(settingsGeneration = settingsGeneration + 1).withNotice(announcement)
 
     fun onDisconnected(): WatchRoomSync = copy(
         connection = if (playhead == null) RoomConnection.Connecting else RoomConnection.Reconnecting,

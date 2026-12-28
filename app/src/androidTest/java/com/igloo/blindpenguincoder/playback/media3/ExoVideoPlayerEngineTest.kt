@@ -1239,18 +1239,46 @@ class ExoVideoPlayerEngineTest {
 
         val moved = WatchRoomStream(window = 11, startSec = 60)
         api.result = HlsManifestResult.Ready("remux", actualStartSec = 58.2)
-        onMain { engine.followRoomStream(moved, 61.0) }
+        onMain { engine.followRoomStream(PlaybackMode.Remux, moved, 61.0) }
         engine.waitForTimeIn(61.0..70.2)
 
         assertEquals(moved, api.fetched.last().roomStream)
         assertTrue(api.subtitleUrls.last().endsWith("?start=58.2"))
         // The same window again, and one the room has already left, change nothing.
         onMain {
-            engine.followRoomStream(moved, 61.0)
-            engine.followRoomStream(roomWindow, 3_594.0)
+            engine.followRoomStream(PlaybackMode.Remux, moved, 61.0)
+            engine.followRoomStream(PlaybackMode.Remux, roomWindow, 3_594.0)
         }
         instrumentation.waitForIdleSync()
         assertEquals(2, api.fetched.size)
+        assertTrue("${engine.errors()}", engine.errors().isEmpty())
+    }
+
+    @Test
+    fun aRoomsNewModeIsPlayedAtTheRoomsPlaceFromDirectToASessionAndBack() {
+        val api = FakeHlsApi(pathPrefix = "/api")
+        api.result = HlsManifestResult.Ready("remux", actualStartSec = 3_590.0)
+        val engine = roomEngine(SubtitleFixtureServer(), api, startSec = 3_594.0)
+        engine.waitForTimeIn(3_594.5..3_602.0)
+
+        onMain { engine.followRoomStream(PlaybackMode.Direct, null, 3_596.0) }
+        assertEquals(PlaybackMode.Direct.name, selectedQualityId(engine))
+        // The room's state can name a stream before this TV knows which mode it is, and the reverse.
+        onMain {
+            engine.followRoomStream(PlaybackMode.Direct, roomWindow, 3_596.0)
+            engine.followRoomStream(PlaybackMode.P720Mbps3, null, 3_596.0)
+        }
+        instrumentation.waitForIdleSync()
+        assertEquals(PlaybackMode.Direct.name, selectedQualityId(engine))
+        assertEquals(1, api.fetched.size)
+
+        val moved = WatchRoomStream(window = 11, startSec = 60)
+        api.result = HlsManifestResult.Ready(PlaybackMode.P720Mbps3.wireId, actualStartSec = 60.0)
+        onMain { engine.followRoomStream(PlaybackMode.P720Mbps3, moved, 61.0) }
+        engine.waitForTimeIn(61.0..72.0)
+
+        assertEquals(moved, api.fetched.last().roomStream)
+        assertEquals(PlaybackMode.P720Mbps3.name, selectedQualityId(engine))
         assertTrue("${engine.errors()}", engine.errors().isEmpty())
     }
 
@@ -1268,7 +1296,7 @@ class ExoVideoPlayerEngineTest {
             assertEquals("the room alone opens a window", 1, api.fetched.size)
 
             // The room kept its window: the viewer goes where the room is.
-            onMain { engine.followRoomStream(roomWindow, answer) }
+            onMain { engine.followRoomStream(PlaybackMode.Remux, roomWindow, answer) }
             engine.waitForTimeIn(answer..3_602.0)
         }
         assertTrue("${engine.errors()}", engine.errors().isEmpty())

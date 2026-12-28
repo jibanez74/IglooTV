@@ -653,14 +653,20 @@ internal const val ROOM_UNAVAILABLE_NOTICE = "This room no longer exists or you 
 
 internal const val ROOM_SEEK_SETTLE_MS = 400L
 
-// §11.10.2
-fun WatchRoomUiState.toPlayerRoom(actions: WatchRoomActions) = PlayerRoom(
-    playhead = sync.playhead.takeUnless { startingAlone },
-    stream = sync.stream,
-    followGeneration = sync.followGeneration,
-    notice = sync.notice,
-    startPlaying = startPlaying,
-    clock = actions.clock,
-    onTransport = actions.onTransport,
-    onPlaybackStarted = actions.onPlaybackStarted,
-)
+// §11.10.2. [playing] stands in until the room is read, as after a restart of the app.
+fun WatchRoomUiState.toPlayerRoom(playing: VideoPlayRequest, actions: WatchRoomActions): PlayerRoom {
+    val chosen = (details as? DetailsState.Loaded)?.value?.playRequest ?: playing
+    return PlayerRoom(
+        playhead = sync.playhead.takeUnless { startingAlone },
+        mode = chosen.mode,
+        subtitleTypeIndex = chosen.subtitleTypeIndex,
+        stream = sync.stream,
+        followGeneration = sync.followGeneration,
+        settingsGeneration = sync.settingsGeneration,
+        notice = sync.notice,
+        startPlaying = startPlaying,
+        clock = actions.clock,
+        onTransport = actions.onTransport,
+        onPlaybackStarted = actions.onPlaybackStarted,
+    )
+}

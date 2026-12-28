@@ -265,6 +265,13 @@ fun VideoPlayerScreen(
         host.rebuildEngine(playWhenReady = host.playWhenReadyIntent)
     }
 
+    // A fresh Play intent: the failed engine's terminal boundary cleared every pending transport
+    // command.
+    val retry: () -> Unit = {
+        persistTrackSelection(engine)
+        host.rebuildEngine(playWhenReady = true)
+    }
+
     // Before any tick a restart falls back to the resume decision, the only resume point a mode
     // may rewind before.
     LaunchedEffect(engine, resumeDecided) {
@@ -280,10 +287,22 @@ fun VideoPlayerScreen(
     }
 
     // Before the follow below, which then measures a player already on the room's stream.
-    LaunchedEffect(engine, room?.followGeneration) {
+    LaunchedEffect(engine, room?.followGeneration, room?.mode) {
         val current = latestRoom ?: return@LaunchedEffect
-        val stream = current.stream ?: return@LaunchedEffect
-        engine.followRoomStream(stream, current.playhead?.positionAt(current.clock()) ?: state.currentTimeSec)
+        engine.followRoomStream(
+            current.mode,
+            current.stream,
+            current.playhead?.positionAt(current.clock()) ?: state.currentTimeSec,
+        )
+    }
+    // Once per change: a track that failed here stays off until new settings or a new engine.
+    LaunchedEffect(engine, room?.subtitleTypeIndex, room?.settingsGeneration) {
+        latestRoom?.let { engine.selectRoomSubtitle(it.subtitleTypeIndex) }
+    }
+    // The owner's change can end the stream before this TV hears of it, and also repairs a room
+    // whose file was replaced.
+    LaunchedEffect(room?.settingsGeneration, room?.stream) {
+        if (state.phase == VideoPlayerPhase.Error) retry()
     }
 
     val followable = state.phase == VideoPlayerPhase.Playing ||
@@ -413,12 +432,7 @@ fun VideoPlayerScreen(
                 unauthorized = unauthorized,
                 mediaNoun = request.media.noun,
                 actionRequester = retryRequester,
-                onRetry = {
-                    // A fresh Play intent: the failed engine's terminal boundary cleared every
-                    // pending transport command.
-                    persistTrackSelection(engine)
-                    host.rebuildEngine(playWhenReady = true)
-                },
+                onRetry = retry,
                 onClose = closeAndRelease,
             )
         } else {

@@ -327,15 +327,22 @@ internal class ExoVideoPlayerEngine(
         }
     }
 
-    override fun followRoomStream(stream: WatchRoomStream, positionSec: Double) {
+    override fun followRoomStream(mode: PlaybackMode, stream: WatchRoomStream?, positionSec: Double) {
         if (!playbackIntent.acceptsCommands) return
+        val direct = (pendingMode ?: committedRequestedMode) == PlaybackMode.Direct
         val known = roomStream
-        // A 404 can teach the engine a window before that window's own event arrives.
-        if (known == null || stream.window > known.window) {
-            roomStream = stream
-            restartInPlace(pendingMode ?: committedRequestedMode, currentAudioTypeIndex, positionSec)
-        } else if (awaitingRoom) {
-            seekTo(positionSec)
+        when {
+            mode == PlaybackMode.Direct -> if (!direct) {
+                roomStream = null
+                restartInPlace(mode, currentAudioTypeIndex, positionSec)
+            }
+            stream == null -> Unit
+            // A 404 can teach the engine a window before that window's own event arrives.
+            direct || known == null || stream.window > known.window -> {
+                roomStream = stream
+                restartInPlace(mode, currentAudioTypeIndex, positionSec)
+            }
+            awaitingRoom -> seekTo(positionSec)
         }
     }
 

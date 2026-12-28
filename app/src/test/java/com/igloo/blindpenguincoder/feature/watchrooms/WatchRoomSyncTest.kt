@@ -243,6 +243,20 @@ class WatchRoomSyncTest {
     }
 
     @Test
+    fun `new settings are followed with the stream they opened, or without one`() {
+        val room = live(position = 3_600.0, stream = first)
+        fun settled(stream: WatchRoomStream?) = room.onEvent(
+            changed(paused = false, position = 3_605.0, stream = stream, type = WatchRoomEventType.SettingsChanged),
+            5_000,
+        ).sync
+
+        assertEquals(second, settled(second).stream)
+        assertEquals(room.followGeneration + 1, settled(second).followGeneration)
+        assertEquals(room.settingsGeneration + 1, settled(null).settingsGeneration)
+        assertNull("the room went direct", settled(null).stream)
+    }
+
+    @Test
     fun `a stream the server moved by itself is followed without a word`() {
         val room = live(position = 3_600.0, stream = first)
 

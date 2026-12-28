@@ -2,6 +2,7 @@ package com.igloo.blindpenguincoder.playback.media3
 
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import com.igloo.blindpenguincoder.data.model.PlaybackMode
 import com.igloo.blindpenguincoder.data.model.WatchRoomStream
 import com.igloo.blindpenguincoder.playback.model.VideoPlayerEvent
 import kotlinx.coroutines.flow.SharedFlow
@@ -47,8 +48,11 @@ interface VideoPlayerEngine {
      */
     fun seekTo(seconds: Double, awaitsRoom: Boolean = false)
 
-    /** The watch room answered or moved: it plays [stream], and is at [positionSec]. */
-    fun followRoomStream(stream: WatchRoomStream, positionSec: Double)
+    /**
+     * The watch room answered or moved: it plays [stream] in [mode], and is at [positionSec]. A
+     * direct room has no stream; an HLS room without one has not named it yet, or never will.
+     */
+    fun followRoomStream(mode: PlaybackMode, stream: WatchRoomStream?, positionSec: Double)
 
     fun selectAudioTrack(optionId: String)
 
@@ -58,7 +62,7 @@ interface VideoPlayerEngine {
     /** The room's choice, null = off, changed without a pause in the picture. */
     fun selectRoomSubtitle(typeIndex: Int?)
 
-    /** A [com.igloo.blindpenguincoder.data.model.PlaybackMode] name. */
+    /** A [PlaybackMode] name. */
     fun selectPlaybackMode(optionId: String)
 
     fun onHostPaused()
