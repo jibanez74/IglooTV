@@ -77,11 +77,12 @@ class ScreenReaderRowEntryTest {
 
     @Test
     fun aChipRowScrolledAwayFromItsSelectionKeepsTheChipsOnScreen() {
+        val anchor = FocusRequester()
         composeRule.setIglooContent {
             SelectableChipRow(
                 chips = (1L..20L).map { ChipSpec(it, "Season $it", "Season $it", "Show", "chip_$it") },
                 selectedKey = 1,
-                anchorRequester = FocusRequester(),
+                anchorRequester = anchor,
                 upRequester = FocusRequester.Cancel,
                 downRequester = FocusRequester.Cancel,
                 leftRequester = FocusRequester.Cancel,
