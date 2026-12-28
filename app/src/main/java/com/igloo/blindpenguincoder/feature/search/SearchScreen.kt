@@ -36,6 +36,7 @@ import com.igloo.blindpenguincoder.core.ui.IglooMediaRail
 import com.igloo.blindpenguincoder.core.ui.IglooRailState
 import com.igloo.blindpenguincoder.core.ui.IglooTextField
 import com.igloo.blindpenguincoder.core.ui.LocalFocusHandoffs
+import com.igloo.blindpenguincoder.core.ui.SectionEdgeTargets
 import com.igloo.blindpenguincoder.core.ui.SectionHeading
 import com.igloo.blindpenguincoder.core.ui.announcedSection
 import com.igloo.blindpenguincoder.core.ui.clearedSemanticsIf
@@ -424,60 +425,64 @@ private fun SearchAllResults(
         },
     )
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .then(sectionColumn.modifier)
-            .verticalScroll(memory.allScrollState)
-            .padding(top = IglooTheme.spacing.sm, bottom = IglooTheme.layout.safeAreaVertical),
-        verticalArrangement = Arrangement.spacedBy(IglooTheme.spacing.lg),
-    ) {
-        sections.forEachIndexed { index, section ->
-            val kind = section.kind
-            val tools = sectionColumn.section(kind)
-            val isFirst = index == 0
-            val isLast = index == sections.lastIndex
-            val entryRequester = if (isFirst) grid.contentStartRequester else tools.entry
-            val returnHere = grid.returnRequester.takeIf { kind == returnKind }
-            // A key per section, so a new search replacing the view under a focused card is a
-            // hand-off the coordinator makes, not focus dropped on the floor.
-            val sectionKey = "search_section_${kind.key}"
-            val sectionModifier = Modifier
-                .announcedSection(tools)
-                .onFocusChanged { grid.focusOwnership.onChromeFocusChanged(sectionKey, it.hasFocus) }
-                .testTag(sectionKey)
-            val railUp = grid.upRequester.takeIf { isFirst }
-            val railDown = FocusRequester.Cancel.takeIf { isLast }
-            val rail = SearchRailWiring(
-                section = section,
-                contentInset = grid.contentInset,
-                entryRequester = entryRequester,
-                navigationRequester = grid.navigationRequester,
-                returnRequester = returnHere,
-                upRequester = railUp,
-                downRequester = railDown,
-                memory = memory,
-                screenReader = grid.screenReader,
-                onSeeAll = onSeeAll,
-                modifier = sectionModifier,
-            )
-            when (section) {
-                is SearchSectionUi.Movies ->
-                    SearchRail(rail, section.items, LibraryKind.Movies.cards, onMovieSelected)
-                is SearchSectionUi.Shows ->
-                    SearchRail(rail, section.items, LibraryKind.Shows.cards, onShowSelected)
-                is SearchSectionUi.Albums ->
-                    SearchRail(rail, section.items, albumCards, onAlbumSelected)
-                is SearchSectionUi.Musicians ->
-                    SearchRail(rail, section.items, musicianCards, onMusicianSelected)
-                is SearchSectionUi.Tracks -> SearchTracksSection(
+    SectionEdgeTargets(
+        column = sectionColumn,
+        edgeLabel = "More results",
+        edgeModifier = Modifier.insetHorizontally(grid.contentInset),
+    ) { viewport ->
+        Column(
+            modifier = viewport
+                .verticalScroll(memory.allScrollState)
+                .padding(top = IglooTheme.spacing.sm, bottom = IglooTheme.layout.safeAreaVertical),
+            verticalArrangement = Arrangement.spacedBy(IglooTheme.spacing.lg),
+        ) {
+            sections.forEachIndexed { index, section ->
+                val kind = section.kind
+                val tools = sectionColumn.section(kind)
+                val isFirst = index == 0
+                val isLast = index == sections.lastIndex
+                val entryRequester = if (isFirst) grid.contentStartRequester else tools.entry
+                val returnHere = grid.returnRequester.takeIf { kind == returnKind }
+                // A key per section, so a new search replacing the view under a focused card is a
+                // hand-off the coordinator makes, not focus dropped on the floor.
+                val sectionKey = "search_section_${kind.key}"
+                val sectionModifier = Modifier
+                    .announcedSection(tools)
+                    .onFocusChanged { grid.focusOwnership.onChromeFocusChanged(sectionKey, it.hasFocus) }
+                    .testTag(sectionKey)
+                val railUp = grid.upRequester.takeIf { isFirst }
+                val railDown = FocusRequester.Cancel.takeIf { isLast }
+                val rail = SearchRailWiring(
                     section = section,
-                    likes = likes,
-                    wiring = rail,
-                    menu = menu,
-                    onPlayTrack = onPlayTrack,
-                    onToggleLike = onToggleLike,
+                    contentInset = grid.contentInset,
+                    entryRequester = entryRequester,
+                    navigationRequester = grid.navigationRequester,
+                    returnRequester = returnHere,
+                    upRequester = railUp,
+                    downRequester = railDown,
+                    memory = memory,
+                    screenReader = grid.screenReader,
+                    onSeeAll = onSeeAll,
+                    modifier = sectionModifier,
                 )
+                when (section) {
+                    is SearchSectionUi.Movies ->
+                        SearchRail(rail, section.items, LibraryKind.Movies.cards, onMovieSelected)
+                    is SearchSectionUi.Shows ->
+                        SearchRail(rail, section.items, LibraryKind.Shows.cards, onShowSelected)
+                    is SearchSectionUi.Albums ->
+                        SearchRail(rail, section.items, albumCards, onAlbumSelected)
+                    is SearchSectionUi.Musicians ->
+                        SearchRail(rail, section.items, musicianCards, onMusicianSelected)
+                    is SearchSectionUi.Tracks -> SearchTracksSection(
+                        section = section,
+                        likes = likes,
+                        wiring = rail,
+                        menu = menu,
+                        onPlayTrack = onPlayTrack,
+                        onToggleLike = onToggleLike,
+                    )
+                }
             }
         }
     }
