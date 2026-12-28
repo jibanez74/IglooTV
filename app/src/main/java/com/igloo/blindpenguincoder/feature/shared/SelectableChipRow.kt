@@ -23,6 +23,7 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import com.igloo.blindpenguincoder.core.design.IglooTheme
 import com.igloo.blindpenguincoder.core.ui.IglooFilterChip
+import com.igloo.blindpenguincoder.core.ui.endsRowForAccessibility
 import com.igloo.blindpenguincoder.core.ui.hiddenFromAccessibilityIf
 import com.igloo.blindpenguincoder.core.ui.leadingEdgeFade
 import com.igloo.blindpenguincoder.core.ui.withRequester
@@ -99,7 +100,7 @@ internal fun SelectableChipRow(
                 chip,
                 chip.key == selectedKey,
                 { onPress(chip.key) },
-                Modifier
+                (if (index == chips.lastIndex) Modifier.endsRowForAccessibility() else Modifier)
                     // §6.3: from outside, TalkBack finds only the chip the d-pad would enter on,
                     // unless the row was left scrolled away from it.
                     .hiddenFromAccessibilityIf(

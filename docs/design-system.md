@@ -628,20 +628,29 @@ it for a ≤1.5:1 effect.
   chip row or a tab row has no focus, TalkBack finds only the item the d-pad would enter on, so
   whatever it comes from, that one is the nearest. In a tab row that also keeps the
   selection, which follows focus. A chip row left scrolled away from its selected chip shows every
-  chip, so there is always one on screen to land on. Between Home's or Search's rails the d-pad is spatial, so there every
-  card stays. A section heading whose name the cards or stops below it speak is hidden: it cannot
+  chip, so there is always one on screen to land on. Between Home's or Search's rails the d-pad is
+  spatial, so there every card stays. A section heading whose name the cards or stops below it speak is hidden: it cannot
   take focus, and TalkBack's cursor would stay on it while input focus stayed behind. With the
   cards below the fold a rail's heading is the one thing TalkBack can find, so then it hands the
   focus on to the entry card (`IglooMediaRail`).
+- **The last item of a row ends the row for TalkBack too.** `FocusRequester.Cancel` pins Right for
+  the d-pad only. TalkBack answers Right with any visible node whose right edge lies farther right,
+  so past the last card or chip it jumped to a card in another row, or scrolled that row to look
+  for one. `Modifier.endsRowForAccessibility` (`core/ui/Semantics.kt`) runs the last item's
+  accessibility bounds on past the end of the screen while it has focus, so nothing lies farther.
+  Only the bounds grow, and TalkBack's box with them; size, drawing and d-pad focus do not.
+  `IglooMediaRail`, `SelectableChipRow` and `PaneTabRow` apply it, the rail also to its loading cell
+  and empty card. Not to Retry, whose card clips the bounds. Rows of buttons do not have it yet
+  ([#50](https://github.com/jibanez74/IglooTV/issues/50)).
 - **A section past the edge needs a neighbour on screen.** TalkBack searches only the nodes on
   screen, and from a card in a row that scrolls sideways it does not scroll the column. Search's
-  All view, where one section can fill the viewport, is therefore wrapped in `SectionEdgeTargets`
-  (§11.6). While a screen reader runs, it puts undrawn nodes, 1dp high, above and below the
+  All view and Home, where one section can fill the viewport (on Home at Large with two-line
+  titles), are therefore wrapped in `SectionEdgeTargets` (§11.6). While a screen reader runs, it puts undrawn nodes, 1dp high, above and below the
   scroller, only while the next section that way is off screen or shows too little to land in.
   The one TalkBack moves to hands focus to that section through the announced move below. The
   same wrapper tells TalkBack that the column does not scroll. From a heading TalkBack would
   otherwise scroll a whole page and skip a section. Never hide the scroll range without the edge
-  targets: Home and the show page have none, and keep TalkBack's own scroll.
+  targets: the details pages have none, and keep TalkBack's own scroll.
 - **No traps.** Every focusable region has a reachable exit in every direction that looks like
   it should work.
 - **Skeletons are grid-matched** (§10) so focus does not jump when content arrives.
@@ -3615,10 +3624,17 @@ forgot to change the code.**
   whose name its cards or stop speak is hidden, so TalkBack's cursor and input focus stay together.
   A chip row and a tab row do the same with the selected chip or tab. What Back restores asks for
   focus again once TalkBack has answered the closing page.
+- **§6.3** — Home has Search's edge targets, so at Large a rail that fills the screen no longer ends
+  the page.
 - **§11.3.2** — a rail on a details page speaks its title on entry, as Home's do.
 - **§11.8, §11.8.1** — a player's chrome stays up while a spoken service runs, and the resume prompt
   hides the controls behind it from TalkBack.
 - **§11.4.1** — every details hero's summary stop stands over the first action, not only a movie's.
+
+**2026-12-28 — TalkBack stops at the end of a row (§6.3).**
+
+- **§6.3** — the focused last card, chip or tab of a row has accessibility bounds that reach the end
+  of the screen, so Right there no longer jumps to another row or scrolls it.
 
 **2026-12-28 — TalkBack reaches every section of Search's All view (§6.3, §11.6).**
 

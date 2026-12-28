@@ -133,6 +133,8 @@ fun <T> IglooMediaRail(
             upFocusRequester?.let { up = it }
             downFocusRequester?.let { down = it }
         }
+    // Not on Retry: its card clips the bounds.
+    val lastAnchorModifier = Modifier.endsRowForAccessibility().then(anchorModifier)
 
     val direction = LocalLayoutDirection.current
     val insetStart = contentInset.calculateStartPadding(direction)
@@ -164,7 +166,7 @@ fun <T> IglooMediaRail(
         ) {
             when (state) {
                 is IglooRailState.Loading -> RailSkeleton(
-                    anchorModifier = anchorModifier,
+                    anchorModifier = lastAnchorModifier,
                     loadingLabel = loadingLabel,
                     cardAspect = cardAspect,
                     cardWidth = cardWidth,
@@ -189,7 +191,7 @@ fun <T> IglooMediaRail(
                         LocalMediaSectionTitle provides title,
                     ) {
                         IglooFocusableEmpty(
-                            anchorModifier = anchorModifier,
+                            anchorModifier = lastAnchorModifier,
                             icon = emptyIcon,
                             message = emptyText,
                             contentPadding = IglooTheme.spacing.xl,
@@ -228,7 +230,7 @@ fun <T> IglooMediaRail(
                             CompositionLocalProvider(LocalMediaSectionTitle provides spokenTitle) {
                                 itemContent(
                                     item,
-                                    Modifier
+                                    (if (index == state.items.lastIndex) Modifier.endsRowForAccessibility() else Modifier)
                                         .hiddenFromAccessibilityIf(screenReader && entryOnly && !hasFocus && key != entryKey)
                                         .focusRequester(itemRequesters.getValue(key))
                                         .withRequester(entryRequester.takeIf { key == entryKey })
@@ -275,7 +277,8 @@ private fun Modifier.railEntry(hidden: Boolean, entry: FocusRequester): Modifier
             requestFocus {
                 scope.launch {
                     reveal.bringIntoView()
-                    awaitAccessibilitySnapshot(ANNOUNCED_LINE_WAIT_MS)
+                    // TalkBack ignores a focus change right after its own move.
+                    awaitAccessibilitySnapshot(ANNOUNCED_FOCUS_WAIT_MS)
                     entry.requestFocusSafely()
                 }
                 true

@@ -36,6 +36,7 @@ import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.igloo.blindpenguincoder.AnimationScaleRule
+import com.igloo.blindpenguincoder.assertAccessibilityBoundsReachTheEnd
 import com.igloo.blindpenguincoder.clickActionLabel
 import com.igloo.blindpenguincoder.core.ui.IglooRailState
 import com.igloo.blindpenguincoder.feature.shared.DetailsState
@@ -249,6 +250,16 @@ class ShowDetailsAccessibilityTest {
         selected.requestFocus()
 
         other.assert(!hidden)
+    }
+
+    // §6.3
+    @Test
+    fun theLastSeasonChipLeavesTalkBackNothingToItsRight() {
+        setContent()
+
+        composeRule.onNodeWithTag("show_season_0")
+            .requestFocus()
+            .assertAccessibilityBoundsReachTheEnd(composeRule)
     }
 
     @Test

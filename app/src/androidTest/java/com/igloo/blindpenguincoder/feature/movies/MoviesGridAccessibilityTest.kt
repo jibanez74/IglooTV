@@ -1,6 +1,7 @@
 package com.igloo.blindpenguincoder.feature.movies
 
 import androidx.compose.runtime.getValue
+import com.igloo.blindpenguincoder.assertAccessibilityBoundsReachTheEnd
 import com.igloo.blindpenguincoder.clickActionLabelled
 import com.igloo.blindpenguincoder.core.navigation.IglooDestination
 import com.igloo.blindpenguincoder.feature.shared.AppendState
@@ -20,6 +21,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.requestFocus
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.igloo.blindpenguincoder.AnimationScaleRule
 import com.igloo.blindpenguincoder.TestIglooApp
@@ -219,6 +221,16 @@ class MoviesGridAccessibilityTest {
         composeRule.onNodeWithTag("movies_genre_9")
             .assertContentDescriptionEquals("Drama, 14 movies")
             .assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.StateDescription))
+    }
+
+    // §6.3
+    @Test
+    fun theLastTabAndGenreLeaveTalkBackNothingToTheirRight() {
+        setContent(testLibraryState(tab = LibraryTab.Genres))
+
+        for (tag in listOf("movies_tab_liked", "movies_genre_9")) {
+            composeRule.onNodeWithTag(tag).requestFocus().assertAccessibilityBoundsReachTheEnd(composeRule)
+        }
     }
 
     @Test
