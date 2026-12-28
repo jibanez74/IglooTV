@@ -622,7 +622,7 @@ class SearchPaneBehaviorTest {
         // The semantics tree still holds a target that a card cut by the edge covers in TalkBack's.
         fun assertNoTargetIsCovered() {
             fun collect(node: AccessibilityNodeInfo, into: MutableList<String>) {
-                if (node.contentDescription?.toString() == "More results") into += "More results"
+                if (node.isFocusable && node.contentDescription?.toString() == "More results") into += "More results"
                 repeat(node.childCount) { node.getChild(it)?.let { child -> collect(child, into) } }
             }
             composeRule.assertPlatformTree(List(edgeTargets().fetchSemanticsNodes().size) { "More results" }, collect = ::collect)

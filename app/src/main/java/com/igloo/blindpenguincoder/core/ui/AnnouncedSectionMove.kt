@@ -120,22 +120,24 @@ internal class AnnouncedSectionMove<K : Any>(
     }
 }
 
-internal class AnnouncedSection(val key: Any, private val onPositioned: () -> Unit) {
+internal class AnnouncedSection(val key: Any, val onChanged: () -> Unit) {
     val entry = FocusRequester()
     val bringIntoView = BringIntoViewRequester()
     var coordinates: LayoutCoordinates? = null
-        set(value) {
-            field = value
-            onPositioned()
-        }
     var hasFocus by mutableStateOf(false)
 }
 
 @OptIn(ExperimentalFoundationApi::class)
 internal fun Modifier.announcedSection(section: AnnouncedSection): Modifier = this
     .bringIntoViewRequester(section.bringIntoView)
-    .onGloballyPositioned { section.coordinates = it }
-    .onFocusChanged { section.hasFocus = it.hasFocus }
+    .onGloballyPositioned {
+        section.coordinates = it
+        section.onChanged()
+    }
+    .onFocusChanged {
+        section.hasFocus = it.hasFocus
+        section.onChanged()
+    }
 
 /** [modifier] goes on the column *before* its `verticalScroll`: sees the viewport, every press. */
 internal class AnnouncedSectionColumn(
@@ -148,7 +150,7 @@ internal class AnnouncedSectionColumn(
     private val sections = mutableMapOf<Any, AnnouncedSection>()
     private var viewport: LayoutCoordinates? = null
 
-    /** The nearest section above and below that shows too little for TalkBack to land in. */
+    /** The nearest section each way that may show too little for TalkBack to land in. */
     private var above by mutableStateOf<Any?>(null)
     private var below by mutableStateOf<Any?>(null)
 
@@ -225,13 +227,15 @@ internal class AnnouncedSectionColumn(
         // An edge target that left under TalkBack's cursor would send it to a node of its choosing.
         if (!screenReader() || move.isInFlight) return
         val visible = viewport?.attachedBounds() ?: return
-        val placed = order().mapNotNull { key -> boundsOf(key)?.let { key to it } }
-        above = placed.lastOrNull { (_, bounds) ->
-            bounds.bottom - bounds.height * SECTION_HEADING_FRACTION <= visible.top
-        }?.first
-        below = placed.firstOrNull { (_, bounds) ->
-            bounds.top + bounds.height * SECTION_HEADING_FRACTION >= visible.bottom
-        }?.first
+        val keys = order()
+        val focused = keys.indexOfFirst { section(it).hasFocus }
+        // Never the focused section: from a row inside it, its own entry would be a step back.
+        above = keys.take(if (focused < 0) keys.size else focused).lastOrNull { key ->
+            boundsOf(key)?.let { it.bottom - it.height * SECTION_REVEAL_FRACTION <= visible.top } == true
+        }
+        below = keys.drop(focused + 1).firstOrNull { key ->
+            boundsOf(key)?.let { it.top + it.height * SECTION_REVEAL_FRACTION >= visible.bottom } == true
+        }
     }
 }
 
@@ -249,8 +253,11 @@ internal fun SectionEdgeTargets(
     content: @Composable (Modifier) -> Unit,
 ) {
     val screenReader = column.screenReader()
+    // In front: Compose stretches a card cut by the viewport by half a touch target, and a node
+    // under another one is not in the tree.
+    val edge = Modifier.zIndex(1f).insetHorizontally(contentInset)
     Column(Modifier.fillMaxSize()) {
-        if (screenReader) EdgeTargets(column, forward = false, edgeLabel, contentInset)
+        if (screenReader) EdgeTargets(column, forward = false, edgeLabel, edge)
         content(
             Modifier.weight(1f).then(column.modifier).semantics {
                 // From a heading or a rail's first card TalkBack would scroll a page by itself,
@@ -259,15 +266,13 @@ internal fun SectionEdgeTargets(
                 if (screenReader) verticalScrollAxisRange = ScrollAxisRange({ 0f }, { 0f })
             },
         )
-        if (screenReader) EdgeTargets(column, forward = true, edgeLabel, contentInset)
+        if (screenReader) EdgeTargets(column, forward = true, edgeLabel, edge)
     }
 }
 
 @Composable
-private fun EdgeTargets(column: AnnouncedSectionColumn, forward: Boolean, label: String, contentInset: PaddingValues) {
-    // In front: Compose stretches a card cut by the viewport by half a touch target, and a node
-    // under another one is not in the tree.
-    Row(Modifier.zIndex(1f).insetHorizontally(contentInset).fillMaxWidth().height(1.dp)) {
+private fun EdgeTargets(column: AnnouncedSectionColumn, forward: Boolean, label: String, modifier: Modifier) {
+    Row(modifier.fillMaxWidth().height(1.dp)) {
         val target = column.beyond(forward) ?: return@Row
         // New nodes per section: once a move is over, TalkBack must not still be on its target.
         key(target) {
