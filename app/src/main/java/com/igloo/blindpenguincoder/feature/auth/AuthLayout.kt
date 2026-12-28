@@ -14,6 +14,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -43,6 +44,7 @@ import com.igloo.blindpenguincoder.core.ui.IglooBrandMark
 import com.igloo.blindpenguincoder.core.ui.IglooInlineError
 import com.igloo.blindpenguincoder.core.ui.IglooText
 import com.igloo.blindpenguincoder.core.ui.iglooAuroraBackdrop
+import com.igloo.blindpenguincoder.core.ui.rememberRefocusAfterSwap
 import com.igloo.blindpenguincoder.core.ui.rememberSpokenAccessibilityEnabled
 import com.igloo.blindpenguincoder.core.ui.requestFocusAnnounced
 import com.igloo.blindpenguincoder.feature.shared.readingStopRing
@@ -75,12 +77,19 @@ internal class AuthArrival(val spokenAccessibilityEnabled: Boolean) {
     var headlineIsStop by mutableStateOf(false)
         private set
 
+    /** Counts the times [landAgainWithout] asks for a new landing, as a key for the screen's effect. */
+    var returns by mutableIntStateOf(0)
+        private set
+
     /** For a screen that drops focus on its way to [land]: dropped focus goes to the first target. */
     fun withdrawHeadline() {
         headlineIsStop = false
     }
 
-    /** Suspends until the identity block has joined; [onFocused] runs as soon as focus has moved. */
+    /**
+     * Suspends until the identity block has joined; [onFocused] runs as soon as focus has moved.
+     * Focus that moved during the wait is overruled: TalkBack's own first focus looks like a user's.
+     */
     suspend fun land(target: FocusRequester, onFocused: () -> Unit = {}) {
         withdrawHeadline()
         anchor = target
@@ -90,6 +99,13 @@ internal class AuthArrival(val spokenAccessibilityEnabled: Boolean) {
             delay(HEADLINE_STOP_WAIT_MS)
             headlineIsStop = true
         }
+    }
+
+    /** For a retry button that an answer takes away: if focus goes with it, the screen lands again. */
+    @Composable
+    fun landAgainWithout(button: Boolean): Modifier {
+        val onFocus = rememberRefocusAfterSwap(button, screenReader = false) { returns++ }
+        return Modifier.onFocusChanged { onFocus(it.isFocused) }
     }
 }
 
@@ -293,13 +309,15 @@ private fun AuthFormColumn(
 }
 
 @Composable
-internal fun RestoreErrorRetry(error: AppError?, onRetry: () -> Unit) {
+internal fun RestoreErrorRetry(error: AppError?, arrival: AuthArrival, onRetry: () -> Unit) {
+    val focusReturn = arrival.landAgainWithout(button = error != null)
     if (error == null) return
     IglooInlineError(
         message = error.toDisplayMessage(),
         actionText = "Retry",
         actionSemanticLabel = "Retry connecting to server",
         onAction = onRetry,
+        actionModifier = focusReturn,
     )
 }
 

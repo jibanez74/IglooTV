@@ -79,12 +79,14 @@ fun ProfilePickerScreen(
         // Six tiles at the §11.1.1 cap need the full inset measure.
         canvas = AuthCanvas.Stacked,
     ) {
+        val focusReturn = arrival.landAgainWithout(button = state.restoreError != null)
         state.restoreError?.let { error ->
             IglooInlineError(
                 message = error.toDisplayMessage(),
                 actionText = "Try again",
                 actionSemanticLabel = "Try connecting again",
                 onAction = viewModel::retryRestore,
+                actionModifier = focusReturn,
             )
         }
         uiState.error?.let { message ->
@@ -147,12 +149,12 @@ fun ProfilePickerScreen(
     }
 
     // Keyed on the attempts too: signing in disables every tile, so focus is cleared and a failure
-    // would leave nothing focused. An answered restore takes its retry button away the same way.
+    // would leave nothing focused.
     LaunchedEffect(
         arrival,
         state.profiles,
         state.initialFocusUserId,
-        state.restoreError != null,
+        arrival.returns,
         uiState.completedAttempts,
     ) {
         val userId = uiState.lastAttemptedUserId ?: returningFromUserId ?: state.initialFocusUserId

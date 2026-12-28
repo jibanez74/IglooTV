@@ -15,7 +15,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -104,7 +103,6 @@ internal fun QuickConnectContent(
     val changeServerFocus = remember { FocusRequester() }
     val lastCharacterFocus = remember { FocusRequester() }
     val arrival = rememberAuthArrival(spokenAccessibilityEnabled)
-    var retries by remember { mutableIntStateOf(0) }
     val approvalUrl = remember(serverOrigin) { buildQuickConnectApprovalUrl(serverOrigin) }
 
     AuthSurface(
@@ -121,16 +119,15 @@ internal fun QuickConnectContent(
                 modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(IglooTheme.spacing.md),
             ) {
-                RestoreErrorRetry(restoreError, onRetryRestore)
+                RestoreErrorRetry(restoreError, arrival, onRetryRestore)
                 if (phase is QuickConnectPhase.Failed) {
                     IglooInlineError(
                         message = phase.message,
                         actionText = "Try again",
                         actionSemanticLabel = "Request a new pairing code",
-                        // The press takes this button away with the focus on it.
+                        // The press takes this button away, so focus leaves it first.
                         onAction = {
-                            arrival.withdrawHeadline()
-                            retries++
+                            switchFocus.requestFocus()
                             onRetryPairing()
                         },
                     )
@@ -205,7 +202,7 @@ internal fun QuickConnectContent(
     // Keyed on whether the code characters exist, not on the phase: re-firing on a phase flip
     // with spoken accessibility off would drag the user off their button mid-approval.
     val accessibleCodeShown = spokenAccessibilityEnabled && phase is QuickConnectPhase.CodeReady
-    LaunchedEffect(arrival, accessibleCodeShown, retries, restoreError != null) {
+    LaunchedEffect(arrival, accessibleCodeShown, arrival.returns) {
         if (!accessibleCodeShown) arrival.land(switchFocus)
     }
 }

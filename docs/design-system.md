@@ -1211,11 +1211,16 @@ the password form while the stop joined after 700 ms: a field that opens the key
 late. An answer later than the wait still lands there. Until the stop joins, the block is hidden from
 the accessibility tree, so the cursor cannot land on it either.
 
-A screen that takes focus away and gives it back (a failed attempt, a pressed "Try again", a new
-pairing code) withdraws the stop and lets it join again the same way. While a form is **busy** and
-every control in it is disabled, the block is hidden the same way: it would take the focus they lose
-and talk over "Signing in…". The picker leaves it in place while a profile signs in, because "Change
-server" stays enabled there and would take that focus instead.
+The landing does not yield to a focus move made while it waits, as §6.3's handoffs do: on a new
+screen TalkBack's own first focus cannot be told from a user's.
+
+A screen that takes focus away and gives it back (a failed attempt, an answered restore whose retry
+button had focus, a new pairing code) withdraws the stop and lets it join again the same way. "Try
+again" on a failed pairing hands focus on as it is pressed, so nothing moves it later.
+
+While a form is **busy** and every control in it is disabled, the block is hidden the same way: it
+would take the focus they lose and talk over "Signing in…". The picker leaves it in place while a
+profile signs in, because "Change server" stays enabled there and would take that focus instead.
 
 ⚑ *Until 2026-08-19 this was a **card form**: a 480dp card centred on a 960dp panel, with 840dp
 for the two row screens. Half the panel's width was empty background. It is the single clearest

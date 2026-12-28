@@ -45,7 +45,7 @@ fun LoginScreen(
         arrival = arrival,
         busy = state.isSubmitting,
     ) {
-        RestoreErrorRetry(restoreError, viewModel::retryRestore)
+        RestoreErrorRetry(restoreError, arrival, viewModel::retryRestore)
         state.error?.let { message ->
             IglooInlineError(message = message)
         }
@@ -113,6 +113,5 @@ fun LoginScreen(
 
     // Submitting disables every control, so focus is cleared and a failure would leave nothing
     // focused. Keyed on an attempt counter (see ServerSetupUiState.completedAttempts).
-    // An answered restore takes its retry button away too.
-    LaunchedEffect(arrival, state.completedAttempts, restoreError != null) { arrival.land(emailFocus) }
+    LaunchedEffect(arrival, state.completedAttempts, arrival.returns) { arrival.land(emailFocus) }
 }

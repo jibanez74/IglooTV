@@ -36,6 +36,7 @@ import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.igloo.blindpenguincoder.core.design.IglooTheme
+import com.igloo.blindpenguincoder.core.error.AppError
 import com.igloo.blindpenguincoder.core.ui.ANNOUNCED_FOCUS_WAIT_MS
 import com.igloo.blindpenguincoder.setIglooContent
 import com.igloo.blindpenguincoder.tvTestConfig
@@ -305,19 +306,7 @@ class PairingCodeAccessibilityTest {
     @Test
     fun aReplacementCodeTakesTheIdentityStopAwayUntilTheFirstCharacterHasFocus() {
         var code by mutableStateOf("ABC123")
-        composeRule.setIglooContent {
-            QuickConnectContent(
-                phase = QuickConnectPhase.CodeReady(code),
-                serverOrigin = "https://example.test",
-                restoreError = null,
-                canCancel = false,
-                onRetryRestore = {},
-                onRetryPairing = {},
-                onSwitchToPassword = {},
-                onLeave = {},
-                spokenAccessibilityEnabled = true,
-            )
-        }
+        setSignIn(phase = { QuickConnectPhase.CodeReady(code) })
         val identity = composeRule.onNodeWithContentDescription("Sign in to Igloo. https://example.test")
         awaitFirstCharacterFocus()
         awaitIdentityStop()
@@ -333,38 +322,58 @@ class PairingCodeAccessibilityTest {
         composeRule.onNodeWithTag(characterTag(0)).assertIsFocused()
     }
 
-    // The button leaves with the focus on it, and dropped focus would go to the identity block.
+    // A retry button leaves with the focus on it, and dropped focus would go to the identity block.
     @Test
-    fun retryingAFailedPairingHandsFocusToAControlAndNotToTheIdentity() {
+    fun retryingAFailedPairingHandsFocusOnAtOnceAndLeavesTheUserAlone() {
         var phase by mutableStateOf<QuickConnectPhase>(QuickConnectPhase.Failed("No answer."))
-        composeRule.setIglooContent {
-            QuickConnectContent(
-                phase = phase,
-                serverOrigin = "https://example.test",
-                restoreError = null,
-                canCancel = false,
-                onRetryRestore = {},
-                onRetryPairing = { phase = QuickConnectPhase.RequestingCode },
-                onSwitchToPassword = {},
-                onLeave = {},
-                spokenAccessibilityEnabled = true,
-            )
-        }
-        val identity = composeRule.onNodeWithContentDescription("Sign in to Igloo. https://example.test")
-        val switch = composeRule.onNodeWithContentDescription("Use email and password instead")
+        setSignIn(phase = { phase }, onRetryPairing = { phase = QuickConnectPhase.RequestingCode })
         awaitIdentityStop()
-        identity.assertExists()
 
         val retry = composeRule.onNodeWithContentDescription("Request a new pairing code")
         retry.requestFocus()
         retry.performKeyInput { pressKey(Key.DirectionCenter) }
-        composeRule.waitForIdle()
-        identity.assertDoesNotExist()
+        composeRule.onNodeWithContentDescription("Use email and password instead").assertIsFocused()
+            .performKeyInput { pressKey(Key.DirectionRight) }
         composeRule.runOnIdle { phase = QuickConnectPhase.Failed("No answer.") }
         awaitIdentityStop()
 
-        switch.assertIsFocused()
-        identity.assertExists()
+        composeRule.onNodeWithContentDescription("Change server address").assertIsFocused()
+    }
+
+    @Test
+    fun anAnsweredRestoreLandsAgainOnlyIfItsRetryHadFocus() {
+        var error by mutableStateOf<AppError?>(AppError.Network)
+        setSignIn(phase = { QuickConnectPhase.RequestingCode }, restoreError = { error })
+        awaitIdentityStop()
+        composeRule.onNodeWithContentDescription("Retry connecting to server").requestFocus()
+        composeRule.runOnIdle { error = null }
+        awaitIdentityStop()
+        composeRule.onNodeWithContentDescription("Use email and password instead").assertIsFocused()
+
+        composeRule.runOnIdle { error = AppError.Network }
+        val changeServer = composeRule.onNodeWithContentDescription("Change server address")
+        changeServer.requestFocus()
+        composeRule.runOnIdle { error = null }
+        awaitIdentityStop()
+        changeServer.assertIsFocused()
+    }
+
+    private fun setSignIn(
+        phase: () -> QuickConnectPhase,
+        restoreError: () -> AppError? = { null },
+        onRetryPairing: () -> Unit = {},
+    ) = composeRule.setIglooContent {
+        QuickConnectContent(
+            phase = phase(),
+            serverOrigin = "https://example.test",
+            restoreError = restoreError(),
+            canCancel = false,
+            onRetryRestore = {},
+            onRetryPairing = onRetryPairing,
+            onSwitchToPassword = {},
+            onLeave = {},
+            spokenAccessibilityEnabled = true,
+        )
     }
 
     private fun showCode(
