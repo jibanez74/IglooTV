@@ -41,8 +41,9 @@ class HlsSessionController(
     private val videoCodecs: String? = null,
     private val elapsedMs: () -> Long = { System.nanoTime() / 1_000_000 },
 ) {
-    /** What one start may spend on retries and time. */
-    private class StartBudget(val startedAtMs: Long) {
+    /** What one start has spent on retries and on waiting for the server. */
+    private class StartBudget {
+        var spentMs = 0L
         var busyAttempts = 0
         var lostAttempts = 0
     }
@@ -83,13 +84,13 @@ class HlsSessionController(
         reserveGeneration()
         val startGeneration = generation
         val startUuid = sessionUuid
-        val nowMs = elapsedMs()
-        val budget = unfinishedStart?.takeIf { continued } ?: StartBudget(nowMs)
+        val startedAtMs = elapsedMs()
+        val budget = unfinishedStart?.takeIf { continued } ?: StartBudget()
         unfinishedStart = budget
         // Attempt budgets bound retries, not time: a server that never answers spends the
         // request timeout on each one.
         return try {
-            withTimeout(HLS_START_TOTAL_BUDGET_MS - (nowMs - budget.startedAtMs)) {
+            withTimeout(HLS_START_TOTAL_BUDGET_MS - budget.spentMs) {
                 startLoop(
                     startGeneration, startUuid, profileId, audioTypeIndex, audioProfile,
                     startSec, playOffsetSec, roomStream, budget, onStatus,
@@ -97,6 +98,8 @@ class HlsSessionController(
             }
         } catch (_: TimeoutCancellationException) {
             throw HlsStartException(PLAYBACK_SERVER_BUSY_MESSAGE)
+        } finally {
+            budget.spentMs += elapsedMs() - startedAtMs
         }
     }
 

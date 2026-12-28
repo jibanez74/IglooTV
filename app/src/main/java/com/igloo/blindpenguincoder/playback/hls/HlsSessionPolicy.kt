@@ -66,6 +66,8 @@ private val VIDEO_HLS_REQUEST_PATH =
 
 private val VIDEO_HLS_SEGMENT_PATH = Regex(VIDEO_HLS_PREFIX + "segment_[0-9]+\\.m4s$")
 
+private val ROOM_HLS_INIT_PATH = Regex("^/api/watch-rooms/[^/]+/hls/init\\.mp4$")
+
 private fun isVideoHlsSegmentPath(path: String?): Boolean =
     path != null && VIDEO_HLS_SEGMENT_PATH.matches(path)
 
@@ -101,18 +103,19 @@ enum class RoomStreamStep { Play, LoadAgain, Rest }
 
 /**
  * What a watch room's player does with a place in the film while it has a window loaded from
- * [startSec] to [endSec]. The room's own place is always in its window, so one before [startSec]
- * means that the server had not measured the start yet: load the window once more, unless
- * [startChecked]. Only the room can place an [ownSeek] outside of what is loaded.
+ * [startSec] to [endSec] (null while no playlist is). The room's own place is always in its window,
+ * so one before [startSec] means that the server had not measured the start yet: load the window
+ * once more, unless [startChecked]. Only the room can place an [ownSeek] outside of what is loaded.
  */
 fun roomStreamStep(
     targetSec: Double,
     startSec: Double,
-    endSec: Double,
+    endSec: Double?,
     ownSeek: Boolean,
     startChecked: Boolean,
 ): RoomStreamStep = when {
-    ownSeek -> if (targetSec in startSec..endSec) RoomStreamStep.Play else RoomStreamStep.Rest
+    ownSeek ->
+        if (endSec != null && targetSec in startSec..endSec) RoomStreamStep.Play else RoomStreamStep.Rest
     targetSec >= startSec -> RoomStreamStep.Play
     startChecked -> RoomStreamStep.Rest
     else -> RoomStreamStep.LoadAgain
@@ -137,8 +140,8 @@ fun sessionLostRecoveryDelayMs(lastRecoveryAtMs: Long, nowMs: Long): Long =
 
 /**
  * A 404 on a video HLS asset means the server session evaporated (idle eviction, restart); a 500 on
- * a segment means FFmpeg died, and the server replaces a failed session on the next manifest
- * request.
+ * a segment (in a room on any file) means FFmpeg died, and the server replaces a failed session on
+ * the next manifest request.
  */
 fun shouldRecoverLostHlsSession(
     responseCode: Int?,
@@ -147,7 +150,8 @@ fun shouldRecoverLostHlsSession(
 ): Boolean = recoveries < HLS_SESSION_LOST_MAX_ATTEMPTS &&
     when (responseCode) {
         404 -> isVideoHlsRequestPath(requestPath)
-        500 -> isVideoHlsSegmentPath(requestPath)
+        500 -> isVideoHlsSegmentPath(requestPath) ||
+            requestPath != null && ROOM_HLS_INIT_PATH.matches(requestPath)
         else -> false
     }
 
