@@ -140,6 +140,23 @@ class MovieDetailsFocusTest {
     // §6.3: TalkBack for TV can answer a closing overlay by focusing the pane's first control.
     @Test
     fun aRestoredCardTakesFocusBackFromAScreenReadersOwnPick() {
+        backToTheSecondCardThen { composeRule.onNodeWithTag("home_hero").requestFocus() }
+
+        composeRule.onNodeWithTag("continue_card_2").assertIsFocused()
+    }
+
+    @Test
+    fun aVisitToTheRailWithdrawsTheSecondRequestForARestoredCard() {
+        backToTheSecondCardThen {
+            val row = composeRule.onNodeWithContentDescription("Home").requestFocus()
+            composeRule.mainClock.advanceTimeByFrame()
+            row.performKeyInput { pressKey(Key.DirectionRight) }
+        }
+
+        composeRule.onNodeWithTag("home_hero").assertIsFocused()
+    }
+
+    private fun backToTheSecondCardThen(midway: () -> Unit) {
         setShellContent(hero = HomeHeroState.Loaded(listOf(testHero)), spokenAccessibilityEnabled = true)
         val card = composeRule.onNodeWithTag("continue_card_2")
         card.requestFocus()
@@ -149,10 +166,8 @@ class MovieDetailsFocusTest {
         composeRule.mainClock.autoAdvance = false
         composeRule.pressBack()
         composeRule.mainClock.advanceTimeBy(ANNOUNCED_FOCUS_WAIT_MS / 2)
-        composeRule.onNodeWithTag("home_hero").requestFocus()
+        midway()
         composeRule.mainClock.advanceTimeBy(ANNOUNCED_FOCUS_WAIT_MS)
-
-        card.assertIsFocused()
     }
 
     @Test

@@ -211,8 +211,7 @@ private class ShellFocus {
     val rails = HomeRail.entries.associateWith { FocusRequester() }
     val returns = IglooDestination.entries.associateWith { FocusRequester() }
 
-    var restored: FocusRequester? = null
-        private set
+    private var restored: FocusRequester? = null
     var restores by mutableIntStateOf(0)
         private set
 
@@ -222,6 +221,9 @@ private class ShellFocus {
             ?: contentStart.also { it.requestFocusSafely() }
         restores++
     }
+
+    /** Once only, so whatever ends the wait ends the request with it. */
+    fun takeRestored(): FocusRequester? = restored.also { restored = null }
 
     // Per row, not the rail's hasFocus: a restore cancelled while focus is parked on a row
     // leaves the rail focused with location still Content, and its hasFocus never changes.
@@ -627,13 +629,11 @@ fun IglooApp(
     val blocked = shellHidden || trackMenu.isOpen
     SideEffect { focus.handoffs.covered = blocked }
     // The shell is still hidden from TalkBack when a closing layer restores focus into it, so TalkBack
-    // for TV can miss that and focus the pane's first control itself. Asked again once it has, and
-    // not through a handoff checkpoint: that control taking focus would withdraw it.
-    LaunchedEffect(focus.restores) {
-        if (!spokenAccessibilityEnabled || blocked) return@LaunchedEffect
-        focus.restored?.requestFocusAnnounced(screenReader = true) {
-            !focus.handoffs.covered && focus.location == ShellLocation.Content
-        }
+    // for TV can miss that and focus the pane's first control itself. Asked again once it has. The
+    // keys withdraw it, not a handoff checkpoint, which that control taking focus would spend.
+    LaunchedEffect(focus.restores, blocked, focus.location) {
+        if (!spokenAccessibilityEnabled || blocked || focus.location != ShellLocation.Content) return@LaunchedEffect
+        focus.takeRestored()?.requestFocusAnnounced(screenReader = true)
     }
     BackHandler(enabled = !blocked && focus.location == ShellLocation.Content) {
         if (focus.navigation.getValue(currentDestination).requestFocusSafely()) {

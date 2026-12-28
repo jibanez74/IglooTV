@@ -18,6 +18,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.layout.onVisibilityChanged
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import com.igloo.blindpenguincoder.core.design.IglooTheme
@@ -73,6 +74,7 @@ internal fun SelectableChipRow(
         ?: chips.first().key
 
     var hasFocus by remember { mutableStateOf(false) }
+    var anchorOnScreen by remember(anchorKey) { mutableStateOf(false) }
 
     val insetStart = contentInset.calculateStartPadding(direction)
     Row(
@@ -98,8 +100,18 @@ internal fun SelectableChipRow(
                 chip.key == selectedKey,
                 { onPress(chip.key) },
                 Modifier
-                    // §6.3: from outside, TalkBack finds only the chip the d-pad would enter on.
-                    .hiddenFromAccessibilityIf(screenReader && !hasFocus && chip.key != anchorKey)
+                    // §6.3: from outside, TalkBack finds only the chip the d-pad would enter on,
+                    // unless the row was left scrolled away from it.
+                    .hiddenFromAccessibilityIf(
+                        screenReader && !hasFocus && anchorOnScreen && chip.key != anchorKey,
+                    )
+                    .then(
+                        if (screenReader && chip.key == anchorKey) {
+                            Modifier.onVisibilityChanged(minFractionVisible = 0.5f) { anchorOnScreen = it }
+                        } else {
+                            Modifier
+                        },
+                    )
                     .withRequester(anchorRequester.takeIf { chip.key == anchorKey })
                     .onFocusChanged { onChipFocusChanged(chip.testTag, it.isFocused) }
                     .focusProperties {

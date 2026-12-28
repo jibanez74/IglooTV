@@ -626,8 +626,9 @@ it for a ≤1.5:1 effect.
   gutter (§11.3.1), so the rail is to its left at all. While expanded, the rail exposes a single
   route back into the pane (§11.2). Focus memory holds the same way: while a rail, a grid, a
   chip row or a tab row has no focus, TalkBack finds only the item the d-pad would enter on, so
-  whatever it comes from, that one is the nearest. In a tab row that also keeps the selection,
-  which follows focus. Between Home's or Search's rails the d-pad is spatial, so there every
+  whatever it comes from, that one is the nearest. In a tab row that also keeps the
+  selection, which follows focus. A chip row left scrolled away from its selected chip shows every
+  chip, so there is always one on screen to land on. Between Home's or Search's rails the d-pad is spatial, so there every
   card stays. A section heading whose name the cards or stops below it speak is hidden: it cannot
   take focus, and TalkBack's cursor would stay on it while input focus stayed behind. With the
   cards below the fold a rail's heading is the one thing TalkBack can find, so then it hands the
@@ -982,7 +983,7 @@ the way the cut card at the panel's end reads as it continuing right (§8.2).
 
 The details overlays share their hero from `feature/shared` — `DetailsHero` (the full-bleed
 backdrop, its two scrims and the decode-gated `overMedia` flag), `HeroArtwork`, `HeroArtworkRow` (the artwork beside the hero's text column),
-`HeroReadingStop` (a `ReadingStopColumn`, like the Overview and Key Crew stops), `HeroTitle`, `DetailChip`, `DetailsHeroSkeleton`, `DetailsHeroInfo` (title,
+`HeroReadingStop` (the summary's reading stop, its target over the first action, §11.4.1), `HeroTitle`, `DetailChip`, `DetailsHeroSkeleton`, `DetailsHeroInfo` (title,
 tagline, the metadata row of rating badge, chips and plain line spoken as one sentence, and the
 genres line inside the summary stop), `HeroSingleActionRow` (one Primary button, nullable press,
 optional state and an under-button slot), `ResumeProgress` (the resume strip and its reserved

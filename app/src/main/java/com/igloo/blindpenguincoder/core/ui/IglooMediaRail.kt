@@ -105,7 +105,8 @@ fun <T> IglooMediaRail(
     // A focused skeleton disposing must hand focus to the new state's anchor.
     val onRailFocus = rememberRefocusAfterSwap(state, screenReader) { entry.requestFocus() }
     var hasFocus by remember { mutableStateOf(false) }
-    var cardsOnScreen by remember { mutableStateOf(true) }
+    // onVisibilityChanged stays silent about cards composed below the fold.
+    var cardsOnScreen by remember { mutableStateOf(false) }
 
     // §11.3.2: TalkBack for TV only speaks changes to the focused node, so the title rides every
     // card while none is focused, then stays on the entry card alone.

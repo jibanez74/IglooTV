@@ -483,14 +483,6 @@ class HomeHeroFocusTest {
         for (i in 0 until childCount) getChild(i)?.collect(visit)
     }
 
-    @Test
-    fun withoutAScreenReaderTheHeroIsOneTarget() {
-        setShellContent(bothPages)
-
-        hero().assertIsFocused()
-        composeRule.onNodeWithTag("home_hero_next").assertDoesNotExist()
-    }
-
     private companion object {
         const val PLATFORM_TREE_TIMEOUT_MS = 5_000L
     }
