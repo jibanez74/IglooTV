@@ -25,11 +25,12 @@ data class TrackRowUi(
 
 /**
  * Exactly as the server orders the track list. No trimming: the server does none, and a header
- * that disagreed with the sort would appear out of order.
+ * that disagreed with the sort would appear twice, which crashes the list. SQLite's `UPPER` only
+ * knows ASCII, while Kotlin's turns `ı` into `I`.
  */
 fun letterBucket(title: String): String {
-    val first = title.firstOrNull()?.uppercaseChar() ?: return "#"
-    return if (first in 'A'..'Z') first.toString() else "#"
+    val first = title.firstOrNull() ?: return "#"
+    return if (first in 'A'..'Z' || first in 'a'..'z') first.uppercase() else "#"
 }
 
 fun spokenLetterHeader(letter: String): String =
