@@ -4,7 +4,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.hasTestTag
@@ -28,6 +31,7 @@ import com.igloo.blindpenguincoder.playback.model.MusicQueueSource
 import com.igloo.blindpenguincoder.pressBack
 import com.igloo.blindpenguincoder.setIglooContent
 import com.igloo.blindpenguincoder.testAlbumDetails
+import com.igloo.blindpenguincoder.testLibraryTrack
 import com.igloo.blindpenguincoder.testMusicState
 import com.igloo.blindpenguincoder.testTrackEntries
 import com.igloo.blindpenguincoder.tvTestConfig
@@ -178,6 +182,31 @@ class TracksListFocusTest {
         last.performKeyInput { pressKey(Key.DirectionDown) }
         last.assertIsFocused()
         assertTrue("the prefetch should fire within six rows of the end", loadMoreCalls > 0)
+    }
+
+    @Test
+    fun aRefreshThatDropsTheRowsOnScreenStillLeavesAWayBackFromTheRail() =
+        assertRightReturnsToATrackAfterARefreshTo(1L..10L)
+
+    @Test
+    fun aRefreshThatDropsOnlyTheRememberedTrackStillLeavesAWayBackFromTheRail() =
+        assertRightReturnsToATrackAfterARefreshTo(1L..39L)
+
+    private fun assertRightReturnsToATrackAfterARefreshTo(refreshed: LongRange) {
+        fun page(ids: LongRange) = PagedState(
+            IglooRailState.Loaded(tracksEntries(ids.map { testLibraryTrack(id = it, title = "Track $it") })),
+            total = 500,
+        )
+        setContent(testMusicState(tab = MusicTab.Tracks, tracks = page(1L..40L)))
+        scrollTracksTo("track_play_40")
+        composeRule.onNodeWithTag("track_play_40").requestFocus()
+        composeRule.onNodeWithTag("track_play_40").performKeyInput { pressKey(Key.DirectionLeft) }
+
+        musicState = testMusicState(tab = MusicTab.Tracks, tracks = page(refreshed).copy(contentGeneration = 1))
+        composeRule.waitForIdle()
+        composeRule.onNodeWithContentDescription("Music").performKeyInput { pressKey(Key.DirectionRight) }
+
+        composeRule.onNode(isFocused()).assert(hasAnyAncestor(hasTestTag("tracks_list")))
     }
 
     @Test

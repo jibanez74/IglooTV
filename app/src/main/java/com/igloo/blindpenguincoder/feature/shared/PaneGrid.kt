@@ -1,5 +1,7 @@
 package com.igloo.blindpenguincoder.feature.shared
 
+import androidx.compose.foundation.gestures.ScrollableState
+import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -20,7 +22,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.structuralEqualityPolicy
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
@@ -30,6 +34,10 @@ import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.ScrollAxisRange
+import androidx.compose.ui.semantics.scrollBy
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.verticalScrollAxisRange
 import androidx.compose.ui.unit.Dp
 import com.igloo.blindpenguincoder.core.design.IglooTheme
 import com.igloo.blindpenguincoder.core.ui.AnnouncedLazyMove
@@ -39,6 +47,8 @@ import com.igloo.blindpenguincoder.core.ui.IglooSkeletonTextureCell
 import com.igloo.blindpenguincoder.core.ui.hiddenFromAccessibilityIf
 import com.igloo.blindpenguincoder.core.ui.requestFocusSafely
 import com.igloo.blindpenguincoder.core.ui.withRequester
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
 
 /** A rail and its full grid use the same identity, test tag and click target. */
 internal class MediaCards<T>(
@@ -98,10 +108,77 @@ internal fun PaneGridWiring.Prefetch(
     }
 }
 
+/**
+ * Ends a screen reader's scroll at the last loaded line (§8.3). TalkBack for TV scrolls a page when
+ * it finds no stop ahead, and a page of placeholders holds none: its next move left the pane, and
+ * the pane had no card to take focus back.
+ *
+ * [remaining] is how far that line still reaches below the viewport, null while it is not laid out.
+ */
+internal fun Modifier.screenReaderScrollEnd(
+    append: AppendState,
+    scrollable: ScrollableState,
+    scope: CoroutineScope,
+    firstVisibleItemIndex: () -> Int,
+    firstVisibleItemScrollOffset: () -> Int,
+    remaining: () -> Float?,
+): Modifier = if (!append.showsPlaceholders) this else semantics {
+    // The lazy layout's own pseudo-offset, so only where the range ends differs from its default.
+    val position = { firstVisibleItemIndex() * 500f + firstVisibleItemScrollOffset() }
+    verticalScrollAxisRange = ScrollAxisRange(
+        value = position,
+        maxValue = { position() + if (remaining() == 0f) 0f else 100f },
+    )
+    scrollBy { _, y ->
+        scope.launch { scrollable.animateScrollBy(minOf(y, remaining() ?: y)) }
+        true
+    }
+}
+
+/**
+ * Placeholders alone on screen give the rail no way back into the list. A reload can leave them
+ * there by dropping the lines shown; [scrollToEntry] then brings back the line the rail leads to.
+ */
+@Composable
+internal fun KeepALoadedLineOnScreen(
+    items: List<*>,
+    append: AppendState,
+    scrollable: ScrollableState,
+    loadedLineOnScreen: () -> Boolean,
+    scrollToEntry: suspend () -> Unit,
+) {
+    val currentScrollToEntry by rememberUpdatedState(scrollToEntry)
+    // A tall error may fill the list alone: its Retry takes focus, so it must stay.
+    val placeholders = append.showsPlaceholders
+    LaunchedEffect(items, placeholders) {
+        if (!placeholders) return@LaunchedEffect
+        // Until these items are laid out, the layout still describes the ones they replaced.
+        withFrameNanos { }
+        snapshotFlow { scrollable.isScrollInProgress || loadedLineOnScreen() }
+            .collect { if (!it) currentScrollToEntry() }
+    }
+}
+
+/**
+ * The card or track that carries the pane's entry requesters, or null while they belong to a page
+ * error's Retry. A requester only lands on a composed node, so the entry must be on screen. Before
+ * the first layout nothing is known to be, so the memory stands.
+ */
+internal fun pickEntryId(onScreen: List<Long>, retryOnScreen: Boolean, rememberedId: Long?, firstId: Long): Long? =
+    when {
+        rememberedId in onScreen -> rememberedId
+        onScreen.isNotEmpty() -> onScreen.first()
+        retryOnScreen -> null
+        else -> rememberedId ?: firstId
+    }
+
+internal const val TAIL_ERROR_KEY = "tail_error"
+
 @Composable
 internal fun PaneGridWiring.AppendError(
     error: AppendState.Error,
     retryLabel: String,
+    isEntry: Boolean,
     modifier: Modifier = Modifier,
     onRetry: () -> Unit = onRetryAppend,
 ) {
@@ -110,10 +187,13 @@ internal fun PaneGridWiring.AppendError(
         actionText = "Retry",
         actionSemanticLabel = retryLabel,
         onAction = onRetry,
-        actionModifier = modifier.focusProperties {
-            left = navigationRequester
-            right = FocusRequester.Cancel
-        },
+        actionModifier = modifier
+            .withRequester(contentStartRequester.takeIf { isEntry })
+            .withRequester(returnRequester.takeIf { isEntry })
+            .focusProperties {
+                left = navigationRequester
+                right = FocusRequester.Cancel
+            },
         // Polite: the content above still works (§12).
         liveRegionMode = LiveRegionMode.Polite,
     )
@@ -169,9 +249,9 @@ internal fun <T> PaneGridWiring.PaneGrid(
         lastFocusedId = lastFocusedId,
         onItemFocused = onItemFocused,
         testTag = testTag,
-        lastRowPinsDown = append !is AppendState.Error,
+        append = append,
         rememberedItemRequester = appendRetryReturnRequester,
-        tail = {
+        tail = { retryIsEntry ->
             when (append) {
                 // Skeletons on Idle too, so firing a prefetch never reflows under a focused cell;
                 // never focusable, since a node that vanishes when its page lands drops focus (§10).
@@ -189,12 +269,13 @@ internal fun <T> PaneGridWiring.PaneGrid(
 
                 // Full width so d-pad down from any column reaches the Retry.
                 is AppendState.Error -> item(
-                    key = "tail_error",
+                    key = TAIL_ERROR_KEY,
                     span = { GridItemSpan(maxLineSpan) },
                 ) {
                     AppendError(
                         error = append,
                         retryLabel = retryLabel,
+                        isEntry = retryIsEntry(),
                         modifier = Modifier.onFocusChanged { appendRetryFocused = it.isFocused },
                     ) {
                         appendRetryHandoffPending = appendRetryFocused
@@ -217,6 +298,18 @@ private fun LazyGridLayoutInfo.onScreenItems(): List<LazyGridItemInfo> =
         it.offset.y + it.size.height > viewportStartOffset && it.offset.y < viewportEndOffset
     }
 
+private fun <T> LazyGridLayoutInfo.onScreenIds(items: List<T>, itemId: (T) -> Long): List<Long> =
+    onScreenItems().mapNotNull { info ->
+        items.getOrNull(info.index)?.let(itemId)?.takeIf { cardKey(it) == info.key }
+    }
+
+/** How far the row of [index] reaches below the viewport, or null while it is not laid out. */
+private fun LazyGridLayoutInfo.rowBelowViewport(index: Int): Float? {
+    val row = visibleItemsInfo.firstOrNull { it.index == index }?.row ?: return null
+    val bottom = visibleItemsInfo.filter { it.row == row }.maxOf { it.offset.y + it.size.height }
+    return (bottom - viewportEndOffset).coerceAtLeast(0).toFloat()
+}
+
 private fun cardKey(id: Long): String = "item_$id"
 
 private fun <T> List<T>.rememberedId(lastFocusedId: Long?, itemId: (T) -> Long): Long? =
@@ -236,22 +329,21 @@ internal fun <T> PaneGridWiring.PaneCardGrid(
     lastFocusedId: Long?,
     onItemFocused: (Long) -> Unit,
     testTag: String,
-    lastRowPinsDown: Boolean = true,
+    append: AppendState = AppendState.End,
     rememberedItemRequester: FocusRequester? = null,
-    tail: LazyGridScope.() -> Unit = {},
+    tail: LazyGridScope.(retryIsEntry: () -> Boolean) -> Unit = {},
 ) {
     val itemId = cards.id
     val rememberedId = remember(items, lastFocusedId) { items.rememberedId(lastFocusedId, cards.id) }
-    // The entry must be on screen: a requester only lands on a composed node. Before the first
-    // layout nothing is known to be on screen, so the memory stands.
     val entryId by remember(gridState, items, rememberedId) {
         derivedStateOf(structuralEqualityPolicy()) {
-            val onScreen = gridState.layoutInfo.onScreenItems()
-            val remembered = rememberedId?.takeIf { id -> onScreen.any { it.key == cardKey(id) } }
-            val firstOnScreen = onScreen.firstNotNullOfOrNull { info ->
-                items.getOrNull(info.index)?.let(itemId)?.takeIf { cardKey(it) == info.key }
-            }
-            remembered ?: firstOnScreen ?: rememberedId ?: itemId(items.first())
+            val info = gridState.layoutInfo
+            pickEntryId(
+                onScreen = info.onScreenIds(items, itemId),
+                retryOnScreen = info.visibleItemsInfo.any { it.key == TAIL_ERROR_KEY },
+                rememberedId = rememberedId,
+                firstId = itemId(items.first()),
+            )
         }
     }
     val itemRequesters = remember(items) { items.associate { itemId(it) to FocusRequester() } }
@@ -309,8 +401,7 @@ internal fun <T> PaneGridWiring.PaneCardGrid(
                 val row = visible.filter { it.row == focused?.row }
                 when {
                     focused == null -> 0f
-                    forward -> (row.maxOf { it.offset.y + it.size.height } - info.viewportEndOffset)
-                        .coerceAtLeast(0).toFloat()
+                    forward -> info.rowBelowViewport(index) ?: 0f
                     else -> (row.minOf { it.offset.y } - info.viewportStartOffset)
                         .coerceAtMost(0).toFloat()
                 }
@@ -326,6 +417,13 @@ internal fun <T> PaneGridWiring.PaneCardGrid(
     }
 
     var hasFocus by remember { mutableStateOf(false) }
+    KeepALoadedLineOnScreen(
+        items = items,
+        append = append,
+        scrollable = gridState,
+        loadedLineOnScreen = { gridState.layoutInfo.onScreenIds(items, itemId).isNotEmpty() },
+        scrollToEntry = { gridState.scrollToItem(items.indexOfFirst { itemId(it) == rememberedId }.coerceAtLeast(0)) },
+    )
 
     LazyVerticalGrid(
         columns = GridCells.Fixed(columns),
@@ -341,6 +439,14 @@ internal fun <T> PaneGridWiring.PaneCardGrid(
             .onPreviewKeyEvent {
                 rowMove.onPreviewKey(it, Key.DirectionDown, Key.DirectionUp, columns)
             }
+            .screenReaderScrollEnd(
+                append = append,
+                scrollable = gridState,
+                scope = scope,
+                firstVisibleItemIndex = { gridState.firstVisibleItemIndex },
+                firstVisibleItemScrollOffset = { gridState.firstVisibleItemScrollOffset },
+                remaining = { gridState.layoutInfo.rowBelowViewport(currentItems.lastIndex) },
+            )
             .testTag(testTag),
     ) {
         // Unpinned, spatial search leaves the pane for the navigation rail's lower section.
@@ -367,7 +473,7 @@ internal fun <T> PaneGridWiring.PaneCardGrid(
                         if (index % columns == 0) left = navigationRequester
                         // The rows above are the scroll surface's siblings: wired, not spatial.
                         if (index < columns) up = upRequester
-                        if (lastRowPinsDown && index / columns == lastRow) {
+                        if (append !is AppendState.Error && index / columns == lastRow) {
                             down = FocusRequester.Cancel
                         }
                         // A partial last row's final card is pinned too (the rest is skeletons):
@@ -383,7 +489,7 @@ internal fun <T> PaneGridWiring.PaneCardGrid(
             )
         }
 
-        tail()
+        tail { entryId == null }
     }
 }
 
