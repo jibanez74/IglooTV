@@ -1513,15 +1513,26 @@ class ExoVideoPlayerEngineTest {
 
     @Test
     fun aViewersSeekWhileTheRoomsWindowLoadsStillRestsUntilTheRoomAnswers() {
+        val api = FakeHlsApi(pathPrefix = "/api")
         // Past what the playlist holds, which is not known before it is loaded.
-        aSeekWhileTheRoomsWindowLoadsRests(5_000.0)
+        val engine = engineRestingSinceTheRoomsWindowLoaded(api, targetSec = 5_000.0)
+
+        // Late news of a window the room has left is not the answer.
+        onMain { engine.followRoom(inRoom(WatchRoomStream(window = 9, startSec = 0)), 3_595.0) }
+        SystemClock.sleep(500)
+        assertTrue(engine.isStillResting())
+
+        onMain { engine.followRoom(inRoom(roomWindow), 3_595.0) }
+        engine.waitForTimeIn(3_595.0..3_602.0)
+        assertEquals(1, api.fetched.size)
     }
 
     @Test
-    fun aViewersSeekToTheVeryStartOfTheLoadingWindowRestsToo() = aSeekWhileTheRoomsWindowLoadsRests(3_590.0)
+    fun aViewersSeekToTheVeryStartOfTheLoadingWindowRestsToo() {
+        engineRestingSinceTheRoomsWindowLoaded(FakeHlsApi(pathPrefix = "/api"), targetSec = 3_590.0)
+    }
 
-    private fun aSeekWhileTheRoomsWindowLoadsRests(targetSec: Double) {
-        val api = FakeHlsApi(pathPrefix = "/api")
+    private fun engineRestingSinceTheRoomsWindowLoaded(api: FakeHlsApi, targetSec: Double): VideoPlayerEngine {
         val loading = CompletableDeferred<HlsManifestResult>()
         api.suspendedResult = loading
         val engine = roomEngine(SubtitleFixtureServer(), api, startSec = 3_594.0)
@@ -1532,15 +1543,7 @@ class ExoVideoPlayerEngineTest {
         SystemClock.sleep(1_500)
         assertTrue("nothing plays before the answer", engine.isStillResting())
         assertTrue("the window is not put on screen either", api.subtitleUrls.isEmpty())
-
-        // Late news of a window the room has left is not the answer.
-        onMain { engine.followRoom(inRoom(WatchRoomStream(window = 9, startSec = 0)), 3_595.0) }
-        SystemClock.sleep(500)
-        assertTrue(engine.isStillResting())
-
-        onMain { engine.followRoom(inRoom(roomWindow), 3_595.0) }
-        engine.waitForTimeIn(3_595.0..3_602.0)
-        assertEquals(1, api.fetched.size)
+        return engine
     }
 
     @Test

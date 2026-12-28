@@ -85,6 +85,8 @@ fun VideoPlayerScreen(
     modifier: Modifier = Modifier,
     room: PlayerRoom? = null,
     topBarAccessory: (@Composable () -> Unit)? = null,
+    /** §11.8.3. Takes the prompt's Start over, for a movie with trailers to play first. */
+    onStartOver: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
     // A resuming title opens on the prompt, so the intent arms only once the user chooses.
@@ -525,7 +527,7 @@ fun VideoPlayerScreen(
             ResumePrompt(
                 resumeAtSec = requireNotNull(request.resumePromptSec),
                 onResume = resume,
-                onStartOver = {
+                onStartOver = onStartOver ?: {
                     chosenStartSec = 0.0
                     resume()
                 },

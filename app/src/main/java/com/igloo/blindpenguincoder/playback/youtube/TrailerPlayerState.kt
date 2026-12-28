@@ -13,6 +13,8 @@ data class TrailerPlayerState(
     val currentTimeSec: Double = 0.0,
     val durationSec: Double = 0.0,
     val errorMessage: String? = null,
+    /** The player itself is missing, not this video, so another one would fail the same way. */
+    val playerUnavailable: Boolean = false,
 ) {
     /** Autoplay's PLAYING event moves the phase, not this. */
     fun onReady(durationSec: Double): TrailerPlayerState = when (phase) {
@@ -27,7 +29,8 @@ data class TrailerPlayerState(
     fun onYtStateChange(code: Int): TrailerPlayerState = when {
         phase == TrailerPhase.Error -> this
         else -> when (code) {
-            -1, 5 -> copy(phase = TrailerPhase.Loading)
+            // A player paused before its first frame stays unstarted: nothing is loading.
+            -1, 5 -> copy(phase = if (playWhenReady) TrailerPhase.Loading else TrailerPhase.Paused)
             0 -> copy(phase = TrailerPhase.Ended, playWhenReady = false)
             1 -> copy(phase = TrailerPhase.Playing, playWhenReady = true)
             2 -> copy(phase = TrailerPhase.Paused, playWhenReady = false)
@@ -48,7 +51,11 @@ data class TrailerPlayerState(
 
     fun onError(code: Int): TrailerPlayerState = when (phase) {
         TrailerPhase.Error -> this
-        else -> copy(phase = TrailerPhase.Error, errorMessage = errorMessage(code))
+        else -> copy(
+            phase = TrailerPhase.Error,
+            errorMessage = errorMessage(code),
+            playerUnavailable = code == API_LOAD_TIMEOUT || code == WEB_VIEW_UNAVAILABLE,
+        )
     }
 
     fun onTime(currentSec: Double, durationSec: Double): TrailerPlayerState = when (phase) {
@@ -96,5 +103,8 @@ data class TrailerPlayerState(
     companion object {
         /** Engine-synthesized code for the in-page IFrame API script never loading. */
         const val API_LOAD_TIMEOUT = -2
+
+        /** Engine-synthesized code for a WebView that cannot be created or whose renderer died. */
+        const val WEB_VIEW_UNAVAILABLE = -3
     }
 }

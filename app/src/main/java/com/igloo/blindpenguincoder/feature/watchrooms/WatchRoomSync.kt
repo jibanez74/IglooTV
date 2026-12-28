@@ -82,10 +82,16 @@ data class WatchRoomSync(
         WatchRoomEventType.PlaybackChanged -> RoomSyncStep(
             event.playback?.let { onPlaybackChanged(it, event.stream, nowMs) } ?: this,
         )
-        // Nobody did this, so there is nothing to say, and it does not undo this viewer's own seek.
+        // Nobody did this, so there is nothing to say, and it does not undo an own command under way:
+        // the answer to that one names the stream too.
         WatchRoomEventType.StreamChanged -> RoomSyncStep(
-            event.playback?.at(nowMs)
-                ?.let { if (ownUnanswered(nowMs)) passing(it) else following(confirmed.told(it, event.stream)) } ?: this,
+            event.playback?.at(nowMs)?.let {
+                if (ownCommandUnanswered(pendingEchoes.unexpired(nowMs))) {
+                    passing(it)
+                } else {
+                    following(confirmed.told(it, event.stream))
+                }
+            } ?: this,
         )
         // What it says needs the movie's track names: [withNotice].
         WatchRoomEventType.SettingsChanged ->
@@ -177,8 +183,10 @@ data class WatchRoomSync(
             )
         }
         // The forgotten room's last stream outlived it and starts after this position. Asking for
-        // the same position makes the server open one that holds it, named in the answer.
-        if (next.stream != null && playback.changedAt == null && playback.positionSec < next.stream.startSec) {
+        // the same position makes the server open one that holds it, named in the answer. With
+        // others here the first one back can be about to put the room where it was.
+        val outlived = next.stream != null && playback.changedAt == null && playback.positionSec < next.stream.startSec
+        if (outlived && live.alone) {
             val command = WatchRoomClientEvent(WatchRoomCommandType.Seek, playback.positionSec)
             return RoomSyncStep(
                 live.copy(
@@ -205,14 +213,13 @@ data class WatchRoomSync(
             val rest = echoes.drop(1)
             // With newer commands in flight or about to be sent this echo is stale. The last one is
             // followed: another member's command may have landed between the press and its echo.
-            if (rest.isNotEmpty() || heldSeekSec != null) return passing(now).copy(pendingEchoes = rest)
+            if (ownCommandUnanswered(rest)) return passing(now).copy(pendingEchoes = rest)
             return followed.copy(pendingEchoes = rest)
         }
         return followed.copy(pendingEchoes = echoes).withNotice(describeChange(playhead, now, nowMs))
     }
 
-    private fun ownUnanswered(nowMs: Long) =
-        own != null && (heldSeekSec != null || pendingEchoes.unexpired(nowMs).isNotEmpty())
+    private fun ownCommandUnanswered(echoes: List<PendingEcho>) = heldSeekSec != null || echoes.isNotEmpty()
 
     /** The player goes where the room is, so what it did by itself is over. */
     private fun following(next: ConfirmedRoom) =
