@@ -632,8 +632,8 @@ it for a ≤1.5:1 effect.
   for one. `Modifier.endsRowForAccessibilityIf` (`core/ui/Semantics.kt`) runs the last item's
   accessibility bounds on to the end of the screen, so nothing lies farther. Only the bounds grow,
   and TalkBack's box with them; size, drawing and d-pad focus do not. `IglooMediaRail`,
-  `SelectableChipRow` and `PaneTabRow` apply it, the rail also to its loading cell, Retry and empty
-  card. Give a new horizontal row the same.
+  `SelectableChipRow` and `PaneTabRow` apply it, the rail also to its loading cell and empty card.
+  Not to Retry, whose card clips the bounds. Give a new horizontal row the same.
 - **No traps.** Every focusable region has a reachable exit in every direction that looks like
   it should work.
 - **Skeletons are grid-matched** (§10) so focus does not jump when content arrives.

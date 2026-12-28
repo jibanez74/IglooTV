@@ -520,6 +520,18 @@ class HomeRailBehaviorTest {
         seeAll("movies").performScrollTo().assertAccessibilityBoundsReachTheEnd(composeRule)
     }
 
+    // §6.3
+    @Test
+    fun aRailWithoutCardsLeavesTalkBackNothingToItsRight() {
+        setShellContent(IglooRailState.Loading)
+        composeRule.onNodeWithContentDescription("Loading continue watching")
+            .assertAccessibilityBoundsReachTheEnd(composeRule)
+
+        continueState = IglooRailState.Loaded(emptyList())
+        composeRule.onNodeWithContentDescription("Nothing in progress yet", substring = true)
+            .assertAccessibilityBoundsReachTheEnd(composeRule)
+    }
+
     @Test
     fun albumsRailRetryLeavesTheOtherRailsAlone() {
         setShellContent(
