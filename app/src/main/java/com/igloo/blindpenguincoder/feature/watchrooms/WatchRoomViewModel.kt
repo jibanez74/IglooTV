@@ -17,6 +17,7 @@ import com.igloo.blindpenguincoder.feature.auth.toFailureNotice
 import com.igloo.blindpenguincoder.feature.player.PlayerRoom
 import com.igloo.blindpenguincoder.feature.shared.DetailsState
 import com.igloo.blindpenguincoder.feature.shared.ReadOnlyDetailsLoader
+import com.igloo.blindpenguincoder.playback.model.RoomPlayhead
 import com.igloo.blindpenguincoder.playback.model.TransportCommand
 import com.igloo.blindpenguincoder.playback.model.VideoPlayRequest
 import com.igloo.blindpenguincoder.playback.model.followRoom
@@ -54,6 +55,9 @@ data class WatchRoomUiState(
     val notice: String? = null,
 ) {
     val dialogOpen: Boolean get() = confirmingClose || confirmingLeave || editing != null
+
+    /** Where the player has to be; null while it is the one to start the room. */
+    val followedPlayhead: RoomPlayhead? get() = sync.playhead.takeUnless { startingAlone }
 }
 
 data class EditInviteesUi(
@@ -204,9 +208,10 @@ class WatchRoomViewModel(
     }
 
     fun hasLeft(seenGeneration: Long, positionSec: Double): Boolean {
-        val sync = room.value.sync
-        val playhead = sync.playhead ?: return false
-        return sync.followGeneration != seenGeneration && followRoom(positionSec, playhead, clock()).seekToSec != null
+        val state = room.value
+        val playhead = state.followedPlayhead ?: return false
+        return state.sync.followGeneration != seenGeneration &&
+            followRoom(positionSec, playhead, clock()).seekToSec != null
     }
 
     fun requestClose() {
@@ -544,7 +549,7 @@ internal const val ROOM_SEEK_SETTLE_MS = 400L
 
 // §11.10.2
 fun WatchRoomUiState.toPlayerRoom(actions: WatchRoomActions) = PlayerRoom(
-    playhead = sync.playhead.takeUnless { startingAlone },
+    playhead = followedPlayhead,
     stream = sync.stream,
     followGeneration = sync.followGeneration,
     notice = sync.notice,

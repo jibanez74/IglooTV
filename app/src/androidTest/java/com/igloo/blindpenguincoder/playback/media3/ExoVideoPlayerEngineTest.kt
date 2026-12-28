@@ -900,6 +900,9 @@ class ExoVideoPlayerEngineTest {
     private fun SubtitleFixtureServer.playlistRequests(): Int =
         synchronized(requests) { requests.count { it.endsWith("playlist.m3u8") } }
 
+    private fun SubtitleFixtureServer.segmentRequests(): Int =
+        synchronized(requests) { requests.count { it.endsWith(".m4s") } }
+
     private fun streamingEngine(
         server: SubtitleFixtureServer,
         api: FakeHlsApi,
@@ -1351,7 +1354,43 @@ class ExoVideoPlayerEngineTest {
 
         onMain { engine.followRoomStream(answer, answerSec) }
         loading.complete(HlsManifestResult.Ready("remux", actualStartSec = 58.2))
-        engine.waitForTimeIn(answerSec..answerSec + 7)
+        // Short of where the film ended, so that only new playback counts.
+        engine.waitForTimeIn(answerSec..answerSec + 4)
+    }
+
+    @Test
+    fun aRoomThatGoesBackFromTheFilmsEndPlaysOnInTheSameWindow() =
+        assertRoomGoesBackFromTheEnd(SubtitleFixtureServer())
+
+    // Media3 goes idle on that error and not to its ended state.
+    @Test
+    fun aRoomThatGoesBackFromASegmentPastTheFilmsEndPlaysOnInTheSameWindow() =
+        assertRoomGoesBackFromTheEnd(
+            SubtitleFixtureServer().apply {
+                segmentPastEnd = true
+                segmentHold.countDown()
+            },
+        )
+
+    private fun assertRoomGoesBackFromTheEnd(server: SubtitleFixtureServer) {
+        val api = FakeHlsApi(pathPrefix = "/api")
+        api.result = HlsManifestResult.Ready("remux", actualStartSec = 3_590.0)
+        val engine = roomEngine(server, api, startSec = 3_600.0, finished = true)
+        waitFor("the film's end", timeoutMs = 15_000) { VideoPlayerEvent.Ended in engine.events.replayCache }
+
+        server.segmentPastEnd = false
+        // What the screen does when it follows the room.
+        onMain {
+            engine.followRoomStream(roomWindow, 3_595.0)
+            engine.seekTo(3_595.0)
+            engine.play()
+            assertTrue(
+                "the screen takes this for having left the end",
+                VideoPlayerEvent.Buffering in engine.events.replayCache.takeLastWhile { it != VideoPlayerEvent.Ended },
+            )
+        }
+        engine.waitForTimeIn(3_595.0..3_599.0)
+        assertEquals(1, api.fetched.size)
     }
 
     @Test
@@ -1360,7 +1399,7 @@ class ExoVideoPlayerEngineTest {
         val api = FakeHlsApi(pathPrefix = "/api")
         api.result = HlsManifestResult.Ready("remux", actualStartSec = 3_590.0)
         val engine = roomEngine(server, api, startSec = 3_600.0)
-        waitFor("a segment request", timeoutMs = 15_000) { server.requests.any { it.endsWith(".m4s") } }
+        waitFor("a segment request", timeoutMs = 15_000) { server.segmentRequests() > 0 }
 
         onMain { engine.seekTo(100.0, awaitsRoom = true) }
         server.segmentHold.countDown()
@@ -1460,8 +1499,17 @@ class ExoVideoPlayerEngineTest {
     @Test
     fun aViewersSeekWhileTheRoomsWindowLoadsStillRestsUntilTheRoomAnswers() {
         val api = FakeHlsApi(pathPrefix = "/api")
-        // Past what the playlist holds, which is not known before it is loaded.
-        val engine = engineRestingSinceTheRoomsWindowLoaded(api, targetSec = 5_000.0)
+        val loading = CompletableDeferred<HlsManifestResult>()
+        api.suspendedResult = loading
+        val engine = roomEngine(SubtitleFixtureServer(), api, startSec = 3_594.0)
+        waitFor("the playlist request") { api.fetched.isNotEmpty() }
+
+        // Even the window's very start: what it holds is not known before it is loaded.
+        onMain { engine.seekTo(3_590.0, awaitsRoom = true) }
+        loading.complete(HlsManifestResult.Ready("remux", actualStartSec = 3_590.0))
+        SystemClock.sleep(1_500)
+        assertTrue("nothing plays before the answer", engine.isStillResting())
+        assertTrue("the window is not put on screen either", api.subtitleUrls.isEmpty())
 
         // Late news of a window the room has left is not the answer.
         onMain { engine.followRoomStream(WatchRoomStream(window = 9, startSec = 0), 3_595.0) }
@@ -1471,25 +1519,6 @@ class ExoVideoPlayerEngineTest {
         onMain { engine.followRoomStream(roomWindow, 3_595.0) }
         engine.waitForTimeIn(3_595.0..3_602.0)
         assertEquals(1, api.fetched.size)
-    }
-
-    @Test
-    fun aViewersSeekToTheVeryStartOfTheLoadingWindowRestsToo() {
-        engineRestingSinceTheRoomsWindowLoaded(FakeHlsApi(pathPrefix = "/api"), targetSec = 3_590.0)
-    }
-
-    private fun engineRestingSinceTheRoomsWindowLoaded(api: FakeHlsApi, targetSec: Double): VideoPlayerEngine {
-        val loading = CompletableDeferred<HlsManifestResult>()
-        api.suspendedResult = loading
-        val engine = roomEngine(SubtitleFixtureServer(), api, startSec = 3_594.0)
-        waitFor("the playlist request") { api.fetched.isNotEmpty() }
-
-        onMain { engine.seekTo(targetSec, awaitsRoom = true) }
-        loading.complete(HlsManifestResult.Ready("remux", actualStartSec = 3_590.0))
-        SystemClock.sleep(1_500)
-        assertTrue("nothing plays before the answer", engine.isStillResting())
-        assertTrue("the window is not put on screen either", api.subtitleUrls.isEmpty())
-        return engine
     }
 
     @Test
@@ -1536,7 +1565,7 @@ class ExoVideoPlayerEngineTest {
         val engine = roomEngine(server, api, startSec = 3_594.0)
 
         waitFor("the busy error", timeoutMs = 15_000) { engine.errors().isNotEmpty() }
-        assertTrue("a segment was asked for", server.requests.any { it.endsWith(".m4s") })
+        assertTrue("a segment was asked for", server.segmentRequests() > 0)
         assertEquals("one answer and one budget of retries", 1 + 1 + HLS_CAPACITY_RETRY_MAX_ATTEMPTS, api.fetched.size)
     }
 }

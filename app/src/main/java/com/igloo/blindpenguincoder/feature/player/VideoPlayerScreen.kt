@@ -203,11 +203,11 @@ fun VideoPlayerScreen(
         if (resumeDecided) playPauseRequester.requestFocusSafely()
         var startReported = false
         engine.events.collect { event ->
-            // The follow below runs a frame after the room moves. An end in between would pause
-            // everyone at a place they have just left.
+            // An end can arrive behind a seek away from it, or in the frame before the follow below
+            // makes that seek. It would pause everyone at a place they have just left.
             if (
                 event is VideoPlayerEvent.Ended &&
-                latestRoom?.hasLeft(followedGeneration, state.currentTimeSec) == true
+                (engine.hasLeftItsEnd() || latestRoom?.hasLeft(followedGeneration, state.currentTimeSec) == true)
             ) {
                 return@collect
             }
@@ -846,6 +846,10 @@ private fun ChapterMenuDialog(
         }
     }
 }
+
+/** Any seek or new source turns a player that has ended to buffering at once. */
+private fun VideoPlayerEngine.hasLeftItsEnd(): Boolean =
+    events.replayCache.takeLastWhile { it != VideoPlayerEvent.Ended }.any { it == VideoPlayerEvent.Buffering }
 
 private val PROGRESS_FLUSH_PHASES = setOf(
     VideoPlayerPhase.Playing,

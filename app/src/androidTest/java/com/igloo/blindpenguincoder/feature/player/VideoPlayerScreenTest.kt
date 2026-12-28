@@ -753,6 +753,20 @@ class VideoPlayerScreenTest {
     }
 
     @Test
+    fun anEndThatArrivesBehindASeekAwayFromItIsNotTheFilms() {
+        setRoomContent()
+        startPlaying()
+
+        // As the engine reports it: a seek or a new source turns it to buffering at once.
+        engine.emit(VideoPlayerEvent.Ended)
+        engine.emit(VideoPlayerEvent.Buffering)
+        composeRule.waitForIdle()
+
+        assertTrue(roomReports.isEmpty())
+        assertFalse("the player stays open", engine.released)
+    }
+
+    @Test
     fun whatAnotherMemberDidIsSpokenOverThePlayersOwnWords() {
         setRoomContent()
         startPlaying()

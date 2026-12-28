@@ -137,7 +137,7 @@ internal class ExoVideoPlayerEngine(
     private var roomStream: WatchRoomStream? = null
     /** A held seek only the room can place; the picture rests until its answer. */
     private val awaitingRoom: Boolean get() = roomStream != null && heldRebaseTargetSec != null
-    /** The window is open but not on screen: the viewer sought while it loaded, or away from its end. */
+    /** The window is open but not on screen: the viewer sought while it loaded. */
     private var sourceAwaitsRoom = false
     /** The source in the player is not the room's window any more, or not yet. */
     private val roomSourceOutgoing: Boolean
@@ -346,7 +346,11 @@ internal class ExoVideoPlayerEngine(
                 dropHeldRebase()
                 val positionMs = (seconds - sessionStartSec).secToMs()
                 // Cancelling the rebase also cancels the source swap a failed subtitle was waiting for.
-                if (subtitles.needsReplacement || sourceAwaitsRoom) {
+                // A segment past the film's end leaves the player idle, where a seek alone starts nothing.
+                if (
+                    subtitles.needsReplacement || sourceAwaitsRoom ||
+                    player.playbackState == Player.STATE_IDLE
+                ) {
                     rebuildHlsSourceInPlace(positionMs)
                 } else {
                     player.seekTo(positionMs)
@@ -846,8 +850,8 @@ internal class ExoVideoPlayerEngine(
         if (!isPastEndHlsSegment(http?.responseCode, http?.requestPath, http?.headerFields)) {
             return false
         }
-        // The viewer has left that place already: the room's answer installs the source again.
-        if (awaitingRoom) sourceAwaitsRoom = true else emit(VideoPlayerEvent.Ended)
+        // As for STATE_ENDED: the viewer has left that place already.
+        if (!awaitingRoom) emit(VideoPlayerEvent.Ended)
         return true
     }
 
