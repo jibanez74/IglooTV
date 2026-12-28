@@ -1,5 +1,6 @@
 package com.igloo.blindpenguincoder.playback.hls
 
+import com.igloo.blindpenguincoder.data.model.PlaybackMode
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -18,6 +19,19 @@ class HlsSessionPolicyTest {
         assertEquals(0, hlsResumeStartSec(9.9))
         assertEquals(0, hlsResumeStartSec(10.0))
         assertEquals(1, hlsResumeStartSec(11.5))
+    }
+
+    @Test
+    fun `a copy played from past the title's beginning names how far past its start that is`() {
+        assertEquals(0, hlsPlayOffsetSec(PlaybackMode.Remux, targetSec = 590.0, startSec = 590))
+        assertEquals(1, hlsPlayOffsetSec(PlaybackMode.Remux, targetSec = 590.2, startSec = 590))
+        assertEquals(1, hlsPlayOffsetSec(PlaybackMode.Remux, targetSec = 0.4, startSec = 0))
+    }
+
+    @Test
+    fun `a play from the beginning and a transcode name no offset`() {
+        assertNull(hlsPlayOffsetSec(PlaybackMode.Remux, targetSec = 0.0, startSec = 0))
+        assertNull(hlsPlayOffsetSec(PlaybackMode.P1080Mbps8, targetSec = 590.2, startSec = 590))
     }
 
     @Test
