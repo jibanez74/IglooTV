@@ -978,6 +978,7 @@ the way the cut card at the panel's end reads as it continuing right (§8.2).
 | `IglooMenu` | The anchored menu: a `card` surface of focusable rows placed against the trigger's root-coordinate bounds — right-aligned, below it, flipping above when the bottom safe area would be breached. In-tree for §9.3's four reasons and hosted as the last child of the screen that owns the trigger; **unscrimmed**, unlike the modal — an anchored menu is local chrome, not a page-blocking decision, and §9.1 gives the scrim to the rail and the modal only. One `standard` alpha reveal, no exit animation. Focus is trapped (up/down walk the rows, everything else `Cancel`), the first row takes focus on reveal, the caller restores focus in `onDismiss` and gates its own Back (§9.3). `paneTitle` + one cleared Button node per row; a `destructive` row wears the destructive token pair, and `separatorBefore` draws a silent hairline. The covered screen leaves the semantics tree via an empty `clearAndSetSemantics { }` — the partial-overlay rule (§9.3), since an anchored card occludes nothing and a merely-hidden node keeps TalkBack's focus. |
 | `IglooRadioRow` | One option row of a radio list on a card ground: the `IglooMenu` row recipe (`navItemHeight` minimum, `muted` focused fill, `spacing.md` padding, focus per §6.1) plus a drawn-only leading radio glyph — outer ring on `border` (`primary` when selected), `primary` dot when selected, unscaled 2dp stroke so the hairline stays a hairline. One cleared `RadioButton` node per row announcing label and selected state with a "Select" action. A null `onSelect` is the inert variant: still **focusable** — an unfocusable row mid-list punches a hole in a hand-wired up/down chain, the §9.3 pending-row argument — but announced disabled with no action; the label carries the reason it cannot be chosen. Optional `detail` is trailing muted text (a timecode), drawn-only; optional `semanticLabel` replaces the spoken label when the drawn one is not the sentence to read, the `IglooButton` contract. Focus wiring is the caller's, like the menu's rows. |
 | `IglooCheckRow` | One row of a checklist on a card ground, the Watch Together dialog's invitees (§11.10.3): `IglooRadioRow`'s body — they share it — with a drawn check glyph in place of the radio (a `border` hairline square, filled `primary` with a `primaryForeground` tick when checked) and an optional leading slot (an avatar) before the label. One cleared `Checkbox` node with its toggleable state and the caller's `actionLabel` ("Invite" / "Don't invite"). |
+| `IglooSwitchRow` | One on/off setting on the pane's canvas (§11.7): the same row body as `IglooRadioRow`, with a label (`bodyLarge`) over a description (`bodyMedium`, `mutedForeground`) and a trailing drawn switch whose thumb changes side, so colour is never the only cue. One cleared `Switch` node speaking "label. description" with its toggleable state and a "Turn on" / "Turn off" action; after a press the new state is also spoken from a live node of its own, gone once the row loses focus, because TalkBack 14.2 speaks a change on one node at most every 30 seconds and would leave the flip silent. A null `onToggle` is the inert radio row's contract: focusable, announced disabled, no action, the description carrying the reason. |
 | `FocusRing` | The one focus treatment (§6.1) as one modifier: glow, scale, fill, clip, ring, separator. **Owns the fill; call sites pass `fill =` and must not clip.** |
 | `IglooQrCode` | Pairing-code QR |
 | `IglooBrandMark` | The "I" tile. Always radius `lg`; hidden from accessibility, since the glyph is not a word. Size and text style are the only parameters. |
@@ -1220,9 +1221,45 @@ Both `Split` columns are traversal groups, or TalkBack's geometric sort interlea
 block with the form rows sharing its y position (§12).
 
 The mark is a slot, the brand tile by default: a screen about one person shows that person
-instead (§11.1.2). `headlineModifier` lands on the identity block for a screen that makes it a
-reading stop (§12); the traversal group stays outside it, where a stop's cleared semantics cannot
-remove it.
+instead (§11.1.2).
+
+**Every auth screen opens on a control, not on its heading.** The canvas carries the title as its
+**pane title** (§12), and focus goes to the screen's own anchor: the last-used tile, "1", the first
+field. With no screen reader that is all, and focus moves at once. While a spoken reader runs,
+`AuthArrival` adds two things:
+
+- The anchor's focus is the announced one (§6.3), so TalkBack reads the pane title and then the
+  control Select will press.
+- The identity block becomes one **reading stop** (§12), a heading reading "{title}. {subtitle}",
+  drawn with no resting hairline so the canvas stays bare until focus arrives. It leads back to the
+  screen's anchor, which on the picker and the PIN pad follows the tile or key last focused: Right,
+  and in `Stacked` also Down. As plain text it could hold TalkBack's cursor but not input focus, so
+  Select did nothing on it.
+
+The stop joins `HEADLINE_STOP_WAIT_MS` (3 s) *after* the announced focus. TalkBack for TV answers a
+window's first focus by sending its own to the first target in the tree, and the identity block
+precedes the controls. The PIN screen opened on it while it was focusable from the first frame, and
+the password form while the stop joined after 700 ms: a field that opens the keyboard makes TalkBack
+late. An answer later than the wait still lands there. Until the stop joins, the block is hidden from
+the accessibility tree, so the cursor cannot land on it either.
+
+**When a landing may move focus.** Opening a screen overrules focus that moved during the wait:
+TalkBack's own first focus cannot be told from a user's. Every later landing on the same screen (a
+failed attempt, a code that has gone or is new, an answered restore whose retry button had focus)
+leaves focus on a control the user has moved to: "Change server" keeps it when a code expires or a
+sign-in fails. It takes focus when the control that had it went away or was disabled, wherever that
+dropped focus fell, as long as the user has not moved on from there. A new code clears focus to
+start again at its first character, and leaves the user alone who moves during its wait. The other
+later landings are for a control TalkBack already knows, so they do not wait. Submitting a form asks
+for the answer's focus, also when a blank field leaves the pressed button enabled. The stop
+withdraws while a landing takes focus and joins again after it. "Try again" on a failed pairing
+hands focus on as it is pressed. When a restore's retry button leaves, the block can hold the
+dropped focus for a moment before that.
+
+While a form is **busy** and every control in it is disabled, the block is hidden the same way: it
+would take the focus they lose and talk over "Signing in…". The picker leaves it in place while a
+profile signs in, because "Change server" stays enabled there and would take that focus instead. The
+block leads to that button until the answer, as the tiles are disabled.
 
 ⚑ *Until 2026-08-19 this was a **card form**: a 480dp card centred on a 960dp panel, with 840dp
 for the two row screens. Half the panel's width was empty background. It is the single clearest
@@ -1475,33 +1512,27 @@ after every miss is hostile with a remote.
 **With a screen reader.** TalkBack for TV moves by the geometry of the accessibility tree, not by
 the table above (§12), and its cursor can land on any labelled node — on one that cannot take
 focus, Select presses the key the cursor has just left. So while a spoken reader runs, the two
-pieces of text become **reading stops** (§12), drawn with no resting hairline so the canvas stays
-bare until focus arrives:
+pieces of text are reading stops:
 
-- **The identity block**, a heading reading "Enter {name}'s PIN. {origin}": Left from the first
-  column and from the footer, Right back to the key the pad was left on.
+- **The identity block** (§11.1): Left from the first column and from the footer, Right back to the
+  key the pad was left on.
 - **The indicator**: Up from the top row, Down back to the key the pad was left on, Left to the
   identity block.
 
-Arrival is the canvas's **pane title**, "Enter {name}'s PIN", then the announced focus on **1**
-(§6.3). Two things keep it to that:
-
-- The identity stop joins `ANNOUNCED_FOCUS_WAIT_MS` *after* the announced focus. TalkBack for TV
-  answers a window's first focus by sending its own to the first target in the tree; the heading
-  precedes the pad, and while it was focusable from the first frame the screen opened on it.
-- The indicator is a live region — polite, assertive for a rejection — **only once its state has
-  changed**. TalkBack reads a live region as it appears and again whenever focus comes or goes
-  (§6.3), so the node is quiet at the state the screen opened on, and from the moment its stop is
-  focused until what was read there changes. A digit, "Checking PIN" and a rejection are each
-  heard once.
+Arrival is §11.1's, on **1**. The indicator is a live region — polite, assertive for a rejection —
+**only once its state has changed**. TalkBack reads a live region as it appears and again whenever
+focus comes or goes (§6.3), so the node is quiet at the state the screen opened on, and from the
+moment its stop is focused until what was read there changes. A digit, "Checking PIN" and a
+rejection are each heard once.
 
 #### 11.1.3 Sign in
 
 Text entry on a remote is painful. Quick-connect pairing is the primary path; email/password is
 the fallback.
 
-With spoken accessibility enabled, the pairing characters and the two sign-in actions form one
-explicit focus sequence: characters 1–6, email/password, then Change server (or Back to profiles).
+With spoken accessibility enabled, the identity block (§11.1), the pairing characters and the two
+sign-in actions form one explicit focus sequence: the identity block, characters 1–6,
+email/password, then Change server (or Back to profiles).
 Right/Down advance and Left/Up reverse, stopping at the ends. Each character announces its
 position and either a spelling word ("Letter B, as in Bravo") or a digit name ("Digit eight").
 Initial code focus waits for the accessibility snapshot so VoiceView can follow it.
@@ -2882,7 +2913,27 @@ in `SearchPaneMemory`, held by the host like the Music pane's trio.
 
 ### 11.7 Settings
 
-Tabbed child routes: General / Account / Libraries / Playback / Users (admin only).
+One pane with one section so far, **Playback**, holding one switch. The plan is the web's child
+routes — General / Account / Libraries / Playback / Users (admin only) — and a tab or a section
+appears only with a setting in it.
+
+The pane is `PaneTitleHeader` (`PaneHeader` without the count), a `SectionHeading`, and
+`IglooSwitchRow`s (§9.1) in a column of at most 560dp. The row is the pane's entry anchor: left to
+the spine, every other edge pinned.
+
+**Keep the original HEVC picture.** Whether a remuxed stream may carry the source's HEVC video
+untouched, or the server converts it to H.264 without HDR.
+
+- **The device check is the default and the gate.** The app declares HEVC only with a hardware
+  Main 10 decoder at 4K and a display reporting HDR10. The switch can withdraw that declaration,
+  never add one. Direct play, the converted qualities and watch rooms are not affected.
+- **Where the check fails the row stays**, off and dimmed, with the reason in place of the
+  description and disabled to TalkBack. Left out, it would leave the page empty and the viewer
+  without an answer. The check runs again when the app returns to the foreground and when the
+  display changes; the stored choice survives a screen that fails it.
+- **It is this TV's setting, not a profile's** (`PlaybackPreferencesStore`, the `igloo_settings`
+  store), since it describes the hardware. Each HLS session start waits for the stored value, so a
+  change holds from the next video and a player restored at launch cannot run ahead of it.
 
 **General must expose the `UiScale` picker (§2.3) and the light/dark toggle** — without the
 picker, the scale model is inert.
@@ -3205,6 +3256,36 @@ quality/audio/subtitle selection, timeline offsets, progress saves. Play-stats r
 (`POST /api/music/user-stats/play`) is a named follow-up — and without it there is no ViewModel
 at all: screen + engine + reducer + the queue controller, which is pure Kotlin and would move
 into that ViewModel unchanged.
+
+#### 11.8.3 Trailers before a movie
+
+An account can ask for trailers before a movie, as in the web client. The choice is the server's:
+`GET /api/movies/{id}/preroll` answers with the trailers to play, in order, and an empty list when
+the account has them off. The TV has no control for that choice yet. Trailers run for a movie that
+starts from the beginning — a fresh Play, or **Start over** on the Resume prompt. Resuming skips
+them, and episodes and watch rooms never carry any.
+
+The details page asks for the list with its other reads, and each play spends one list. The list is
+wanted, not required: Play waits for it at most **3s**, and a slow or failed request starts the
+movie without trailers and without a word.
+
+Each trailer runs in the §11.8.1 player with these differences. The top bar names the advertised
+movie over "Trailer 1 of 2". The transport row gains **Skip trailer** and **Start movie** after
+Forward. **Skip trailer** has the entry focus and keeps it from one trailer to the next. The chrome
+never hides, so one press always skips and one Back always leaves. Back returns to the details page's
+Play without starting the movie. The movie's own player does not exist until the last trailer is over,
+so nothing loads under a trailer and no progress is saved.
+
+A trailer never shows an error. One that fails gives way to the next. When the player itself is
+missing — YouTube's script does not load (8s), or the WebView cannot start or dies — or a trailer
+that should be playing does not play for **12s**, the remaining trailers are dropped and the movie
+starts. A trailer the viewer paused waits. Whatever fails in standby, nothing starts until the app is
+in front again, and a trailer that was still loading when the TV went to standby comes back paused.
+
+TalkBack hears the pane title "Trailers before the movie", the Skip button, and each trailer once,
+politely: "Trailer 1 of 2: Dune". The movie then opens as §11.8 describes, on Play/Pause. Between the
+trailers and the movie the host sends focus by the page's Play: focus that dies with the outgoing
+screen leaves TalkBack on the first node of the next one, not on its entry.
 
 ### 11.9 Notifications
 
@@ -3585,7 +3666,7 @@ players' primary Play/Pause (§11.8).
 | The `popover` surface | Menus and dialogs draw on `card`; the focused row is the §6.1 fill, so no highlight colour can collide with the surface. |
 | Button sizes (`sm`…`xl`) and `shape="pill"` | One control height (§5.3), sized for a remote. |
 | `Tooltip`, the sidebar collapse control | Pointer and keyboard affordances. The rail expands on focus (§8.1), which is its tooltip. |
-| Field variants, `Switch`, `RadioCard`, the Settings page layout | No Settings forms here yet (§11.7). |
+| Field variants, `RadioCard`, the Settings page layout | No Settings forms here yet; the one switch is `IglooSwitchRow` (§11.7). |
 | Playlist cards and their artwork collage | Playlists are deferred (§11.5). |
 
 **Web-side styling issues are tracked in the Igloo repo, not here.** That repo is a sibling
@@ -3610,6 +3691,7 @@ when syncing, and update the "Last verified" stamp at the top of this document.
 | The `background @ 0.60` scrim (§3.1, §9.3) | `core/ui/IglooScrim.kt` |
 | `IglooTheme` accessors, `iglooSafeArea()`, `Dp.scaled()` | `core/design/IglooTheme.kt` |
 | `UiScale` persistence (§2.3) | `core/storage/UiPreferencesStore.kt` |
+| Playback settings persistence (§11.7) | `core/storage/PlaybackPreferencesStore.kt` |
 
 Unit tests in `app/src/test/java/.../core/design/` assert that the Standard values in §4 and §5
 match the code exactly. **If you change a number in this document and the tests still pass, you
@@ -3633,6 +3715,27 @@ forgot to change the code.**
 - **§11.8, §11.8.1** — a player's chrome stays up while a spoken service runs, and the resume prompt
   hides the controls behind it from TalkBack.
 - **§11.4.1** — every details hero's summary stop stands over the first action, not only a movie's.
+
+**2026-12-28 — Trailers before a movie (§11.8.3).**
+
+- **§11.8.3** — new: the account's trailers play before a movie that starts from the beginning, in the
+  trailer player, with Skip trailer and Start movie. A slow or failed list, or YouTube out of reach,
+  starts the movie.
+
+**2026-12-28 — Every auth screen opens on its control under a screen reader (§11.1, §11.1.2, §11.1.3).**
+
+- **§11.1** — the PIN screen's arrival now belongs to `AuthSurface`, so the profile picker, both
+  sign-in screens, the server prompt and the local-network prompt share it: the title as the pane
+  title, an announced focus on the screen's anchor, and the identity block as a reading stop that
+  joins afterwards. TalkBack used to open them on the heading, where Select did nothing.
+- **§11.1.3** — the identity block is the first stop of the spoken pairing sequence.
+
+**2026-12-28 — The first real Settings page: a switch for original HEVC video (§9.1, §11.7, Appendix A, Appendix B).**
+
+- **§11.7** — Settings opens on a Playback section with one switch, stored for this TV: whether the
+  server may send HEVC video untouched. The device check stays the default and the gate, and where
+  it fails the row says why. The placeholder pane is gone.
+- **§9.1** — `IglooSwitchRow` is new.
 
 **2026-12-28 — TalkBack stops at the end of a row (§6.3).**
 

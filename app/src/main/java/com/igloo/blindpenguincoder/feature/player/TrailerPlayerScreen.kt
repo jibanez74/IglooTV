@@ -31,27 +31,34 @@ import kotlinx.coroutines.delay
 
 /**
  * §11.8.1. The WebView surface never takes focus. [engineFactory] has no default because the
- * real engine needs the server origin, which is the host's to know.
+ * real engine needs the server origin, which is the host's to know. With [preroll] the trailer
+ * runs before a movie (§11.8.3).
  */
 @Composable
-fun TrailerPlayerScreen(
+internal fun TrailerPlayerScreen(
     videoKey: String,
     title: String,
     typeLabel: String,
     onClose: () -> Unit,
     engineFactory: (Context, String) -> TrailerPlayerEngine,
     modifier: Modifier = Modifier,
+    preroll: PrerollControls? = null,
 ) {
     val context = LocalContext.current
     var reloadKey by remember { mutableIntStateOf(0) }
-    val engine = remember(reloadKey) { engineFactory(context, videoKey) }
+    val engine = remember(reloadKey, preroll?.position) { engineFactory(context, videoKey) }
     var state by remember(engine) { mutableStateOf(TrailerPlayerState()) }
     val playing = state.phase == TrailerPhase.Playing
-    val chrome = rememberChromeAutoHide(canHide = playing, mustShow = !playing)
+    // A pre-roll's chrome stays, so one press always skips.
+    val chromeMayHide = playing && preroll == null
+    val chrome = rememberChromeAutoHide(canHide = chromeMayHide, mustShow = !chromeMayHide)
+    val lifecycleOwner = LocalLifecycleOwner.current
 
     val playPauseRequester = remember { FocusRequester() }
     val backRequester = remember { FocusRequester() }
     val retryRequester = remember { FocusRequester() }
+    val skipRequester = remember { FocusRequester() }
+    val entryRequester = if (preroll == null) playPauseRequester else skipRequester
 
     DisposableEffect(engine) {
         onDispose { engine.release() }
@@ -61,14 +68,17 @@ fun TrailerPlayerScreen(
         engine.events.collect { event -> state = state.onEvent(event) }
     }
 
-    // Ready watchdog (§11.8.1). onWatchdogExpired no-ops once ready, so it needs no cancelling.
-    LaunchedEffect(engine) {
-        delay(READY_WATCHDOG_MS)
-        state = state.onWatchdogExpired()
-    }
-
-    LaunchedEffect(state.phase) {
-        if (state.phase == TrailerPhase.Ended) onClose()
+    if (preroll == null) {
+        // Ready watchdog (§11.8.1). onWatchdogExpired no-ops once ready, so it needs no cancelling.
+        LaunchedEffect(engine) {
+            delay(TRAILER_WATCHDOG_MS)
+            state = state.onWatchdogExpired()
+        }
+        LaunchedEffect(state.phase) {
+            if (state.phase == TrailerPhase.Ended) onClose()
+        }
+    } else {
+        PrerollAdvance(engine, state, preroll)
     }
 
     val play = {
@@ -88,23 +98,27 @@ fun TrailerPlayerScreen(
         state = state.onSeekApplied(target)
     }
 
-    // Entry focus on Play/Pause (§11.4); the error state moves it to Retry.
-    LaunchedEffect(state.phase == TrailerPhase.Error) {
-        if (state.phase == TrailerPhase.Error) {
+    // A pre-roll moves past a failure instead of showing it.
+    val showsFailure = state.phase == TrailerPhase.Error && preroll == null
+    // Entry focus on Play/Pause (§11.4) or Skip trailer; the error state moves it to Retry.
+    LaunchedEffect(showsFailure) {
+        if (showsFailure) {
             retryRequester.requestFocus()
         } else {
-            playPauseRequester.requestFocusSafely()
+            entryRequester.requestFocusSafely()
         }
     }
 
     BackHandler { if (!chrome.hide()) onClose() }
 
     // Standby must silence playback; on return only the WebView's pipeline resumes, not the video.
-    val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(engine, lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
-                Lifecycle.Event.ON_PAUSE -> engine.onHostPaused()
+                Lifecycle.Event.ON_PAUSE -> {
+                    state = state.onPauseRequested()
+                    engine.onHostPaused()
+                }
                 Lifecycle.Event.ON_RESUME -> engine.onHostResumed()
                 else -> Unit
             }
@@ -114,7 +128,10 @@ fun TrailerPlayerScreen(
     }
 
     Box(
-        modifier = modifier.playerRoot(paneTitle = "Trailer player", tag = "trailer_player") { event ->
+        modifier = modifier.playerRoot(
+            paneTitle = if (preroll == null) "Trailer player" else "Trailers before the movie",
+            tag = "trailer_player",
+        ) { event ->
             handlePlayerKey(
                 event = event,
                 chromeVisible = chrome.visible,
@@ -139,8 +156,8 @@ fun TrailerPlayerScreen(
             }
         }
 
-        when (state.phase) {
-            TrailerPhase.Error -> PlayerFailureSurface(
+        if (showsFailure) {
+            PlayerFailureSurface(
                 message = state.errorMessage,
                 unauthorized = false,
                 mediaNoun = "trailer",
@@ -148,26 +165,30 @@ fun TrailerPlayerScreen(
                 onRetry = { reloadKey++ },
                 onClose = onClose,
             )
-
-            else -> PlayerChrome(
+        } else {
+            PlayerChrome(
                 title = title,
                 typeLabel = typeLabel,
                 state = state,
                 visible = chrome.visible,
                 playPauseRequester = playPauseRequester,
                 backRequester = backRequester,
+                entryRequester = entryRequester,
                 onAnyControlFocused = chrome::interact,
                 onBack = onClose,
                 onTogglePlayPause = togglePlayPause,
                 onSeekBy = seekBy,
+                preroll = preroll,
             )
         }
 
         PoliteAnnouncement(
-            when (state.phase) {
-                TrailerPhase.Playing -> "Playing: $title"
-                TrailerPhase.Paused -> "Paused: $title"
-                TrailerPhase.Loading -> "Loading trailer"
+            when {
+                state.phase == TrailerPhase.Paused -> "Paused: $title"
+                // One sentence from loading to the end, so each trailer is named once.
+                preroll != null -> "$typeLabel: $title"
+                state.phase == TrailerPhase.Playing -> "Playing: $title"
+                state.phase == TrailerPhase.Loading -> "Loading trailer"
                 else -> null
             },
         )
@@ -182,10 +203,12 @@ private fun PlayerChrome(
     visible: Boolean,
     playPauseRequester: FocusRequester,
     backRequester: FocusRequester,
+    entryRequester: FocusRequester,
     onAnyControlFocused: () -> Unit,
     onBack: () -> Unit,
     onTogglePlayPause: () -> Unit,
     onSeekBy: (Double) -> Unit,
+    preroll: PrerollControls?,
 ) {
     PlayerChromeFrame(
         visible = visible,
@@ -194,7 +217,7 @@ private fun PlayerChrome(
                 title = title,
                 subtitle = typeLabel,
                 backRequester = backRequester,
-                downRequester = playPauseRequester,
+                downRequester = entryRequester,
                 backTag = "trailer_back",
                 onBack = onBack,
                 onFocused = onAnyControlFocused,
@@ -215,8 +238,12 @@ private fun PlayerChrome(
                 upRequester = backRequester,
                 onTogglePlayPause = onTogglePlayPause,
                 onSeekBy = onSeekBy,
+                isLast = preroll == null,
                 onFocused = onAnyControlFocused,
             )
+            if (preroll != null) {
+                PrerollButtons(preroll, skipRequester = entryRequester, upRequester = backRequester)
+            }
         }
         PlayerSeekBar(
             currentTimeSec = state.currentTimeSec,
@@ -228,4 +255,4 @@ private fun PlayerChrome(
 
 // The outer net, deliberately later than the engine's in-page API-load guard: that one names the
 // narrower cause and must get to report first, this one catches everything else that stalls.
-private const val READY_WATCHDOG_MS = 12_000L
+internal const val TRAILER_WATCHDOG_MS = 12_000L

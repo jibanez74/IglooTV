@@ -10,6 +10,7 @@ import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.pressKey
 import androidx.test.core.app.ActivityScenario
@@ -57,6 +58,27 @@ class ProfilePickerGateTest {
     }
 
     @Test
+    fun backFromThePinScreenReturnsToTheTileThatOpenedIt() {
+        val server = LocalApiServer(hasPin = true)
+        try {
+            seedTwoProfiles(server.apiBaseUrl)
+
+            ActivityScenario.launch(MainActivity::class.java).use {
+                composeRule.awaitScreen("Who's watching?")
+                composeRule.onNodeWithContentDescription("Jose, PIN required").performClick()
+                composeRule.awaitScreen("Enter Jose's PIN")
+                composeRule.onNodeWithContentDescription("Back to profiles").performClick()
+                composeRule.awaitScreen("Who's watching?")
+                composeRule.waitForIdle()
+
+                composeRule.onNodeWithContentDescription("Jose, PIN required").assertIsFocused()
+            }
+        } finally {
+            server.close()
+        }
+    }
+
+    @Test
     fun dpadReachesEveryControlAndComesBack() {
         seedTwoProfiles()
 
@@ -96,8 +118,8 @@ class ProfilePickerGateTest {
     }
 
     /** Ana is committed last, so she is the most recently used. */
-    private fun seedTwoProfiles() = seedInactiveProfiles(
-        "http://192.0.2.1:8080/api",
+    private fun seedTwoProfiles(apiBaseUrl: String = "http://192.0.2.1:8080/api") = seedInactiveProfiles(
+        apiBaseUrl,
         testUser(1, "Jose", hasPin = true),
         testUser(2, "Ana"),
     )

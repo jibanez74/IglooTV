@@ -5,7 +5,6 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
-import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -14,7 +13,6 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
@@ -25,7 +23,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
@@ -33,7 +30,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
@@ -42,22 +38,20 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.focused
-import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.isTraversalGroup
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.requestFocus
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.constrainWidth
-import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.withResumed
 import com.igloo.blindpenguincoder.core.design.IglooEasing
 import com.igloo.blindpenguincoder.core.design.IglooMotion
 import com.igloo.blindpenguincoder.core.design.IglooTheme
 import com.igloo.blindpenguincoder.core.design.iglooTween
-import com.igloo.blindpenguincoder.core.design.scaled
 import com.igloo.blindpenguincoder.core.error.ApiResult
 import com.igloo.blindpenguincoder.core.navigation.IglooDestination
 import com.igloo.blindpenguincoder.core.ui.AnnouncedSection
@@ -70,7 +64,6 @@ import com.igloo.blindpenguincoder.core.ui.IglooNotice
 import com.igloo.blindpenguincoder.core.ui.IglooPosterCard
 import com.igloo.blindpenguincoder.core.ui.IglooRailState
 import com.igloo.blindpenguincoder.core.ui.IglooScrim
-import com.igloo.blindpenguincoder.core.ui.IglooText
 import com.igloo.blindpenguincoder.core.ui.LocalFocusHandoffs
 import com.igloo.blindpenguincoder.core.ui.OnClosed
 import com.igloo.blindpenguincoder.core.ui.PosterCardProgress
@@ -79,10 +72,7 @@ import com.igloo.blindpenguincoder.core.ui.SectionEdgeTargets
 import com.igloo.blindpenguincoder.core.ui.announcedSection
 import com.igloo.blindpenguincoder.core.ui.clearedSemanticsIf
 import com.igloo.blindpenguincoder.core.ui.enumKeyedSaver
-import com.igloo.blindpenguincoder.core.ui.focusRing
 import com.igloo.blindpenguincoder.core.ui.hiddenFromAccessibilityIf
-import com.igloo.blindpenguincoder.core.ui.iglooAuroraBackdrop
-import com.igloo.blindpenguincoder.core.ui.insetHorizontally
 import com.igloo.blindpenguincoder.core.ui.jsonSaver
 import com.igloo.blindpenguincoder.core.ui.rememberAnnouncedSectionColumn
 import com.igloo.blindpenguincoder.core.ui.rememberRefocusAfterSwap
@@ -114,6 +104,7 @@ import com.igloo.blindpenguincoder.feature.music.albumCards
 import com.igloo.blindpenguincoder.feature.music.emptyMessage
 import com.igloo.blindpenguincoder.feature.music.toMusicPlayRequest
 import com.igloo.blindpenguincoder.feature.player.MusicPlayerScreen
+import com.igloo.blindpenguincoder.feature.player.PrerollScreen
 import com.igloo.blindpenguincoder.feature.player.ProgressSyncUiState
 import com.igloo.blindpenguincoder.feature.player.TrailerPlayerScreen
 import com.igloo.blindpenguincoder.feature.player.VideoPlayerScreen
@@ -123,6 +114,8 @@ import com.igloo.blindpenguincoder.feature.search.SearchScreen
 import com.igloo.blindpenguincoder.feature.search.SearchUiState
 import com.igloo.blindpenguincoder.feature.search.VoiceSearch
 import com.igloo.blindpenguincoder.feature.search.rememberSearchPaneMemory
+import com.igloo.blindpenguincoder.feature.settings.SettingsScreen
+import com.igloo.blindpenguincoder.feature.settings.SettingsUiState
 import com.igloo.blindpenguincoder.feature.shared.DetailsState
 import com.igloo.blindpenguincoder.feature.shared.LocalPaneTrackMenu
 import com.igloo.blindpenguincoder.feature.shared.MediaCards
@@ -268,6 +261,8 @@ fun IglooApp(
     onOpenWatchTogether: () -> Unit,
     createdRooms: Flow<CreatedRoom> = emptyFlow(),
     voiceSearch: VoiceSearch,
+    settings: SettingsUiState,
+    onSetHevcCopy: (Boolean) -> Unit,
     details: MovieDetailsUiState,
     detailsActions: MovieDetailsActions,
     showDetails: ShowDetailsUiState,
@@ -397,11 +392,15 @@ fun IglooApp(
     LaunchedEffect(details.openMovieId, detailsActions::class) {
         deferredPlayArmed = false
     }
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
     LaunchedEffect(playRequests) {
         playRequests.collect { request ->
-            val eligible = deferredPlayArmed && request.media == eligibleMovie
-            deferredPlayArmed = false
-            if (eligible) launchVideo(request, VideoPlayOrigin.MovieDetails)
+            // A trailer or movie mounted in standby would play there: its pause has already passed.
+            lifecycle.withResumed {
+                val eligible = deferredPlayArmed && request.media == eligibleMovie
+                deferredPlayArmed = false
+                if (eligible) launchVideo(request, VideoPlayOrigin.MovieDetails)
+            }
         }
     }
     // Only while Home is on screen: a late preparation must not put a player over another surface.
@@ -531,6 +530,12 @@ fun IglooApp(
             null -> null
         }
         focus.restore(returnRequester)
+    }
+    // Between the trailers and the movie, focus goes by the page's Play: dying with the outgoing
+    // screen, it would leave TalkBack on the first node of the next one instead of its entry.
+    val swapPrerollAndMovie: (VideoPlayRequest?) -> Unit = { next ->
+        focus.restore(playReturnRequester)
+        videoPlayRequest = next
     }
     fun roomReturnRequester(origin: RoomOrigin?): FocusRequester? = when (origin) {
         RoomOrigin.WatchRoomsPane -> focus.returns.getValue(IglooDestination.WatchRooms)
@@ -687,6 +692,8 @@ fun IglooApp(
                 watchRoomsActions = watchRoomsActions,
                 openRoom = openRoom,
                 voiceSearch = voiceSearch,
+                settings = settings,
+                onSetHevcCopy = onSetHevcCopy,
                 trackLikes = trackLikes,
                 // The details header owns the notice while the overlay is up.
                 mutationNotice = (details.mutationNotice ?: trackLikes.notice ?: home.playbackNotice)
@@ -882,7 +889,15 @@ fun IglooApp(
                 spokenAccessibilityEnabled = spokenAccessibilityEnabled,
             )
         }
-        videoPlayRequest?.let { request ->
+        videoPlayRequest?.takeIf { it.prerollDue }?.let { request ->
+            PrerollScreen(
+                trailers = request.preroll,
+                onStartMovie = { swapPrerollAndMovie(videoPlayRequest?.copy(preroll = emptyList())) },
+                onClose = closeVideoPlayer,
+                engineFactory = trailerEngineFactory,
+            )
+        }
+        videoPlayRequest?.takeUnless { it.prerollDue }?.let { request ->
             // Keyed on the media: a hand-off disposes this screen (exit save, engine release) and
             // mounts a fresh one; mode and track changes copy the request and keep the key.
             key(request.media) {
@@ -913,6 +928,9 @@ fun IglooApp(
                     } else {
                         null
                     },
+                    // Without its position the request is due its trailers, then plays from zero.
+                    onStartOver = { swapPrerollAndMovie(videoPlayRequest?.copy(resumeAtSec = null)) }
+                        .takeIf { request.preroll.isNotEmpty() },
                 )
             }
         }
@@ -1061,6 +1079,8 @@ private fun ContentPane(
     watchRoomsActions: WatchRoomsActions,
     openRoom: (Long) -> Unit,
     voiceSearch: VoiceSearch,
+    settings: SettingsUiState,
+    onSetHevcCopy: (Boolean) -> Unit,
     trackLikes: TrackLikesUiState,
     mutationNotice: String?,
     progressSyncError: String?,
@@ -1223,12 +1243,15 @@ private fun ContentPane(
                 spokenAccessibilityEnabled = spokenAccessibilityEnabled,
             )
 
-            IglooDestination.Settings -> PlaceholderContent(
-                currentDestination = currentDestination,
-                mutationNotice = mutationNotice,
+            IglooDestination.Settings -> SettingsScreen(
+                state = settings,
+                onSetHevcCopy = onSetHevcCopy,
+                notice = mutationNotice,
+                noticeTag = SHELL_MUTATION_NOTICE_TAG,
                 contentInset = contentInset,
                 contentStartRequester = focus.contentStart,
                 navigationRequester = navigationRequester,
+                spokenAccessibilityEnabled = spokenAccessibilityEnabled,
             )
         }
     }
@@ -1587,77 +1610,6 @@ private fun railOpener(
     id: Long,
 ): () -> Unit = { open(DetailsOrigin.Rail(rail), id) }
 
-/** One inert focus target (§10): the pane needs an anchor, not an action it can't perform. */
-@Composable
-private fun PlaceholderContent(
-    currentDestination: IglooDestination,
-    mutationNotice: String?,
-    contentInset: PaddingValues,
-    contentStartRequester: FocusRequester,
-    navigationRequester: FocusRequester,
-) {
-    val colors = IglooTheme.colors
-    // Still: §7.2's one-loop carve-out names the welcome screen alone.
-    val still = remember { mutableFloatStateOf(0f) }
-    var focused by remember { mutableStateOf(false) }
-
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .iglooAuroraBackdrop(still),
-    ) {
-        if (mutationNotice != null) {
-            ShellMutationNotice(
-                mutationNotice,
-                contentInset,
-                modifier = Modifier.align(Alignment.TopStart),
-            )
-        }
-
-        Column(
-            modifier = Modifier
-                .align(Alignment.BottomStart)
-                .insetHorizontally(contentInset)
-                .padding(bottom = IglooTheme.layout.safeAreaVertical)
-                .widthIn(max = PLACEHOLDER_TEXT_MAX_WIDTH.scaled())
-                .focusRing(
-                    focused = focused,
-                    radius = IglooTheme.radius.lg,
-                    scaleOnFocus = false,
-                )
-                .focusRequester(contentStartRequester)
-                .focusProperties {
-                    left = navigationRequester
-                    right = FocusRequester.Cancel
-                    up = FocusRequester.Cancel
-                    down = FocusRequester.Cancel
-                }
-                .onFocusChanged { focused = it.isFocused }
-                .focusable()
-                .clearAndSetSemantics {
-                    heading()
-                    contentDescription =
-                        "${currentDestination.label}. ${currentDestination.supportingText}"
-                }
-                .padding(IglooTheme.spacing.lg),
-            verticalArrangement = Arrangement.spacedBy(IglooTheme.spacing.sm),
-        ) {
-            IglooText(
-                text = currentDestination.label,
-                style = IglooTheme.typography.display,
-                color = colors.foreground,
-            )
-            IglooText(
-                text = currentDestination.supportingText,
-                style = IglooTheme.typography.bodyLarge,
-                color = colors.foreground,
-            )
-        }
-    }
-}
-
-private val PLACEHOLDER_TEXT_MAX_WIDTH = 520.dp
-
 @Composable
 private fun DetailsLayer(
     hiddenFromAccessibility: Boolean,
@@ -1674,16 +1626,14 @@ private fun DetailsLayer(
 }
 
 @Composable
-private fun ShellMutationNotice(
-    text: String,
-    contentInset: PaddingValues,
-    modifier: Modifier = Modifier,
-) {
+private fun ShellMutationNotice(text: String, contentInset: PaddingValues) {
     IglooNotice(
         text = text,
-        modifier = modifier
+        modifier = Modifier
             .padding(contentInset)
             .padding(top = IglooTheme.layout.safeAreaVertical)
-            .testTag("shell_mutation_notice"),
+            .testTag(SHELL_MUTATION_NOTICE_TAG),
     )
 }
+
+private const val SHELL_MUTATION_NOTICE_TAG = "shell_mutation_notice"

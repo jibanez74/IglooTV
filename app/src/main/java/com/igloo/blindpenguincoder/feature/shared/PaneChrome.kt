@@ -88,12 +88,44 @@ internal fun PaneHeader(
     noticeTag: String? = null,
     actions: @Composable RowScope.() -> Unit,
 ) {
-    val colors = IglooTheme.colors
     var spokenCount by remember { mutableStateOf(countDescription) }
     LaunchedEffect(countDescription) {
         if (countDescription != spokenCount) focusOwnership.awaitItemRest()
         spokenCount = countDescription
     }
+    PaneTitleHeader(
+        title = title,
+        notice = notice,
+        noticeTag = noticeTag,
+        contentInset = contentInset,
+        count = {
+            // The spoken line has its own fixed 1dp node: TalkBack re-reads a live region on any
+            // text or layout change, so one shared node re-announced counts on tab switches
+            // (Shield).
+            Box(modifier = Modifier.alignByBaseline().weight(1f)) {
+                IglooText(
+                    text = countText,
+                    style = IglooTheme.typography.bodyMedium,
+                    color = IglooTheme.colors.mutedForeground,
+                    modifier = Modifier.semantics { hideFromAccessibility() },
+                )
+                PoliteAnnouncement(spokenCount, Modifier.testTag(countTag))
+            }
+        },
+        actions = actions,
+    )
+}
+
+/** The header on its own, for a pane with nothing to count (§11.7). */
+@Composable
+internal fun PaneTitleHeader(
+    title: String,
+    notice: String?,
+    noticeTag: String?,
+    contentInset: PaddingValues,
+    count: @Composable RowScope.() -> Unit = {},
+    actions: @Composable RowScope.() -> Unit = {},
+) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -112,24 +144,12 @@ internal fun PaneHeader(
                 IglooText(
                     text = title,
                     style = IglooTheme.typography.titleLarge,
-                    color = colors.foreground,
+                    color = IglooTheme.colors.foreground,
                     modifier = Modifier
                         .alignByBaseline()
                         .semantics { heading() },
                 )
-                // The spoken line has its own fixed 1dp node: TalkBack re-reads a live region on
-                // any
-                // text or layout change, so one shared node re-announced counts on tab switches
-                // (Shield).
-                Box(modifier = Modifier.alignByBaseline().weight(1f)) {
-                    IglooText(
-                        text = countText,
-                        style = IglooTheme.typography.bodyMedium,
-                        color = colors.mutedForeground,
-                        modifier = Modifier.semantics { hideFromAccessibility() },
-                    )
-                    PoliteAnnouncement(spokenCount, Modifier.testTag(countTag))
-                }
+                count()
             }
             if (notice != null) {
                 IglooNotice(

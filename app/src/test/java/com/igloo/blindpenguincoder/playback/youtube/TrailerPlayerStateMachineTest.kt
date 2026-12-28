@@ -158,4 +158,11 @@ class TrailerPlayerStateMachineTest {
         assertEquals(143.0, state.durationSec, 0.0)
         assertEquals(12.0, state.currentTimeSec, 0.0)
     }
+
+    @Test
+    fun `a player paused before it started reads as paused until play is asked for`() {
+        val paused = TrailerPlayerState().onReady(90.0).onYtStateChange(2).onYtStateChange(-1)
+        assertEquals(TrailerPhase.Paused, paused.phase)
+        assertEquals(TrailerPhase.Loading, paused.onPlayRequested().onYtStateChange(-1).phase)
+    }
 }
