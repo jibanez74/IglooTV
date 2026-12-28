@@ -16,6 +16,7 @@ class HlsSessionTest {
         reload: Int = 0,
         audioProfile: HlsAudioProfile? = null,
         videoCodecs: String? = null,
+        playOffsetSec: Int? = null,
     ) = HlsSessionSpec(
         media = PlaybackMediaRef.Movie(7),
         profileId = "remux",
@@ -25,6 +26,7 @@ class HlsSessionTest {
         reload = reload,
         audioProfile = audioProfile,
         videoCodecs = videoCodecs,
+        playOffsetSec = playOffsetSec,
     )
 
     @Test
@@ -47,6 +49,13 @@ class HlsSessionTest {
     @Test
     fun `start is always sent, zero included`() {
         assertTrue(hlsQueryParams(spec(startSec = 0)).contains("start" to "0"))
+    }
+
+    @Test
+    fun `a play offset is sent as it is, zero included, and left out when there is none`() {
+        assertTrue(hlsQueryParams(spec()).none { it.first == "play_offset" })
+        assertTrue(hlsQueryParams(spec(playOffsetSec = 0)).contains("play_offset" to "0"))
+        assertTrue(hlsQueryParams(spec(startSec = 0, playOffsetSec = 8)).contains("play_offset" to "8"))
     }
 
     @Test

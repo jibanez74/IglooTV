@@ -1,5 +1,7 @@
 package com.igloo.blindpenguincoder.playback.hls
 
+import com.igloo.blindpenguincoder.data.model.PlaybackMode
+import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.max
 
@@ -72,6 +74,16 @@ fun isVideoHlsRequestPath(path: String?): Boolean =
 
 fun hlsResumeStartSec(requestedSec: Double): Int =
     floor(max(0.0, requestedSec - HLS_RESUME_REWIND_BUFFER_SEC)).toInt()
+
+/**
+ * The `play_offset` of a session opened at [startSec] to play from [targetSec]. The server then
+ * answers once a copy's output covers that place and it knows where the copy really starts. Without
+ * it, a slow server can answer with no actual start: [startSec] stands in for it, and the picture is
+ * up to a keyframe interval early. Null, so not sent, for a transcode (it starts where it was asked
+ * to) and for a play from the beginning.
+ */
+fun hlsPlayOffsetSec(mode: PlaybackMode, targetSec: Double, startSec: Int): Int? =
+    if (mode == PlaybackMode.Remux && targetSec > 0.0) ceil(targetSec - startSec).toInt() else null
 
 /**
  * [settledSec] is where playback last came to rest: ExoPlayer reports a pending seek's target as
