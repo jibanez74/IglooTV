@@ -18,7 +18,6 @@ import com.igloo.blindpenguincoder.moveTo
 import com.igloo.blindpenguincoder.playback.youtube.FakeTrailerPlayerEngine
 import com.igloo.blindpenguincoder.playback.youtube.TrailerPlayerEvent
 import com.igloo.blindpenguincoder.playback.youtube.TrailerPlayerState
-import com.igloo.blindpenguincoder.pressBack
 import com.igloo.blindpenguincoder.setIglooContent
 import com.igloo.blindpenguincoder.tvTestConfig
 import org.junit.Assert.assertEquals
@@ -124,17 +123,6 @@ class PrerollScreenTest {
     }
 
     @Test
-    fun oneBackLeavesAPlayingTrailerWithoutStartingTheMovie() {
-        setContent()
-        emit(PLAYING)
-
-        composeRule.pressBack()
-
-        assertEquals(1, closes)
-        assertEquals(0, movieStarts)
-    }
-
-    @Test
     fun aTrailerThatFailsGivesWayToTheNext() {
         setContent()
 
@@ -146,10 +134,10 @@ class PrerollScreenTest {
     }
 
     @Test
-    fun aPlayerThatNeverLoadsStartsTheMovieAtOnce() {
+    fun aMissingWebViewStartsTheMovieAtOnce() {
         setContent()
 
-        emit(TrailerPlayerEvent.Error(TrailerPlayerState.API_LOAD_TIMEOUT))
+        emit(TrailerPlayerEvent.Error(TrailerPlayerState.WEB_VIEW_UNAVAILABLE))
 
         assertEquals(1, movieStarts)
         assertEquals(1, engines.size)

@@ -13,7 +13,7 @@ data class TrailerPlayerState(
     val currentTimeSec: Double = 0.0,
     val durationSec: Double = 0.0,
     val errorMessage: String? = null,
-    /** YouTube's player itself never arrived, so another video would fail the same way. */
+    /** The player itself is missing, not this video, so another one would fail the same way. */
     val playerUnavailable: Boolean = false,
 ) {
     /** Autoplay's PLAYING event moves the phase, not this. */
@@ -53,7 +53,7 @@ data class TrailerPlayerState(
         else -> copy(
             phase = TrailerPhase.Error,
             errorMessage = errorMessage(code),
-            playerUnavailable = code == API_LOAD_TIMEOUT,
+            playerUnavailable = code == API_LOAD_TIMEOUT || code == WEB_VIEW_UNAVAILABLE,
         )
     }
 
@@ -102,5 +102,8 @@ data class TrailerPlayerState(
     companion object {
         /** Engine-synthesized code for the in-page IFrame API script never loading. */
         const val API_LOAD_TIMEOUT = -2
+
+        /** Engine-synthesized code for a WebView that cannot be created or whose renderer died. */
+        const val WEB_VIEW_UNAVAILABLE = -3
     }
 }

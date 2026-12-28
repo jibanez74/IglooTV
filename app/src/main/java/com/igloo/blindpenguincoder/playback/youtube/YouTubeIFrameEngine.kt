@@ -5,10 +5,12 @@ import android.content.Context
 import android.graphics.Color
 import android.os.Handler
 import android.os.Looper
+import android.util.AndroidRuntimeException
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.webkit.JavascriptInterface
+import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
@@ -20,10 +22,29 @@ import kotlinx.coroutines.flow.SharedFlow
 
 /**
  * [embedOrigin] is the Igloo server's origin, used as the page's base URL: a borrowed youtube.com
- * origin is rejected with embed error 152 (device-verified).
+ * origin is rejected with embed error 152 (device-verified). A device whose WebView is disabled or
+ * being updated throws on construction, and gets an engine that only reports the failure.
  */
 fun youTubeIFrameEngine(context: Context, videoKey: String, embedOrigin: String): TrailerPlayerEngine =
-    YouTubeIFrameEngine(context, videoKey, embedOrigin)
+    try {
+        YouTubeIFrameEngine(context, videoKey, embedOrigin)
+    } catch (_: AndroidRuntimeException) {
+        UnavailableTrailerEngine()
+    }
+
+private class UnavailableTrailerEngine : TrailerPlayerEngine {
+    override val events = MutableSharedFlow<TrailerPlayerEvent>(replay = 1).apply {
+        tryEmit(TrailerPlayerEvent.Error(TrailerPlayerState.WEB_VIEW_UNAVAILABLE))
+    }
+
+    override fun surface(): View? = null
+    override fun play() = Unit
+    override fun pause() = Unit
+    override fun seekTo(seconds: Double) = Unit
+    override fun onHostPaused() = Unit
+    override fun onHostResumed() = Unit
+    override fun release() = Unit
+}
 
 /**
  * Bridge callbacks arrive on a WebView thread; they are posted to the main thread before emitting.
@@ -57,6 +78,12 @@ private class YouTubeIFrameEngine(
                 view: WebView,
                 request: WebResourceRequest,
             ): Boolean = request.isForMainFrame
+
+            // Unhandled, a renderer that crashed or was killed for memory takes the app with it.
+            override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
+                post(TrailerPlayerEvent.Error(TrailerPlayerState.WEB_VIEW_UNAVAILABLE))
+                return true
+            }
         }
         // HTML5 <video> only composites frames when a WebChromeClient is installed; without
         // one the embed decodes audio over a black surface.

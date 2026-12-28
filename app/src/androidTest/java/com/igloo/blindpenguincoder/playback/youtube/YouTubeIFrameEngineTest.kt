@@ -5,6 +5,10 @@ import android.widget.FrameLayout
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.igloo.blindpenguincoder.ReleaseOnMainRule
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
@@ -22,9 +26,11 @@ class YouTubeIFrameEngineTest {
     @get:Rule
     val releases = ReleaseOnMainRule()
 
-    private fun surface(): FrameLayout = releases.track({ it.release() }) {
+    private fun engine(): TrailerPlayerEngine = releases.track({ it.release() }) {
         youTubeIFrameEngine(context, "abc123", "https://example.invalid")
-    }.surface() as FrameLayout
+    }
+
+    private fun surface(): FrameLayout = engine().surface() as FrameLayout
 
     private fun surfaceWebView(): WebView = surface().getChildAt(0) as WebView
 
@@ -48,5 +54,18 @@ class YouTubeIFrameEngineTest {
             assertFalse(webView.isFocusable)
             assertFalse(webView.isFocusableInTouchMode)
         }
+    }
+
+    @Test
+    fun aRendererThatDiesIsReportedAndTheAppLivesOn() {
+        val engine = engine()
+        instrumentation.runOnMainSync {
+            ((engine.surface() as FrameLayout).getChildAt(0) as WebView).loadUrl("chrome://crash")
+        }
+
+        val error = runBlocking {
+            withTimeout(15_000) { engine.events.first { it is TrailerPlayerEvent.Error } }
+        }
+        assertEquals(TrailerPlayerEvent.Error(TrailerPlayerState.WEB_VIEW_UNAVAILABLE), error)
     }
 }

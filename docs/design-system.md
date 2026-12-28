@@ -3165,9 +3165,10 @@ never hides, so one press always skips and one Back always leaves. Back returns 
 Play without starting the movie. The movie's own player does not exist until the last trailer is over,
 so nothing loads under a trailer and no progress is saved.
 
-A trailer never shows an error. One that fails gives way to the next. When YouTube's player does not
-load at all (8s), or a trailer loads or buffers for **12s**, the remaining trailers are dropped and
-the movie starts. Whatever fails in standby, nothing starts until the app is in front again.
+A trailer never shows an error. One that fails gives way to the next. When the player itself is
+missing — YouTube's script does not load (8s), or the WebView cannot start or dies — or a trailer
+loads or buffers for **12s**, the remaining trailers are dropped and the movie starts. Whatever fails
+in standby, nothing starts until the app is in front again.
 
 TalkBack hears the pane title "Trailers before the movie", the Skip button, and each trailer once,
 politely: "Trailer 1 of 2: Dune". The movie then opens as §11.8 describes, on Play/Pause. Between the

@@ -47,6 +47,7 @@ import com.igloo.blindpenguincoder.playback.model.VideoPlayerEvent
 import com.igloo.blindpenguincoder.playback.model.PlayableAudioTrack
 import com.igloo.blindpenguincoder.playback.model.PlaybackMediaRef
 import com.igloo.blindpenguincoder.playback.youtube.FakeTrailerPlayerEngine
+import com.igloo.blindpenguincoder.playback.youtube.TrailerPlayerEvent
 import com.igloo.blindpenguincoder.pressBack
 import com.igloo.blindpenguincoder.setIglooContent
 import com.igloo.blindpenguincoder.testContinueHero
@@ -106,6 +107,7 @@ class VideoPlayerOverlayFocusTest {
     private var detailsState by mutableStateOf(MovieDetailsUiState())
     private var showState by mutableStateOf(ShowDetailsUiState())
     private val engines = mutableListOf<FakeVideoPlayerEngine>()
+    private val trailerEngine = FakeTrailerPlayerEngine()
     private val launched = mutableListOf<VideoPlayRequest>()
     private lateinit var playRequests: MutableSharedFlow<VideoPlayRequest>
     private lateinit var homePlayRequests: MutableSharedFlow<VideoPlayRequest>
@@ -193,7 +195,7 @@ class VideoPlayerOverlayFocusTest {
                         )
                         showState = ShowDetailsUiState()
                     },
-                    trailerEngineFactory = { _, _ -> FakeTrailerPlayerEngine() },
+                    trailerEngineFactory = { _, _ -> trailerEngine },
                 )
             }
         }
@@ -654,9 +656,11 @@ class VideoPlayerOverlayFocusTest {
     }
 
     @Test
-    fun backFromATrailerReturnsToPlayWithoutTheMovie() {
+    fun oneBackFromAPlayingTrailerReturnsToPlayWithoutTheMovie() {
         setShellContent { playRequest.copy(preroll = listOf(PrerollTrailer("Dune", "dune"))) }
         pressPlay()
+        trailerEngine.emit(TrailerPlayerEvent.StateChange(1))
+        composeRule.waitForIdle()
 
         composeRule.pressBack()
 
