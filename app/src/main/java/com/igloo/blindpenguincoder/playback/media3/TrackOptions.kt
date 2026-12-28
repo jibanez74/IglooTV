@@ -78,11 +78,11 @@ private const val HLS_SUBTITLE_OPTION_PREFIX = "sub:"
 
 /**
  * A merged source prefixes format ids with its child's index; the session's media is child 0 and
- * its [ordinal]th subtitle stream follows.
+ * its subtitle streams follow.
  */
-internal fun subtitleStreamOptionId(tracks: Tracks, ordinal: Int = 0): String? =
+internal fun subtitleStreamOptionId(tracks: Tracks, slot: Int = 0): String? =
     typeGroups(tracks, C.TRACK_TYPE_TEXT)
-        .firstOrNull { (_, group) -> group.getTrackFormat(0).id?.startsWith("${ordinal + 1}:") == true }
+        .firstOrNull { (_, group) -> group.getTrackFormat(0).id?.startsWith("${slot + 1}:") == true }
         ?.let { (groupIndex, _) -> groupOptionId(groupIndex) }
 
 /** ffprobe's Nth stream of a type is the container's Nth track group of that type. */

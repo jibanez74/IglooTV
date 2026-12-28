@@ -799,8 +799,8 @@ class VideoPlayerScreenTest {
         val replaced = direct.copy(subtitleTracks = listOf(PlayableSubtitleTrack("English")), subtitleTypeIndex = 0)
         room = roomAt(room!!.playhead, generation = 2, request = replaced, settingsVersion = 1)
         composeRule.waitForIdle()
-        assertTrue("a player lists the tracks it was made with", reloaded.released)
-        assertEquals(0, engine.currentSubtitleTypeIndex)
+        assertFalse("other tracks alone do not stop the picture", reloaded.released)
+        assertEquals(0, reloaded.currentSubtitleTypeIndex)
     }
 
     @Test

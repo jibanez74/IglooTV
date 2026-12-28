@@ -91,10 +91,7 @@ fun VideoPlayerScreen(
     val host = rememberPlayerHostLifecycle(
         initialPlayWhenReady = room?.startPlaying ?: (request.resumePromptSec == null),
     )
-    // Other tracks mean that a room's file was replaced under it.
-    val engine = remember(host.reloadKey, room?.request?.subtitleTracks) {
-        engineFactory(context, room?.request ?: request)
-    }
+    val engine = remember(host.reloadKey) { engineFactory(context, room?.request ?: request) }
     val latestRequest by rememberUpdatedState(request)
     val latestOnPlaybackModeRequested by rememberUpdatedState(onPlaybackModeRequested)
     val latestOnTrackSelectionChanged by rememberUpdatedState(onTrackSelectionChanged)
@@ -303,8 +300,13 @@ fun VideoPlayerScreen(
         if (restarted) sourceSettings = current.settingsVersion
     }
     // Once per change: a track that failed here stays off until new settings or a new engine.
-    LaunchedEffect(engine, room?.request?.subtitleTypeIndex, room?.settingsVersion) {
-        latestRoom?.let { engine.selectRoomSubtitle(it.request.subtitleTypeIndex) }
+    LaunchedEffect(
+        engine,
+        room?.request?.subtitleTypeIndex,
+        room?.request?.subtitleIsBitmap,
+        room?.settingsVersion,
+    ) {
+        latestRoom?.request?.let { engine.selectRoomSubtitle(it.subtitleTypeIndex, it.subtitleIsBitmap) }
     }
     // A save is also how the owner repairs a room whose file was replaced, and may come while the
     // source that then fails is still loading.

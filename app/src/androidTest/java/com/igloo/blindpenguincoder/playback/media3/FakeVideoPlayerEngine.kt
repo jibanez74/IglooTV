@@ -95,7 +95,7 @@ class FakeVideoPlayerEngine : RecordingFakeEngine<VideoPlayerEvent>(), VideoPlay
         commands += "subtitle:$optionId"
     }
 
-    override fun selectRoomSubtitle(typeIndex: Int?) {
+    override fun selectRoomSubtitle(typeIndex: Int?, isBitmap: Boolean) {
         if (released || typeIndex == currentSubtitleTypeIndex) return
         currentSubtitleTypeIndex = typeIndex
         commands += "roomSubtitle:$typeIndex"

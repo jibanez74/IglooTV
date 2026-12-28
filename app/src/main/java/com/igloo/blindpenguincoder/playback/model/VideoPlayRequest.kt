@@ -43,6 +43,9 @@ data class VideoPlayRequest(
 
     val selectedAudioTrack: PlayableAudioTrack?
         get() = effectiveAudioTypeIndex?.let(audioTracks::getOrNull)
+
+    val subtitleIsBitmap: Boolean
+        get() = subtitleTypeIndex?.let(subtitleTracks::getOrNull)?.isBitmap == true
 }
 
 @Serializable

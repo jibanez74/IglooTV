@@ -1019,22 +1019,35 @@ class ExoVideoPlayerEngineTest {
         val engine = streamingEngine(server, api, subtitleTypeIndex = null, watchRoomId = 7)
         waitFor("playback", timeoutMs = 15_000) { engine.latestTimeSec() > 0.0 }
 
-        onMain { engine.selectRoomSubtitle(1) }
+        onMain { engine.selectRoomSubtitle(1, isBitmap = false) }
         waitFor("the cue at 1.0 s", timeoutMs = 15_000) { "One" in engine.cueTexts() }
 
         // New settings can mean another track by the same number.
-        onMain { engine.selectRoomSubtitle(1) }
+        onMain { engine.selectRoomSubtitle(1, isBitmap = false) }
         waitFor("the same track's file again") { server.subtitleRequests(1) == 2 }
         waitFor("its cues") { engine.cueTexts().isNotEmpty() }
 
+        assertEquals("only the chosen tracks open", 0, server.subtitleRequests(0) + server.subtitleRequests(2))
+
+        // The second choice comes while the first is still opening.
+        onMain {
+            engine.selectRoomSubtitle(2, isBitmap = false)
+            engine.selectRoomSubtitle(0, isBitmap = true)
+        }
+        waitFor("the file of pictures") { server.subtitleRequests(0) > 0 }
+        onMain {
+            engine.selectRoomSubtitle(null, isBitmap = false)
+            engine.selectRoomSubtitle(3, isBitmap = false)
+        }
+        waitFor("the text file after it") { server.subtitleRequests(3) > 0 }
+
         // Even a refusal: the picture is not the subtitles' to stop, and the session hears of a 401.
         server.subtitleFailure = 403
-        onMain { engine.selectRoomSubtitle(2) }
+        onMain { engine.selectRoomSubtitle(2, isBitmap = false) }
         waitFor("the drop of a track that fails") { SUBTITLES_UNAVAILABLE_MESSAGE in engine.statusMessages() }
         assertNull(engine.currentSubtitleTypeIndex)
         waitFor("playback past 4 s", timeoutMs = 15_000) { engine.latestTimeSec() >= 4.0 }
 
-        assertEquals("only the chosen tracks open", 0, server.subtitleRequests(0))
         assertEquals(1, server.playlistRequests())
         val afterReady = engine.events.replayCache.dropWhile { it !is VideoPlayerEvent.Ready }
         assertTrue("rebuffered: $afterReady", afterReady.none { it is VideoPlayerEvent.Buffering })
@@ -1049,7 +1062,7 @@ class ExoVideoPlayerEngineTest {
         val gate = CountDownLatch(1)
         server.subtitleGate = gate
         server.subtitleFailure = 403
-        onMain { engine.selectRoomSubtitle(1) }
+        onMain { engine.selectRoomSubtitle(1, isBitmap = false) }
         waitFor("the first file") { server.subtitleRequests(1) == 1 }
         instrumentation.waitForIdleSync()
 
@@ -1058,7 +1071,7 @@ class ExoVideoPlayerEngineTest {
             // The failure is reported behind this block, in which the new settings arrive.
             SystemClock.sleep(500)
             server.subtitleFailure = null
-            engine.selectRoomSubtitle(1)
+            engine.selectRoomSubtitle(1, isBitmap = false)
         }
 
         waitFor("the new file's cues", timeoutMs = 15_000) { engine.cueTexts().isNotEmpty() }
@@ -1385,7 +1398,7 @@ class ExoVideoPlayerEngineTest {
 
         onMain {
             engine.followRoomStream(PlaybackMode.Direct, null, 0.0)
-            engine.selectRoomSubtitle(null)
+            engine.selectRoomSubtitle(null, isBitmap = false)
         }
         waitFor("the file's text tracks", timeoutMs = 15_000) { engine.subtitleRows().size == 4 }
         engine.waitForTimeIn(1.2..2.4)

@@ -21,9 +21,9 @@ import androidx.media3.exoplayer.trackselection.FixedTrackSelection
 import androidx.media3.exoplayer.upstream.Allocator
 
 /**
- * Lists a [subtitleStreamSource] as a track that opens only while it is selected. With one of these
- * per track merged into a session, another subtitle is a track selection: the video plays on, where
- * a new source would rebuffer it.
+ * Lists a [subtitleStreamSource] as a track that opens only while it is selected. Merged into a
+ * session, another subtitle is a track selection: the video plays on, where a new source would
+ * rebuffer it.
  */
 internal class OnDemandSubtitleSource(
     stream: MediaSource,

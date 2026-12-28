@@ -949,7 +949,7 @@ class WatchRoomViewModelTest {
     }
 
     @Test
-    fun `the owner's save sends the whole choice and re-reads the room`() = test { viewModel, link ->
+    fun `the owner's save sends the whole choice`() = test { viewModel, link ->
         viewModel.editSettings()
         val opened = viewModel.uiState.value.editingSettings!!.settings
         assertEquals(PlaybackMode.Remux, opened.selectedMode)
@@ -959,7 +959,6 @@ class WatchRoomViewModelTest {
         viewModel.selectSubtitle(1)
         runCurrent()
         assertTrue("nothing leaves the TV before Save", link.settingsSent.isEmpty())
-        val reads = link.roomReads
         viewModel.saveSettings()
         runCurrent()
 
@@ -968,25 +967,30 @@ class WatchRoomViewModelTest {
             link.settingsSent,
         )
         assertNull(viewModel.uiState.value.editingSettings)
-        assertEquals(reads + 1, link.roomReads)
     }
 
     @Test
-    fun `one save is read once, whether its event or its answer comes first`() = test(
-        FakeRoomLink(detail()).apply { settingsGate = CompletableDeferred() },
-    ) { viewModel, link ->
-        link.emit(snapshot(paused = false, position = 600.0, connected = listOf(1, 2)))
-        viewModel.editSettings()
-        viewModel.selectMode(PlaybackMode.P1080Mbps8)
-        viewModel.saveSettings()
-        runCurrent()
-        val reads = link.roomReads
-        link.emit(settingsChanged(mode = "1080p_8mbps"))
-        link.settingsGate!!.complete(Unit)
-        runCurrent()
+    fun `one save is read once, whether its event or its answer comes first`() {
+        for (eventFirst in listOf(true, false)) {
+            test(FakeRoomLink(detail()).apply { settingsGate = CompletableDeferred() }) { viewModel, link ->
+                link.emit(snapshot(paused = false, position = 600.0, connected = listOf(1, 2)))
+                viewModel.editSettings()
+                viewModel.selectMode(PlaybackMode.P1080Mbps8)
+                viewModel.saveSettings()
+                runCurrent()
+                val reads = link.roomReads
+                val arrivals = listOf(
+                    { link.emit(settingsChanged(mode = "1080p_8mbps")) },
+                    { link.settingsGate!!.complete(Unit); Unit },
+                )
+                for (arrive in if (eventFirst) arrivals else arrivals.reversed()) {
+                    arrive()
+                    runCurrent()
+                }
 
-        assertEquals(reads + 1, link.roomReads)
-        assertNull(viewModel.uiState.value.editingSettings)
+                assertEquals("event first: $eventFirst", reads + 1, link.roomReads)
+            }
+        }
     }
 
     @Test

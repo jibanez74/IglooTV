@@ -3391,12 +3391,11 @@ The room's player is §11.8's, given a `PlayerRoom`. What changes:
   a far seek waits for its encoder.
 - **New settings.** Another quality or audio track is a newer window, or for a direct room its file,
   loaded at the room's place. Another subtitle track, or the same one read again after a save, never
-  touches the picture: a room's session lists every subtitle track and opens only the chosen one
+  touches the picture: a room's session has a slot for subtitles that opens the chosen file
   (`OnDemandSubtitleSource`), so the change is a track selection, and drift is not corrected with it
   either. A track that fails goes quiet with the player's usual message, for this TV alone. A player
   that fails, or has failed, on older settings than the newest loads the room again, once for each
-  save: it may be the repair of a replaced file, which names no change. The new file's tracks, read
-  with the room, also give the player a new engine.
+  save: it may be the repair of a replaced file, which names no change.
 - **Every press is the viewer's command to everyone.** Play, pause and seek — from the chrome, the
   keys, and the system's media controls and Assistant, which the engine hands up to the screen
   (§11.8) — go to the room with where the player is. A run of seeks (a held Left or Right) goes

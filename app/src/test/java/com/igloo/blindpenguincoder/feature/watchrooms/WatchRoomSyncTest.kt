@@ -293,16 +293,29 @@ class WatchRoomSyncTest {
     }
 
     @Test
-    fun `new settings during a seek about to be sent wait with their stream for its answer`() {
+    fun `new settings during a seek about to be sent start where the room is, and the seek still goes`() {
         val held = live(position = 3_600.0, stream = first).copy(settings = settings(5)).onSeekHeld(500.0, 1_000)
+        for (stream in listOf(second, null)) {
+            val event = changed(false, 3_601.0, stream, WatchRoomEventType.SettingsChanged).copy(settings = settings(6))
+            val after = held.onEvent(event, 1_000).sync
+            assertEquals(stream, after.stream)
+            assertEquals(RoomPlayhead(false, 3_601.0, 1_000), after.playhead)
+            assertEquals(500.0, after.heldSeekSec!!, 0.0)
 
-        val after = held.withSettings(settings(6), second)
-        assertEquals(held.copy(settings = settings(6)), after)
+            val sent = after.onLocalCommand(WatchRoomCommandType.Seek, 500.0, 1_400).sync
+            val answered = sent.onEvent(changed(paused = false, position = 500.0, stream = stream), 1_500).sync
+            assertEquals(RoomPlayhead(false, 500.0, 1_500), answered.playhead)
+        }
+    }
 
-        val sent = after.onLocalCommand(WatchRoomCommandType.Seek, 500.0, 1_400).sync
-        val answered = sent.onEvent(changed(paused = false, position = 500.0, stream = second), 1_500).sync
-        assertEquals(second, answered.stream)
-        assertEquals(500.0, answered.playhead!!.positionSec, 0.0)
+    @Test
+    fun `a first read newer than the first snapshot keeps its stream`() {
+        val room = WatchRoomSync(selfId = me).withSettings(settings(6), second)
+
+        val live = room.onEvent(snapshot(false, 3_600.0, listOf(me, 2), "now", first, settings(5)), 0).sync
+
+        assertEquals(6L, live.settings?.version)
+        assertEquals(second, live.stream)
     }
 
     private class SettingsRow(
@@ -320,8 +333,6 @@ class WatchRoomSyncTest {
     @Test
     fun `an older server's settings have no version and stay as they were read`() {
         val room = WatchRoomSync(selfId = me).withSettings(settings(0), second)
-        assertNull("the snapshot names the stream", room.stream)
-
         val live = room.onEvent(snapshot(false, 100.0, listOf(me, 2), stream = first), 0).sync
 
         assertEquals(settings(0), live.settings)

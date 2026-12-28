@@ -13,6 +13,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.net.toUri
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
@@ -20,6 +21,7 @@ import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.HttpDataSource
+import androidx.media3.datasource.ResolvingDataSource
 import androidx.media3.exoplayer.ExoPlaybackException
 import androidx.media3.common.TrackSelectionOverride
 import androidx.media3.common.Tracks
@@ -126,6 +128,12 @@ internal class ExoVideoPlayerEngine(
     private var sessionLostRecoveries = 0
     private var lastSessionLostRecoveryAtMs = 0L
     private var initialSelectionApplied = false
+    private var roomSubtitleIsBitmap = request.subtitleIsBitmap
+    private var roomSubtitleChoice = 0
+    private var openedRoomSubtitleChoice = 0
+    // Read on Media3's loading threads.
+    @Volatile
+    private var openedRoomSubtitle = 0
     private val playbackIntent = PlaybackIntent()
 
     // A watch room's shared session is everyone's and the server alone moves it: never rebase a
@@ -192,9 +200,8 @@ internal class ExoVideoPlayerEngine(
             if (!initialSelectionApplied && tracks.groups.isNotEmpty()) {
                 initialSelectionApplied = true
                 applySelectionAfterSourceSwap(tracks)
-            } else if (roomSession && currentSubtitleTypeIndex != null && !tracks.isTypeSelected(C.TRACK_TYPE_TEXT)) {
-                // Closed to open another: [selectRoomSubtitle].
-                applyRoomSubtitle()
+            } else if (roomSession && initialSelectionApplied) {
+                settleRoomSubtitle(tracks)
             }
             emit(
                 VideoPlayerEvent.TracksChanged(
@@ -464,31 +471,40 @@ internal class ExoVideoPlayerEngine(
         player.trackSelectionParameters = builder.build()
     }
 
-    override fun selectRoomSubtitle(typeIndex: Int?) {
+    override fun selectRoomSubtitle(typeIndex: Int?, isBitmap: Boolean) {
         if (!playbackIntent.acceptsCommands) return
+        // A direct stream has only its own tracks, so there is nothing to load again.
+        if (!isHls && typeIndex == currentSubtitleTypeIndex) return
         currentSubtitleTypeIndex = typeIndex
+        roomSubtitleIsBitmap = isBitmap
+        roomSubtitleChoice += 1
+        // A source on its way applies a track with its own first tracks, but was prepared with text
+        // on: without one Media3 would pick a track that the file flags.
+        if (initialSelectionApplied || typeIndex == null) settleRoomSubtitle(player.currentTracks)
+    }
+
+    /**
+     * One step towards the last choice; [Player.Listener.onTracksChanged] brings the next. What is
+     * open is closed first, so that the same slot loads another file and a late failure of the old
+     * one is told apart.
+     */
+    private fun settleRoomSubtitle(tracks: Tracks) {
+        val open = tracks.isTypeSelected(C.TRACK_TYPE_TEXT)
         when {
-            // A source on its way applies a track with its own first tracks, but was prepared with
-            // text on: without one Media3 would pick a track that the file flags.
-            !initialSelectionApplied && typeIndex != null -> Unit
-            // The open file is closed first, and [Player.Listener.onTracksChanged] opens the next:
-            // the same number can mean another track, and a late failure of this one is told apart.
-            isHls && player.currentTracks.isTypeSelected(C.TRACK_TYPE_TEXT) ->
-                player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
-                    .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
-                    .build()
-            else -> applyRoomSubtitle()
+            currentSubtitleTypeIndex == null -> disableText()
+            // Under HLS it may still be opening, for an older choice.
+            !open -> if (textDisabled || !isHls) applySelectionAfterSourceSwap(tracks)
+            openedRoomSubtitleChoice != roomSubtitleChoice -> disableText()
         }
     }
 
-    private fun applyRoomSubtitle() {
-        val override = currentSubtitleTypeIndex
-            ?.let { subtitleOptionIdFor(player.currentTracks, it) }
-            ?.let { overrideFor(it) }
+    private val textDisabled: Boolean
+        get() = C.TRACK_TYPE_TEXT in player.trackSelectionParameters.disabledTrackTypes
+
+    private fun disableText() {
         player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
             .clearOverridesOfType(C.TRACK_TYPE_TEXT)
-            .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, override == null)
-            .apply { override?.let(::setOverrideForType) }
+            .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
             .build()
     }
 
@@ -778,24 +794,26 @@ internal class ExoVideoPlayerEngine(
         return MergingMediaSource(session, source)
     }
 
-    private fun roomSubtitleSources(start: HlsSessionStart): Array<MediaSource> =
-        request.subtitleTracks.mapIndexed { typeIndex, track ->
+    /** A slot for text and one for pictures; each opens the file of the choice it is selected for. */
+    private fun roomSubtitleSources(start: HlsSessionStart): Array<MediaSource> {
+        fun url(typeIndex: Int) =
+            services.hlsSessionApi.subtitleStreamUrl(request.media, typeIndex, start.actualStartSec)
+        val chosenFile = ResolvingDataSource.Factory(services.hlsDataSourceFactory) { spec ->
+            spec.withUri(url(openedRoomSubtitle).toUri())
+        }
+        return arrayOf(false, true).map { isBitmap ->
             OnDemandSubtitleSource(
-                subtitleStreamSource(
-                    url = services.hlsSessionApi.subtitleStreamUrl(request.media, typeIndex, start.actualStartSec),
-                    dataSourceFactory = services.hlsDataSourceFactory,
-                    onLoadFailed = { handler.post { dropRoomSubtitle(start, typeIndex) } },
-                ),
-                isBitmap = track.isBitmap,
+                subtitleStreamSource(url(0), chosenFile, onLoadFailed = { handler.post { dropRoomSubtitle(start) } }),
+                isBitmap = isBitmap,
             )
         }.toTypedArray()
+    }
 
-    private fun dropRoomSubtitle(start: HlsSessionStart, typeIndex: Int) {
-        if (!playbackIntent.acceptsCommands) return
-        if (start !== preparedHlsStart || typeIndex != currentSubtitleTypeIndex) return
-        // Closed since, for the new settings' file.
-        if (C.TRACK_TYPE_TEXT in player.trackSelectionParameters.disabledTrackTypes) return
-        selectRoomSubtitle(null)
+    private fun dropRoomSubtitle(start: HlsSessionStart) {
+        if (!playbackIntent.acceptsCommands || !initialSelectionApplied || start !== preparedHlsStart) return
+        // Closed, or about to be, for a newer choice.
+        if (textDisabled || openedRoomSubtitleChoice != roomSubtitleChoice) return
+        selectRoomSubtitle(null, isBitmap = false)
         emit(VideoPlayerEvent.StatusMessage(SUBTITLES_UNAVAILABLE_MESSAGE))
     }
 
@@ -834,6 +852,8 @@ internal class ExoVideoPlayerEngine(
     }
 
     private fun applySelectionAfterSourceSwap(tracks: Tracks) {
+        openedRoomSubtitleChoice = roomSubtitleChoice
+        currentSubtitleTypeIndex?.let { openedRoomSubtitle = it }
         val builder = player.trackSelectionParameters.buildUpon()
         if (!isHls) {
             currentAudioTypeIndex
@@ -853,8 +873,7 @@ internal class ExoVideoPlayerEngine(
     }
 
     private fun subtitleOptionIdFor(tracks: Tracks, typeIndex: Int): String? = when {
-        // A room lists every track, a personal session only the chosen one.
-        isHls -> subtitleStreamOptionId(tracks, ordinal = if (roomSession) typeIndex else 0)
+        isHls -> subtitleStreamOptionId(tracks, slot = if (roomSession && roomSubtitleIsBitmap) 1 else 0)
         else -> trackOptionId(tracks, C.TRACK_TYPE_TEXT, typeIndex)
     }
 

@@ -56,7 +56,8 @@ data class WatchRoomSync(
         // What it says needs the movie's track names: [withNotice].
         WatchRoomEventType.SettingsChanged -> {
             val settled = withSettings(event.settings, event.stream)
-            // Another stream starts where the room is, not at this TV's command still on its way.
+            // Another stream starts where the room is: a seek of this TV's still on its way there
+            // is followed with its answer.
             val place = event.playback.takeIf { settled.followGeneration != followGeneration }
             RoomSyncStep(settled.copy(playhead = place?.at(nowMs) ?: playhead))
         }
@@ -113,9 +114,7 @@ data class WatchRoomSync(
         val known = settings
         return when {
             next == null || (known != null && next.version <= known.version) -> this
-            // Before any other, only the snapshot knows whether the room still plays its stream. The
-            // answer to a seek about to be sent names it too.
-            known == null || current == stream || heldSeekSec != null -> copy(settings = next)
+            current == stream -> copy(settings = next)
             else -> copy(settings = next, stream = current, followGeneration = followGeneration + 1)
         }
     }

@@ -61,10 +61,10 @@ interface VideoPlayerEngine {
     fun selectSubtitleTrack(optionId: String?)
 
     /**
-     * The room's choice, null = off, changed without a pause in the picture. The track it already
-     * shows is loaded again: new settings can mean another one by the same number.
+     * The room's choice, null = off, changed without a pause in the picture. In HLS the track it
+     * already shows is loaded again: new settings can mean another one by the same number.
      */
-    fun selectRoomSubtitle(typeIndex: Int?)
+    fun selectRoomSubtitle(typeIndex: Int?, isBitmap: Boolean)
 
     /** A [PlaybackMode] name. */
     fun selectPlaybackMode(optionId: String)
