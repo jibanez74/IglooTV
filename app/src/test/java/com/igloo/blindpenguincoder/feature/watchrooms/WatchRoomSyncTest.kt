@@ -35,7 +35,7 @@ class WatchRoomSyncTest {
         nowMs: Long = 0,
         connected: List<Long> = listOf(me, 2),
         stream: WatchRoomStream? = null,
-    ) = WatchRoomSync(selfId = me).onEvent(snapshot(paused, position, connected, stream), nowMs).sync
+    ) = WatchRoomSync(selfId = me).onEvent(snapshot(paused, position, connected, stream = stream), nowMs).sync
 
     @Test
     fun `the first snapshot makes the room live and asks the player to follow it`() {
