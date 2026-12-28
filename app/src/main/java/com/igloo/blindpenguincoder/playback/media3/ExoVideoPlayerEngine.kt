@@ -956,13 +956,9 @@ internal class ExoVideoPlayerEngine(
 
         override fun getContentDuration(): Long = getDuration()
 
-        override fun seekTo(positionMs: Long) {
-            sessionTransport(TransportCommand.SeekTo(positionMs.msToSec()))
-        }
+        override fun seekTo(positionMs: Long) = sessionSeekTo(positionMs)
 
-        override fun seekTo(mediaItemIndex: Int, positionMs: Long) {
-            sessionTransport(TransportCommand.SeekTo(positionMs.msToSec()))
-        }
+        override fun seekTo(mediaItemIndex: Int, positionMs: Long) = sessionSeekTo(positionMs)
 
         override fun seekBack() = sessionSeekBy((-seekBackIncrement).msToSec())
 
@@ -971,6 +967,11 @@ internal class ExoVideoPlayerEngine(
     }
 
     private fun sessionTransport(command: TransportCommand) = emit(VideoPlayerEvent.SessionTransport(command))
+
+    private fun sessionSeekTo(positionMs: Long) {
+        sessionStepInFlight = true
+        sessionTransport(TransportCommand.SeekTo(positionMs.msToSec()))
+    }
 
     private fun sessionSeekBy(deltaSec: Double) {
         sessionStepInFlight = true

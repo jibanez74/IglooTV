@@ -1242,27 +1242,28 @@ class ExoVideoPlayerEngineTest {
         )
     }
 
-    // A tick sampled while a step is on its way up would pull the screen's seek bar back under it.
+    // A tick sampled while a skip is on its way up would pull the screen's seek bar back under it.
     @Test
-    fun theTickBehindASystemStepIsSkippedOnce() {
+    fun theTickBehindASystemSkipIsSkippedOnce() {
         val engine = engine()
         onMain { engine.startPlayback(null, initialPlayWhenReady = true, rewindOnResume = true) }
-        waitFor("the first tick") { engine.events.replayCache.any { it is VideoPlayerEvent.Time } }
 
-        // Holding the main thread past an interval makes the next tick due behind the step.
-        onMain {
-            (engine as ExoVideoPlayerEngine).sessionPlayer.seekForward()
-            Thread.sleep(PlaybackTicker.TICK_INTERVAL_MS + 100)
+        listOf<Player.() -> Unit>({ seekForward() }, { seekTo(8_000) }).forEach { skip ->
+            waitFor("a tick") { engine.eventsAfterTheSkip().any { it is VideoPlayerEvent.Time } }
+            // Holding the main thread past an interval makes the next tick due behind the skip.
+            onMain {
+                (engine as ExoVideoPlayerEngine).sessionPlayer.skip()
+                Thread.sleep(PlaybackTicker.TICK_INTERVAL_MS + 100)
+            }
+            onMain {
+                assertTrue("no tick after the skip", engine.eventsAfterTheSkip().none { it is VideoPlayerEvent.Time })
+            }
         }
-        onMain {
-            val afterStep = engine.events.replayCache.takeLastWhile { it !is VideoPlayerEvent.SessionSeekBy }
-            assertTrue("no tick after the step", afterStep.none { it is VideoPlayerEvent.Time })
-        }
-        waitFor("the tick after that") {
-            engine.events.replayCache.takeLastWhile { it !is VideoPlayerEvent.SessionSeekBy }
-                .any { it is VideoPlayerEvent.Time }
-        }
+        waitFor("the tick after that") { engine.eventsAfterTheSkip().any { it is VideoPlayerEvent.Time } }
     }
+
+    private fun VideoPlayerEngine.eventsAfterTheSkip() =
+        events.replayCache.takeLastWhile { it !is VideoPlayerEvent.SessionSeekBy && it !is VideoPlayerEvent.SessionTransport }
 
     // §11.10.2. The fixture is 12 s long, so a window at 3590 s loads up to 3602 s.
 
@@ -1545,11 +1546,11 @@ class ExoVideoPlayerEngineTest {
         val engine = roomEngine(SubtitleFixtureServer(), api, startSec = 3_594.0)
 
         repeat(2) { moved ->
-            SystemClock.sleep(2_500)
+            waitFor("a retry") { api.fetched.count { it.roomStream?.window == 10L + moved } >= 2 }
             onMain { engine.followRoomStream(WatchRoomStream(window = 11L + moved, startSec = 3_600), 3_610.0) }
         }
 
-        waitFor("the busy error", timeoutMs = 4_000) { engine.errors().isNotEmpty() }
+        waitFor("the busy error", timeoutMs = 15_000) { engine.errors().isNotEmpty() }
         assertEquals(1 + HLS_CAPACITY_RETRY_MAX_ATTEMPTS, api.fetched.size)
         assertEquals(listOf(10L, 11L, 12L), api.fetched.map { it.roomStream?.window }.distinct())
     }
