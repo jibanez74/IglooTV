@@ -4,7 +4,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.hasTestTag
@@ -182,15 +185,27 @@ class TracksListFocusTest {
     }
 
     @Test
-    fun aRefreshThatDropsTheRowsOnScreenStillLeavesAWayBackFromTheRail() =
-        assertRightReturnsTo("track_play_1", refreshed = 1L..10L)
+    fun aRefreshThatDropsTheRowsOnScreenStillLeavesAWayBackFromTheRail() {
+        leaveTrack40AndReturnAfterARefresh(1L..10L)
+
+        composeRule.onNodeWithTag("track_play_1").assertIsFocused()
+    }
 
     @Test
-    fun aRefreshThatMovesTheRememberedTrackUpStillLeadsBackToIt() =
-        assertRightReturnsTo("track_play_40", refreshed = 21L..45L)
+    fun aRefreshThatMovesTheRememberedTrackUpStillLeadsBackToIt() {
+        leaveTrack40AndReturnAfterARefresh(21L..45L)
 
-    /** From a list of 40 tracks, left at the last one before the [refreshed] ids replace it. */
-    private fun assertRightReturnsTo(tag: String, refreshed: LongRange) {
+        composeRule.onNodeWithTag("track_play_40").assertIsFocused()
+    }
+
+    @Test
+    fun aRefreshThatDropsOnlyTheRememberedTrackLeadsBackToOneOnScreen() {
+        leaveTrack40AndReturnAfterARefresh(1L..39L)
+
+        composeRule.onNode(isFocused()).assert(hasAnyAncestor(hasTestTag("tracks_list")))
+    }
+
+    private fun leaveTrack40AndReturnAfterARefresh(refreshed: LongRange) {
         fun page(ids: LongRange) = PagedState(
             IglooRailState.Loaded(tracksEntries(ids.map { testLibraryTrack(id = it, title = "Track $it") })),
             total = 500,
@@ -206,8 +221,6 @@ class TracksListFocusTest {
         )
         composeRule.waitForIdle()
         composeRule.onNodeWithContentDescription("Music").performKeyInput { pressKey(Key.DirectionRight) }
-
-        composeRule.onNodeWithTag(tag).assertIsFocused()
     }
 
     @Test

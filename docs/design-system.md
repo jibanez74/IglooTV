@@ -2554,7 +2554,8 @@ boundary keeps exactly one fold. Above a populated list sit **Play all** (Primar
 **Shuffle all** (Ghost, label swapping to "Shuffling…" with a `Loading` state while its first
 batch is out; never disabled, so the focused node survives the request; a second press cancels
 the first). The first row's up returns to the **last-focused action button**; the buttons' down
-lands on the entry row's Play.
+lands on the entry row's Play. The entry row is always one on screen, chosen as a grid's entry card
+is (§11.4).
 
 **The row.** `TrackRow` (§9.1): Play, Like, More — all focusable, none hidden until focus, the
 row itself never a target. Between Play and the title sits **the track's album cover**, as on the
@@ -3558,12 +3559,13 @@ forgot to change the code.**
 
 ## Changelog
 
-**2026-12-28 — A list never rests on placeholders alone (§8.3).**
+**2026-12-28 — A list never rests on placeholders alone (§8.3, §11.5).**
 
 - **§8.3** — TalkBack can no longer scroll a paged grid or the Tracks list to a screen of
   placeholders, where Down left the pane and Right from the rail found nothing to focus.
 - **§8.3** — When a reload drops every row on screen, the grid and the Tracks list return to the
   remembered line, or to their top when it is gone.
+- **§11.5** — The Tracks list's entry row is one on screen, as a grid's entry card already was.
 
 **2026-12-28 — A room that somebody took back to the start stays there (§11.10.1).**
 

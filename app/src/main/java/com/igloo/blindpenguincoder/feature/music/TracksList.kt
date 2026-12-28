@@ -6,12 +6,16 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListLayoutInfo
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.structuralEqualityPolicy
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.onFocusChanged
@@ -50,8 +54,13 @@ internal fun PaneGridWiring.TracksList(
     val entries = paged.loadedItems().orEmpty()
     val menuOpenFor = menu.openFor
     val trackIds = remember(entries) { entries.mapNotNull { (it as? TracksEntry.Track)?.track?.id } }
-    val entryId = remember(trackIds, lastFocusedTrack) {
-        lastFocusedTrack?.id?.takeIf { it in trackIds } ?: trackIds.first()
+    val rememberedId = remember(trackIds, lastFocusedTrack) { lastFocusedTrack?.id?.takeIf { it in trackIds } }
+    // On screen for the same reason as a grid's entry card.
+    val entryId by remember(listState, entries, rememberedId) {
+        derivedStateOf(structuralEqualityPolicy()) {
+            val onScreen = listState.layoutInfo.onScreenTrackIds(entries)
+            rememberedId?.takeIf { it in onScreen } ?: onScreen.firstOrNull() ?: rememberedId ?: trackIds.first()
+        }
     }
     val entryColumn = lastFocusedTrack?.column?.takeIf { lastFocusedTrack.id == entryId } ?: TrackRowColumn.Play
     val lastTrackIndex = entries.indexOfLast { it is TracksEntry.Track }
@@ -64,9 +73,9 @@ internal fun PaneGridWiring.TracksList(
     }
 
     ReturnToEntryWhenLinesAreDropped(entries, { listState.firstVisibleItemIndex }) {
-        // The first track is not the first line: its letter header is.
-        val entryIndex = entries.indexOfFirst { it is TracksEntry.Track && it.track.id == entryId }
-        listState.scrollToItem(if (entryIndex == firstTrackIndex) 0 else entryIndex)
+        listState.scrollToItem(
+            entries.indexOfFirst { it is TracksEntry.Track && it.track.id == rememberedId }.coerceAtLeast(0),
+        )
     }
 
     LazyColumn(
@@ -94,7 +103,7 @@ internal fun PaneGridWiring.TracksList(
             key = { _, entry ->
                 when (entry) {
                     is TracksEntry.Letter -> "letter_${entry.letter}"
-                    is TracksEntry.Track -> "track_${entry.track.id}"
+                    is TracksEntry.Track -> trackKey(entry.track.id)
                 }
             },
         ) { index, entry ->
@@ -178,6 +187,15 @@ internal fun PaneGridWiring.TracksList(
         }
     }
 }
+
+private fun trackKey(id: Long): String = "track_$id"
+
+private fun LazyListLayoutInfo.onScreenTrackIds(entries: List<TracksEntry>): List<Long> =
+    visibleItemsInfo
+        .filter { it.offset + it.size > viewportStartOffset && it.offset < viewportEndOffset }
+        .mapNotNull { info ->
+            (entries.getOrNull(info.index) as? TracksEntry.Track)?.track?.id?.takeIf { trackKey(it) == info.key }
+        }
 
 // The anchor's modifier, not this composable's; lint's naming rule is about the latter.
 @Suppress("ModifierParameter")
