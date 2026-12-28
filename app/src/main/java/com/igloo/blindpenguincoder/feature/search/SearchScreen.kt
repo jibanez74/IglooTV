@@ -429,7 +429,7 @@ private fun SearchAllResults(
     SectionEdgeTargets(
         column = sectionColumn,
         edgeLabel = "More results",
-        edgeModifier = Modifier.insetHorizontally(grid.contentInset),
+        contentInset = grid.contentInset,
     ) { viewport ->
         Column(
             modifier = viewport

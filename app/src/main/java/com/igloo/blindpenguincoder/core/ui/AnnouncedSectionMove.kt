@@ -6,6 +6,7 @@ import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.gestures.ScrollableState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -244,12 +245,12 @@ internal class AnnouncedSectionColumn(
 internal fun SectionEdgeTargets(
     column: AnnouncedSectionColumn,
     edgeLabel: String,
-    edgeModifier: Modifier,
+    contentInset: PaddingValues,
     content: @Composable (Modifier) -> Unit,
 ) {
     val screenReader = column.screenReader()
     Column(Modifier.fillMaxSize()) {
-        if (screenReader) EdgeTargets(column, forward = false, edgeLabel, edgeModifier)
+        if (screenReader) EdgeTargets(column, forward = false, edgeLabel, contentInset)
         content(
             Modifier.weight(1f).then(column.modifier).semantics {
                 // From a heading or a rail's first card TalkBack would scroll a page by itself,
@@ -258,15 +259,15 @@ internal fun SectionEdgeTargets(
                 if (screenReader) verticalScrollAxisRange = ScrollAxisRange({ 0f }, { 0f })
             },
         )
-        if (screenReader) EdgeTargets(column, forward = true, edgeLabel, edgeModifier)
+        if (screenReader) EdgeTargets(column, forward = true, edgeLabel, contentInset)
     }
 }
 
 @Composable
-private fun EdgeTargets(column: AnnouncedSectionColumn, forward: Boolean, label: String, modifier: Modifier) {
+private fun EdgeTargets(column: AnnouncedSectionColumn, forward: Boolean, label: String, contentInset: PaddingValues) {
     // In front: Compose stretches a card cut by the viewport by half a touch target, and a node
     // under another one is not in the tree.
-    Row(modifier.zIndex(1f).fillMaxWidth().height(1.dp)) {
+    Row(Modifier.zIndex(1f).insetHorizontally(contentInset).fillMaxWidth().height(1.dp)) {
         val target = column.beyond(forward) ?: return@Row
         // New nodes per section: once a move is over, TalkBack must not still be on its target.
         key(target) {
