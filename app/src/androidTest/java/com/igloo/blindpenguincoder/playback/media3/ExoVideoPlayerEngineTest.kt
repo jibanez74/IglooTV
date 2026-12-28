@@ -1025,8 +1025,9 @@ class ExoVideoPlayerEngineTest {
         waitFor("the cue at 1.0 s", timeoutMs = 15_000) { "One" in engine.cueTexts() }
 
         // New settings can mean another track by the same number.
+        val opened = server.subtitleRequests(1)
         onMain { engine.followRoom(inRoom(subtitle = 1, version = 2)) }
-        waitFor("the same track's file again") { server.subtitleRequests(1) == 2 }
+        waitFor("the same track's file again") { server.subtitleRequests(1) > opened }
         waitFor("its cues") { engine.cueTexts().isNotEmpty() }
 
         assertEquals("only the chosen tracks open", 0, server.subtitleRequests(0) + server.subtitleRequests(2))
@@ -1420,7 +1421,8 @@ class ExoVideoPlayerEngineTest {
         waitFor("the new track's cue") { "One" in engine.cueTexts() }
         assertEquals(2, engine.currentSubtitleTypeIndex)
         assertEquals("the old file was opened again", before, server.subtitleRequests(1))
-        assertEquals(1, server.subtitleRequests(2))
+        // Not a number: Media3 asks twice for a file that it opens past the start of its source.
+        assertTrue(server.subtitleRequests(2) > 0)
     }
 
     @Test
