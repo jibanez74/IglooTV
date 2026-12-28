@@ -105,7 +105,7 @@ class MusicianDetailsAccessibilityTest {
     fun theRailCardsAnnounceTheAlbumAndItsYear() {
         setContent()
 
-        composeRule.onNodeWithTag("musician_album_11").assertContentDescriptionEquals("Help!, 1965")
+        composeRule.onNodeWithTag("musician_album_11").assertContentDescriptionEquals("Discography. Help!, 1965")
     }
 
     @Test

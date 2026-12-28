@@ -16,6 +16,7 @@ import com.igloo.blindpenguincoder.core.design.IglooTheme
 import com.igloo.blindpenguincoder.core.ui.IglooIcons
 import com.igloo.blindpenguincoder.core.ui.IglooNotice
 import com.igloo.blindpenguincoder.core.ui.SectionHeading
+import com.igloo.blindpenguincoder.core.ui.hiddenFromAccessibilityIf
 import com.igloo.blindpenguincoder.core.ui.insetHorizontally
 import com.igloo.blindpenguincoder.feature.shared.ChipSpec
 import com.igloo.blindpenguincoder.feature.shared.DetailsRailSection
@@ -57,7 +58,10 @@ internal fun ShowSeasonsSection(
             modifier = chipFocus.modifier,
             verticalArrangement = Arrangement.spacedBy(IglooTheme.spacing.sm),
         ) {
-            SectionHeading("Seasons", Modifier.insetHorizontally(contentInset))
+            SectionHeading(
+                "Seasons",
+                Modifier.insetHorizontally(contentInset).hiddenFromAccessibilityIf(screenReader),
+            )
             SelectableChipRow(
                 chips = chips,
                 selectedKey = state.selectedSeason,
@@ -66,6 +70,7 @@ internal fun ShowSeasonsSection(
                 downRequester = chipFocus.down ?: Cancel,
                 leftRequester = Cancel,
                 contentInset = contentInset,
+                screenReader = screenReader,
                 rowTag = "show_season_row",
                 onPress = onPressSeason,
             )
@@ -86,7 +91,6 @@ internal fun ShowSeasonsSection(
             cardAspect = IglooTheme.layout.wideAspect,
             cardWidth = IglooTheme.layout.wideCardWidth,
             screenReader = screenReader,
-            announceSectionTitle = true,
             loadingLabel = "Loading ${season.label}",
             emptyIcon = IglooIcons.TvShows,
             emptyText = "No episodes of ${season.label} are in this library.",

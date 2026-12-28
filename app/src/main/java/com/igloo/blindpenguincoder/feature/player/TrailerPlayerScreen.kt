@@ -109,9 +109,7 @@ internal fun TrailerPlayerScreen(
         }
     }
 
-    BackHandler {
-        if (chrome.visible && chromeMayHide) chrome.visible = false else onClose()
-    }
+    BackHandler { if (!chrome.hide()) onClose() }
 
     // Standby must silence playback; on return only the WebView's pipeline resumes, not the video.
     DisposableEffect(engine, lifecycleOwner) {
