@@ -18,7 +18,7 @@ internal val OVER_MEDIA_TRACK = Color.Black.copy(alpha = 0.40f)
 /** §9.1. Lighter than dark `destructive`, which misses 4.5:1 on its fill over a light canvas. */
 internal val OVER_MEDIA_DESTRUCTIVE = Color(0xFFFCA5A5)
 
-/** Heavier than the control fill: at 0.45 the label is under 2:1 where a hero fades to light. */
+/** Heavier than the control fill: at 0.45 the label is under 2:1 over a bare light canvas. */
 internal val OVER_MEDIA_DESTRUCTIVE_FILL = Color.Black.copy(alpha = 0.70f)
 
 /** §11.4: white holds 8.5:1 over a white picture. */
@@ -34,3 +34,6 @@ internal val OVER_MEDIA_SIDE_SCRIM: Brush = Brush.horizontalGradient(
     0.65f to Color.Black.copy(alpha = 0.55f),
     1f to Color.Black.copy(alpha = 0f),
 )
+
+/** §11.4.1: where a details hero starts to fade into its ground, as a fraction of its height. */
+internal const val DETAILS_FADE_START = 0.45f
