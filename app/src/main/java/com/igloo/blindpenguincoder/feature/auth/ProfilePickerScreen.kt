@@ -147,8 +147,14 @@ fun ProfilePickerScreen(
     }
 
     // Keyed on the attempts too: signing in disables every tile, so focus is cleared and a failure
-    // would leave nothing focused.
-    LaunchedEffect(arrival, state.profiles, state.initialFocusUserId, uiState.completedAttempts) {
+    // would leave nothing focused. An answered restore takes its retry button away the same way.
+    LaunchedEffect(
+        arrival,
+        state.profiles,
+        state.initialFocusUserId,
+        state.restoreError,
+        uiState.completedAttempts,
+    ) {
         val userId = uiState.lastAttemptedUserId ?: returningFromUserId ?: state.initialFocusUserId
         arrival.land(
             tileRequesters[userId]

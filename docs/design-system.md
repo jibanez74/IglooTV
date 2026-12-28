@@ -1177,7 +1177,7 @@ block with the form rows sharing its y position (§12).
 The mark is a slot, the brand tile by default: a screen about one person shows that person
 instead (§11.1.2).
 
-**Every auth screen opens on a control, never on its heading.** The canvas carries the title as its
+**Every auth screen opens on a control, not on its heading.** The canvas carries the title as its
 **pane title** (§12), and focus goes to the screen's own anchor: the last-used tile, "1", the first
 field. With no screen reader that is all, and focus moves at once. While a spoken reader runs,
 `AuthArrival` adds two things:
@@ -1194,9 +1194,12 @@ The stop joins `HEADLINE_STOP_WAIT_MS` (3 s) *after* the announced focus. TalkBa
 window's first focus by sending its own to the first target in the tree, and the identity block
 precedes the controls. The PIN screen opened on it while it was focusable from the first frame, and
 the password form while the stop joined after 700 ms: a field that opens the keyboard makes TalkBack
-late. A screen that takes focus away and gives it back (a failed attempt, a new pairing code) withdraws the stop
-and lets it join again the same way. While a form is **busy** and every control in it is disabled,
-the block is no stop: it would take the focus they lose and talk over "Signing in…".
+late. An answer later than the wait still lands there.
+
+A screen that takes focus away and gives it back (a failed attempt, a pressed "Try again", a new
+pairing code) withdraws the stop and lets it join again the same way. While a form is **busy** and
+every control in it is disabled, the block is no stop: it would take the focus they lose and talk
+over "Signing in…".
 
 ⚑ *Until 2026-08-19 this was a **card form**: a 480dp card centred on a 960dp panel, with 840dp
 for the two row screens. Half the panel's width was empty background. It is the single clearest

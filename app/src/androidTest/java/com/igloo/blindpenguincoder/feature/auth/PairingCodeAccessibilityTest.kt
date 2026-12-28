@@ -32,6 +32,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.igloo.blindpenguincoder.core.design.IglooTheme
@@ -354,6 +355,40 @@ class PairingCodeAccessibilityTest {
                 it.config[SemanticsProperties.Focused]
             }
         }
+    }
+
+    // The button leaves with the focus on it, and dropped focus would go to the identity block.
+    @Test
+    fun retryingAFailedPairingHandsFocusToAControlAndNotToTheIdentity() {
+        var phase by mutableStateOf<QuickConnectPhase>(QuickConnectPhase.Failed("No answer."))
+        composeRule.setIglooContent {
+            QuickConnectContent(
+                phase = phase,
+                serverOrigin = "https://example.test",
+                restoreError = null,
+                canCancel = false,
+                onRetryRestore = {},
+                onRetryPairing = { phase = QuickConnectPhase.RequestingCode },
+                onSwitchToPassword = {},
+                onLeave = {},
+                spokenAccessibilityEnabled = true,
+            )
+        }
+        val identity = composeRule.onNodeWithContentDescription("Sign in to Igloo. https://example.test")
+        val switch = composeRule.onNodeWithContentDescription("Use email and password instead")
+        awaitIdentityStop()
+        identity.assertExists()
+
+        val retry = composeRule.onNodeWithContentDescription("Request a new pairing code")
+        retry.requestFocus()
+        retry.performKeyInput { pressKey(Key.DirectionCenter) }
+        composeRule.waitForIdle()
+        identity.assertDoesNotExist()
+        composeRule.runOnIdle { phase = QuickConnectPhase.Failed("No answer.") }
+        awaitIdentityStop()
+
+        switch.assertIsFocused()
+        identity.assertExists()
     }
 
     /** The replaced code can have focus back before its announced arrival, so this allows for both waits. */

@@ -75,7 +75,7 @@ internal class AuthArrival(val spokenAccessibilityEnabled: Boolean) {
     var headlineIsStop by mutableStateOf(false)
         private set
 
-    /** For a screen that clears focus on its way to [land]: cleared focus goes to the first target. */
+    /** For a screen that drops focus on its way to [land]: dropped focus goes to the first target. */
     fun withdrawHeadline() {
         headlineIsStop = false
     }

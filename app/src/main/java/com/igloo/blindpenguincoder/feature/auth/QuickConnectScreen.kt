@@ -15,6 +15,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -103,6 +104,7 @@ internal fun QuickConnectContent(
     val changeServerFocus = remember { FocusRequester() }
     val lastCharacterFocus = remember { FocusRequester() }
     val arrival = rememberAuthArrival(spokenAccessibilityEnabled)
+    var retries by remember { mutableIntStateOf(0) }
     val approvalUrl = remember(serverOrigin) { buildQuickConnectApprovalUrl(serverOrigin) }
 
     AuthSurface(
@@ -125,7 +127,12 @@ internal fun QuickConnectContent(
                         message = phase.message,
                         actionText = "Try again",
                         actionSemanticLabel = "Request a new pairing code",
-                        onAction = onRetryPairing,
+                        // The press takes this button away with the focus on it.
+                        onAction = {
+                            arrival.withdrawHeadline()
+                            retries++
+                            onRetryPairing()
+                        },
                     )
                 }
                 if (notice != null) {
@@ -198,7 +205,7 @@ internal fun QuickConnectContent(
     // Keyed on whether the code characters exist, not on the phase: re-firing on a phase flip
     // with spoken accessibility off would drag the user off their button mid-approval.
     val accessibleCodeShown = spokenAccessibilityEnabled && phase is QuickConnectPhase.CodeReady
-    LaunchedEffect(arrival, accessibleCodeShown) {
+    LaunchedEffect(arrival, accessibleCodeShown, retries, restoreError) {
         if (!accessibleCodeShown) arrival.land(switchFocus)
     }
 }

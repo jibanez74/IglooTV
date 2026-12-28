@@ -113,5 +113,6 @@ fun LoginScreen(
 
     // Submitting disables every control, so focus is cleared and a failure would leave nothing
     // focused. Keyed on an attempt counter (see ServerSetupUiState.completedAttempts).
-    LaunchedEffect(arrival, state.completedAttempts) { arrival.land(emailFocus) }
+    // An answered restore takes its retry button away too.
+    LaunchedEffect(arrival, state.completedAttempts, restoreError) { arrival.land(emailFocus) }
 }

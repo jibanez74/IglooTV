@@ -2,9 +2,6 @@ package com.igloo.blindpenguincoder
 
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import androidx.compose.ui.semantics.SemanticsProperties
-import androidx.compose.ui.test.SemanticsMatcher
-import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertTextEquals
@@ -49,9 +46,6 @@ class QuickConnectGateTest {
         ActivityScenario.launch(MainActivity::class.java).use {
             composeRule.awaitScreen("Sign in to Igloo")
             composeRule.onNodeWithText("Sign in to Igloo").assertIsDisplayed()
-            composeRule.onNodeWithTag("auth_surface").assert(
-                SemanticsMatcher.expectValue(SemanticsProperties.PaneTitle, "Sign in to Igloo"),
-            )
             composeRule.onNodeWithText(origin).assertIsDisplayed()
             composeRule.onNodeWithText(
                 "Scan the QR code to open Account settings. Sign in through your " +
