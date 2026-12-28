@@ -4,6 +4,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
@@ -13,6 +14,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -35,7 +37,6 @@ import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
-import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.unit.dp
@@ -109,37 +110,53 @@ fun IglooSwitchRow(
 ) {
     val colors = IglooTheme.colors
     val interactive = onToggle != null
-    ChoiceRowFrame(
-        onPress = onToggle?.let { { it(!checked) } },
-        actionLabel = if (checked) "Turn off" else "Turn on",
-        modifier = modifier,
-        semantics = {
-            contentDescription = "$label. $description"
-            role = Role.Switch
-            toggleableState = ToggleableState(checked)
-            // Compose 1.13 reports a toggle as a "checked" change, which TalkBack 14.2 leaves
-            // unspoken; a state description change it reads.
-            stateDescription = if (checked) "On" else "Off"
-        },
-    ) {
-        Column(
-            modifier = Modifier
-                .weight(1f)
-                .padding(vertical = IglooTheme.spacing.md),
-            verticalArrangement = Arrangement.spacedBy(IglooTheme.spacing.xs),
+    var pressedTo by remember { mutableStateOf<Boolean?>(null) }
+    Box {
+        ChoiceRowFrame(
+            onPress = onToggle?.let {
+                {
+                    pressedTo = !checked
+                    it(!checked)
+                }
+            },
+            actionLabel = if (checked) "Turn off" else "Turn on",
+            modifier = modifier.onFocusChanged { if (!it.isFocused) pressedTo = null },
+            semantics = {
+                contentDescription = "$label. $description"
+                role = Role.Switch
+                toggleableState = ToggleableState(checked)
+            },
         ) {
-            IglooText(
-                text = label,
-                style = IglooTheme.typography.bodyLarge,
-                color = if (interactive) colors.foreground else colors.mutedForeground,
-            )
-            IglooText(
-                text = description,
-                style = IglooTheme.typography.bodyMedium,
-                color = colors.mutedForeground,
-            )
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(vertical = IglooTheme.spacing.md),
+                verticalArrangement = Arrangement.spacedBy(IglooTheme.spacing.xs),
+            ) {
+                IglooText(
+                    text = label,
+                    style = IglooTheme.typography.bodyLarge,
+                    color = if (interactive) colors.foreground else colors.mutedForeground,
+                )
+                IglooText(
+                    text = description,
+                    style = IglooTheme.typography.bodyMedium,
+                    color = colors.mutedForeground,
+                )
+            }
+            SwitchGlyph(checked = checked, dimmed = !interactive)
         }
-        SwitchGlyph(checked = checked, dimmed = !interactive)
+        // TalkBack 14.2 speaks a change on one node at most every 30 s, so a flip soon after the row
+        // was read stays silent. A node of its own per state is spoken as it appears, and in the far
+        // corner the cursor finds the row before it.
+        if (checked == pressedTo) {
+            key(checked) {
+                PoliteAnnouncement(
+                    text = if (checked) "On" else "Off",
+                    modifier = Modifier.align(Alignment.BottomEnd),
+                )
+            }
+        }
     }
 }
 

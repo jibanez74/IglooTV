@@ -4,6 +4,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
@@ -15,6 +16,7 @@ import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.hasContentDescriptionExactly
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -68,6 +70,11 @@ class SettingsScreenTest {
 
     private fun row() = composeRule.onNodeWithTag("settings_hevc_copy")
 
+    private fun announcement(state: String) = composeRule.onNode(
+        hasContentDescriptionExactly(state) and
+            SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite),
+    )
+
     private fun press(key: Key) {
         row().performKeyInput { pressKey(key) }
         composeRule.waitForIdle()
@@ -110,12 +117,24 @@ class SettingsScreenTest {
             .assertContentDescriptionEquals("$HEVC_COPY_LABEL. $HEVC_COPY_DESCRIPTION")
             .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Switch))
             .assert(clickActionLabelled("Turn off"))
-            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "On"))
 
         press(Key.DirectionCenter)
-        row()
-            .assert(clickActionLabelled("Turn on"))
-            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Off"))
+        row().assert(clickActionLabelled("Turn on"))
+    }
+
+    @Test
+    fun aFlipIsSpokenByItsOwnLiveNodeUntilFocusLeaves() {
+        openSettings()
+        announcement("On").assertDoesNotExist()
+
+        press(Key.DirectionCenter)
+        announcement("Off").assertExists()
+        press(Key.DirectionCenter)
+        announcement("Off").assertDoesNotExist()
+        announcement("On").assertExists()
+
+        press(Key.DirectionLeft)
+        announcement("On").assertDoesNotExist()
     }
 
     @Test
