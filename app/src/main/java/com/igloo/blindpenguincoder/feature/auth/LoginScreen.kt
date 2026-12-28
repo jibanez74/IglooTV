@@ -43,6 +43,7 @@ fun LoginScreen(
         title = "Sign in to Igloo",
         subtitle = serverOrigin,
         arrival = arrival,
+        busy = state.isSubmitting,
     ) {
         RestoreErrorRetry(restoreError, viewModel::retryRestore)
         state.error?.let { message ->

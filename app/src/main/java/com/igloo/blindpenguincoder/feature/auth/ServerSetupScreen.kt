@@ -34,6 +34,7 @@ fun ServerSetupScreen(viewModel: ServerSetupViewModel) {
         title = "Connect to your Igloo server",
         subtitle = "Enter the address of your self-hosted Igloo backend.",
         arrival = arrival,
+        busy = state.isConnecting,
     ) {
         state.error?.let { message ->
             IglooInlineError(message = message)

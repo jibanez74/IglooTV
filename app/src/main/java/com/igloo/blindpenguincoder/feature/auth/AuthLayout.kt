@@ -96,7 +96,9 @@ internal fun rememberAuthArrival(
 /**
  * In [AuthCanvas.Split] both columns are traversal groups, or TalkBack's geometric sort
  * interleaves the identity block with the form rows that share its y position (§12).
- * Focus opens on a control, so the pane title is what says which screen this is.
+ * Focus opens on a control, so the pane title is what says which screen this is. [busy] is for a
+ * form that disables every control: the identity block would take the focus they lose, and talk
+ * over the status.
  */
 @Composable
 internal fun AuthSurface(
@@ -105,6 +107,7 @@ internal fun AuthSurface(
     arrival: AuthArrival,
     modifier: Modifier = Modifier,
     canvas: AuthCanvas = AuthCanvas.Split,
+    busy: Boolean = false,
     mark: @Composable () -> Unit = { AuthBrandMark() },
     headlineModifier: Modifier = Modifier,
     content: @Composable () -> Unit,
@@ -133,7 +136,7 @@ internal fun AuthSurface(
                     stacked = true,
                     mark = mark,
                     modifier = Modifier.weight(1f).then(headlineModifier).then(
-                        headlineStop(title, subtitle, arrival) { right = arrival.anchor },
+                        headlineStop(title, subtitle, arrival, busy) { right = arrival.anchor },
                     ),
                 )
                 AuthFormColumn(modifier = Modifier.weight(1f), content = content)
@@ -156,7 +159,7 @@ internal fun AuthSurface(
                     stacked = false,
                     mark = mark,
                     modifier = Modifier.fillMaxWidth().then(headlineModifier).then(
-                        headlineStop(title, subtitle, arrival) { down = arrival.anchor },
+                        headlineStop(title, subtitle, arrival, busy) { down = arrival.anchor },
                     ),
                 )
                 content()
@@ -170,10 +173,11 @@ private fun headlineStop(
     title: String,
     subtitle: String,
     arrival: AuthArrival,
+    busy: Boolean,
     edges: FocusProperties.() -> Unit,
 ): Modifier {
     if (!arrival.spokenAccessibilityEnabled) return Modifier
-    val stop = if (arrival.headlineIsStop) {
+    val stop = if (arrival.headlineIsStop && !busy) {
         Modifier
             .authReadingStop(arrival.headline, edges = edges)
             .clearAndSetSemantics {

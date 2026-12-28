@@ -1,7 +1,10 @@
 package com.igloo.blindpenguincoder.feature.auth
 
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -37,6 +40,8 @@ class AuthArrivalTest {
     @get:Rule(order = 1)
     val composeRule = createComposeRule(tvTestConfig)
 
+    private var busy by mutableStateOf(false)
+
     private fun setScreen(canvas: AuthCanvas, spokenAccessibilityEnabled: Boolean) {
         composeRule.setContent {
             ReferenceTvPanel {
@@ -47,11 +52,13 @@ class AuthArrivalTest {
                     subtitle = "https://igloo.test",
                     arrival = arrival,
                     canvas = canvas,
+                    busy = busy,
                 ) {
-                    IglooButton(text = "Retry", onClick = {})
+                    IglooButton(text = "Retry", onClick = {}, enabled = !busy)
                     IglooButton(
                         text = "Sign in",
                         onClick = {},
+                        enabled = !busy,
                         modifier = Modifier.focusRequester(target),
                     )
                 }
@@ -106,6 +113,18 @@ class AuthArrivalTest {
         button("Sign in").performKeyInput { pressKey(Key.DirectionLeft) }
         identity().assertIsFocused().performKeyInput { pressKey(Key.DirectionRight) }
         button("Sign in").assertIsFocused()
+    }
+
+    // Every control is disabled, so the block is where the focus they lose would go.
+    @Test
+    fun theIdentityIsNoStopWhileTheScreenIsBusy() {
+        setScreen(AuthCanvas.Split, spokenAccessibilityEnabled = true)
+        repeat(2) { waitForAnnouncement() }
+        identity().assertExists()
+
+        busy = true
+        composeRule.waitForIdle()
+        identity().assertDoesNotExist()
     }
 
     @Test

@@ -1186,14 +1186,16 @@ field. With no screen reader that is all, and focus moves at once. While a spoke
   control Select will press.
 - The identity block becomes one **reading stop** (§12), a heading reading "{title}. {subtitle}",
   drawn with no resting hairline so the canvas stays bare until focus arrives. It leads back to the
-  control the user left: Right in `Split`, Down in `Stacked`. As plain text it could hold TalkBack's
-  cursor but not input focus, so Select did nothing on it.
+  screen's anchor, which on the picker and the PIN pad follows the tile or key last focused: Right
+  in `Split`, Down in `Stacked`. As plain text it could hold TalkBack's cursor but not input focus,
+  so Select did nothing on it.
 
 The stop joins `ANNOUNCED_FOCUS_WAIT_MS` *after* the announced focus. TalkBack for TV answers a
 window's first focus by sending its own to the first target in the tree. The identity block precedes
 the controls, and the PIN screen opened on it while it was focusable from the first frame. A screen
 that takes focus away and gives it back (a failed attempt, a new pairing code) withdraws the stop
-and lets it join again the same way.
+and lets it join again the same way. While a form is **busy** and every control in it is disabled,
+the block is no stop: it would take the focus they lose and talk over "Signing in…".
 
 ⚑ *Until 2026-08-19 this was a **card form**: a 480dp card centred on a 960dp panel, with 840dp
 for the two row screens. Half the panel's width was empty background. It is the single clearest
@@ -3549,7 +3551,7 @@ forgot to change the code.**
 
 ## Changelog
 
-**2026-12-27 — Every auth screen opens on its control under a screen reader (§11.1, §11.1.2, §11.1.3).**
+**2026-12-28 — Every auth screen opens on its control under a screen reader (§11.1, §11.1.2, §11.1.3).**
 
 - **§11.1** — the PIN screen's arrival now belongs to `AuthSurface`, so the profile picker, both
   sign-in screens, the server prompt and the local-network prompt share it: the title as the pane
