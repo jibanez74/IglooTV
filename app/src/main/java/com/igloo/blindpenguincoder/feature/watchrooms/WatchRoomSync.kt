@@ -148,9 +148,16 @@ data class WatchRoomSync(
      */
     fun withoutOwn(): WatchRoomSync = if (connection == RoomConnection.Live) copy(own = null) else this
 
-    /** The settings and the stream of a room read or of the answer to a save. */
-    fun withSettings(chosen: WatchRoomSettings, named: WatchRoomStream?): WatchRoomSync =
-        settled(confirmed.told(named = named, chosen = chosen))
+    /**
+     * The settings and the stream of a room read or of the answer to a save. While an own command
+     * is unanswered only newer settings bring a stream: the command's answer names it, and a read
+     * can be from before the command.
+     */
+    fun withSettings(chosen: WatchRoomSettings, named: WatchRoomStream?, nowMs: Long): WatchRoomSync {
+        val answerDue = chosen.version == confirmed.settings?.version &&
+            ownCommandUnanswered(pendingEchoes.unexpired(nowMs))
+        return settled(confirmed.told(named = named.takeUnless { answerDue }, chosen = chosen))
+    }
 
     fun onDisconnected(): WatchRoomSync = copy(
         connection = if (playhead == null) RoomConnection.Connecting else RoomConnection.Reconnecting,

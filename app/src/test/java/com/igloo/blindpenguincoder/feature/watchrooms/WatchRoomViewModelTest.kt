@@ -330,6 +330,22 @@ class WatchRoomViewModelTest {
     }
 
     @Test
+    fun `a repair before that first frame leaves the room paused`() = test { viewModel, link ->
+        link.emit(snapshot(paused = true, position = 600.0, connected = listOf(1)))
+        runCurrent()
+        val playing = watched(viewModel).single()
+
+        val failed = viewModel.uiState.value.toPlayerRoom(playing, viewModel.actions())
+        assertEquals(RoomPlayhead(true, 600.0, 0), failed.confirmed)
+        failed.onRepaired()
+
+        assertEquals(failed.confirmed, viewModel.uiState.value.toPlayerRoom(playing, viewModel.actions()).playhead)
+        viewModel.onPlaybackStarted(600.4)
+        runCurrent()
+        assertTrue(link.sent.isEmpty())
+    }
+
+    @Test
     fun `a run of seeks goes to the room as one, and a pause sends it first`() = test { viewModel, link ->
         link.emit(snapshot(paused = false, position = 100.0, connected = listOf(1, 2)))
         runCurrent()

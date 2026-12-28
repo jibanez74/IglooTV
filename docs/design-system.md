@@ -3479,7 +3479,8 @@ The room's player is §11.8's, given a `PlayerRoom`. What changes:
   (`OnDemandSubtitleSource`), so the change is a track selection, and drift is not corrected with it
   either. A track that fails goes quiet with the player's usual message, for this TV alone. A player
   that fails, or has failed, on older settings than the newest loads the room again at the room's
-  place, once for each save: it may be the repair of a replaced file, which names no change.
+  place, paused if the room is, once for each save: it may be the repair of a replaced file, which
+  names no change.
 - **Every press is the viewer's command to everyone.** Play, pause and seek — from the chrome, the
   keys, and the system's media controls and Assistant, which the engine hands up to the screen
   (§11.8) — go to the room with where the player is. A run of seeks (a held Left or Right) goes

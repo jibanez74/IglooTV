@@ -40,6 +40,7 @@ class FakeVideoPlayerEngine : RecordingFakeEngine<VideoPlayerEvent>(), VideoPlay
     var room: RoomPlayback? = null
         private set
     override var sourceSettingsVersion = 0L
+        private set
     val roomFollows = mutableListOf<RoomFollowed>()
     val seeksAwaitingRoom = mutableListOf<Double>()
 

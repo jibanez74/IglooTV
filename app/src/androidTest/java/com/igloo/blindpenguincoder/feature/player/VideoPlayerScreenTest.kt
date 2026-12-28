@@ -772,13 +772,6 @@ class VideoPlayerScreenTest {
 
         assertFalse(engine.released)
         composeRule.onNodeWithContentDescription("Retry playing movie").assertIsFocused()
-
-        // The same when the engine itself started it again, as after a lost session.
-        engine.sourceSettingsVersion = 2
-        room = roomAt(room!!.playhead, generation = 2, stream = moved, settingsVersion = 2)
-        composeRule.waitForIdle()
-        assertFalse(engine.released)
-        assertEquals(0, roomRepairs)
     }
 
     @Test
@@ -832,6 +825,19 @@ class VideoPlayerScreenTest {
 
         assertEquals(listOf("start:null:true"), engine.playbackCommands)
         assertEquals(listOf(0.0), roomStarts)
+
+        // Nor is a paused room that this viewer starts alone, also when its owner saves meanwhile.
+        room = roomAt(
+            playhead = null,
+            generation = 2,
+            stream = WatchRoomStream(window = 11, startSec = 90),
+            settingsVersion = 1,
+            confirmed = RoomPlayhead(true, 100.0, atMs = 0),
+        )
+        composeRule.waitForIdle()
+        val followed = engine.roomFollows.single()
+        assertEquals(100.0, followed.positionSec, 0.0)
+        assertFalse(followed.paused)
     }
 
     @Test

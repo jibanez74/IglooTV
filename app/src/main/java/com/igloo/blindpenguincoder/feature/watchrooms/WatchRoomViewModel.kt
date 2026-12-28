@@ -133,7 +133,7 @@ class WatchRoomViewModel(
             loader.uiState.collect { state ->
                 val loaded = (state.details as? DetailsState.Loaded)?.value ?: return@collect
                 followMembers(loaded.room.owner.id, loaded.room.members.map { it.id }.toSet())
-                room.update { it.copy(sync = it.sync.withSettings(loaded.room.settings, loaded.room.stream)) }
+                room.update { it.copy(sync = it.sync.withSettings(loaded.room.settings, loaded.room.stream, clock())) }
                 announceSettings(loaded.technical)
                 followTracks(loaded.technical)
             }
@@ -229,7 +229,7 @@ class WatchRoomViewModel(
         send(WatchRoomCommandType.Play, positionSec)
     }
 
-    fun onPlayerRepaired() = room.update { it.copy(sync = it.sync.withoutOwn()) }
+    fun onPlayerRepaired() = room.update { it.copy(sync = it.sync.withoutOwn(), startingAlone = false) }
 
     fun requestClose() {
         if (room.value.closing) return
@@ -424,7 +424,7 @@ class WatchRoomViewModel(
                     room.update {
                         it.copy(
                             editingSettings = null,
-                            sync = it.sync.withSettings(saved.value.settings, saved.value.stream),
+                            sync = it.sync.withSettings(saved.value.settings, saved.value.stream, clock()),
                         )
                     }
                     if (hasOtherSettingsThan(known)) loader.refresh()
@@ -698,7 +698,7 @@ fun WatchRoomUiState.toPlayerRoom(playing: VideoPlayRequest, actions: WatchRoomA
     val chosen = (details as? DetailsState.Loaded)?.value?.playRequest ?: playing
     return PlayerRoom(
         playhead = sync.playhead.takeUnless { startingAlone },
-        confirmed = sync.confirmed.playhead.takeUnless { startingAlone },
+        confirmed = sync.confirmed.playhead,
         request = chosen,
         stream = sync.confirmed.stream,
         followGeneration = sync.followGeneration,

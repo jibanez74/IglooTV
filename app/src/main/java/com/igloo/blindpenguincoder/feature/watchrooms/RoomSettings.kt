@@ -58,7 +58,8 @@ internal class RoomChoices(technical: MovieTechnicalDetailsData, private val set
             .takeIf { settings.playbackMode != next.settings.playbackMode },
         ("Audio changed" + next.audioLabel?.let { " to $it" }.orEmpty())
             .takeIf { settings.audioTrack != next.settings.audioTrack },
-        (next.subtitleLabel?.let { "Subtitles changed to $it" } ?: "Subtitles turned off")
+        ("Subtitles changed" + next.subtitleLabel?.let { " to $it" }.orEmpty())
+            .let { if (next.settings.subtitleTrack == null) "Subtitles turned off" else it }
             .takeIf { settings.subtitleTrack != next.settings.subtitleTrack },
     ).joinToString(". ").ifEmpty { null }
 }

@@ -294,7 +294,7 @@ fun VideoPlayerScreen(
         engine.followRoom(
             current.playback,
             positionSec = current.confirmed?.positionAt(current.clock()) ?: state.currentTimeSec,
-            paused = current.confirmed?.paused ?: !state.playWhenReady,
+            paused = if (current.playhead == null) !state.playWhenReady else current.confirmed?.paused == true,
         )
     }
     // A save is also how the owner repairs a room whose file was replaced, and may come while the

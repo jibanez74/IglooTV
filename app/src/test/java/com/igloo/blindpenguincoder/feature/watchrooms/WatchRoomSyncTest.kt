@@ -270,7 +270,7 @@ class WatchRoomSyncTest {
                 val event = changed(false, 3_601.5, stream, WatchRoomEventType.SettingsChanged).copy(settings = chosen)
                 it.onEvent(event, 1_000).sync
             },
-            Arrival("PUT answer or room read", playing = false, follows = false) { it.withSettings(chosen, stream) },
+            Arrival("PUT answer or room read", playing = false, follows = false) { it.withSettings(chosen, stream, 0) },
             Arrival("snapshot", playing = true, follows = true) {
                 it.onEvent(snapshot(false, 3_601.5, listOf(me, 2), "now", stream, chosen), 1_000).sync
             },
@@ -334,7 +334,7 @@ class WatchRoomSyncTest {
 
     @Test
     fun `what the server said before an HTTP answer that overtook it does not bring the old stream back`() {
-        val answered = before.withSettings(settings(6), second)
+        val answered = before.withSettings(settings(6), second, 0)
 
         val late = answered.onEvent(changed(paused = true, position = 900.0, stream = first), 1_000).sync
 
@@ -344,7 +344,7 @@ class WatchRoomSyncTest {
 
     @Test
     fun `a first read newer than the first snapshot keeps its stream`() {
-        val read = WatchRoomSync(selfId = me).withSettings(settings(6), second)
+        val read = WatchRoomSync(selfId = me).withSettings(settings(6), second, 0)
 
         val live = read.onEvent(snapshot(false, 3_600.0, listOf(me, 2), "now", first, settings(5)), 0).sync
 
@@ -356,14 +356,14 @@ class WatchRoomSyncTest {
 
     @Test
     fun `an older server's settings have no version and stay as they were read`() {
-        val live = WatchRoomSync(selfId = me).withSettings(settings(0), first)
+        val live = WatchRoomSync(selfId = me).withSettings(settings(0), first, 0)
             .onEvent(snapshot(false, 3_600.0, listOf(me, 2), stream = second), 0).sync
 
         assertEquals(settings(0), live.confirmed.settings)
         assertEquals(second, live.confirmed.stream)
         // The first read can also come behind the snapshot, from before its window.
         val readLast = WatchRoomSync(selfId = me)
-            .onEvent(snapshot(false, 3_600.0, listOf(me, 2), stream = second), 0).sync.withSettings(settings(0), first)
+            .onEvent(snapshot(false, 3_600.0, listOf(me, 2), stream = second), 0).sync.withSettings(settings(0), first, 0)
         assertEquals(live.confirmed, readLast.confirmed)
     }
 
@@ -376,6 +376,12 @@ class WatchRoomSyncTest {
         assertEquals(6L, back.sync.confirmed.settings?.version)
         assertEquals(first, back.sync.confirmed.stream)
         assertEquals(WatchRoomCommandType.Play, back.send?.type)
+
+        // The read after a reconnect can be from before that command.
+        assertEquals(back.sync, back.sync.withSettings(settings(6), second, 1_100))
+        val third = WatchRoomStream(window = 12, startSec = 3_590)
+        val answered = back.sync.onEvent(changed(paused = false, position = 3_601.0, stream = third), 1_200).sync
+        assertEquals(third, answered.confirmed.stream)
     }
 
     @Test

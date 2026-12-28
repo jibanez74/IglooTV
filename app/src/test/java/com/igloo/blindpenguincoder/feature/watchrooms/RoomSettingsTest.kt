@@ -69,6 +69,7 @@ class RoomSettingsTest {
     fun `a change is told by what moved`() {
         assertEquals("Audio changed to Spanish · Stereo", choices().changeTo(choices(audio = 1)))
         assertEquals("Subtitles turned off", choices(subtitle = 0).changeTo(choices()))
+        assertEquals("a track these details do not have", "Subtitles changed", choices().changeTo(choices(subtitle = 9)))
         assertEquals("Quality changed", choices().changeTo(choices(mode = "a_newer_servers")))
     }
 }

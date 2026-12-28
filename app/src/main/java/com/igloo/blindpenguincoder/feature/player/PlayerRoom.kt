@@ -11,7 +11,10 @@ import com.igloo.blindpenguincoder.playback.model.VideoPlayRequest
 /** The watch room a player is showing (§11.10.2). */
 @Immutable
 data class PlayerRoom(
-    /** With this viewer's own seek or press, before the room has answered it. */
+    /**
+     * With this viewer's own seek or press, before the room has answered it. Null while this viewer
+     * starts a paused room alone, which must not pause the player.
+     */
     val playhead: RoomPlayhead?,
     /** As the server last said it. What new settings load starts here, never at an unanswered seek. */
     val confirmed: RoomPlayhead?,
@@ -29,7 +32,7 @@ data class PlayerRoom(
     val clock: () -> Long,
     val onTransport: (command: TransportCommand, positionSec: Double) -> Unit,
     val onPlaybackStarted: (positionSec: Double) -> Unit,
-    /** A failed player starts again at [confirmed], so this viewer's unanswered seek or press is over. */
+    /** A failed player starts again at [confirmed], so this viewer's unanswered press is over, Watch too. */
     val onRepaired: () -> Unit,
 ) {
     val playback: RoomPlayback
