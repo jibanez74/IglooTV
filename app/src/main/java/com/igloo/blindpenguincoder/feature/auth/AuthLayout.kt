@@ -1,5 +1,6 @@
 package com.igloo.blindpenguincoder.feature.auth
 
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -7,16 +8,30 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusProperties
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.isTraversalGroup
 import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.igloo.blindpenguincoder.core.design.IglooTheme
@@ -24,10 +39,15 @@ import com.igloo.blindpenguincoder.core.design.iglooSafeArea
 import com.igloo.blindpenguincoder.core.design.rememberAmbientProgress
 import com.igloo.blindpenguincoder.core.design.scaled
 import com.igloo.blindpenguincoder.core.error.AppError
+import com.igloo.blindpenguincoder.core.ui.ANNOUNCED_FOCUS_WAIT_MS
 import com.igloo.blindpenguincoder.core.ui.IglooBrandMark
 import com.igloo.blindpenguincoder.core.ui.IglooInlineError
 import com.igloo.blindpenguincoder.core.ui.IglooText
 import com.igloo.blindpenguincoder.core.ui.iglooAuroraBackdrop
+import com.igloo.blindpenguincoder.core.ui.rememberSpokenAccessibilityEnabled
+import com.igloo.blindpenguincoder.core.ui.requestFocusAnnounced
+import com.igloo.blindpenguincoder.feature.shared.readingStopRing
+import kotlinx.coroutines.delay
 
 enum class AuthCanvas {
     Split,
@@ -36,14 +56,53 @@ enum class AuthCanvas {
 }
 
 /**
+ * How an auth screen opens (§11.1): on its own first control, spoken, with the identity block as a
+ * reading stop only after that. TalkBack for TV answers a window's first focus by sending its own
+ * to the first target in the tree, which the block would be.
+ */
+@Stable
+internal class AuthArrival(val spokenAccessibilityEnabled: Boolean) {
+    val headline = FocusRequester()
+
+    /** Where the identity block hands focus back to. */
+    var anchor = FocusRequester.Default
+
+    var headlineIsStop by mutableStateOf(false)
+        private set
+
+    /** For a screen that clears focus on its way to [land]: cleared focus goes to the first target. */
+    fun withdrawHeadline() {
+        headlineIsStop = false
+    }
+
+    /** Suspends until the identity block has joined; [onFocused] runs as soon as focus has moved. */
+    suspend fun land(target: FocusRequester, onFocused: () -> Unit = {}) {
+        withdrawHeadline()
+        anchor = target
+        target.requestFocusAnnounced(spokenAccessibilityEnabled)
+        onFocused()
+        if (spokenAccessibilityEnabled) {
+            delay(ANNOUNCED_FOCUS_WAIT_MS)
+            headlineIsStop = true
+        }
+    }
+}
+
+@Composable
+internal fun rememberAuthArrival(
+    spokenAccessibilityEnabled: Boolean = rememberSpokenAccessibilityEnabled(),
+): AuthArrival = remember(spokenAccessibilityEnabled) { AuthArrival(spokenAccessibilityEnabled) }
+
+/**
  * In [AuthCanvas.Split] both columns are traversal groups, or TalkBack's geometric sort
  * interleaves the identity block with the form rows that share its y position (§12).
- * [headlineModifier] lands on the identity block, for a screen that makes it a reading stop.
+ * Focus opens on a control, so the pane title is what says which screen this is.
  */
 @Composable
-fun AuthSurface(
+internal fun AuthSurface(
     title: String,
     subtitle: String,
+    arrival: AuthArrival,
     modifier: Modifier = Modifier,
     canvas: AuthCanvas = AuthCanvas.Split,
     mark: @Composable () -> Unit = { AuthBrandMark() },
@@ -56,6 +115,7 @@ fun AuthSurface(
         modifier = modifier
             .fillMaxSize()
             .iglooAuroraBackdrop(ambient)
+            .semantics { paneTitle = title }
             .testTag("auth_surface"),
     ) {
         when (canvas) {
@@ -72,7 +132,9 @@ fun AuthSurface(
                     subtitle = subtitle,
                     stacked = true,
                     mark = mark,
-                    modifier = Modifier.weight(1f).then(headlineModifier),
+                    modifier = Modifier.weight(1f).then(headlineModifier).then(
+                        headlineStop(title, subtitle, arrival) { right = arrival.anchor },
+                    ),
                 )
                 AuthFormColumn(modifier = Modifier.weight(1f), content = content)
             }
@@ -93,12 +155,64 @@ fun AuthSurface(
                     subtitle = subtitle,
                     stacked = false,
                     mark = mark,
-                    modifier = Modifier.fillMaxWidth().then(headlineModifier),
+                    modifier = Modifier.fillMaxWidth().then(headlineModifier).then(
+                        headlineStop(title, subtitle, arrival) { down = arrival.anchor },
+                    ),
                 )
                 content()
             }
         }
     }
+}
+
+@Composable
+private fun headlineStop(
+    title: String,
+    subtitle: String,
+    arrival: AuthArrival,
+    edges: FocusProperties.() -> Unit,
+): Modifier {
+    if (!arrival.spokenAccessibilityEnabled) return Modifier
+    val stop = if (arrival.headlineIsStop) {
+        Modifier
+            .authReadingStop(arrival.headline, edges = edges)
+            .clearAndSetSemantics {
+                contentDescription = "$title. $subtitle"
+                heading()
+            }
+    } else {
+        Modifier
+    }
+    // The ring's inset is there before the stop is, so its joining moves nothing.
+    return stop.padding(IglooTheme.spacing.md)
+}
+
+/**
+ * §12's reading stop, with its own edges: a screen reader's cursor can land on any labelled node,
+ * and one that cannot take focus leaves Select pressing the control the cursor has just left. No
+ * resting hairline, so the canvas stays bare until focus arrives.
+ */
+@Composable
+internal fun Modifier.authReadingStop(
+    requester: FocusRequester,
+    onFocusChanged: (Boolean) -> Unit = {},
+    edges: FocusProperties.() -> Unit,
+): Modifier {
+    var focused by remember { mutableStateOf(false) }
+    return readingStopRing(focused, IglooTheme.radius.xl, overMedia = false, restBorder = false)
+        .focusRequester(requester)
+        .focusProperties {
+            left = FocusRequester.Cancel
+            right = FocusRequester.Cancel
+            up = FocusRequester.Cancel
+            down = FocusRequester.Cancel
+            edges()
+        }
+        .onFocusChanged {
+            focused = it.isFocused
+            onFocusChanged(it.isFocused)
+        }
+        .focusable()
 }
 
 /** In [AuthCanvas.Stacked] the mark sits beside the words: above them it costs ~80dp of height. */

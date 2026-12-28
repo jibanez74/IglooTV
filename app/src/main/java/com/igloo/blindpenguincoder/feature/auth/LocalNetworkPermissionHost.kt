@@ -28,7 +28,6 @@ import com.igloo.blindpenguincoder.core.network.LocalNetworkPermissionCoordinato
 import com.igloo.blindpenguincoder.core.ui.IglooButton
 import com.igloo.blindpenguincoder.core.ui.IglooButtonVariant
 import com.igloo.blindpenguincoder.core.ui.IglooText
-import com.igloo.blindpenguincoder.core.ui.requestFocusSafely
 
 val LocalNetworkRecovery = staticCompositionLocalOf { 0 }
 
@@ -61,10 +60,12 @@ fun LocalNetworkPermissionHost(
         ) {
             IglooTheme(uiScale = uiScale) {
                 val retryFocus = remember { FocusRequester() }
-                LaunchedEffect(Unit) { retryFocus.requestFocusSafely() }
+                val arrival = rememberAuthArrival()
+                LaunchedEffect(arrival) { arrival.land(retryFocus) }
                 AuthSurface(
                     title = "Allow local network access",
                     subtitle = "Connect to ${state.blockedHost}",
+                    arrival = arrival,
                 ) {
                     Column(verticalArrangement = Arrangement.spacedBy(IglooTheme.spacing.md)) {
                         IglooText(

@@ -52,7 +52,6 @@ import com.igloo.blindpenguincoder.core.ui.IglooNotice
 import com.igloo.blindpenguincoder.core.ui.IglooQrCode
 import com.igloo.blindpenguincoder.core.ui.IglooText
 import com.igloo.blindpenguincoder.core.ui.focusRing
-import com.igloo.blindpenguincoder.core.ui.requestFocusAnnounced
 import com.igloo.blindpenguincoder.core.ui.rememberSpokenAccessibilityEnabled
 
 @Composable
@@ -103,11 +102,13 @@ internal fun QuickConnectContent(
     val switchFocus = remember { FocusRequester() }
     val changeServerFocus = remember { FocusRequester() }
     val lastCharacterFocus = remember { FocusRequester() }
+    val arrival = rememberAuthArrival(spokenAccessibilityEnabled)
     val approvalUrl = remember(serverOrigin) { buildQuickConnectApprovalUrl(serverOrigin) }
 
     AuthSurface(
         title = "Sign in to Igloo",
         subtitle = serverOrigin,
+        arrival = arrival,
         canvas = AuthCanvas.Stacked,
     ) {
         Row(
@@ -132,7 +133,8 @@ internal fun QuickConnectContent(
                 }
                 PairingCode(
                     phase = phase,
-                    spokenAccessibilityEnabled = spokenAccessibilityEnabled,
+                    arrival = arrival,
+                    leftBoundaryFocus = arrival.headline.takeIf { arrival.headlineIsStop },
                     rightBoundaryFocus = switchFocus,
                     lastCharacterFocus = lastCharacterFocus,
                 )
@@ -196,8 +198,8 @@ internal fun QuickConnectContent(
     // Keyed on whether the code characters exist, not on the phase: re-firing on a phase flip
     // with spoken accessibility off would drag the user off their button mid-approval.
     val accessibleCodeShown = spokenAccessibilityEnabled && phase is QuickConnectPhase.CodeReady
-    LaunchedEffect(accessibleCodeShown) {
-        if (!accessibleCodeShown) switchFocus.requestFocus()
+    LaunchedEffect(arrival, accessibleCodeShown) {
+        if (!accessibleCodeShown) arrival.land(switchFocus)
     }
 }
 
@@ -236,12 +238,13 @@ private fun ApprovalDestination(
 @Composable
 internal fun PairingCode(
     phase: QuickConnectPhase,
-    spokenAccessibilityEnabled: Boolean,
+    arrival: AuthArrival,
     leftBoundaryFocus: FocusRequester? = null,
     rightBoundaryFocus: FocusRequester? = null,
     lastCharacterFocus: FocusRequester? = null,
 ) {
     val colors = IglooTheme.colors
+    val spokenAccessibilityEnabled = arrival.spokenAccessibilityEnabled
     var hasPresentedAccessibleCode by remember { mutableStateOf(false) }
 
     LaunchedEffect(spokenAccessibilityEnabled) {
@@ -262,6 +265,7 @@ internal fun PairingCode(
             is QuickConnectPhase.CodeReady -> if (spokenAccessibilityEnabled) {
                 AccessiblePairingCode(
                     code = phase.code,
+                    arrival = arrival,
                     isReplacement = hasPresentedAccessibleCode,
                     onPresented = { hasPresentedAccessibleCode = true },
                     leftBoundaryFocus = leftBoundaryFocus,
@@ -304,6 +308,7 @@ internal fun PairingCode(
 @Composable
 private fun AccessiblePairingCode(
     code: String,
+    arrival: AuthArrival,
     isReplacement: Boolean,
     onPresented: () -> Unit,
     leftBoundaryFocus: FocusRequester?,
@@ -340,11 +345,12 @@ private fun AccessiblePairingCode(
         }
         arrivalFocusReceived = false
 
+        arrival.withdrawHeadline()
         withFrameNanos { }
         focusManager.clearFocus(force = true)
         // VoiceView needs the character in Compose's accessibility snapshot before it can
         // follow input focus. A single frame can leave its cursor on the whole window.
-        focusRequesters.first().requestFocusAnnounced(screenReader = true)
+        arrival.land(focusRequesters.first())
     }
 
     Row(

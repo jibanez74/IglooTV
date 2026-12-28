@@ -67,11 +67,15 @@ fun ProfilePickerScreen(
     }
     val addProfileFocus = remember { FocusRequester() }
     val changeServerFocus = remember { FocusRequester() }
-    var lastFocusedInRow by remember(state.profiles) { mutableStateOf<FocusRequester?>(null) }
+    val arrival = rememberAuthArrival()
+    // Read while composing: the gate resets the view model as it opens, which would lose the tile
+    // Back from the PIN screen returns to.
+    val returningFromUserId = remember { uiState.lastAttemptedUserId }
 
     AuthSurface(
         title = "Who's watching?",
         subtitle = state.serverAddress.origin,
+        arrival = arrival,
         // Six tiles at the §11.1.1 cap need the full inset measure.
         canvas = AuthCanvas.Stacked,
     ) {
@@ -106,7 +110,7 @@ fun ProfilePickerScreen(
                     onClick = { viewModel.select(profile) },
                     modifier = Modifier
                         .focusRequester(tileFocus)
-                        .onFocusChanged { if (it.isFocused) lastFocusedInRow = tileFocus }
+                        .onFocusChanged { if (it.isFocused) arrival.anchor = tileFocus }
                         .focusProperties {
                             // Left and right fall to the geometric search; only the far edge is
                             // pinned so it cannot wrap.
@@ -120,7 +124,7 @@ fun ProfilePickerScreen(
                 onClick = { viewModel.addProfile(state.profiles.size) },
                 modifier = Modifier
                     .focusRequester(addProfileFocus)
-                    .onFocusChanged { if (it.isFocused) lastFocusedInRow = addProfileFocus }
+                    .onFocusChanged { if (it.isFocused) arrival.anchor = addProfileFocus }
                     .focusProperties {
                         right = FocusRequester.Cancel
                         down = changeServerFocus
@@ -136,23 +140,22 @@ fun ProfilePickerScreen(
                 .fillMaxWidth()
                 .focusRequester(changeServerFocus)
                 .focusProperties {
-                    up = lastFocusedInRow ?: addProfileFocus
+                    up = arrival.anchor
                 },
             semanticLabel = "Change server address",
         )
     }
 
-    LaunchedEffect(state.profiles, state.initialFocusUserId) {
-        val target = state.initialFocusUserId?.let { tileRequesters[it] }
-            ?: state.profiles.firstOrNull()?.let { tileRequesters.getValue(it.userId) }
-            ?: addProfileFocus
-        target.requestFocus()
-    }
-
-    // Signing in disables every tile, so focus is cleared; a failure would leave nothing focused.
-    LaunchedEffect(uiState.completedAttempts) {
-        val attempted = uiState.lastAttemptedUserId ?: return@LaunchedEffect
-        tileRequesters[attempted]?.requestFocus()
+    // Keyed on the attempts too: signing in disables every tile, so focus is cleared and a failure
+    // would leave nothing focused.
+    LaunchedEffect(arrival, state.profiles, state.initialFocusUserId, uiState.completedAttempts) {
+        val userId = uiState.lastAttemptedUserId ?: returningFromUserId ?: state.initialFocusUserId
+        arrival.land(
+            tileRequesters[userId]
+                ?: state.initialFocusUserId?.let { tileRequesters[it] }
+                ?: state.profiles.firstOrNull()?.let { tileRequesters.getValue(it.userId) }
+                ?: addProfileFocus,
+        )
     }
 }
 

@@ -5,7 +5,6 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -30,7 +29,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.focus.FocusProperties
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
@@ -52,9 +50,7 @@ import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.onClick
-import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.role
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -63,7 +59,6 @@ import com.igloo.blindpenguincoder.core.design.IglooTheme
 import com.igloo.blindpenguincoder.core.design.focusFill
 import com.igloo.blindpenguincoder.core.design.iglooTween
 import com.igloo.blindpenguincoder.core.design.scaled
-import com.igloo.blindpenguincoder.core.ui.ANNOUNCED_FOCUS_WAIT_MS
 import com.igloo.blindpenguincoder.core.ui.IglooAvatar
 import com.igloo.blindpenguincoder.core.ui.IglooButton
 import com.igloo.blindpenguincoder.core.ui.IglooButtonVariant
@@ -73,11 +68,8 @@ import com.igloo.blindpenguincoder.core.ui.IglooText
 import com.igloo.blindpenguincoder.core.ui.focusRing
 import com.igloo.blindpenguincoder.core.ui.iglooSurface
 import com.igloo.blindpenguincoder.core.ui.rememberSpokenAccessibilityEnabled
-import com.igloo.blindpenguincoder.core.ui.requestFocusAnnounced
 import com.igloo.blindpenguincoder.data.model.ProfileSummary
-import com.igloo.blindpenguincoder.feature.shared.readingStopRing
 import com.igloo.blindpenguincoder.images.serverImageUrl
-import kotlinx.coroutines.delay
 import kotlin.math.PI
 import kotlin.math.sin
 
@@ -118,32 +110,23 @@ internal fun PinEntryContent(
 ) {
     val keyFocus = remember { List(KEYPAD.size) { FocusRequester() } }
     val backFocus = remember { FocusRequester() }
-    val identityFocus = remember { FocusRequester() }
     val statusFocus = remember { FocusRequester() }
+    val arrival = rememberAuthArrival(spokenAccessibilityEnabled)
     var lastKey by remember { mutableIntStateOf(0) }
-    var identityStop by remember { mutableStateOf(false) }
-    var identityFocused by remember { mutableStateOf(false) }
-    var statusFocused by remember { mutableStateOf(false) }
     // TalkBack reads a live region as it appears and again as focus comes or goes (§6.3), so the
     // progress is quiet at the state the screen opened on, or the one its stop was last focused
     // at, until that state changes.
     var heard by remember { mutableStateOf<PinEntryUiState?>(uiState) }
     val currentState by rememberUpdatedState(uiState)
     LaunchedEffect(uiState) { if (uiState != heard) heard = null }
-    val title = "Enter ${profile.name}'s PIN"
-    // The ring's inset is there before the stop is, so its joining moves nothing.
-    val identityInset = if (spokenAccessibilityEnabled) {
-        Modifier.padding(IglooTheme.spacing.md)
-    } else {
-        Modifier
-    }
+    val identityEdge = if (arrival.headlineIsStop) arrival.headline else FocusRequester.Cancel
 
     AuthSurface(
-        title = title,
+        title = "Enter ${profile.name}'s PIN",
         subtitle = serverOrigin,
-        // Focus opens on a key, so the pane title is what says whose PIN this is (§12).
+        arrival = arrival,
         // The keys sit on the canvas, so a hardware digit lands whichever control holds focus.
-        modifier = Modifier.semantics { paneTitle = title }.onPreviewKeyEvent { event ->
+        modifier = Modifier.onPreviewKeyEvent { event ->
             if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
             val typed = event.utf16CodePoint.toChar()
             when {
@@ -159,19 +142,7 @@ internal fun PinEntryContent(
             }
         },
         mark = { PinProfileMark(profile = profile, serverOrigin = serverOrigin) },
-        headlineModifier = if (identityStop) {
-            Modifier
-                .testTag("pin_identity")
-                .pinReadingStop(identityFocus, identityFocused, { identityFocused = it }) {
-                    right = keyFocus[lastKey]
-                }
-                .clearAndSetSemantics {
-                    contentDescription = "$title. $serverOrigin"
-                    heading()
-                }
-        } else {
-            Modifier
-        }.then(identityInset),
+        headlineModifier = Modifier.testTag("pin_identity"),
     ) {
         Column(
             modifier = Modifier.fillMaxWidth(),
@@ -182,15 +153,11 @@ internal fun PinEntryContent(
                 uiState = uiState,
                 live = uiState != heard,
                 modifier = if (spokenAccessibilityEnabled) {
-                    Modifier.pinReadingStop(
+                    Modifier.authReadingStop(
                         requester = statusFocus,
-                        focused = statusFocused,
-                        onFocusChanged = {
-                            statusFocused = it
-                            if (it) heard = currentState
-                        },
+                        onFocusChanged = { if (it) heard = currentState },
                     ) {
-                        if (identityStop) left = identityFocus
+                        left = identityEdge
                         down = keyFocus[lastKey]
                     }
                 } else {
@@ -214,9 +181,12 @@ internal fun PinEntryContent(
                         }
                     },
                     keyFocus = keyFocus,
-                    onKeyFocused = { lastKey = it },
+                    onKeyFocused = {
+                        lastKey = it
+                        arrival.anchor = keyFocus[it]
+                    },
                     up = if (spokenAccessibilityEnabled) statusFocus else FocusRequester.Cancel,
-                    left = if (identityStop) identityFocus else FocusRequester.Cancel,
+                    left = identityEdge,
                     down = backFocus,
                 )
                 IglooButton(
@@ -228,7 +198,7 @@ internal fun PinEntryContent(
                         .fillMaxWidth()
                         .focusRequester(backFocus)
                         .focusProperties {
-                            left = if (identityStop) identityFocus else FocusRequester.Cancel
+                            left = identityEdge
                             right = FocusRequester.Cancel
                             up = keyFocus[lastKey]
                             down = FocusRequester.Cancel
@@ -238,41 +208,8 @@ internal fun PinEntryContent(
         }
     }
 
-    LaunchedEffect(spokenAccessibilityEnabled) {
-        identityStop = false
-        keyFocus[lastKey].requestFocusAnnounced(spokenAccessibilityEnabled)
-        if (spokenAccessibilityEnabled) {
-            // TalkBack for TV answers a window's first focus by sending its own to the first
-            // target in the tree, which the heading would be: it joins once that has passed.
-            delay(ANNOUNCED_FOCUS_WAIT_MS)
-            identityStop = true
-        }
-    }
+    LaunchedEffect(arrival) { arrival.land(keyFocus[lastKey]) }
 }
-
-/**
- * §12's reading stop, with its own edges: a screen reader's cursor can land on any labelled node,
- * and one that cannot take focus leaves Select pressing the key the cursor has just left. No
- * resting hairline, so the canvas stays bare until focus arrives.
- */
-@Composable
-private fun Modifier.pinReadingStop(
-    requester: FocusRequester,
-    focused: Boolean,
-    onFocusChanged: (Boolean) -> Unit,
-    edges: FocusProperties.() -> Unit,
-): Modifier =
-    readingStopRing(focused, IglooTheme.radius.xl, overMedia = false, restBorder = false)
-        .focusRequester(requester)
-        .focusProperties {
-            left = FocusRequester.Cancel
-            right = FocusRequester.Cancel
-            up = FocusRequester.Cancel
-            down = FocusRequester.Cancel
-            edges()
-        }
-        .onFocusChanged { onFocusChanged(it.isFocused) }
-        .focusable()
 
 /** The profile's own face, so the screen says whose PIN before anyone reads the heading. */
 @Composable

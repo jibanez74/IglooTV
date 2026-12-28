@@ -23,6 +23,7 @@ fun ServerSetupScreen(viewModel: ServerSetupViewModel) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val fieldFocus = remember { FocusRequester() }
     val connectFocus = remember { FocusRequester() }
+    val arrival = rememberAuthArrival()
     val keyboard = LocalSoftwareKeyboardController.current
     val submit = {
         keyboard?.hide()
@@ -32,6 +33,7 @@ fun ServerSetupScreen(viewModel: ServerSetupViewModel) {
     AuthSurface(
         title = "Connect to your Igloo server",
         subtitle = "Enter the address of your self-hosted Igloo backend.",
+        arrival = arrival,
     ) {
         state.error?.let { message ->
             IglooInlineError(message = message)
@@ -68,10 +70,11 @@ fun ServerSetupScreen(viewModel: ServerSetupViewModel) {
 
     // Connecting disables the field and the button, so focus is cleared and a failure would
     // leave the screen unnavigable.
-    LaunchedEffect(state.completedAttempts) {
-        fieldFocus.requestFocus()
-        // Must follow requestFocus, which re-shows the IME. Only after a failure: on arrival the
-        // keyboard is exactly what the user wants.
-        if (state.error != null) keyboard?.hide()
+    LaunchedEffect(arrival, state.completedAttempts) {
+        arrival.land(fieldFocus) {
+            // Must follow the focus, which re-shows the IME. Only after a failure: on arrival the
+            // keyboard is exactly what the user wants.
+            if (state.error != null) keyboard?.hide()
+        }
     }
 }

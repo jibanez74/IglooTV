@@ -1,6 +1,9 @@
 package com.igloo.blindpenguincoder
 
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
@@ -32,6 +35,9 @@ class ProfilePickerGateTest {
         ActivityScenario.launch(MainActivity::class.java).use {
             composeRule.awaitScreen("Who's watching?")
             composeRule.onNodeWithText("Who's watching?").assertIsDisplayed()
+            composeRule.onNodeWithTag("auth_surface").assert(
+                SemanticsMatcher.expectValue(SemanticsProperties.PaneTitle, "Who's watching?"),
+            )
             composeRule.onNodeWithContentDescription("Ana").assertIsDisplayed()
             composeRule.onNodeWithContentDescription("Jose, PIN required").assertIsDisplayed()
             composeRule.onNodeWithContentDescription("Add profile").assertIsDisplayed()
