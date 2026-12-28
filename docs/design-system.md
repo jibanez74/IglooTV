@@ -626,6 +626,15 @@ it for a ≤1.5:1 effect.
   gutter (§11.3.1), so the rail is to its left at all. While expanded, the rail exposes a single
   route back into the pane (§11.2). Within content, geometry can still bypass focus memory.
   See [#50](https://github.com/jibanez74/IglooTV/issues/50).
+- **A section past the edge needs a neighbour on screen.** TalkBack searches only the nodes on
+  screen, and from a card in a row that scrolls sideways it does not scroll the column. Search's
+  All view, where one section can fill the viewport, is therefore wrapped in `SectionEdgeTargets`
+  (§11.6). While a screen reader runs, it puts undrawn nodes, 1dp high, above and below the
+  scroller, only while the next section that way is off screen or shows too little to land in.
+  The one TalkBack moves to hands focus to that section through the announced move below. The
+  same wrapper tells TalkBack that the column does not scroll. From a heading TalkBack would
+  otherwise scroll a whole page and skip a section. Never hide the scroll range without the edge
+  targets: Home and the show page have none, and keep TalkBack's own scroll.
 - **No traps.** Every focusable region has a reachable exit in every direction that looks like
   it should work.
 - **Skeletons are grid-matched** (§10) so focus does not jump when content arrives.
@@ -2805,8 +2814,9 @@ with the category's full count — "Movies (12)" — and spoken once on entry li
 circle) and, when more exist, ends in a **See all N …** card into the category's tab. Tracks are
 a plain column of `TrackRow`s under their heading (folded into the first row's sentence, the
 plain-column rule) with a See-all button beneath. Vertical moves between sections are announced
-through `AnnouncedSectionColumn`, as on Home. Every category empty is one empty box naming the
-query.
+through `AnnouncedSectionColumn`, as on Home. One poster row fills the space under the tabs, so
+with TalkBack the next section is reached through an edge target ("More results", §6.3). Every
+category empty is one empty box naming the query.
 
 **Category tabs.** The library and music panes' own surfaces over the search rows: `PaneGrid`
 for movies, shows, albums and musicians, `TracksList` for tracks, paging by `page`/`per_page` at
@@ -3606,6 +3616,11 @@ forgot to change the code.**
   server may send HEVC video untouched. The device check stays the default and the gate, and where
   it fails the row says why. The placeholder pane is gone.
 - **§9.1** — `IglooSwitchRow` is new.
+
+**2026-12-28 — TalkBack reaches every section of Search's All view (§6.3, §11.6).**
+
+- **§6.3** — a section past the viewport's edge has an undrawn neighbour on screen that leads to
+  it (`SectionEdgeTargets`), and Search's column no longer offers TalkBack a page scroll.
 
 **2026-12-28 — Lists keep their place while the server scans (§8.3, §9.1, §11.5, §11.8.2).**
 

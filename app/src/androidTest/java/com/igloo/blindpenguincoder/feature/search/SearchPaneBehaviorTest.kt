@@ -1,21 +1,28 @@
 package com.igloo.blindpenguincoder.feature.search
 
+import android.view.accessibility.AccessibilityNodeInfo
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performScrollToIndex
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.requestFocus
@@ -24,6 +31,7 @@ import com.igloo.blindpenguincoder.AnimationScaleRule
 import com.igloo.blindpenguincoder.FakeVoiceSearch
 import com.igloo.blindpenguincoder.TestIglooApp
 import com.igloo.blindpenguincoder.assertNavigationNodes
+import com.igloo.blindpenguincoder.assertPlatformTree
 import com.igloo.blindpenguincoder.core.navigation.IglooDestination
 import com.igloo.blindpenguincoder.core.ui.ANNOUNCED_FOCUS_WAIT_MS
 import com.igloo.blindpenguincoder.core.ui.IglooRailState
@@ -594,6 +602,36 @@ class SearchPaneBehaviorTest {
         node("search_see_all_movies").assertExists()
         node("search_see_all_shows").assertDoesNotExist()
         node("search_see_all_tracks").assertExists()
+    }
+
+    // TalkBack never sends a remote's arrows to the app: it asks the node next to its cursor for focus.
+    @Test
+    fun underAScreenReaderTheViewportsEdgesLeadToTheSectionsPastThem() {
+        setContent(screenReader = true)
+        composeRule.mainClock.advanceTimeBy(ANNOUNCED_FOCUS_WAIT_MS + 100L)
+        node("poster_card_1").assertIsFocused()
+
+        val entries = listOf("poster_card_1", "show_card_1", "album_card_101", "musician_card_1", "track_play_901")
+        fun edgeTargets() = composeRule.onAllNodesWithContentDescription("More results")
+        fun assertEdgeLeadsTo(entry: String, edge: SemanticsNodeInteraction) {
+            edge.performSemanticsAction(SemanticsActions.RequestFocus)
+            composeRule.mainClock.advanceTimeBy(ANNOUNCED_FOCUS_WAIT_MS + 1_000L)
+            composeRule.waitForIdle()
+            node(entry).assertIsFocused().assertIsDisplayed()
+        }
+        // The semantics tree still holds a target that a card cut by the edge covers in TalkBack's.
+        fun assertNoTargetIsCovered() {
+            fun collect(node: AccessibilityNodeInfo, into: MutableList<String>) {
+                if (node.isFocusable && node.contentDescription?.toString() == "More results") into += "More results"
+                repeat(node.childCount) { node.getChild(it)?.let { child -> collect(child, into) } }
+            }
+            composeRule.assertPlatformTree(List(edgeTargets().fetchSemanticsNodes().size) { "More results" }, collect = ::collect)
+        }
+        entries.drop(1).forEach {
+            assertEdgeLeadsTo(it, edgeTargets().onLast())
+            assertNoTargetIsCovered()
+        }
+        entries.dropLast(1).reversed().forEach { assertEdgeLeadsTo(it, edgeTargets().onFirst()) }
     }
 
     @Test
