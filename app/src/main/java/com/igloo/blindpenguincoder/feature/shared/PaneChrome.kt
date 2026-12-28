@@ -11,6 +11,11 @@ import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -66,21 +71,59 @@ const val GRID_PREFETCH_ROWS = 2
 const val SKELETON_ROWS = 3
 
 /**
- * A pane with nothing to count leaves [countText] null. §12: the count line is a polite live region
- * that re-announces on every appended page, so it speaks counts only, never titles.
+ * §12: the count line is a polite live region, so it speaks counts only, never titles, and a
+ * change waits for the focused card to be heard first ([PaneFocusOwnership.awaitItemRest]).
  */
 @Composable
 internal fun PaneHeader(
     title: String,
+    countText: String,
+    countDescription: String,
+    countTag: String,
     notice: String?,
     contentInset: PaddingValues,
-    countText: String? = null,
-    countDescription: String? = null,
-    countTag: String = "",
+    focusOwnership: PaneFocusOwnership,
     noticeTag: String? = null,
+    actions: @Composable RowScope.() -> Unit,
+) {
+    var spokenCount by remember { mutableStateOf(countDescription) }
+    LaunchedEffect(countDescription) {
+        if (countDescription != spokenCount) focusOwnership.awaitItemRest()
+        spokenCount = countDescription
+    }
+    PaneTitleHeader(
+        title = title,
+        notice = notice,
+        noticeTag = noticeTag,
+        contentInset = contentInset,
+        count = {
+            // The spoken line has its own fixed 1dp node: TalkBack re-reads a live region on any
+            // text or layout change, so one shared node re-announced counts on tab switches
+            // (Shield).
+            Box(modifier = Modifier.alignByBaseline().weight(1f)) {
+                IglooText(
+                    text = countText,
+                    style = IglooTheme.typography.bodyMedium,
+                    color = IglooTheme.colors.mutedForeground,
+                    modifier = Modifier.semantics { hideFromAccessibility() },
+                )
+                PoliteAnnouncement(spokenCount, Modifier.testTag(countTag))
+            }
+        },
+        actions = actions,
+    )
+}
+
+/** The header on its own, for a pane with nothing to count (§11.7). */
+@Composable
+internal fun PaneTitleHeader(
+    title: String,
+    notice: String?,
+    noticeTag: String?,
+    contentInset: PaddingValues,
+    count: @Composable RowScope.() -> Unit = {},
     actions: @Composable RowScope.() -> Unit = {},
 ) {
-    val colors = IglooTheme.colors
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -99,26 +142,12 @@ internal fun PaneHeader(
                 IglooText(
                     text = title,
                     style = IglooTheme.typography.titleLarge,
-                    color = colors.foreground,
+                    color = IglooTheme.colors.foreground,
                     modifier = Modifier
                         .alignByBaseline()
                         .semantics { heading() },
                 )
-                // The spoken line has its own fixed 1dp node: TalkBack re-reads a live region on
-                // any
-                // text or layout change, so one shared node re-announced counts on tab switches
-                // (Shield).
-                if (countText != null) {
-                    Box(modifier = Modifier.alignByBaseline().weight(1f)) {
-                        IglooText(
-                            text = countText,
-                            style = IglooTheme.typography.bodyMedium,
-                            color = colors.mutedForeground,
-                            modifier = Modifier.semantics { hideFromAccessibility() },
-                        )
-                        PoliteAnnouncement(countDescription, Modifier.testTag(countTag))
-                    }
-                }
+                count()
             }
             if (notice != null) {
                 IglooNotice(
@@ -247,13 +276,19 @@ internal fun PaneGridWiring.PaneEmpty(
 internal fun paneCountLine(total: Long?, noun: (Long) -> String): String =
     if (total == null) "—" else "${formatCount(total)} ${noun(total)}"
 
+/**
+ * How far the list got is said only once paging stops: a live region speaks every change, so a
+ * page landing midway must leave this line alone. Every line differs from [paneCountLine], which
+ * the header may already hold when the first page lands.
+ */
 internal fun showingCountLine(
     loadedCount: Int,
     total: Long,
     noun: String,
     pluralNoun: String,
     append: AppendState,
-): String = buildString {
-    append("Showing $loadedCount of ${formatCount(total)} $noun")
-    if (append == AppendState.Loading) append(". Loading more $pluralNoun.")
+): String = when (append) {
+    AppendState.Loading -> "Loading more $pluralNoun"
+    AppendState.Idle -> "Showing ${formatCount(total)} $noun"
+    AppendState.End, is AppendState.Error -> "Showing $loadedCount of ${formatCount(total)} $noun"
 }

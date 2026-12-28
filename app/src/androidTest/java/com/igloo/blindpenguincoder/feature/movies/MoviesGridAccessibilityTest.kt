@@ -29,6 +29,7 @@ import com.igloo.blindpenguincoder.feature.library.LibraryFilter
 import com.igloo.blindpenguincoder.feature.library.LibraryTab
 import com.igloo.blindpenguincoder.feature.library.LibraryUiState
 import com.igloo.blindpenguincoder.isPoliteLiveRegion
+import com.igloo.blindpenguincoder.letFocusRest
 import com.igloo.blindpenguincoder.openDestination
 import com.igloo.blindpenguincoder.setIglooContent
 import com.igloo.blindpenguincoder.testLibraryState
@@ -70,7 +71,7 @@ class MoviesGridAccessibilityTest {
             grid = IglooRailState.Loaded(testMovieGridItems.take(columns)),
             append = append,
         )
-        composeRule.waitForIdle()
+        composeRule.letFocusRest()
     }
 
     @Test
@@ -82,7 +83,7 @@ class MoviesGridAccessibilityTest {
         card.assertHasClickAction()
     }
 
-    /** Counts, never titles: this region re-announces whenever an appended page lands. */
+    /** Counts, never titles, and nothing that changes as pages land. */
     @Test
     fun theCountReportsScaleWithoutReadingTheGridBack() {
         setContent(
@@ -93,7 +94,7 @@ class MoviesGridAccessibilityTest {
         )
 
         composeRule.onNodeWithTag("movies_count")
-            .assertContentDescriptionEquals("Showing 10 of 96 movies")
+            .assertContentDescriptionEquals("Showing 96 movies")
     }
 
     @Test
@@ -110,7 +111,7 @@ class MoviesGridAccessibilityTest {
         showOneRow(AppendState.Loading)
 
         composeRule.onNodeWithTag("movies_count")
-            .assertContentDescriptionEquals("Showing $columns of 96 movies. Loading more movies.")
+            .assertContentDescriptionEquals("Loading more movies")
             .assert(isPoliteLiveRegion())
     }
 
@@ -136,7 +137,7 @@ class MoviesGridAccessibilityTest {
         setContent()
         showOneRow(AppendState.Idle)
         composeRule.onNodeWithTag("movies_count")
-            .assertContentDescriptionEquals("Showing $columns of 96 movies")
+            .assertContentDescriptionEquals("Showing 96 movies")
 
         showOneRow(AppendState.End)
         composeRule.onNodeWithTag("movies_count")
@@ -149,6 +150,8 @@ class MoviesGridAccessibilityTest {
         showOneRow(AppendState.Error("Something went wrong"))
 
         composeRule.onNodeWithText("Something went wrong").assertIsDisplayed()
+        composeRule.onNodeWithTag("movies_count")
+            .assertContentDescriptionEquals("Showing $columns of 96 movies")
         composeRule.onNodeWithContentDescription("Retry loading more movies").assertHasClickAction()
     }
 
@@ -255,7 +258,7 @@ class MoviesGridAccessibilityTest {
         )
 
         composeRule.onNodeWithTag("movies_count")
-            .assertContentDescriptionEquals("Showing 3 of 26 Action movies")
+            .assertContentDescriptionEquals("Showing 26 Action movies")
     }
 
     @Test
@@ -301,6 +304,7 @@ class MoviesGridAccessibilityTest {
                 tab = LibraryTab.Liked,
                 grid = IglooRailState.Loaded(testMovieGridItems.take(3)),
                 total = 3,
+                append = AppendState.End,
             ),
         )
 

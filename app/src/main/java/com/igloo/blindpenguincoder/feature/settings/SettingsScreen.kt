@@ -21,7 +21,7 @@ import com.igloo.blindpenguincoder.core.ui.SectionHeading
 import com.igloo.blindpenguincoder.core.ui.insetHorizontally
 import com.igloo.blindpenguincoder.core.ui.rememberRefocusAfterSwap
 import com.igloo.blindpenguincoder.core.ui.requestFocusSafely
-import com.igloo.blindpenguincoder.feature.shared.PaneHeader
+import com.igloo.blindpenguincoder.feature.shared.PaneTitleHeader
 
 internal const val HEVC_COPY_LABEL = "Original 4K and HDR picture (HEVC)"
 internal const val HEVC_COPY_DESCRIPTION =
@@ -52,7 +52,7 @@ internal fun SettingsScreen(
         modifier = Modifier.fillMaxSize(),
         verticalArrangement = Arrangement.spacedBy(IglooTheme.spacing.lg),
     ) {
-        PaneHeader(
+        PaneTitleHeader(
             title = IglooDestination.Settings.label,
             notice = notice,
             noticeTag = noticeTag,

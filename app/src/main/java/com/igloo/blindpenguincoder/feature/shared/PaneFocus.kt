@@ -7,6 +7,7 @@ import androidx.compose.ui.focus.FocusRequester
 import com.igloo.blindpenguincoder.core.ui.FocusHandoffs
 import com.igloo.blindpenguincoder.core.ui.LocalFocusHandoffs
 import com.igloo.blindpenguincoder.core.ui.requestFocusAnnounced
+import kotlinx.coroutines.delay
 
 interface PaneContent {
     val isPopulated: Boolean
@@ -49,6 +50,18 @@ class PaneFocusOwnership(private val tabKeys: Set<String>) {
     val tabFocused: Boolean
         get() = focusedChromeKey in tabKeys
 
+    /**
+     * TalkBack for TV can let a live region finish before it names the next card, so while a card
+     * has focus this returns only after [ITEM_REST_MS] without a move.
+     */
+    internal suspend fun awaitItemRest() {
+        if (focusedItemId == null) return
+        do {
+            val atRest = moves.checkpoint()
+            delay(ITEM_REST_MS)
+        } while (!atRest())
+    }
+
     fun onItemFocusChanged(itemId: Long, focused: Boolean) {
         if (focused) {
             moves.invalidate()
@@ -80,6 +93,9 @@ class PaneFocusOwnership(private val tabKeys: Set<String>) {
         }
     }
 }
+
+/** Past the end of a card's own reading. */
+internal const val ITEM_REST_MS = 3_000L
 
 private class PaneFocusHandoffMemory<C : PaneContent>(
     var content: C,
