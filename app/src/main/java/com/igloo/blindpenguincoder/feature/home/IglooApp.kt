@@ -528,6 +528,12 @@ fun IglooApp(
         }
         focus.restore(returnRequester)
     }
+    // Between the trailers and the movie, focus goes by the page's Play: dying with the outgoing
+    // screen, it would leave TalkBack on the first node of the next one instead of its entry.
+    val swapPrerollAndMovie: (VideoPlayRequest?) -> Unit = { next ->
+        focus.restore(playReturnRequester)
+        videoPlayRequest = next
+    }
     fun roomReturnRequester(origin: RoomOrigin?): FocusRequester? = when (origin) {
         RoomOrigin.WatchRoomsPane -> focus.returns.getValue(IglooDestination.WatchRooms)
             .takeIf { currentDestination == IglooDestination.WatchRooms }
@@ -874,7 +880,7 @@ fun IglooApp(
         videoPlayRequest?.takeIf { it.prerollDue }?.let { request ->
             PrerollScreen(
                 trailers = request.preroll,
-                onStartMovie = { videoPlayRequest = videoPlayRequest?.copy(preroll = emptyList()) },
+                onStartMovie = { swapPrerollAndMovie(videoPlayRequest?.copy(preroll = emptyList())) },
                 onClose = closeVideoPlayer,
                 engineFactory = trailerEngineFactory,
             )
@@ -911,7 +917,7 @@ fun IglooApp(
                         null
                     },
                     // Without its position the request is due its trailers, then plays from zero.
-                    onStartOver = { videoPlayRequest = videoPlayRequest?.copy(resumeAtSec = null) }
+                    onStartOver = { swapPrerollAndMovie(videoPlayRequest?.copy(resumeAtSec = null)) }
                         .takeIf { request.preroll.isNotEmpty() },
                 )
             }
