@@ -1407,8 +1407,10 @@ class ExoVideoPlayerEngineTest {
             engine.followRoomStream(movedWindow, 61.0)
             engine.seekTo(5_000.0, awaitsRoom = true)
         }
+        fun qualityEvents() = engine.events.replayCache.count { it is VideoPlayerEvent.QualityOptionsChanged }
+        val whileLoading = qualityEvents()
         loading.complete(HlsManifestResult.Ready("remux", actualStartSec = 58.2))
-        SystemClock.sleep(500)
+        waitFor("the new window to be open") { qualityEvents() > whileLoading }
         assertTrue("the system sees ${sessionSec()}", sessionSec() in 3_594.0..3_602.0)
 
         onMain { engine.followRoomStream(movedWindow, 61.0) }

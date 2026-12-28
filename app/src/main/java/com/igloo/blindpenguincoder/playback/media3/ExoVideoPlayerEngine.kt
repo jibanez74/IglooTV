@@ -137,7 +137,7 @@ internal class ExoVideoPlayerEngine(
     private var roomStream: WatchRoomStream? = null
     /** A held seek only the room can place; the picture rests until its answer. */
     private val awaitingRoom: Boolean get() = roomStream != null && heldRebaseTargetSec != null
-    /** The window is open but not on screen: the viewer sought while it loaded. */
+    /** The window is open but not on screen: the viewer sought while it loaded, or away from its end. */
     private var sourceAwaitsRoom = false
     /** The source in the player is not the room's window any more, or not yet. */
     private val roomSourceOutgoing: Boolean
