@@ -38,10 +38,12 @@ import com.igloo.blindpenguincoder.playback.hls.HLS_SEEK_SETTLE_MS
 import com.igloo.blindpenguincoder.playback.hls.HlsSessionController
 import com.igloo.blindpenguincoder.playback.hls.HlsSessionStart
 import com.igloo.blindpenguincoder.playback.hls.HlsStartException
+import com.igloo.blindpenguincoder.playback.hls.RoomStreamStep
 import com.igloo.blindpenguincoder.playback.hls.effectivePlaybackMode
 import com.igloo.blindpenguincoder.playback.hls.hlsPlayOffsetSec
 import com.igloo.blindpenguincoder.playback.hls.hlsResumeStartSec
 import com.igloo.blindpenguincoder.playback.hls.isPastEndHlsSegment
+import com.igloo.blindpenguincoder.playback.hls.roomStreamStep
 import com.igloo.blindpenguincoder.playback.hls.sessionLostRecoveriesAt
 import com.igloo.blindpenguincoder.playback.hls.sessionLostRecoveryDelayMs
 import com.igloo.blindpenguincoder.playback.hls.shouldRebaseHlsSeek
@@ -163,8 +165,12 @@ internal class ExoVideoPlayerEngine(
         override fun onPlaybackStateChanged(playbackState: Int) {
             loadControl.playerNeedsData = playbackState == Player.STATE_BUFFERING
             when (playbackState) {
-                // A resting picture is ready, but the viewer still waits for the room.
-                Player.STATE_READY -> if (!awaitingRoom) emit(VideoPlayerEvent.Ready(durationSec()))
+                Player.STATE_READY -> {
+                    // During a restart it is the outgoing source that is ready.
+                    if (pendingRestart == null) controller.notePlayable()
+                    // A resting picture is ready, but the viewer still waits for the room.
+                    if (!awaitingRoom) emit(VideoPlayerEvent.Ready(durationSec()))
+                }
                 Player.STATE_BUFFERING -> emit(VideoPlayerEvent.Buffering)
                 Player.STATE_ENDED -> emit(VideoPlayerEvent.Ended)
                 else -> Unit
@@ -316,14 +322,17 @@ internal class ExoVideoPlayerEngine(
                 pendingRestart = pending.copy(targetSec = seconds, awaitsRoom = awaitsRoom)
             }
             !isHls -> player.seekTo(seconds.secToMs())
-            // The room is in this window but before the start the player knows: the server had not
-            // measured it yet when it answered the playlist.
-            !awaitsRoom && mayStartEarlier(seconds) -> {
+            roomStep(seconds, awaitsRoom) == RoomStreamStep.LoadAgain -> {
                 startCheckedWindow = roomStream?.window
-                restartInPlace(committedRequestedMode, currentAudioTypeIndex, seconds, awaitsRoom = false)
+                restartInPlace(
+                    committedRequestedMode,
+                    currentAudioTypeIndex,
+                    seconds,
+                    awaitsRoom = false,
+                    continued = true,
+                )
             }
-            roomStream != null && (seconds < timelineOffsetSec || awaitsRoom && seconds > loadedEndSec()) ->
-                awaitRoom(seconds)
+            roomStep(seconds, awaitsRoom) == RoomStreamStep.Rest -> awaitRoom(seconds)
             !roomSession && shouldRebaseHlsSeek(seconds, timelineOffsetSec, settledAbsoluteSec) ->
                 holdRebase(seconds)
             else -> {
@@ -348,18 +357,29 @@ internal class ExoVideoPlayerEngine(
                 currentAudioTypeIndex,
                 positionSec,
                 awaitsRoom = false,
-                continued = pendingRestart != null,
+                continued = true,
             )
         } else if (
             stream.window == known.window &&
-            (awaitingRoom || pendingRestart?.awaitsRoom == true || mayStartEarlier(positionSec))
+            (
+                awaitingRoom || pendingRestart?.awaitsRoom == true ||
+                    roomStep(positionSec, awaitsRoom = false) == RoomStreamStep.LoadAgain
+                )
         ) {
             seekTo(positionSec)
         }
     }
 
-    private fun mayStartEarlier(seconds: Double): Boolean =
-        seconds < timelineOffsetSec && roomStream != null && roomStream?.window != startCheckedWindow
+    private fun roomStep(seconds: Double, awaitsRoom: Boolean): RoomStreamStep {
+        val window = roomStream?.window ?: return RoomStreamStep.Play
+        return roomStreamStep(
+            targetSec = seconds,
+            startSec = timelineOffsetSec,
+            endSec = loadedEndSec(),
+            ownSeek = awaitsRoom,
+            startChecked = window == startCheckedWindow,
+        )
+    }
 
     private fun awaitRoom(targetSec: Double) {
         heldRebaseTargetSec = targetSec
@@ -591,10 +611,8 @@ internal class ExoVideoPlayerEngine(
                 controller.startKeepalive(::onKeepaliveSessionLost)
                 emitQualityOptions()
                 pendingRestart = null
-                if (roomStream != null) when {
-                    pending?.awaitsRoom == true -> awaitRoom(targetSec)
-                    targetSec < timelineOffsetSec -> seekTo(targetSec)
-                }
+                val ownSeek = pending?.awaitsRoom == true
+                if (roomStep(targetSec, ownSeek) != RoomStreamStep.Play) seekTo(targetSec, ownSeek)
             } catch (failure: HlsStartException) {
                 failRestart(generation, failure.message ?: "Playback failed.", failure.unauthorized)
             } catch (cancellation: CancellationException) {

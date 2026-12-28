@@ -97,6 +97,27 @@ fun shouldRebaseHlsSeek(targetSec: Double, actualStartSec: Double, settledSec: D
 fun shouldRebasePendingHlsSeek(targetSec: Double, pendingStartSec: Int): Boolean =
     shouldRebaseHlsSeek(targetSec, pendingStartSec.toDouble(), pendingStartSec.toDouble())
 
+enum class RoomStreamStep { Play, LoadAgain, Rest }
+
+/**
+ * What a watch room's player does with a place in the film while it has a window loaded from
+ * [startSec] to [endSec]. The room's own place is always in its window, so one before [startSec]
+ * means that the server had not measured the start yet: load the window once more, unless
+ * [startChecked]. Only the room can place an [ownSeek] outside of what is loaded.
+ */
+fun roomStreamStep(
+    targetSec: Double,
+    startSec: Double,
+    endSec: Double,
+    ownSeek: Boolean,
+    startChecked: Boolean,
+): RoomStreamStep = when {
+    ownSeek -> if (targetSec in startSec..endSec) RoomStreamStep.Play else RoomStreamStep.Rest
+    targetSec >= startSec -> RoomStreamStep.Play
+    startChecked -> RoomStreamStep.Rest
+    else -> RoomStreamStep.LoadAgain
+}
+
 /** Null = give up. */
 fun capacityRetryDelayMs(attempt: Int, retryAfterSec: Int?): Long? {
     if (attempt > HLS_CAPACITY_RETRY_MAX_ATTEMPTS) return null

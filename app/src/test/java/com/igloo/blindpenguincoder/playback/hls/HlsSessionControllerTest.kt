@@ -4,6 +4,7 @@ import com.igloo.blindpenguincoder.data.model.WatchRoomStream
 import com.igloo.blindpenguincoder.playback.model.HLS_AUDIO_CONVERSION_UNAVAILABLE_MESSAGE
 import com.igloo.blindpenguincoder.playback.model.HLS_VIDEO_CODEC_HEVC
 import com.igloo.blindpenguincoder.playback.model.HlsAudioProfile
+import com.igloo.blindpenguincoder.playback.model.PLAYBACK_SERVER_BUSY_MESSAGE
 import com.igloo.blindpenguincoder.playback.model.PLAYBACK_SESSION_LOST_MESSAGE
 import com.igloo.blindpenguincoder.playback.model.PlaybackMediaRef
 import kotlinx.coroutines.CompletableDeferred
@@ -615,6 +616,28 @@ class HlsSessionControllerTest {
             fail("expected the start to fail")
         } catch (failure: HlsStartException) {
             assertEquals(HLS_START_TOTAL_BUDGET_MS, currentTime)
+        }
+    }
+
+    @Test
+    fun `retries are counted on until a session has delivered`() = runTest {
+        val api = FakeHlsApi()
+        val controller =
+            HlsSessionController(movie, api, backgroundScope, backgroundScope, elapsedMs = { currentTime })
+        suspend fun startAfterBusy(times: Int) {
+            repeat(times) { api.queuedResults += HlsManifestResult.Busy(retryAfterSec = 1) }
+            api.queuedResults += HlsManifestResult.Ready("remux", 0.0)
+            controller.start("remux", 0, null, 0, roomStream = newWindow, continued = true)
+        }
+
+        startAfterBusy(HLS_CAPACITY_RETRY_MAX_ATTEMPTS)
+        controller.notePlayable()
+        startAfterBusy(HLS_CAPACITY_RETRY_MAX_ATTEMPTS)
+        try {
+            startAfterBusy(1)
+            fail("expected the start to fail")
+        } catch (failure: HlsStartException) {
+            assertEquals(PLAYBACK_SERVER_BUSY_MESSAGE, failure.message)
         }
     }
 }
