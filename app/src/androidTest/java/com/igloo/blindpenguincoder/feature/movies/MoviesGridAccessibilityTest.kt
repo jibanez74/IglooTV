@@ -94,7 +94,7 @@ class MoviesGridAccessibilityTest {
         )
 
         composeRule.onNodeWithTag("movies_count")
-            .assertContentDescriptionEquals("96 movies")
+            .assertContentDescriptionEquals("Showing 96 movies")
     }
 
     @Test
@@ -137,7 +137,7 @@ class MoviesGridAccessibilityTest {
         setContent()
         showOneRow(AppendState.Idle)
         composeRule.onNodeWithTag("movies_count")
-            .assertContentDescriptionEquals("96 movies")
+            .assertContentDescriptionEquals("Showing 96 movies")
 
         showOneRow(AppendState.End)
         composeRule.onNodeWithTag("movies_count")
@@ -258,7 +258,7 @@ class MoviesGridAccessibilityTest {
         )
 
         composeRule.onNodeWithTag("movies_count")
-            .assertContentDescriptionEquals("26 Action movies")
+            .assertContentDescriptionEquals("Showing 26 Action movies")
     }
 
     @Test

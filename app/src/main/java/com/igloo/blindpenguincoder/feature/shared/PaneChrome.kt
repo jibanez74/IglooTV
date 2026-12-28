@@ -257,8 +257,9 @@ internal fun paneCountLine(total: Long?, noun: (Long) -> String): String =
     if (total == null) "—" else "${formatCount(total)} ${noun(total)}"
 
 /**
- * How far the list got is said only once paging stops. A live region speaks every change, so a
- * page landing midway must leave this line alone.
+ * How far the list got is said only once paging stops: a live region speaks every change, so a
+ * page landing midway must leave this line alone. Every line differs from [paneCountLine], which
+ * the header may already hold when the first page lands.
  */
 internal fun showingCountLine(
     loadedCount: Int,
@@ -268,6 +269,6 @@ internal fun showingCountLine(
     append: AppendState,
 ): String = when (append) {
     AppendState.Loading -> "Loading more $pluralNoun"
-    AppendState.Idle -> "${formatCount(total)} $noun"
+    AppendState.Idle -> "Showing ${formatCount(total)} $noun"
     AppendState.End, is AppendState.Error -> "Showing $loadedCount of ${formatCount(total)} $noun"
 }

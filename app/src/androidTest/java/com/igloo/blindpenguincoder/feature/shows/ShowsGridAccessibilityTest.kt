@@ -87,7 +87,7 @@ class ShowsGridAccessibilityTest {
         setContent()
 
         composeRule.onNodeWithTag("shows_count")
-            .assertContentDescriptionEquals("96 shows")
+            .assertContentDescriptionEquals("Showing 96 shows")
         composeRule.onNodeWithContentDescription("Refresh the TV show library")
             .assertHasClickAction()
     }
@@ -186,7 +186,7 @@ class ShowsGridAccessibilityTest {
         )
 
         composeRule.onNodeWithTag("shows_count")
-            .assertContentDescriptionEquals("2 Comedy shows")
+            .assertContentDescriptionEquals("Showing 2 Comedy shows")
     }
 
     @Test
