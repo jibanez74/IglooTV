@@ -948,6 +948,49 @@ class ExoVideoPlayerEngineTest {
         assertEquals(4..10, text.getSpanStart(italic)..text.getSpanEnd(italic))
     }
 
+    private fun directEngine(server: SubtitleFixtureServer, subtitleTypeIndex: Int?): VideoPlayerEngine {
+        val engine = engine(
+            playRequest(subtitleTypeIndex = subtitleTypeIndex, audioTracks = emptyList()),
+            progressiveDataSourceFactory = server.factory,
+        )
+        onMain { engine.startPlayback(null, initialPlayWhenReady = true, rewindOnResume = false) }
+        return engine
+    }
+
+    /** The file mixes SubRip, WebVTT (`D_WEBVTT/SUBTITLES`), ASS and WebVTT, in that order. */
+    @Test
+    fun directPlayOffersEveryTextTrackOfTheFileOnceInItsOrder() {
+        val engine = directEngine(SubtitleFixtureServer("direct-webvtt.mkv"), subtitleTypeIndex = 1)
+        waitFor("the WebVTT cue at 1.0 s", timeoutMs = 15_000) { engine.cueTexts().isNotEmpty() }
+
+        assertEquals(listOf("Sign One"), engine.cueTexts())
+        assertEquals(
+            listOf("Spanish", "English · Signs · Default", "French", "German"),
+            engine.subtitleRows().map { it.label },
+        )
+        assertEquals(listOf(false, true, false, false), engine.subtitleRows().map { it.selected })
+        assertTrue("${engine.errors()}", engine.errors().isEmpty())
+    }
+
+    @Test
+    fun aWebVttTrackPickedInDirectPlayShowsInPlaceAndSurvivesSeeks() {
+        val server = SubtitleFixtureServer("direct-webvtt.mkv")
+        val engine = directEngine(server, subtitleTypeIndex = null)
+        waitFor("the text tracks", timeoutMs = 15_000) { engine.subtitleRows().size == 4 }
+        assertTrue(engine.subtitleRows().none { it.selected })
+
+        onMain { engine.selectSubtitleTrack(engine.subtitleRows().last().id) }
+        waitFor("the cue at 1.0 s", timeoutMs = 15_000) { "Deutsch One" in engine.cueTexts() }
+        onMain { engine.seekTo(7.5) }
+        waitFor("the cue at 8.0 s", timeoutMs = 15_000) { "Deutsch Three" in engine.cueTexts() }
+        onMain { engine.seekTo(0.0) }
+        waitFor("the cue at 1.0 s again", timeoutMs = 15_000) { "Deutsch One" in engine.cueTexts() }
+
+        assertEquals(3, engine.currentSubtitleTypeIndex)
+        assertEquals("/movies/7/stream", synchronized(server.requests) { server.requests.distinct().single() })
+        assertTrue("${engine.errors()}", engine.errors().isEmpty())
+    }
+
     // The SubRip fixture has no default flag, so Media3's first selection skipped it and the
     // override reopened the stream: two requests, two FFmpeg slots.
     @Test
