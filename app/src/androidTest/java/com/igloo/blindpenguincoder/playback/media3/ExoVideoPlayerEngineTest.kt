@@ -22,6 +22,7 @@ import com.igloo.blindpenguincoder.ReleaseOnMainRule
 import com.igloo.blindpenguincoder.data.model.PlaybackMode
 import com.igloo.blindpenguincoder.data.model.WatchRoomStream
 import com.igloo.blindpenguincoder.onMain
+import com.igloo.blindpenguincoder.playback.hls.HLS_CAPACITY_RETRY_MAX_ATTEMPTS
 import com.igloo.blindpenguincoder.playback.hls.HLS_SEEK_SETTLE_MS
 import com.igloo.blindpenguincoder.playback.hls.HLS_SESSION_LOST_MAX_ATTEMPTS
 import com.igloo.blindpenguincoder.playback.hls.HlsManifestResult
@@ -1277,6 +1278,9 @@ class ExoVideoPlayerEngineTest {
         return engine
     }
 
+    private fun VideoPlayerEngine.isStillResting() =
+        events.replayCache.none { it is VideoPlayerEvent.Time || it == VideoPlayerEvent.IsPlayingChanged(true) }
+
     private fun VideoPlayerEngine.waitForTimeIn(range: ClosedFloatingPointRange<Double>) =
         waitFor("playback in $range", timeoutMs = 15_000) { latestTimeSec() in range }
 
@@ -1334,7 +1338,7 @@ class ExoVideoPlayerEngineTest {
         engine.waitForTimeIn(3_594.5..3_602.0)
 
         api.result = HlsManifestResult.Ready("remux", actualStartSec = 3_584.0)
-        onMain { engine.seekTo(3_587.0) }
+        onMain { engine.followRoomStream(roomWindow, 3_587.0) }
         engine.waitForTimeIn(3_587.0..3_589.9)
         assertEquals(listOf(roomWindow, roomWindow), api.fetched.map { it.roomStream })
 
@@ -1356,12 +1360,12 @@ class ExoVideoPlayerEngineTest {
         onMain { engine.seekTo(5_000.0, awaitsRoom = true) }
         loading.complete(HlsManifestResult.Ready("remux", actualStartSec = 3_590.0))
         SystemClock.sleep(1_500)
-        assertTrue("nothing plays before the answer", engine.events.replayCache.none { it is VideoPlayerEvent.Time })
+        assertTrue("nothing plays before the answer", engine.isStillResting())
 
         // Late news of a window the room has left is not the answer.
         onMain { engine.followRoomStream(WatchRoomStream(window = 9, startSec = 0), 3_595.0) }
         SystemClock.sleep(500)
-        assertTrue(engine.events.replayCache.none { it is VideoPlayerEvent.Time })
+        assertTrue(engine.isStillResting())
 
         onMain { engine.followRoomStream(roomWindow, 3_595.0) }
         engine.waitForTimeIn(3_595.0..3_602.0)
@@ -1383,5 +1387,20 @@ class ExoVideoPlayerEngineTest {
 
         engine.waitForTimeIn(3_587.0..3_589.9)
         assertEquals(2, api.fetched.size)
+    }
+
+    @Test
+    fun aRoomThatMovesOnWhileTheServerIsBusyIsNotWaitedForWithoutEnd() {
+        val api = FakeHlsApi(pathPrefix = "/api")
+        api.result = HlsManifestResult.Busy(retryAfterSec = 1)
+        val engine = roomEngine(SubtitleFixtureServer(), api, startSec = 3_594.0)
+
+        repeat(2) { moved ->
+            SystemClock.sleep(2_500)
+            onMain { engine.followRoomStream(WatchRoomStream(window = 11L + moved, startSec = 3_600), 3_610.0) }
+        }
+
+        waitFor("the busy error", timeoutMs = 4_000) { engine.errors().isNotEmpty() }
+        assertEquals(1 + HLS_CAPACITY_RETRY_MAX_ATTEMPTS, api.fetched.size)
     }
 }

@@ -318,8 +318,7 @@ internal class ExoVideoPlayerEngine(
             !isHls -> player.seekTo(seconds.secToMs())
             // The room is in this window but before the start the player knows: the server had not
             // measured it yet when it answered the playlist.
-            !awaitsRoom && seconds < timelineOffsetSec && roomStream != null &&
-                roomStream?.window != startCheckedWindow -> {
+            !awaitsRoom && mayStartEarlier(seconds) -> {
                 startCheckedWindow = roomStream?.window
                 restartInPlace(committedRequestedMode, currentAudioTypeIndex, seconds, awaitsRoom = false)
             }
@@ -349,11 +348,18 @@ internal class ExoVideoPlayerEngine(
                 currentAudioTypeIndex,
                 positionSec,
                 awaitsRoom = false,
+                continued = pendingRestart != null,
             )
-        } else if (stream.window == known.window && (awaitingRoom || pendingRestart?.awaitsRoom == true)) {
+        } else if (
+            stream.window == known.window &&
+            (awaitingRoom || pendingRestart?.awaitsRoom == true || mayStartEarlier(positionSec))
+        ) {
             seekTo(positionSec)
         }
     }
+
+    private fun mayStartEarlier(seconds: Double): Boolean =
+        seconds < timelineOffsetSec && roomStream != null && roomStream?.window != startCheckedWindow
 
     private fun awaitRoom(targetSec: Double) {
         heldRebaseTargetSec = targetSec
@@ -519,6 +525,7 @@ internal class ExoVideoPlayerEngine(
         targetAbsoluteSec: Double,
         startDelayMs: Long = 0L,
         awaitsRoom: Boolean = awaitingRoom || pendingRestart?.awaitsRoom == true,
+        continued: Boolean = false,
         onStart: (() -> Unit)? = null,
     ) {
         if (!playbackIntent.acceptsCommands) return
@@ -563,6 +570,7 @@ internal class ExoVideoPlayerEngine(
                     startSec = startSec,
                     playOffsetSec = hlsPlayOffsetSec(mode, targetAbsoluteSec, startSec),
                     roomStream = roomStream,
+                    continued = continued,
                 ) { message ->
                     if (isRestartCurrent(generation)) {
                         emit(VideoPlayerEvent.StatusMessage(message))

@@ -39,7 +39,14 @@ class HlsSessionController(
     private val stopScope: CoroutineScope,
     sessionUuid: String = UUID.randomUUID().toString(),
     private val videoCodecs: String? = null,
+    private val elapsedMs: () -> Long = { System.nanoTime() / 1_000_000 },
 ) {
+    /** What one start may spend on retries and time. */
+    private class StartBudget(val startedAtMs: Long) {
+        var busyAttempts = 0
+        var lostAttempts = 0
+    }
+
     private var sessionUuid: String = sessionUuid
     private var currentSpec: HlsSessionSpec? = null
     private var manifestRequestIssued = false
@@ -47,12 +54,14 @@ class HlsSessionController(
     private var keepaliveJob: Job? = null
     private var generation = 0L
     private var generationReserved = false
+    private var unfinishedStart: StartBudget? = null
 
     /** Marks this UUID as owned by a pending HLS transition before its coroutine is dispatched. */
     fun reserveGeneration() {
         generationReserved = true
     }
 
+    /** [continued]: for the start it replaces, so a room that keeps moving on cannot wait for ever. */
     suspend fun start(
         profileId: String,
         audioTypeIndex: Int?,
@@ -60,18 +69,22 @@ class HlsSessionController(
         startSec: Int,
         playOffsetSec: Int? = null,
         roomStream: WatchRoomStream? = null,
+        continued: Boolean = false,
         onStatus: (String?) -> Unit = {},
     ): HlsSessionStart {
         reserveGeneration()
         val startGeneration = generation
         val startUuid = sessionUuid
+        val nowMs = elapsedMs()
+        val budget = unfinishedStart?.takeIf { continued } ?: StartBudget(nowMs)
+        unfinishedStart = budget
         // Attempt budgets bound retries, not time: a server that never answers spends the
         // request timeout on each one.
         return try {
-            withTimeout(HLS_START_TOTAL_BUDGET_MS) {
+            withTimeout(HLS_START_TOTAL_BUDGET_MS - (nowMs - budget.startedAtMs)) {
                 startLoop(
                     startGeneration, startUuid, profileId, audioTypeIndex, audioProfile,
-                    startSec, playOffsetSec, roomStream, onStatus,
+                    startSec, playOffsetSec, roomStream, budget, onStatus,
                 )
             }
         } catch (_: TimeoutCancellationException) {
@@ -88,10 +101,9 @@ class HlsSessionController(
         startSec: Int,
         playOffsetSec: Int?,
         requestedRoomStream: WatchRoomStream?,
+        budget: StartBudget,
         onStatus: (String?) -> Unit,
     ): HlsSessionStart {
-        var busyAttempts = 0
-        var lostAttempts = 0
         var audioProfile = requestedAudioProfile
         var roomStream = requestedRoomStream
         while (true) {
@@ -113,6 +125,7 @@ class HlsSessionController(
             ensureCurrent(startGeneration, startUuid)
             when (result) {
                 is HlsManifestResult.Ready -> {
+                    unfinishedStart = null
                     currentSpec = spec
                     onStatus(null)
                     return HlsSessionStart(
@@ -123,22 +136,22 @@ class HlsSessionController(
                     )
                 }
                 is HlsManifestResult.Busy -> {
-                    busyAttempts++
-                    val delayMs = capacityRetryDelayMs(busyAttempts, result.retryAfterSec)
+                    budget.busyAttempts++
+                    val delayMs = capacityRetryDelayMs(budget.busyAttempts, result.retryAfterSec)
                         ?: throw HlsStartException(PLAYBACK_SERVER_BUSY_MESSAGE)
                     onStatus(HLS_WAITING_FOR_CAPACITY_MESSAGE)
                     delay(delayMs)
                 }
                 is HlsManifestResult.Lost -> {
-                    lostAttempts++
+                    budget.lostAttempts++
                     reload++
-                    val delayMs = sessionLostRetryDelayMs(lostAttempts)
+                    val delayMs = sessionLostRetryDelayMs(budget.lostAttempts)
                         ?: throw HlsStartException(PLAYBACK_SESSION_LOST_MESSAGE)
                     onStatus(HLS_RECONNECTING_MESSAGE)
                     delay(delayMs)
                 }
                 is HlsManifestResult.Moved -> {
-                    if (++lostAttempts > HLS_SESSION_LOST_MAX_ATTEMPTS) {
+                    if (++budget.lostAttempts > HLS_SESSION_LOST_MAX_ATTEMPTS) {
                         throw HlsStartException(PLAYBACK_SESSION_LOST_MESSAGE)
                     }
                     roomStream = result.stream
