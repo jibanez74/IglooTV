@@ -112,6 +112,7 @@ fun <T> IglooMediaRail(
     }
 
     val anchorModifier = Modifier
+        .endsRowForAccessibilityIf(true)
         .focusRequester(localAnchor)
         .withRequester(entryRequester)
         .withRequester(returnRequester)
