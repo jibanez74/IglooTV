@@ -2,6 +2,8 @@ package com.igloo.blindpenguincoder.playback.youtube
 
 import android.webkit.WebView
 import android.widget.FrameLayout
+import androidx.activity.ComponentActivity
+import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.igloo.blindpenguincoder.ReleaseOnMainRule
@@ -57,15 +59,26 @@ class YouTubeIFrameEngineTest {
     }
 
     @Test
-    fun aRendererThatDiesIsReportedAndTheAppLivesOn() {
+    fun aRendererThatDiesTakesOnlyItsWebViewWithIt() {
         val engine = engine()
-        instrumentation.runOnMainSync {
-            ((engine.surface() as FrameLayout).getChildAt(0) as WebView).loadUrl("chrome://crash")
-        }
+        val surface = engine.surface() as FrameLayout
+        ActivityScenario.launch(ComponentActivity::class.java).use { scenario ->
+            scenario.onActivity { activity ->
+                activity.setContentView(surface)
+                (surface.getChildAt(0) as WebView).loadUrl("chrome://crash")
+            }
 
-        val error = runBlocking {
-            withTimeout(15_000) { engine.events.first { it is TrailerPlayerEvent.Error } }
+            val error = runBlocking {
+                withTimeout(15_000) { engine.events.first { it is TrailerPlayerEvent.Error } }
+            }
+            assertEquals(TrailerPlayerEvent.Error(TrailerPlayerState.WEB_VIEW_UNAVAILABLE), error)
+            scenario.onActivity {
+                assertEquals(0, surface.childCount)
+                // The screen keeps driving the engine behind its Retry card.
+                engine.onHostPaused()
+                engine.onHostResumed()
+                engine.play()
+            }
         }
-        assertEquals(TrailerPlayerEvent.Error(TrailerPlayerState.WEB_VIEW_UNAVAILABLE), error)
     }
 }

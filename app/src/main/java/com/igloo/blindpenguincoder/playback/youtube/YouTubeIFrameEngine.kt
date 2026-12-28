@@ -61,7 +61,7 @@ private class YouTubeIFrameEngine(
     override val events: SharedFlow<TrailerPlayerEvent> = _events
 
     @SuppressLint("SetJavaScriptEnabled")
-    private val webView: WebView = WebView(context).apply {
+    private var webView: WebView? = WebView(context).apply {
         settings.javaScriptEnabled = true
         settings.mediaPlaybackRequiresUserGesture = false
         settings.domStorageEnabled = true
@@ -82,6 +82,7 @@ private class YouTubeIFrameEngine(
             // Unhandled, a renderer that crashed or was killed for memory takes the app with it.
             override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
                 post(TrailerPlayerEvent.Error(TrailerPlayerState.WEB_VIEW_UNAVAILABLE))
+                destroyWebView()
                 return true
             }
         }
@@ -107,7 +108,7 @@ private class YouTubeIFrameEngine(
     init {
         // A key outside the backend's charset must not be interpolated into the page's script.
         if (SAFE_KEY.matches(videoKey)) {
-            webView.loadDataWithBaseURL(embedOrigin, playerHtml(videoKey, embedOrigin), "text/html", "utf-8", null)
+            webView?.loadDataWithBaseURL(embedOrigin, playerHtml(videoKey, embedOrigin), "text/html", "utf-8", null)
         } else {
             post(TrailerPlayerEvent.Error(INVALID_VIDEO_ID))
         }
@@ -123,25 +124,33 @@ private class YouTubeIFrameEngine(
 
     override fun onHostPaused() {
         pause()
-        webView.onPause()
+        webView?.onPause()
     }
 
     override fun onHostResumed() {
-        webView.onResume()
+        webView?.onResume()
     }
 
     override fun release() {
-        webView.removeJavascriptInterface(JS_INTERFACE)
-        webView.stopLoading()
-        webView.loadUrl("about:blank")
+        webView?.run {
+            removeJavascriptInterface(JS_INTERFACE)
+            stopLoading()
+            loadUrl("about:blank")
+        }
+        destroyWebView()
+    }
+
+    private fun destroyWebView() {
+        val view = webView ?: return
+        webView = null
         // destroy() requires the view out of the hierarchy; destroying an attached WebView crashes
         // its renderer.
-        (webView.parent as? ViewGroup)?.removeView(webView)
-        webView.destroy()
+        container.removeView(view)
+        view.destroy()
     }
 
     private fun command(script: String) {
-        webView.evaluateJavascript(script, null)
+        webView?.evaluateJavascript(script, null)
     }
 
     private fun post(event: TrailerPlayerEvent) {

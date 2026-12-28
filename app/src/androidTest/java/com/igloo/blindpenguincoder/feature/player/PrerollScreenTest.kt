@@ -156,7 +156,8 @@ class PrerollScreenTest {
     @Test
     fun aPausedTrailerWaitsForTheViewer() {
         setContent()
-        emit(PLAYING, TrailerPlayerEvent.StateChange(2))
+        emit(PLAYING, TrailerPlayerEvent.StateChange(3))
+        emit(TrailerPlayerEvent.StateChange(2))
 
         waitOutTheWatchdog()
 
