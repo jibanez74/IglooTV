@@ -35,9 +35,9 @@ private const val HLS_CAPACITY_RETRY_DEFAULT_DELAY_SEC = 5
 const val HLS_SEGMENT_NOT_READY_MAX_RETRIES = 3
 
 /**
- * Ceiling on one [HlsSessionController.start]: a server that never answers burns the request
- * timeout
- * per attempt. Must fit a ~75s server cold start plus capacity retries (web client gives up ~135s).
+ * Ceiling on one [HlsSessionController.start], and in a room's window on all of them until a picture
+ * is ready: a server that never answers burns the request timeout per attempt. Must fit a ~75s
+ * server cold start plus capacity retries (web client gives up ~135s).
  */
 const val HLS_START_TOTAL_BUDGET_MS = 150_000L
 
