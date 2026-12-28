@@ -630,11 +630,11 @@ it for a ≤1.5:1 effect.
   screen, and from a card in a row that scrolls sideways it does not scroll the column. Search's
   All view, where one section can fill the viewport, is therefore wrapped in `SectionEdgeTargets`
   (§11.6). While a screen reader runs, it puts undrawn nodes, 1dp high, above and below the
-  scroller, only while a section lies past that edge. The one TalkBack moves to hands focus to
-  that section through the announced move below. The same wrapper tells TalkBack that the column
-  does not scroll. From a heading TalkBack would otherwise scroll a whole page and skip a
-  section. Never hide the scroll range without the edge targets: Home and the show page have
-  none, and keep TalkBack's own scroll.
+  scroller, only while the next section that way is off screen or shows too little to land in.
+  The one TalkBack moves to hands focus to that section through the announced move below. The
+  same wrapper tells TalkBack that the column does not scroll. From a heading TalkBack would
+  otherwise scroll a whole page and skip a section. Never hide the scroll range without the edge
+  targets: Home and the show page have none, and keep TalkBack's own scroll.
 - **No traps.** Every focusable region has a reachable exit in every direction that looks like
   it should work.
 - **Skeletons are grid-matched** (§10) so focus does not jump when content arrives.
