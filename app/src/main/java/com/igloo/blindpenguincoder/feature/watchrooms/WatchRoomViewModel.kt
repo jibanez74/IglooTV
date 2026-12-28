@@ -417,13 +417,14 @@ class WatchRoomViewModel(
                     loader.refresh()
                 }
                 result is ApiResult.Success -> {
+                    val known = room.value.sync.settings
                     room.update {
                         it.copy(
                             editingSettings = null,
                             sync = it.sync.withSettings(result.value.settings, result.value.stream),
                         )
                     }
-                    loader.refresh()
+                    if (hasOtherSettingsThan(known)) loader.refresh()
                 }
                 roomRead is ApiResult.Failure && roomRead.error.isRoomGone() -> roomGone(id, closedNotice())
                 else -> room.update {
@@ -439,6 +440,9 @@ class WatchRoomViewModel(
             }
         }
     }
+
+    // Each new settings are followed by one read: they may be for a new file, with its own tracks.
+    private fun hasOtherSettingsThan(known: WatchRoomSettings?) = known != null && room.value.sync.settings != known
 
     // After the read that follows a change, also a failed one: a repair of the room for a replaced
     // file names that file's tracks.
@@ -498,6 +502,7 @@ class WatchRoomViewModel(
                         link.connect(roomId) { connected ->
                             socket = connected
                             connected.events.collect { event ->
+                                var reconnected = false
                                 when (event.type) {
                                     WatchRoomEventType.RoomDeleted -> {
                                         // Before the hang-up that follows reads as a dropped link.
@@ -522,7 +527,7 @@ class WatchRoomViewModel(
                                         attempt = 0
                                         // A member change made during a drop or the background
                                         // never reached this TV.
-                                        if (roomSeen) loader.refresh()
+                                        reconnected = roomSeen
                                         roomSeen = true
                                     }
                                     else -> Unit
@@ -543,8 +548,7 @@ class WatchRoomViewModel(
                                     )
                                 }
                                 step.send?.let { deliver(connected, it) }
-                                // The save may have been for a new file, with tracks of its own.
-                                if (known != null && step.sync.settings != known) loader.refresh()
+                                if (reconnected || hasOtherSettingsThan(known)) loader.refresh()
                             }
                         }
                     } catch (cancellation: CancellationException) {

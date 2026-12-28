@@ -240,6 +240,10 @@ class WatchRoomScreenTest {
         composeRule.onNodeWithContentDescription("Quality changed").assertDoesNotExist()
         composeRule.mainClock.advanceTimeBy(1_000)
         composeRule.onNodeWithContentDescription("Quality changed").assertExists()
+
+        room = room.copy(sync = room.sync.withNotice("Maria joined the room"))
+        composeRule.mainClock.advanceTimeBy(100)
+        composeRule.onNodeWithContentDescription("Maria joined the room").assertExists()
     }
 
     @Test

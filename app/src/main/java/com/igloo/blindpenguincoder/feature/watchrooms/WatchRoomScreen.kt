@@ -162,22 +162,23 @@ fun WatchRoomScreen(
 
 /**
  * §12. TalkBack puts its cursor on an unseen notice that is there as a dialog closes, so Select then
- * presses nothing, and does not read a visible one. A notice waits until the cursor has found the
- * page again.
+ * presses nothing, and does not read a visible one. A notice from the dialog's time waits until the
+ * cursor has found the page again.
  */
 @Composable
 private fun <T : Any> noticeAfterDialog(notice: T?, dialogOpen: Boolean): T? {
-    var shown by remember { mutableStateOf(notice) }
-    var heard by remember { mutableStateOf(notice) }
-    LaunchedEffect(notice, dialogOpen) {
-        if (dialogOpen || notice == null) shown = null
-        if (notice == null) heard = null
-        if (dialogOpen || notice == heard) return@LaunchedEffect
-        delay(ANNOUNCED_FOCUS_WAIT_MS + ANNOUNCED_LINE_WAIT_MS)
-        shown = notice
-        heard = notice
+    var settled by remember { mutableStateOf(true) }
+    var heard by remember { mutableStateOf<T?>(null) }
+    LaunchedEffect(dialogOpen) {
+        if (dialogOpen) {
+            settled = false
+            heard = notice
+        } else if (!settled) {
+            delay(ANNOUNCED_FOCUS_WAIT_MS + ANNOUNCED_LINE_WAIT_MS)
+            settled = true
+        }
     }
-    return shown
+    return notice.takeIf { settled && !dialogOpen && it != heard }
 }
 
 @Composable

@@ -193,7 +193,7 @@ internal class ExoVideoPlayerEngine(
                 initialSelectionApplied = true
                 applySelectionAfterSourceSwap(tracks)
             } else if (roomSession && currentSubtitleTypeIndex != null && !tracks.isTypeSelected(C.TRACK_TYPE_TEXT)) {
-                // Closed to be loaded again: [selectRoomSubtitle].
+                // Closed to open another: [selectRoomSubtitle].
                 applyRoomSubtitle()
             }
             emit(
@@ -359,26 +359,24 @@ internal class ExoVideoPlayerEngine(
         if (!playbackIntent.acceptsCommands) return false
         val direct = (pendingMode ?: committedRequestedMode) == PlaybackMode.Direct
         val known = roomStream
+        val before = restartGeneration
         when {
-            mode == PlaybackMode.Direct -> {
-                if (direct) return false
+            mode == PlaybackMode.Direct -> if (!direct) {
                 roomStream = null
                 restartInPlace(mode, currentAudioTypeIndex, positionSec, awaitsRoom = false)
-                return true
             }
             stream == null -> Unit
             // A 404 can teach the engine a window before that window's own event arrives.
             direct || known == null || stream.window > known.window -> {
                 roomStream = stream
                 restartInPlace(mode, currentAudioTypeIndex, positionSec, awaitsRoom = false, continued = true)
-                return true
             }
             stream.window == known.window && (
                 awaitingRoom || pendingRestart?.awaitsRoom == true ||
                     roomStep(positionSec, awaitsRoom = false) == RoomStreamStep.LoadAgain
                 ) -> seekTo(positionSec)
         }
-        return false
+        return restartGeneration != before
     }
 
     private fun roomStep(seconds: Double, awaitsRoom: Boolean): RoomStreamStep {
@@ -469,22 +467,19 @@ internal class ExoVideoPlayerEngine(
 
     override fun selectRoomSubtitle(typeIndex: Int?) {
         if (!playbackIntent.acceptsCommands) return
-        if (typeIndex == currentSubtitleTypeIndex) {
-            // A source on its way reads it anyway, and a direct one has only its own tracks.
-            if (typeIndex != null && isHls && initialSelectionApplied) setTextDisabled()
-            return
-        }
         currentSubtitleTypeIndex = typeIndex
-        // A source on its way applies a track with its own first tracks, but was prepared with text
-        // on: Media3 would then pick a track that the file flags.
-        if (initialSelectionApplied || typeIndex == null) applyRoomSubtitle()
-    }
-
-    /** Closes the subtitle's file; [Player.Listener.onTracksChanged] then opens it again. */
-    private fun setTextDisabled() {
-        player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
-            .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
-            .build()
+        when {
+            // A source on its way applies a track with its own first tracks, but was prepared with
+            // text on: without one Media3 would pick a track that the file flags.
+            !initialSelectionApplied && typeIndex != null -> Unit
+            // The open file is closed first, and [Player.Listener.onTracksChanged] opens the next:
+            // the same number can mean another track, and a late failure of this one is told apart.
+            isHls && player.currentTracks.isTypeSelected(C.TRACK_TYPE_TEXT) ->
+                player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
+                    .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
+                    .build()
+            else -> applyRoomSubtitle()
+        }
     }
 
     private fun applyRoomSubtitle() {
@@ -801,6 +796,8 @@ internal class ExoVideoPlayerEngine(
     private fun dropRoomSubtitle(start: HlsSessionStart, typeIndex: Int) {
         if (!playbackIntent.acceptsCommands) return
         if (start !== preparedHlsStart || typeIndex != currentSubtitleTypeIndex) return
+        // Closed since, for the new settings' file.
+        if (C.TRACK_TYPE_TEXT in player.trackSelectionParameters.disabledTrackTypes) return
         selectRoomSubtitle(null)
         emit(VideoPlayerEvent.StatusMessage(SUBTITLES_UNAVAILABLE_MESSAGE))
     }

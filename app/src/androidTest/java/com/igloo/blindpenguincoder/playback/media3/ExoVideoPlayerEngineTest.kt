@@ -39,6 +39,7 @@ import com.igloo.blindpenguincoder.playback.model.VideoPlayRequest
 import com.igloo.blindpenguincoder.playback.model.VideoPlayerEvent
 import com.igloo.blindpenguincoder.readOnMain
 import com.igloo.blindpenguincoder.testVideoPlayRequest
+import java.util.concurrent.CountDownLatch
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -1039,6 +1040,31 @@ class ExoVideoPlayerEngineTest {
         assertTrue("${engine.errors()}", engine.errors().isEmpty())
     }
 
+    @Test
+    fun aLateFailureOfTheOldSubtitlesLeavesTheNewOnesOn() {
+        val server = SubtitleFixtureServer()
+        val engine = streamingEngine(server, FakeHlsApi(pathPrefix = "/api"), subtitleTypeIndex = null, watchRoomId = 7)
+        waitFor("playback", timeoutMs = 15_000) { engine.latestTimeSec() > 0.0 }
+        val gate = CountDownLatch(1)
+        server.subtitleGate = gate
+        server.subtitleFailure = 403
+        onMain { engine.selectRoomSubtitle(1) }
+        waitFor("the first file") { server.subtitleRequests(1) == 1 }
+        instrumentation.waitForIdleSync()
+
+        onMain {
+            gate.countDown()
+            // The failure is reported behind this block, in which the new settings arrive.
+            SystemClock.sleep(500)
+            server.subtitleFailure = null
+            engine.selectRoomSubtitle(1)
+        }
+
+        waitFor("the new file's cues", timeoutMs = 15_000) { engine.cueTexts().isNotEmpty() }
+        assertEquals(1, engine.currentSubtitleTypeIndex)
+        assertFalse(SUBTITLES_UNAVAILABLE_MESSAGE in engine.statusMessages())
+    }
+
     /** A remux session still being produced: Media3 plays its EVENT playlist as live. */
     @Test
     fun aSubtitleChosenBeforePlaybackRendersOnALiveRemuxSession() {
@@ -1423,7 +1449,7 @@ class ExoVideoPlayerEngineTest {
         engine.waitForTimeIn(3_594.5..3_602.0)
 
         api.result = HlsManifestResult.Ready("remux", actualStartSec = 3_584.0)
-        onMain { engine.followRoomStream(PlaybackMode.Remux, roomWindow, 3_587.0) }
+        onMain { assertTrue("another source", engine.followRoomStream(PlaybackMode.Remux, roomWindow, 3_587.0)) }
         engine.waitForTimeIn(3_587.0..3_589.9)
         assertEquals(listOf(roomWindow, roomWindow), api.fetched.map { it.roomStream })
 

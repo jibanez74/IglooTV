@@ -273,11 +273,12 @@ class WatchRoomSyncTest {
         for (row in rows) {
             val incoming = settings(row.version)
             val event = changed(false, 3_605.0, row.stream, WatchRoomEventType.SettingsChanged).copy(settings = incoming)
-            for (after in listOf(room.withSettings(incoming, row.stream), room.onEvent(event, 5_000).sync)) {
+            val told = room.onEvent(event, 5_000).sync
+            assertEquals(row.name, if (row.follows) RoomPlayhead(false, 3_605.0, 5_000) else room.playhead, told.playhead)
+            for (after in listOf(room.withSettings(incoming, row.stream), told)) {
                 assertEquals(row.name, row.settled, after.settings?.version)
                 assertEquals(row.name, row.settledStream, after.stream)
                 assertEquals(row.name, room.followGeneration + if (row.follows) 1 else 0, after.followGeneration)
-                assertEquals(row.name, room.playhead, after.playhead)
             }
 
             // A snapshot's state counts in any case, so it is always followed; an equal one names

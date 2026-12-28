@@ -912,6 +912,24 @@ class WatchRoomViewModelTest {
     }
 
     @Test
+    fun `one save is read once, whether its event or its answer comes first`() = test(
+        FakeRoomLink(detail()).apply { settingsGate = CompletableDeferred() },
+    ) { viewModel, link ->
+        link.emit(snapshot(paused = false, position = 600.0, connected = listOf(1, 2)))
+        viewModel.editSettings()
+        viewModel.selectMode(PlaybackMode.P1080Mbps8)
+        viewModel.saveSettings()
+        runCurrent()
+        val reads = link.roomReads
+        link.emit(settingsChanged(mode = "1080p_8mbps"))
+        link.settingsGate!!.complete(Unit)
+        runCurrent()
+
+        assertEquals(reads + 1, link.roomReads)
+        assertNull(viewModel.uiState.value.editingSettings)
+    }
+
+    @Test
     fun `the answer to a save stands without an event or another read`() = test { viewModel, link ->
         viewModel.editSettings()
         viewModel.selectMode(PlaybackMode.P1080Mbps8)

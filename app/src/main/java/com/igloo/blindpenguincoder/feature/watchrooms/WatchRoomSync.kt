@@ -51,7 +51,12 @@ data class WatchRoomSync(
             event.playback?.let { following(it, event.stream, nowMs) } ?: this,
         )
         // What it says needs the movie's track names: [withNotice].
-        WatchRoomEventType.SettingsChanged -> RoomSyncStep(withSettings(event.settings, event.stream))
+        WatchRoomEventType.SettingsChanged -> {
+            val settled = withSettings(event.settings, event.stream)
+            // Another stream starts where the room is, not at a seek of this TV's still unsent.
+            val place = event.playback.takeIf { settled.followGeneration != followGeneration }
+            RoomSyncStep(settled.copy(playhead = place?.at(nowMs) ?: playhead))
+        }
         WatchRoomEventType.MemberJoined -> RoomSyncStep(
             onPresence(event, "joined the room"),
         )
