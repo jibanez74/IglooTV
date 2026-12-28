@@ -3223,12 +3223,13 @@ poster and a prose column — the title, "Hosted by {name}" with "(you)", the ro
 in the Playback Settings dialog's words ("Original quality — audio adjusted · English · 5.1
 surround · Subtitles off", `roomSettingsLine`, shared with §11.10.3), and where the room is now:
 "● Playing · 1:02:10" moving each second, "Paused at 0:00", "Connecting…" or "Reconnecting…".
-Under it the action row: **Watch** (Primary, play glyph), for the owner **Playback settings** and
-**Edit invitees** (Ghost) and **Close room** (Destructive), which wrap to a second line at the Large
-scale, and for an invitee **Leave room** (OutlineDestructive, §9.1: a removal that its confirmation,
-not this button, carries out). Below the hero, **People in this room**: everyone, the host first,
-each with an avatar at `icons.lg`, "(you)" on this viewer, a "Host" tag and a status dot — `primary`
-and "Watching" while connected (on this screen or in the player), `muted` and "Away" otherwise.
+Under it the action row: **Watch** (Primary, play glyph), for the owner **Settings** (spoken in full
+as "Playback settings", which would not fit beside the others at the Large scale) and **Edit
+invitees** (Ghost) and **Close room** (Destructive), and for an invitee **Leave room**
+(OutlineDestructive, §9.1: a removal that its confirmation, not this button, carries out). Below the
+hero, **People in this room**: everyone, the host first, each with an avatar at `icons.lg`, "(you)"
+on this viewer, a "Host" tag and a status dot — `primary` and "Watching" while connected (on this
+screen or in the player), `muted` and "Away" otherwise.
 
 **Edit invitees** opens a §9.3 list dialog over the room, the Watch Together dialog's shell
 (§11.10.3): everyone on the server as `IglooCheckRow`s with the room's invitees checked, then
@@ -3238,20 +3239,20 @@ Anyone unchecked leaves the room at once on every device: the server sends their
 `room_access_revoked`, which leaves the room with "You're no longer in the watch room for {title}.",
 and the others `members_changed`, which re-reads the page.
 
-**Playback settings** opens the movie page's Playback Settings dialog (§11.4.1) on the room's own
-choices, under a line that says who gets them, with **Cancel** and **Save for everyone** in place of
-Done: a choice changes nothing until the save, which sends quality, audio and subtitles together.
-Original quality is offered only where the server allows a direct room (§11.10.3), and it plays the
-first audio track, so the last choice made moves the other. Save is live without a change, because
-saving is also how a room whose movie file was replaced plays again. The movie's tracks are read
-again as the dialog opens, and other tracks replace its rows and choices; found only at the save,
-they close the dialog instead ("This movie's file was replaced. Open Playback settings and choose
-again."). "Saving settings…" stands in for the buttons meanwhile (§9.3). A failure closes the dialog
-and says why on the page ("Couldn't change the room's settings: …"); a server that has no such route
-is told from a closed room by reading the room again, and the page then says "This Igloo server
-can't change a room's settings yet. Update the server, or close the room and create a new one." A
-change reaches every member's page and player (§11.10.2) from the socket, or from the read of the
-room that follows each reconnect.
+**Settings** opens the movie page's Playback Settings dialog (§11.4.1) on the room's own choices,
+under a line that says who gets them, with **Cancel** and **Save for everyone** in place of Done: a
+choice changes nothing until the save, which sends quality, audio and subtitles together. Original
+quality is offered only where the server allows a direct room (§11.10.3), and it plays the first
+audio track, so the last choice made moves the other. Save is live without a change, because saving
+is also how a room whose movie file was replaced plays again. The movie's tracks are read again as
+the dialog opens, and other tracks replace its rows and choices; found only at the save, they close
+the dialog instead ("This movie's file was replaced. Open the room's settings and choose again.").
+"Saving settings…" stands in for the buttons meanwhile (§9.3). A failure closes the dialog and says
+why on the page ("Couldn't change the room's settings: …"); a server that has no such route is told
+from a closed room by reading the room again, and the page then says "This Igloo server can't change
+a room's settings yet. Update the server, or close the room and create a new one." A change reaches
+every member's page and player (§11.10.2) from the socket, or from the read of the room that follows
+each reconnect.
 
 **Leave room** asks first (§9.3 confirm, "Leave this watch room?", Destructive confirm "Leave
 room") and then leaves the room for good: it drops off the list on every device, and only the host
@@ -3578,7 +3579,7 @@ forgot to change the code.**
 
 **2026-12-28 — A room's owner changes its quality, audio and subtitles (§11.10.1, §11.10.2).**
 
-- **§11.10.1** — Playback settings on the room's screen, for the owner alone, is the movie page's
+- **§11.10.1** — Settings on the room's screen, for the owner alone, is the movie page's
   dialog with Cancel and Save for everyone. Everyone hears what changed.
 - **§11.10.2** — The player follows the new settings at the room's place. A room's subtitles change
   without a pause in the picture.

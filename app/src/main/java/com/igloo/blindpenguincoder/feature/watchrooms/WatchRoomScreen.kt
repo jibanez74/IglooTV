@@ -2,7 +2,6 @@ package com.igloo.blindpenguincoder.feature.watchrooms
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -289,11 +288,9 @@ private fun RoomActionRow(
             }
             .onFocusChanged { if (it.isFocused) onActionFocused(requester) }
     }
-    // The owner's four do not fit on one line at the Large scale.
-    FlowRow(
+    Row(
         modifier = Modifier.padding(top = IglooTheme.spacing.sm),
         horizontalArrangement = Arrangement.spacedBy(IglooTheme.spacing.md),
-        verticalArrangement = Arrangement.spacedBy(IglooTheme.spacing.md),
     ) {
         IglooButton(
             text = "Watch",
@@ -309,7 +306,9 @@ private fun RoomActionRow(
         )
         if (page.isOwner) {
             IglooButton(
-                text = "Playback settings",
+                // The full name does not fit beside the others at the Large scale.
+                text = "Settings",
+                semanticLabel = "Playback settings",
                 onClick = actions.onEditSettings,
                 variant = IglooButtonVariant.Ghost,
                 overMedia = overMedia,

@@ -685,7 +685,7 @@ internal const val ROOM_SETTINGS_UNSUPPORTED_NOTICE =
     "This Igloo server can't change a room's settings yet. Update the server, or close the room and create a new one."
 
 internal const val ROOM_FILE_REPLACED_NOTICE =
-    "This movie's file was replaced. Open Playback settings and choose again."
+    "This movie's file was replaced. Open the room's settings and choose again."
 
 internal const val ROOM_UNAVAILABLE_NOTICE = "This room no longer exists or you were not invited."
 
