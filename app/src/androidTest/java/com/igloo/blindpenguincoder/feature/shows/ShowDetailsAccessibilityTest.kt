@@ -32,10 +32,12 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.igloo.blindpenguincoder.AnimationScaleRule
+import com.igloo.blindpenguincoder.assertAccessibilityBoundsReachTheEnd
 import com.igloo.blindpenguincoder.clickActionLabel
 import com.igloo.blindpenguincoder.core.ui.IglooRailState
 import com.igloo.blindpenguincoder.feature.shared.DetailsState
@@ -236,6 +238,16 @@ class ShowDetailsAccessibilityTest {
 
         composeRule.onNodeWithTag("show_season_2").performSemanticsAction(SemanticsActions.OnClick)
         assertEquals(listOf(2L), selectedSeasons)
+    }
+
+    // §6.3
+    @Test
+    fun theLastSeasonChipLeavesTalkBackNothingToItsRight() {
+        setContent()
+
+        composeRule.onNodeWithTag("show_season_0")
+            .performScrollTo()
+            .assertAccessibilityBoundsReachTheEnd(composeRule)
     }
 
     @Test

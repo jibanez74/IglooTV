@@ -115,6 +115,15 @@ internal fun SemanticsNodeInteraction.assertFullyOnscreen(rule: ComposeTestRule)
     return this
 }
 
+/** What TalkBack's geometric search needs to find nothing to the right of a row's last item. */
+internal fun SemanticsNodeInteraction.assertAccessibilityBoundsReachTheEnd(rule: ComposeTestRule) {
+    assertEquals(
+        rule.onRoot().fetchSemanticsNode().boundsInRoot.right,
+        fetchSemanticsNode().boundsInRoot.right,
+        0f,
+    )
+}
+
 internal const val VIEWPORT_TAG = "tv-viewport"
 
 // Not `onRoot()`, which is the whole window. IglooTheme sizes from the window, not this box, so

@@ -626,6 +626,13 @@ it for a ≤1.5:1 effect.
   gutter (§11.3.1), so the rail is to its left at all. While expanded, the rail exposes a single
   route back into the pane (§11.2). Within content, geometry can still bypass focus memory.
   See [#50](https://github.com/jibanez74/IglooTV/issues/50).
+- **The last item of a row ends the row for TalkBack too.** `FocusRequester.Cancel` pins Right for
+  the d-pad only. TalkBack answers Right with any visible node whose right edge lies farther right,
+  so past the last card or chip it jumped to a card in another row, or scrolled that row to look
+  for one. `Modifier.endsRowForAccessibilityIf` (`core/ui/Semantics.kt`) runs the last item's
+  accessibility bounds on to the end of the screen, so nothing lies farther. Only the bounds grow,
+  and TalkBack's box with them; size, drawing and d-pad focus do not. `IglooMediaRail`,
+  `SelectableChipRow` and `PaneTabRow` apply it. Give a new horizontal row the same.
 - **No traps.** Every focusable region has a reachable exit in every direction that looks like
   it should work.
 - **Skeletons are grid-matched** (§10) so focus does not jump when content arrives.
@@ -3538,6 +3545,11 @@ forgot to change the code.**
 ---
 
 ## Changelog
+
+**2026-12-28 — TalkBack stops at the end of a row (§6.3).**
+
+- **§6.3** — the last card, chip or tab of a row has accessibility bounds that reach the end of the
+  screen, so Right there no longer jumps to another row or scrolls it.
 
 **2026-12-27 — A seek in a room no longer jumps back first (§11.10.2).**
 

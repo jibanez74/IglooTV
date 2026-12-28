@@ -18,6 +18,7 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import com.igloo.blindpenguincoder.core.design.IglooTheme
 import com.igloo.blindpenguincoder.core.ui.IglooFilterChip
+import com.igloo.blindpenguincoder.core.ui.endsRowForAccessibilityIf
 import com.igloo.blindpenguincoder.core.ui.leadingEdgeFade
 import com.igloo.blindpenguincoder.core.ui.withRequester
 
@@ -89,6 +90,7 @@ internal fun SelectableChipRow(
                 chip.key == selectedKey,
                 { onPress(chip.key) },
                 Modifier
+                    .endsRowForAccessibilityIf(index == chips.lastIndex)
                     .withRequester(anchorRequester.takeIf { chip.key == anchorKey })
                     .onFocusChanged { onChipFocusChanged(chip.testTag, it.isFocused) }
                     .focusProperties {

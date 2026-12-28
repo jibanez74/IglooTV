@@ -206,6 +206,7 @@ fun <T> IglooMediaRail(
                             itemContent(
                                 item,
                                 Modifier
+                                    .endsRowForAccessibilityIf(index == state.items.lastIndex)
                                     .focusRequester(itemRequesters.getValue(key))
                                     .withRequester(entryRequester.takeIf { key == entryKey })
                                     .withRequester(returnRequester.takeIf { key == entryKey })

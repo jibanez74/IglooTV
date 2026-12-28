@@ -35,6 +35,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.igloo.blindpenguincoder.AnimationScaleRule
 import com.igloo.blindpenguincoder.TestIglooApp
+import com.igloo.blindpenguincoder.assertAccessibilityBoundsReachTheEnd
 import com.igloo.blindpenguincoder.assertPlatformTree
 import com.igloo.blindpenguincoder.clickActionLabel
 import com.igloo.blindpenguincoder.clickActionLabelled
@@ -508,6 +509,15 @@ class HomeRailBehaviorTest {
         seeAll("albums").performKeyInput { pressKey(Key.DirectionRight) }
 
         seeAll("albums").assertIsFocused()
+    }
+
+    // §6.3
+    @Test
+    fun theLastCardOfARailLeavesTalkBackNothingToItsRight() {
+        setShellContent(IglooRailState.Loaded(continueMovies))
+
+        continueCard(3).assertAccessibilityBoundsReachTheEnd(composeRule)
+        seeAll("movies").performScrollTo().assertAccessibilityBoundsReachTheEnd(composeRule)
     }
 
     @Test
