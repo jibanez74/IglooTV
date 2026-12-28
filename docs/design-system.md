@@ -349,9 +349,9 @@ rather than theme tokens:
   The ground is heavier than the control ground above so the pair holds even over a bare light
   canvas, which is lighter than anything a hero puts under a control: on the 0.45 ground the
   label falls under 2:1 there, on 0.70 it holds 4.68:1, and 8.3:1 or better on a hero in either
-  theme. It is one step lighter than dark `destructive` (`#F87171`), which reaches only 3.21:1 on that same ground.
-  `IglooColorsContrastTest` pins the pair over both canvases, the side scrim's far stop on white
-  art, and black.
+  theme. It is one step lighter than dark `destructive` (`#F87171`), which reaches only 3.21:1 on
+  that same ground. `IglooColorsContrastTest` pins the pair over both canvases, the side scrim's
+  far stop on white art, and black.
 - Picture-tile band (§11.4's genre tile): `Color.Black.copy(alpha = 0.70f)`
   (`OVER_MEDIA_TILE_BAND`) behind the name and count, with a short fade to transparent above it.
   White on it is 8.5:1 over a white picture; `IglooColorsContrastTest` pins both lines. Selected, the
@@ -2049,9 +2049,9 @@ under Play at about 1.35:1). So while the §3.2 treatment is on, the header is c
 `IglooDarkColors` — its buttons, notices, inline error, progress strip and focus ring with it —
 and the vertical fade, from 45% of the hero's height, runs into the **dark** `background`. In
 light a second fade, only in the `spacing.lg` gap under the header, turns that into the page's own
-`background`. `IglooColorsContrastTest` pins the lower lines at 4.5:1 over white art, as far
-right as the side gradient holds `0.55`, and `DetailsHeroPaletteTest` pins the hero alike in both
-themes over a backdrop, a blurred poster, the bare tile and a decoded cover.
+`background`. `IglooColorsContrastTest` pins the genres line, the first in the fade, at 4.5:1 over
+white art as far right as the side gradient holds `0.55`, and `DetailsHeroPaletteTest` pins the
+hero alike in both themes over a backdrop, a blurred poster, the bare tile and a decoded cover.
 
 The side gradient runs `0.80` → `0.55` at `0.65` → `0`, not the `0.70 → 0.35 at 0.5 → 0` ramp
 the home hero used while it was a *clipped card* about 752dp wide; stretched across a full-bleed

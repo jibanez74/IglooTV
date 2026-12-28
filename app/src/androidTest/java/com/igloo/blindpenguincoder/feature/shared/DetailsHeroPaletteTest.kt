@@ -14,11 +14,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.v2.createComposeRule
-import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import coil3.ColorImage
@@ -30,7 +29,6 @@ import com.igloo.blindpenguincoder.AnimationScaleRule
 import com.igloo.blindpenguincoder.core.design.IglooTheme
 import com.igloo.blindpenguincoder.core.ui.IglooIcons
 import com.igloo.blindpenguincoder.tvTestConfig
-import kotlin.math.roundToInt
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -71,32 +69,35 @@ class DetailsHeroPaletteTest {
     fun aBlurredPosterHeroReadsAlikeInBothThemes() = assertAlikeInBothThemes { VideoHero(posterUrl = ART) }
 
     @Test
-    fun aMissingPictureHeroReadsAlikeInBothThemes() = assertAlikeInBothThemes { VideoHero() }
+    fun aMissingPictureHeroReadsAlikeInBothThemes() = assertAlikeInBothThemes(whiteArt = false) { VideoHero() }
 
     @Test
     fun aDecodedMusicHeroReadsAlikeInBothThemes() = assertAlikeInBothThemes {
-        DetailsHero(imageUrl = ART, backdropTag = BACKDROP) { overMedia -> HeroText(overMedia) }
+        DetailsHero(imageUrl = ART, backdropTag = "details_backdrop") { overMedia -> HeroText(overMedia) }
     }
 
-    private fun assertAlikeInBothThemes(hero: @Composable () -> Unit) {
+    private fun assertAlikeInBothThemes(whiteArt: Boolean = true, hero: @Composable () -> Unit) {
+        var textGap = 0
         composeRule.setContent {
             IglooTheme(darkTheme = darkTheme) {
+                textGap = with(LocalDensity.current) { IglooTheme.spacing.lg.roundToPx() }
                 Box(Modifier.background(IglooTheme.colors.background)) { hero() }
             }
         }
-        composeRule.waitUntil(timeoutMillis = 5_000) {
-            composeRule.onAllNodesWithTag("${BACKDROP}_scrim").fetchSemanticsNodes().isNotEmpty()
+        if (whiteArt) {
+            // The side scrim ends before the right edge, so the art shows bare there.
+            composeRule.waitUntil(timeoutMillis = 5_000) {
+                capture().run { AndroidColor.luminance(getPixel(width - 1, 0)) } > 0.8f
+            }
         }
         val dark = capture()
         darkTheme = false
         val light = capture()
 
-        val textEnd = dark.height - with(composeRule.density) { HERO_TEXT_GAP.toPx() }.roundToInt()
-        for (y in 0 until textEnd) {
-            for (x in 0 until dark.width) {
-                assertEquals("light differs from dark at $x,$y", dark.getPixel(x, y), light.getPixel(x, y))
-            }
+        val differing = (0 until dark.height - textGap).sumOf { y ->
+            (0 until dark.width).count { x -> dark.getPixel(x, y) != light.getPixel(x, y) }
         }
+        assertEquals("pixels that differ above the gap", 0, differing)
         assertTrue(
             "the hero still ends in the page's light canvas",
             AndroidColor.luminance(light.getPixel(0, light.height - 1)) > 0.8f,
@@ -138,7 +139,5 @@ class DetailsHeroPaletteTest {
 
     private companion object {
         const val ART = "https://igloo.test/white.jpg"
-        const val BACKDROP = "details_backdrop"
-        val HERO_TEXT_GAP = 24.dp
     }
 }

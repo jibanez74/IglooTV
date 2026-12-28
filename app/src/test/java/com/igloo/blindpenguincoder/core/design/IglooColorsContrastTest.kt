@@ -47,18 +47,14 @@ class IglooColorsContrastTest {
     }
 
     @Test
-    fun `a details hero's lower lines read over white art down to the end of its text`() {
-        // Where the side scrim is weakest under the text. From the genres line down; the lines
-        // above it stand on the scrim alone.
+    fun `a details hero's genres line reads over white art`() {
+        // Where the side scrim is weakest under the text. The genres line is the first in the
+        // fade, at 0.6 of the hero's height; the lines below it stand on a darker ground.
         val art = Color.Black.copy(alpha = 0.55f).compositeOver(Color.White)
-        listOf(0.6f, 0.7f, 0.8f, 0.9f).forEach { depth ->
-            val fade = (depth - DETAILS_FADE_START) / (1f - DETAILS_FADE_START)
-            val ground = IglooDarkColors.background.copy(alpha = fade).compositeOver(art)
-            listOf(Color.White, OVER_MEDIA_SECONDARY, OVER_MEDIA_TERTIARY).forEach { text ->
-                val ratio = contrastRatio(text.compositeOver(ground), ground)
-                assertTrue("$text at $depth was $ratio", ratio >= 4.5f)
-            }
-        }
+        val fade = (0.6f - DETAILS_FADE_START) / (1f - DETAILS_FADE_START)
+        val ground = IglooDarkColors.background.copy(alpha = fade).compositeOver(art)
+        val ratio = contrastRatio(OVER_MEDIA_TERTIARY.compositeOver(ground), ground)
+        assertTrue("was $ratio", ratio >= 4.5f)
     }
 
     @Test
