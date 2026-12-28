@@ -20,7 +20,8 @@ internal fun Modifier.hiddenFromAccessibilityIf(hidden: Boolean): Modifier =
  * §6.3. For the [last] item of a row, first in its modifier chain. TalkBack for TV ignores a pinned
  * edge and answers Right with any node that reaches farther right, such as a card in the next row.
  * The item's accessibility bounds therefore run on to the end of the screen, where its row clips
- * them; its size, drawing and d-pad focus do not change.
+ * them; its size, drawing and d-pad focus do not change. In a test, `performScrollTo` never returns
+ * on such an item, which is wider than its row: use `requestFocus`.
  */
 internal fun Modifier.endsRowForAccessibilityIf(last: Boolean): Modifier =
     if (last) {

@@ -32,7 +32,6 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -246,7 +245,7 @@ class ShowDetailsAccessibilityTest {
         setContent()
 
         composeRule.onNodeWithTag("show_season_0")
-            .performScrollTo()
+            .requestFocus()
             .assertAccessibilityBoundsReachTheEnd(composeRule)
     }
 

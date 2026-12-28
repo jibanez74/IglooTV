@@ -517,7 +517,7 @@ class HomeRailBehaviorTest {
         setShellContent(IglooRailState.Loaded(continueMovies))
 
         continueCard(3).assertAccessibilityBoundsReachTheEnd(composeRule)
-        seeAll("movies").performScrollTo().assertAccessibilityBoundsReachTheEnd(composeRule)
+        seeAll("movies").requestFocus().assertAccessibilityBoundsReachTheEnd(composeRule)
     }
 
     // §6.3
