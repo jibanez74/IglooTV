@@ -179,7 +179,7 @@ internal fun musicPositionLine(
     track: MusicPlayTrack?,
 ): String {
     val position = when (source) {
-        is MusicQueueSource.LibraryInOrder -> "Track ${index + 1} of ${source.total}"
+        is MusicQueueSource.LibraryInOrder -> "Track ${index + 1} of ${maxOf(source.total, queueSize.toLong())}"
         MusicQueueSource.LibraryShuffle -> "Track ${index + 1}"
         else -> "Track ${index + 1} of $queueSize"
     }
