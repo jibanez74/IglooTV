@@ -16,6 +16,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableDoubleStateOf
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -270,7 +271,9 @@ fun VideoPlayerScreen(
 
     // A fresh Play intent: the failed engine's terminal boundary cleared every pending transport
     // command.
+    var triedSettings by remember { mutableLongStateOf(room?.settingsGeneration ?: 0) }
     val retry: () -> Unit = {
+        triedSettings = latestRoom?.settingsGeneration ?: 0
         persistTrackSelection(engine)
         host.rebuildEngine(playWhenReady = true)
     }
@@ -302,9 +305,11 @@ fun VideoPlayerScreen(
     LaunchedEffect(engine, room?.request?.subtitleTypeIndex, room?.settingsGeneration) {
         latestRoom?.let { engine.selectRoomSubtitle(it.request.subtitleTypeIndex) }
     }
-    // A save is also how the owner repairs a room whose file was replaced.
-    LaunchedEffect(room?.settingsGeneration) {
-        if (state.phase == VideoPlayerPhase.Error) retry()
+    // A save is also how the owner repairs a room whose file was replaced, and may come while the
+    // source that then fails is still loading.
+    val failed = state.phase == VideoPlayerPhase.Error
+    LaunchedEffect(failed, room?.settingsGeneration) {
+        if (failed && room != null && room.settingsGeneration != triedSettings) retry()
     }
 
     val followable = state.phase == VideoPlayerPhase.Playing ||

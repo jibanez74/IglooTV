@@ -147,6 +147,7 @@ class WatchRoomViewModelTest {
 
     private val gone = mutableListOf<Pair<Long, String?>>()
     private var technicalDetails = technicalDetailsJson()
+    private var technicalGate: CompletableDeferred<Unit>? = null
 
     private fun detail(isOwner: Boolean = true) = WatchRoomDetail(
         id = 7,
@@ -168,7 +169,10 @@ class WatchRoomViewModelTest {
         val http = TestHttp(UnconfinedTestDispatcher(testScheduler)) { request ->
             when (request.url.encodedPath) {
                 "/api/movies/details/1" -> jsonResponse(movieDetailsJson())
-                "/api/movies/1/technical-details" -> jsonResponse(technicalDetails)
+                "/api/movies/1/technical-details" -> {
+                    technicalGate?.await()
+                    jsonResponse(technicalDetails)
+                }
                 else -> error("unexpected request to ${request.url.encodedPath}")
             }
         }
@@ -1039,6 +1043,34 @@ class WatchRoomViewModelTest {
 
         assertEquals(0, viewModel.shownPage.playRequest.subtitleTypeIndex)
         assertEquals("Subtitles changed to English", viewModel.uiState.value.sync.notice?.text)
+    }
+
+    @Test
+    fun `a settings change made before the first snapshot is caught up with it`() = test { viewModel, link ->
+        link.room = detail().copy(subtitleTrack = 0)
+        link.emit(snapshot(paused = false, position = 600.0, connected = listOf(1, 2)))
+        runCurrent()
+
+        assertEquals(0, viewModel.shownPage.playRequest.subtitleTypeIndex)
+    }
+
+    @Test
+    fun `a change made while a save checks the tracks does not hide the save`() = test { viewModel, link ->
+        link.emit(snapshot(paused = false, position = 600.0, connected = listOf(1, 2)))
+        viewModel.editSettings()
+        viewModel.selectMode(PlaybackMode.P1080Mbps8)
+        runCurrent()
+        technicalGate = CompletableDeferred()
+        viewModel.saveSettings()
+        runCurrent()
+        // The save goes out after this change, and nothing but its answer says so.
+        link.roomRead = ApiResult.Failure(AppError.Network)
+        link.emit(settingsChanged(mode = "720p_3mbps"))
+        runCurrent()
+        technicalGate!!.complete(Unit)
+        runCurrent()
+
+        assertEquals(PlaybackMode.P1080Mbps8, viewModel.shownPage.playRequest.mode)
     }
 
     @Test

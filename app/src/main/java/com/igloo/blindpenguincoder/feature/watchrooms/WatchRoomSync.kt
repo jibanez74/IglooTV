@@ -50,7 +50,7 @@ data class WatchRoomSync(
         WatchRoomEventType.StreamChanged -> RoomSyncStep(
             event.playback?.let { following(it, event.stream, nowMs) } ?: this,
         )
-        // What it says needs the movie's track names: [onSettingsChanged]. In the same stream only
+        // What it says needs the movie's track names: [withNotice]. In the same stream only
         // the subtitles changed, and correcting this player's drift would move the picture.
         WatchRoomEventType.SettingsChanged -> RoomSyncStep(
             (event.playback?.takeIf { event.stream != stream }?.let { following(it, event.stream, nowMs) } ?: this)
@@ -92,8 +92,8 @@ data class WatchRoomSync(
         notice = null,
     )
 
-    fun onSettingsChanged(announcement: String): WatchRoomSync =
-        copy(settingsGeneration = settingsGeneration + 1).withNotice(announcement)
+    /** For settings that no event of this link brought: the answer to a save, or a read. */
+    fun onSettingsChanged(): WatchRoomSync = copy(settingsGeneration = settingsGeneration + 1)
 
     fun onDisconnected(): WatchRoomSync = copy(
         connection = if (playhead == null) RoomConnection.Connecting else RoomConnection.Reconnecting,
@@ -173,7 +173,7 @@ data class WatchRoomSync(
         return moved.withNotice("${member.name} $verb")
     }
 
-    private fun withNotice(text: String?): WatchRoomSync =
+    fun withNotice(text: String?): WatchRoomSync =
         if (text == null) this else copy(notice = RoomNotice(text, (notice?.id ?: 0) + 1))
 }
 

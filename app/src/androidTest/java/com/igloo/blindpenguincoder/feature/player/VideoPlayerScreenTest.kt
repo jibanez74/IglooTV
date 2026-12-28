@@ -730,6 +730,30 @@ class VideoPlayerScreenTest {
     }
 
     @Test
+    fun aRepairThatOvertookTheFailureIsTriedOnceMoreAndOnlyOnce() {
+        val direct = roomRequest.copy(mode = PlaybackMode.Direct)
+        setRoomContent()
+        room = roomAt(room!!.playhead, generation = 1, request = direct)
+        startPlaying()
+        val loading = engine
+        engine = FakeVideoPlayerEngine()
+        room = roomAt(room!!.playhead, generation = 1, request = direct, settingsGeneration = 1)
+        composeRule.waitForIdle()
+        assertFalse("nothing has failed yet", loading.released)
+
+        loading.emit(VideoPlayerEvent.Error("This room's movie file was replaced."))
+        composeRule.waitForIdle()
+        assertTrue(loading.released)
+        composeRule.onNodeWithContentDescription("Retry playing movie").assertDoesNotExist()
+
+        val second = engine
+        second.emit(VideoPlayerEvent.Error("This room's movie file was replaced."))
+        composeRule.waitForIdle()
+        composeRule.onNodeWithContentDescription("Retry playing movie").assertIsFocused()
+        assertFalse(second.released)
+    }
+
+    @Test
     fun aDirectRoomThatFailedHerePlaysItsReplacedFileOnceItsOwnerSavesTheSettings() {
         val direct = roomRequest.copy(mode = PlaybackMode.Direct)
         setRoomContent()

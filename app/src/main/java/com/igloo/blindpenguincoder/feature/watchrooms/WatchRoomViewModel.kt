@@ -152,8 +152,6 @@ class WatchRoomViewModel(
     // The tracks the settings dialog lists: what is saved is what its rows say.
     private var settingsTracks: MovieTechnicalDetailsData? = null
     private var announcedSettings: WatchRoomSettings? = null
-    // After a drop or a return from the background, the next snapshot is a reconnect: re-read.
-    private var roomSeen = false
     private var socket: RoomSocket? = null
     private val sendLock = Mutex()
     private var heldSeekJob: Job? = null
@@ -168,7 +166,6 @@ class WatchRoomViewModel(
 
     fun open(roomId: Long) {
         leave()
-        roomSeen = false
         loader.open(roomId)
         if (foreground) connect(roomId)
     }
@@ -400,10 +397,10 @@ class WatchRoomViewModel(
         room.update { it.copy(editingSettings = editing.copy(saving = true)) }
         savingSettings = true
         viewModelScope.launch {
-            val generation = room.value.sync.settingsGeneration
             // The numbers sent would name other tracks in a file that has replaced this one.
             val tracks = movies.movieTechnicalDetails(source.room.movieId)
             val replaced = tracks is ApiResult.Success && tracks.value != technical
+            val generation = room.value.sync.settingsGeneration
             val result = when {
                 replaced -> null
                 tracks is ApiResult.Failure -> tracks
@@ -441,7 +438,13 @@ class WatchRoomViewModel(
     }
 
     // From the socket at once, and from every read of the room for a change made while it was down.
-    private fun followSettings(next: WatchRoomSettings) = room.update { it.copy(settings = next) }
+    private fun followSettings(next: WatchRoomSettings) = room.update { state ->
+        when (state.settings) {
+            next -> state
+            null -> state.copy(settings = next)
+            else -> state.copy(settings = next, sync = state.sync.onSettingsChanged())
+        }
+    }
 
     // After the read that follows a change, also a failed one: a repair of the room for a replaced
     // file names that file's tracks.
@@ -451,7 +454,7 @@ class WatchRoomViewModel(
         announcedSettings = next
         if (known == null || known == next) return
         val change = RoomChoices(technical, known).changeTo(RoomChoices(technical, next))
-        room.update { it.copy(sync = it.sync.onSettingsChanged(change)) }
+        room.update { it.copy(sync = it.sync.withNotice(change)) }
     }
 
     // The PUT replaces the whole list, so follow other devices' member changes or a save would undo
@@ -527,11 +530,10 @@ class WatchRoomViewModel(
                                         loader.refresh()
                                     }
                                     WatchRoomEventType.RoomSnapshot -> {
-                                        // A change made during a drop, the background or a slow
-                                        // first connection never reached this TV.
-                                        if (roomSeen || attempt > 0) loader.refresh()
+                                        // The snapshot names neither settings nor members, and a
+                                        // change of them since the last read never reached this TV.
+                                        loader.refresh()
                                         attempt = 0
-                                        roomSeen = true
                                     }
                                     else -> Unit
                                 }

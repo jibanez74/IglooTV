@@ -1290,13 +1290,19 @@ class ExoVideoPlayerEngineTest {
 
     private val roomWindow = WatchRoomStream(window = 10, startSec = 3_590)
 
-    private fun roomEngine(server: SubtitleFixtureServer, api: FakeHlsApi, startSec: Double): VideoPlayerEngine {
+    private fun roomEngine(
+        server: SubtitleFixtureServer,
+        api: FakeHlsApi,
+        startSec: Double,
+        progressiveDataSourceFactory: DataSource.Factory = DefaultHttpDataSource.Factory(),
+    ): VideoPlayerEngine {
         server.eventPlaylist = true
         val engine = engine(
             playRequest(mode = PlaybackMode.Remux, subtitleTypeIndex = 1, subtitleTracks = mixedSubtitles())
                 .copy(watchRoomId = 7),
             api,
             hlsDataSourceFactory = server.factory,
+            progressiveDataSourceFactory = progressiveDataSourceFactory,
         )
         onMain {
             engine.startPlayback(startSec, initialPlayWhenReady = true, rewindOnResume = false, roomStream = roomWindow)
@@ -1334,6 +1340,26 @@ class ExoVideoPlayerEngineTest {
         instrumentation.waitForIdleSync()
         assertEquals(2, api.fetched.size)
         assertTrue("${engine.errors()}", engine.errors().isEmpty())
+    }
+
+    /** The file flags a text track as its default, which Media3 would pick by itself. */
+    @Test
+    fun aRoomThatGoesDirectWithItsSubtitlesOffShowsNone() {
+        val api = FakeHlsApi(pathPrefix = "/api")
+        api.result = HlsManifestResult.Ready("remux", actualStartSec = 0.0)
+        val server = SubtitleFixtureServer("direct-webvtt.mkv")
+        val engine = roomEngine(server, api, startSec = 0.0, progressiveDataSourceFactory = server.factory)
+        engine.waitForTimeIn(0.2..12.0)
+
+        onMain {
+            engine.followRoomStream(PlaybackMode.Direct, null, 0.0)
+            engine.selectRoomSubtitle(null)
+        }
+        waitFor("the file's text tracks", timeoutMs = 15_000) { engine.subtitleRows().size == 4 }
+        engine.waitForTimeIn(1.2..2.4)
+
+        assertTrue(engine.subtitleRows().none { it.selected })
+        assertEquals(emptyList<String>(), engine.cueTexts())
     }
 
     @Test

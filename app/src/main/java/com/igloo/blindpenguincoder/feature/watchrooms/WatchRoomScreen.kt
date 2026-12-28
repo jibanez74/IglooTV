@@ -56,7 +56,6 @@ import com.igloo.blindpenguincoder.feature.shared.MissingBackdrop
 import com.igloo.blindpenguincoder.feature.shared.detailsSections
 import com.igloo.blindpenguincoder.feature.shared.heroHeaderModifier
 import com.igloo.blindpenguincoder.feature.shared.readingStopTarget
-import com.igloo.blindpenguincoder.playback.model.RoomNotice
 import com.igloo.blindpenguincoder.playback.model.RoomPlayhead
 import kotlinx.coroutines.delay
 
@@ -105,7 +104,7 @@ fun WatchRoomScreen(
             )
         },
         overlays = {
-            SpokenRoomNotice(state.sync.notice, dialogOpen = state.dialogOpen)
+            PoliteAnnouncement(noticeAfterDialog(state.sync.notice, state.dialogOpen)?.text)
 
             if (state.confirmingClose && page != null) {
                 IglooConfirmDialog(
@@ -162,21 +161,23 @@ fun WatchRoomScreen(
 }
 
 /**
- * §12. TalkBack puts its cursor on a notice that is there as a dialog closes, and Select then
- * presses nothing, so a notice waits until the cursor has found the page again.
+ * §12. TalkBack puts its cursor on an unseen notice that is there as a dialog closes, so Select then
+ * presses nothing, and does not read a visible one. A notice waits until the cursor has found the
+ * page again.
  */
 @Composable
-private fun SpokenRoomNotice(notice: RoomNotice?, dialogOpen: Boolean) {
+private fun <T : Any> noticeAfterDialog(notice: T?, dialogOpen: Boolean): T? {
     var shown by remember { mutableStateOf(notice) }
     var heard by remember { mutableStateOf(notice) }
     LaunchedEffect(notice, dialogOpen) {
-        if (dialogOpen) shown = null
+        if (dialogOpen || notice == null) shown = null
+        if (notice == null) heard = null
         if (dialogOpen || notice == heard) return@LaunchedEffect
         delay(ANNOUNCED_FOCUS_WAIT_MS + ANNOUNCED_LINE_WAIT_MS)
         shown = notice
         heard = notice
     }
-    PoliteAnnouncement(shown?.text)
+    return shown
 }
 
 @Composable
@@ -250,7 +251,8 @@ private fun RoomContent(
                         downRequester = peopleRequester,
                         onActionFocused = { lastAction = it },
                     )
-                    state.notice?.let { notice ->
+                    val notice = if (stops) noticeAfterDialog(state.notice, state.dialogOpen) else state.notice
+                    if (notice != null) {
                         IglooNotice(text = notice, modifier = Modifier.testTag("watch_room_notice"))
                     }
                 }

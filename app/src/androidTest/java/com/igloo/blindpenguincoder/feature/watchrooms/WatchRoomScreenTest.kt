@@ -235,7 +235,7 @@ class WatchRoomScreenTest {
         composeRule.focusAndPress("watch_room_settings")
 
         composeRule.mainClock.autoAdvance = false
-        room = room.copy(editingSettings = null, sync = room.sync.onSettingsChanged("Quality changed"))
+        room = room.copy(editingSettings = null, sync = room.sync.withNotice("Quality changed"))
         composeRule.mainClock.advanceTimeBy(500)
         composeRule.onNodeWithContentDescription("Quality changed").assertDoesNotExist()
         composeRule.mainClock.advanceTimeBy(1_000)

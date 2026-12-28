@@ -456,8 +456,9 @@ internal class ExoVideoPlayerEngine(
     override fun selectRoomSubtitle(typeIndex: Int?) {
         if (!playbackIntent.acceptsCommands || typeIndex == currentSubtitleTypeIndex) return
         currentSubtitleTypeIndex = typeIndex
-        // A source on its way applies it with its own first tracks.
-        if (initialSelectionApplied) applyRoomSubtitle()
+        // A source on its way applies a track with its own first tracks, but was prepared with text
+        // on: Media3 would then pick a track that the file flags.
+        if (initialSelectionApplied || typeIndex == null) applyRoomSubtitle()
     }
 
     private fun applyRoomSubtitle() {
