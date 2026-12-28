@@ -46,6 +46,7 @@ import com.igloo.blindpenguincoder.core.design.LocalIglooReducedMotion
 import com.igloo.blindpenguincoder.core.design.UiScale
 import com.igloo.blindpenguincoder.core.design.viewportFactor
 import com.igloo.blindpenguincoder.core.navigation.IglooDestination
+import com.igloo.blindpenguincoder.feature.shared.ITEM_REST_MS
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 
@@ -95,6 +96,13 @@ internal fun clickActionLabelled(label: String) = SemanticsMatcher("click action
 /** The rail's rows overflow its column at 540dp, so the row is scrolled into view first. */
 internal fun ComposeTestRule.openDestination(destination: IglooDestination) {
     onNodeWithContentDescription(destination.label).performScrollTo().performClick()
+    waitForIdle()
+}
+
+/** A pane's count that changes while a card has focus is spoken once focus has rested. */
+internal fun ComposeTestRule.letFocusRest() {
+    waitForIdle()
+    mainClock.advanceTimeBy(ITEM_REST_MS)
     waitForIdle()
 }
 

@@ -189,6 +189,7 @@ private fun PaneGridWiring.LibraryHeader(
         countTag = "${kind.tagPrefix}_count",
         notice = state.notice,
         contentInset = contentInset,
+        focusOwnership = focusOwnership,
     ) {
         IglooButton(
             // Direction-only on purpose: the backend sorts by title and offers no field choice.

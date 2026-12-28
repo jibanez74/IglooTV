@@ -204,6 +204,7 @@ fun SearchScreen(
                     else -> state.voiceNotice ?: likes.notice
                 },
                 contentInset = contentInset,
+                focusOwnership = focusOwnership,
                 noticeTag = "search_notice",
             ) {
                 // §11.6: no recogniser on a Fire TV, and a button that can't do what it says fails
