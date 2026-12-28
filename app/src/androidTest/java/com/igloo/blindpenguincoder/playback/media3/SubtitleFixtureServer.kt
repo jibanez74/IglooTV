@@ -13,6 +13,7 @@ import androidx.media3.datasource.DataSpec
 import androidx.media3.datasource.HttpDataSource
 import androidx.media3.datasource.TransferListener
 import androidx.test.platform.app.InstrumentationRegistry
+import java.util.concurrent.CountDownLatch
 
 // Fixtures from `fixtures/generate-subtitle-streams.sh`: track 0 is PGS, 1 SubRip, served with no
 // length like the server's chunked stream. Cues sit at 1.0–2.5, 3.0–4.5, 6.0–7.0, 8.0–9.5 s.
@@ -27,6 +28,12 @@ internal class SubtitleFixtureServer(private val directFile: String = "direct.mk
 
     @Volatile
     var segmentFailure: Int? = null
+
+    /** The answer to every segment while set, once [segmentHold] is open: the film has ended before it. */
+    @Volatile
+    var segmentPastEnd: Boolean = false
+
+    val segmentHold = CountDownLatch(1)
 
     /** An EVENT playlist without its end tag, as while FFmpeg runs; Media3 plays it as live. */
     @Volatile
@@ -54,12 +61,14 @@ internal class SubtitleFixtureServer(private val directFile: String = "direct.mk
             uri = dataSpec.uri
             val subtitle = SUBTITLE_STREAM.find(path)
             val failure = if (subtitle != null) subtitleFailure else segmentFailure.takeIf { path.endsWith(".m4s") }
-            if (failure != null) {
+            val pastEnd = segmentPastEnd && path.endsWith(".m4s")
+            if (pastEnd) segmentHold.await()
+            if (failure != null || pastEnd) {
                 throw HttpDataSource.InvalidResponseCodeException(
-                    failure,
+                    failure ?: 404,
                     /* responseMessage= */ null,
                     /* cause= */ null,
-                    emptyMap(),
+                    if (pastEnd) mapOf("X-Igloo-Segment" to listOf("past-end")) else emptyMap(),
                     dataSpec,
                     ByteArray(0),
                 )
