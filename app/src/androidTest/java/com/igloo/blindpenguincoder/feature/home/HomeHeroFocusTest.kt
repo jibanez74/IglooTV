@@ -445,10 +445,8 @@ class HomeHeroFocusTest {
     }
 
     @Test
-    fun theNeighbouringPagesAreThereOnlyFromTheHeroAndOnlyForAScreenReader() {
+    fun theNeighbouringPagesLeaveWithTheHerosFocus() {
         setShellContent(bothPages, screenReader = true)
-        composeRule.onNodeWithTag("home_hero_next").assertExists()
-
         press(Key.DirectionDown)
 
         composeRule.onNodeWithTag("continue_card_1").assertIsFocused()

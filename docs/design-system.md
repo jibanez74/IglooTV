@@ -624,15 +624,16 @@ it for a ≤1.5:1 effect.
   TalkBack by geometry: the collapsed rail lets TalkBack hear only the current destination's row
   (§11.2), so it is the one target left of the content, and the hero's node starts at the pane's
   gutter (§11.3.1), so the rail is to its left at all. While expanded, the rail exposes a single
-  route back into the pane (§11.2). Focus memory holds the same way: while a rail, a grid, a
-  chip row or a tab row has no focus, TalkBack finds only the item the d-pad would enter on, so
-  whatever it comes from, that one is the nearest. In a tab row that also keeps the
-  selection, which follows focus. A chip row left scrolled away from its selected chip shows every
-  chip, so there is always one on screen to land on. Between Home's or Search's rails the d-pad is
+  route back into the pane (§11.2). Focus memory holds the same way: while a rail, a grid, a chip
+  row or a tab row has no focus, TalkBack finds only the item the d-pad would enter on, so
+  whatever it comes from, that one is the nearest. In a tab row that also keeps the selection,
+  which follows focus. A rail or a chip row left scrolled away from that item shows every item,
+  so there is always one on screen to land on. Between Home's or Search's rails the d-pad is
   spatial, so there every card stays. A section heading whose name the cards or stops below it
-  speak is hidden: it cannot take focus, and TalkBack's cursor would stay on it while input focus stayed behind. With the
-  cards below the fold a rail's heading is the one thing TalkBack can find, so then it hands the
-  focus on to the entry card (`IglooMediaRail`).
+  speak is hidden: it cannot take focus, and TalkBack's cursor would stay on it while input focus
+  stayed behind. While a rail's entry card is off screen its heading is the way in: it takes
+  focus, brings the rail up and hands focus on to the card (`railEntry` in `IglooMediaRail.kt`),
+  unless the user has moved on by then.
 - **The last item of a row ends the row for TalkBack too.** `FocusRequester.Cancel` pins Right for
   the d-pad only. TalkBack answers Right with any visible node whose right edge lies farther right,
   so past the last card or chip it jumped to a card in another row, or scrolled that row to look
@@ -647,11 +648,12 @@ it for a ≤1.5:1 effect.
   screen, and from a card in a row that scrolls sideways it does not scroll the column. Search's
   All view and Home, where one section can fill the viewport (on Home at Large with two-line
   titles), are therefore wrapped in `SectionEdgeTargets` (§11.6). While a screen reader runs, it
-  puts undrawn nodes, 1dp high, above and below the scroller, only while the next section that way is off screen or shows too little to land in.
-  The one TalkBack moves to hands focus to that section through the announced move below. The
-  same wrapper tells TalkBack that the column does not scroll. From a heading TalkBack would
-  otherwise scroll a whole page and skip a section. Never hide the scroll range without the edge
-  targets: the details pages have none, and keep TalkBack's own scroll.
+  puts undrawn nodes, 1dp high, above and below the scroller, only while the next section that
+  way is off screen or shows too little to land in. The one TalkBack moves to hands focus to that
+  section through the announced move below. The same wrapper tells TalkBack that the column does
+  not scroll. From a heading TalkBack would otherwise scroll a whole page and skip a section.
+  Never hide the scroll range without the edge targets: the details pages have none, and keep
+  TalkBack's own scroll.
 - **No traps.** Every focusable region has a reachable exit in every direction that looks like
   it should work.
 - **Skeletons are grid-matched** (§10) so focus does not jump when content arrives.

@@ -78,7 +78,7 @@ import com.igloo.blindpenguincoder.core.ui.withRequester
 import com.igloo.blindpenguincoder.feature.shared.HeroMetadataRow
 
 /**
- * §11.3.1. One focus target for every page: Compose drops a fully covered node from the
+ * §11.3.1. One d-pad focus target for every page: Compose drops a fully covered node from the
  * accessibility tree, so stacked per-page targets left TalkBack seeing only the top one.
  */
 @Composable
