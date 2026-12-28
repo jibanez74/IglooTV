@@ -7,8 +7,8 @@ import com.igloo.blindpenguincoder.playback.model.PLAYBACK_UNAUTHORIZED_MESSAGE
 import com.igloo.blindpenguincoder.playback.model.playbackServerRefusedMessage
 
 /**
- * Any field change is a new server session (and FFmpeg run), except `reload`: a cache-buster
- * outside the key.
+ * Any field change is a new server session (and FFmpeg run), except the two outside its key:
+ * `reload`, a cache-buster, and `playOffsetSec`.
  */
 data class HlsSessionSpec(
     val media: PlaybackMediaRef,
@@ -22,7 +22,7 @@ data class HlsSessionSpec(
      * Codecs besides H.264 this device decodes from fMP4 (only `hevc` exists); null = H.264 only.
      */
     val videoCodecs: String? = null,
-    /** See [hlsPlayOffsetSec]; outside the key too. */
+    /** See [hlsPlayOffsetSec]. */
     val playOffsetSec: Int? = null,
     /** The window of a watch room's shared session; null from a server that has none. */
     val roomStream: WatchRoomStream? = null,
