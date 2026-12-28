@@ -292,6 +292,7 @@ class WatchRoomSyncTest {
 
         assertEquals(WatchRoomClientEvent(WatchRoomCommandType.Seek, 0.0), step.send)
         assertNull("a player must not open a stream without the room's place", step.sync.stream)
+        assertEquals("nothing to follow before the answer", 0L, step.sync.followGeneration)
         assertEquals(RoomPlayhead(true, 0.0, 0), step.sync.playhead)
         val third = WatchRoomStream(window = 12, startSec = 0)
         val answered = step.sync.onEvent(changed(paused = true, position = 0.0, stream = third), 50).sync

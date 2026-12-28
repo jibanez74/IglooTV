@@ -585,7 +585,9 @@ class HlsSessionControllerTest {
     @Test
     fun `a watch room that keeps moving away is given up on`() = runTest {
         val api = FakeHlsApi()
-        api.fetchOverride = { HlsManifestResult.Moved(newWindow) }
+        api.fetchOverride = {
+            HlsManifestResult.Moved(WatchRoomStream(window = 10L + api.fetchedSpecs.size, startSec = 3_590))
+        }
         val controller = HlsSessionController(movie, api, backgroundScope, backgroundScope)
 
         try {

@@ -1284,16 +1284,39 @@ class ExoVideoPlayerEngineTest {
     }
 
     @Test
-    fun aRoomBeforeTheAssumedStartOfItsWindowMakesThePlayerAskForTheMeasuredOne() {
+    fun aRoomBeforeTheAssumedStartOfItsWindowMakesThePlayerAskOnceForTheMeasuredOne() {
         val api = FakeHlsApi(pathPrefix = "/api")
         api.result = HlsManifestResult.Ready("remux", actualStartSec = 3_590.0)
         val engine = roomEngine(SubtitleFixtureServer(), api, startSec = 3_594.0)
         engine.waitForTimeIn(3_594.5..3_602.0)
 
         api.result = HlsManifestResult.Ready("remux", actualStartSec = 3_584.0)
-        onMain { engine.followRoomStream(roomWindow, 3_587.0) }
-
+        onMain { engine.seekTo(3_587.0) }
         engine.waitForTimeIn(3_587.0..3_589.9)
         assertEquals(listOf(roomWindow, roomWindow), api.fetched.map { it.roomStream })
+
+        onMain { engine.seekTo(3_580.0) }
+        SystemClock.sleep(1_000)
+        assertEquals("a start that stays later must not reload for ever", 2, api.fetched.size)
+        assertEquals(VideoPlayerEvent.Buffering, engine.events.replayCache.last())
+    }
+
+    @Test
+    fun aViewersSeekWhileTheRoomsWindowLoadsStillRestsUntilTheRoomAnswers() {
+        val api = FakeHlsApi(pathPrefix = "/api")
+        val loading = CompletableDeferred<HlsManifestResult>()
+        api.suspendedResult = loading
+        val engine = roomEngine(SubtitleFixtureServer(), api, startSec = 3_594.0)
+        waitFor("the playlist request") { api.fetched.isNotEmpty() }
+
+        onMain { engine.seekTo(100.0, awaitsRoom = true) }
+        loading.complete(HlsManifestResult.Ready("remux", actualStartSec = 3_590.0))
+        SystemClock.sleep(1_500)
+        assertTrue("the start of the wrong window must not play", engine.events.replayCache.none { it is VideoPlayerEvent.Time })
+
+        api.suspendedResult = null
+        api.result = HlsManifestResult.Ready("remux", actualStartSec = 88.0)
+        onMain { engine.followRoomStream(WatchRoomStream(window = 11, startSec = 90), 98.0) }
+        engine.waitForTimeIn(98.0..100.0)
     }
 }
