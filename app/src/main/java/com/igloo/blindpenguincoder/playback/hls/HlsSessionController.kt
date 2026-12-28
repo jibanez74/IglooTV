@@ -61,7 +61,15 @@ class HlsSessionController(
         generationReserved = true
     }
 
-    /** [continued]: for the start it replaces, so a room that keeps moving on cannot wait for ever. */
+    /** The started session has delivered: the next start has a budget of its own. */
+    fun notePlayable() {
+        unfinishedStart = null
+    }
+
+    /**
+     * [continued]: on what is left of the budget since the last [notePlayable], so a room that
+     * keeps moving on cannot wait for ever.
+     */
     suspend fun start(
         profileId: String,
         audioTypeIndex: Int?,
@@ -125,7 +133,6 @@ class HlsSessionController(
             ensureCurrent(startGeneration, startUuid)
             when (result) {
                 is HlsManifestResult.Ready -> {
-                    unfinishedStart = null
                     currentSpec = spec
                     onStatus(null)
                     return HlsSessionStart(

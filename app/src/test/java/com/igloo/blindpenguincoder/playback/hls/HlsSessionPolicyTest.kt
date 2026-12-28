@@ -354,4 +354,35 @@ class HlsSessionPolicyTest {
         const val ROOM_SEGMENT_PATH = "/api/watch-rooms/7/hls/segment_1.m4s"
         const val EPISODE_SEGMENT_PATH = "/api/shows/episodes/900/hls/remux/segment_1.m4s"
     }
+
+    @Test
+    fun `a place in a room's stream is played, loaded again or left to the room`() {
+        // The window is loaded from 3590 to 3650.
+        fun step(targetSec: Double, ownSeek: Boolean, startChecked: Boolean) =
+            roomStreamStep(targetSec, startSec = 3_590.0, endSec = 3_650.0, ownSeek, startChecked)
+
+        val room = listOf(
+            Triple(3_589.9, false, RoomStreamStep.LoadAgain),
+            Triple(3_589.9, true, RoomStreamStep.Rest),
+            Triple(3_590.0, false, RoomStreamStep.Play),
+            Triple(3_620.0, true, RoomStreamStep.Play),
+            // The room is ahead of what is written: the player waits for the file.
+            Triple(3_700.0, false, RoomStreamStep.Play),
+        )
+        room.forEach { (targetSec, startChecked, expected) ->
+            assertEquals("room at $targetSec", expected, step(targetSec, ownSeek = false, startChecked))
+        }
+
+        val own = listOf(
+            3_589.9 to RoomStreamStep.Rest,
+            3_590.0 to RoomStreamStep.Play,
+            3_650.0 to RoomStreamStep.Play,
+            3_650.1 to RoomStreamStep.Rest,
+        )
+        own.forEach { (targetSec, expected) ->
+            listOf(false, true).forEach { startChecked ->
+                assertEquals("own seek to $targetSec", expected, step(targetSec, ownSeek = true, startChecked))
+            }
+        }
+    }
 }
