@@ -29,7 +29,8 @@ data class TrailerPlayerState(
     fun onYtStateChange(code: Int): TrailerPlayerState = when {
         phase == TrailerPhase.Error -> this
         else -> when (code) {
-            -1, 5 -> copy(phase = TrailerPhase.Loading)
+            // A player paused before its first frame stays unstarted: nothing is loading.
+            -1, 5 -> copy(phase = if (playWhenReady) TrailerPhase.Loading else TrailerPhase.Paused)
             0 -> copy(phase = TrailerPhase.Ended, playWhenReady = false)
             1 -> copy(phase = TrailerPhase.Playing, playWhenReady = true)
             2 -> copy(phase = TrailerPhase.Paused, playWhenReady = false)
