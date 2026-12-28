@@ -5,11 +5,12 @@ import androidx.lifecycle.viewModelScope
 import com.igloo.blindpenguincoder.core.error.ApiResult
 import com.igloo.blindpenguincoder.core.error.map
 import com.igloo.blindpenguincoder.data.api.MAX_LIBRARY_PER_PAGE
+import com.igloo.blindpenguincoder.data.api.TracksCursor
+import com.igloo.blindpenguincoder.data.api.next
 import com.igloo.blindpenguincoder.data.model.MusicStats
 import com.igloo.blindpenguincoder.data.model.TrackListItem
 import com.igloo.blindpenguincoder.data.repository.MusicRepository
 import com.igloo.blindpenguincoder.feature.auth.toFailureNotice
-import com.igloo.blindpenguincoder.feature.shared.AppendState
 import com.igloo.blindpenguincoder.feature.shared.FIRST_PAGE
 import com.igloo.blindpenguincoder.feature.shared.LoadedPage
 import com.igloo.blindpenguincoder.feature.shared.PagedLoader
@@ -17,6 +18,7 @@ import com.igloo.blindpenguincoder.feature.shared.PagedState
 import com.igloo.blindpenguincoder.feature.shared.TabbedPagers
 import com.igloo.blindpenguincoder.feature.shared.loadedItems
 import com.igloo.blindpenguincoder.feature.shared.pageNumberedPage
+import com.igloo.blindpenguincoder.feature.shared.previousPage
 import com.igloo.blindpenguincoder.playback.model.MusicPlayRequest
 import com.igloo.blindpenguincoder.playback.queue.MusicQueueController
 import kotlinx.coroutines.Job
@@ -42,12 +44,13 @@ data class MusicUiState(
     val notice: String? = null,
     val shufflePending: Boolean = false,
 ) {
+    // Rows deleted since they were loaded stay on screen, so the list can hold more than the server.
     val selectedTotal: Long?
         get() = when (tab) {
             MusicTab.Musicians -> musicians.total ?: stats?.totalMusicians
             MusicTab.Albums -> albums.total ?: stats?.totalAlbums
             MusicTab.Tracks -> tracks.total ?: stats?.totalTracks
-        }
+        }?.coerceAtLeast(selectedLoadedCount?.toLong() ?: 0)
 
     // Rows only, never the letter headers.
     val selectedLoadedCount: Int?
@@ -68,13 +71,14 @@ class MusicViewModel(
     private val playRequestChannel = Channel<MusicPlayRequest>(Channel.CONFLATED)
     val playRequests: Flow<MusicPlayRequest> = playRequestChannel.receiveAsFlow()
 
-    private fun <T, R> pager(
+    private fun <C : Any, T, R> pager(
         read: (MusicUiState) -> PagedState<R>,
         write: (MusicUiState, PagedState<R>) -> MusicUiState,
         present: (List<T>) -> List<R>,
-        firstCursor: Long,
-        fetch: suspend (cursor: Long) -> ApiResult<LoadedPage<T>>,
+        firstCursor: C,
+        fetch: suspend (cursor: C) -> ApiResult<LoadedPage<C, T>>,
         id: (T) -> Long,
+        before: (C) -> C?,
     ) = PagedLoader(
         scope = viewModelScope,
         state = _uiState,
@@ -84,6 +88,7 @@ class MusicViewModel(
         present = present,
         firstCursor = firstCursor,
         fetch = fetch,
+        before = before,
         onFirstPageStarted = { state, userInitiated ->
             if (userInitiated) state.copy(refreshing = true, notice = null) else state
         },
@@ -94,12 +99,13 @@ class MusicViewModel(
         },
     )
 
-    private val musiciansPager = pager<MusicianCardUi, MusicianCardUi>(
+    private val musiciansPager = pager<Long, MusicianCardUi, MusicianCardUi>(
         read = { it.musicians },
         write = { state, paged -> state.copy(musicians = paged) },
         id = { it.id },
         present = { it },
         firstCursor = FIRST_PAGE,
+        before = ::previousPage,
         fetch = { page ->
             music.musicians(page, MAX_LIBRARY_PER_PAGE).map { data ->
                 pageNumberedPage(data.musicians.map { it.toCardUi() }, page, data.total, data.totalPages)
@@ -107,12 +113,13 @@ class MusicViewModel(
         },
     )
 
-    private val albumsPager = pager<AlbumCardUi, AlbumCardUi>(
+    private val albumsPager = pager<Long, AlbumCardUi, AlbumCardUi>(
         read = { it.albums },
         write = { state, paged -> state.copy(albums = paged) },
         id = { it.id },
         present = { it },
         firstCursor = FIRST_PAGE,
+        before = ::previousPage,
         fetch = { page ->
             music.albums(page, MAX_LIBRARY_PER_PAGE).map { data ->
                 pageNumberedPage(data.albums.map { it.toCardUi() }, page, data.total, data.totalPages)
@@ -120,23 +127,15 @@ class MusicViewModel(
         },
     )
 
-    private val tracksPager = pager<TrackListItem, TracksEntry>(
+    private val tracksPager = pager<TracksCursor, TrackListItem, TracksEntry>(
         read = { it.tracks },
         write = { state, paged -> state.copy(tracks = paged) },
         id = { it.id },
         present = ::tracksEntries,
-        firstCursor = 0L,
-        fetch = { offset ->
-            music.tracks(TRACKS_PAGE_SIZE, offset).map { data ->
-                LoadedPage(
-                    rows = data.tracks,
-                    total = data.total,
-                    nextCursor = offset + data.tracks.size,
-                    // An empty page stops the list even if `has_more` says otherwise: a shrinking
-                    // library can do that.
-                    append = if (!data.hasMore || data.tracks.isEmpty()) AppendState.End else AppendState.Idle,
-                )
-            }
+        firstCursor = TracksCursor(),
+        before = { null },
+        fetch = { cursor ->
+            music.tracks(TRACKS_PAGE_SIZE, cursor).map { LoadedPage(it.tracks, it.total, it.next(cursor)) }
         },
     )
 
@@ -184,7 +183,7 @@ class MusicViewModel(
     fun playAll() {
         val loaded = tracksPager.loaded
         val total = _uiState.value.tracks.total ?: loaded.size.toLong()
-        playAllRequest(loaded, total)?.let { playRequestChannel.trySend(it) }
+        playAllRequest(loaded, tracksPager.cursor, total)?.let { playRequestChannel.trySend(it) }
     }
 
     fun shuffleAll() {
