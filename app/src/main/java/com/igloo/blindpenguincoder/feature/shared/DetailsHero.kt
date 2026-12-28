@@ -12,12 +12,14 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -44,7 +46,10 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.igloo.blindpenguincoder.core.design.DETAILS_FADE_START
+import com.igloo.blindpenguincoder.core.design.IglooDarkColors
 import com.igloo.blindpenguincoder.core.design.IglooTheme
+import com.igloo.blindpenguincoder.core.design.LocalIglooColors
 import com.igloo.blindpenguincoder.core.design.MEDIA_FALLBACK_TILE
 import com.igloo.blindpenguincoder.core.design.OVER_MEDIA_SECONDARY
 import com.igloo.blindpenguincoder.core.design.OVER_MEDIA_SIDE_SCRIM
@@ -77,6 +82,7 @@ import com.igloo.blindpenguincoder.core.ui.withRequester
 /**
  * §3.2, §11.4: on [MissingBackdrop.Canvas] the header is over media only once the image decodes,
  * else white text sits on bare canvas while loading. Not §3.2's home ramp: full-bleed it decays.
+ * Over media the header wears the dark palette in both themes, as the art under it does not change.
  */
 @Composable
 internal fun DetailsHero(
@@ -85,12 +91,13 @@ internal fun DetailsHero(
     missingBackdrop: MissingBackdrop = MissingBackdrop.Canvas,
     header: @Composable BoxScope.(overMedia: Boolean) -> Unit,
 ) {
-    val colors = IglooTheme.colors
+    val page = IglooTheme.colors
     val art = rememberArtworkState(imageUrl)
     val standIn = missingBackdrop as? MissingBackdrop.Poster
     val poster = rememberArtworkState(standIn?.posterUrl)
     val onTile = standIn != null
     val overMedia = onTile || art.loaded
+    val palette = if (overMedia) IglooDarkColors else page
     val showsPicture = art.showsArtwork || poster.showsArtwork
     val backdropAlpha by animatePictureAlpha(art, poster, label = "detailsBackdrop")
 
@@ -99,7 +106,7 @@ internal fun DetailsHero(
             .testTag("details_hero")
             .fillMaxWidth()
             .heightIn(min = HERO_MIN_HEIGHT.scaled())
-            .then(if (onTile) Modifier.background(MEDIA_FALLBACK_TILE) else Modifier),
+            .background(if (onTile) MEDIA_FALLBACK_TILE else palette.background),
     ) {
         BackdropOrBlurredPoster(
             backdrop = art,
@@ -125,13 +132,27 @@ internal fun DetailsHero(
                     .matchParentSize()
                     .background(
                         Brush.verticalGradient(
-                            0.45f to colors.background.copy(alpha = 0f),
-                            1f to colors.background,
+                            DETAILS_FADE_START to palette.background.copy(alpha = 0f),
+                            1f to palette.background,
                         ),
                     ),
             )
+            if (palette.background != page.background) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomStart)
+                        .fillMaxWidth()
+                        .height(IglooTheme.spacing.lg)
+                        .background(
+                            Brush.verticalGradient(
+                                0f to page.background.copy(alpha = 0f),
+                                1f to page.background,
+                            ),
+                        ),
+                )
+            }
         }
-        header(overMedia)
+        CompositionLocalProvider(LocalIglooColors provides palette) { header(overMedia) }
     }
 }
 
@@ -157,6 +178,7 @@ internal fun Modifier.heroHeaderModifier(boxScope: BoxScope): Modifier = with(bo
             start = layout.safeAreaHorizontal,
             end = layout.safeAreaHorizontal,
             top = layout.safeAreaVertical,
+            // In light, DetailsHero turns to the page's canvas inside this gap.
             bottom = IglooTheme.spacing.lg,
         )
 }
