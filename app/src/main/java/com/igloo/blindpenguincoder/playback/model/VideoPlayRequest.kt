@@ -1,6 +1,7 @@
 package com.igloo.blindpenguincoder.playback.model
 
 import com.igloo.blindpenguincoder.data.model.PlaybackMode
+import com.igloo.blindpenguincoder.data.model.PrerollTrailer
 import kotlinx.serialization.Serializable
 
 /**
@@ -31,7 +32,13 @@ data class VideoPlayRequest(
     val promptForResume: Boolean = true,
     /** A room fixes its stream on the server (mode, audio, start at 0). */
     val watchRoomId: Long? = null,
+    /** §11.8.3. Trailers still to play before this movie. */
+    val preroll: List<PrerollTrailer> = emptyList(),
 ) {
+    /** A saved position means the Resume prompt comes first, and resuming skips the trailers. */
+    val prerollDue: Boolean
+        get() = preroll.isNotEmpty() && resumeAtSec == null
+
     val resumePromptSec: Double?
         get() = resumeAtSec.takeIf { promptForResume }
 

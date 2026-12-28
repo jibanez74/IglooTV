@@ -391,6 +391,7 @@ class OpenApiContractTest {
                 "/api/movies/{id}/technical-details",
                 envelope(MovieTechnicalDetailsData.serializer()),
             ),
+            Route("GET", "/api/movies/{id}/preroll", envelope(MoviePrerollData.serializer())),
             Route("GET", "/api/movies/{id}/watch-progress", envelope(WatchProgress.serializer())),
             Route(
                 "PUT",

@@ -186,6 +186,18 @@ data class UpdateWatchProgressRequest(
     @SerialName("save_sequence") val saveSequence: Long,
 )
 
+/** [title] is the advertised movie's; [youtubeKey] a YouTube video id. */
+@Serializable
+data class PrerollTrailer(
+    val title: String,
+    @SerialName("youtube_key") val youtubeKey: String,
+)
+
+@Serializable
+data class MoviePrerollData(
+    val trailers: List<PrerollTrailer>,
+)
+
 @Serializable
 data class SetWatchedRequest(
     val watched: Boolean,
