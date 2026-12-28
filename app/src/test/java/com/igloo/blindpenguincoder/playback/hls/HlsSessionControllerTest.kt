@@ -305,6 +305,18 @@ class HlsSessionControllerTest {
     }
 
     @Test
+    fun `a play offset rides every retry`() = runTest {
+        val api = FakeHlsApi()
+        api.queuedResults += HlsManifestResult.Busy(retryAfterSec = 1)
+        api.queuedResults += HlsManifestResult.Lost
+        val controller = HlsSessionController(movie, api, backgroundScope, backgroundScope)
+
+        controller.start("remux", 0, null, startSec = 600, playOffsetSec = 1)
+
+        assertEquals(listOf<Int?>(1, 1, 1), api.fetchedSpecs.map { it.playOffsetSec })
+    }
+
+    @Test
     fun `without a declaration no manifest names a video codec`() = runTest {
         val api = FakeHlsApi()
         val controller = HlsSessionController(movie, api, backgroundScope, backgroundScope)

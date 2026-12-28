@@ -22,6 +22,8 @@ data class HlsSessionSpec(
      * Codecs besides H.264 this device decodes from fMP4 (only `hevc` exists); null = H.264 only.
      */
     val videoCodecs: String? = null,
+    /** See [hlsPlayOffsetSec]; outside the key too. */
+    val playOffsetSec: Int? = null,
     /** The window of a watch room's shared session; null from a server that has none. */
     val roomStream: WatchRoomStream? = null,
 )
@@ -68,6 +70,7 @@ fun hlsQueryParams(spec: HlsSessionSpec, keepalive: Boolean = false): List<Pair<
             add("audio_channels" to it.audioChannels.toString())
         }
         spec.videoCodecs?.takeIf { it.isNotBlank() }?.let { add("video_codecs" to it) }
+        spec.playOffsetSec?.let { add("play_offset" to it.toString()) }
         if (spec.reload > 0) add("reload" to spec.reload.toString())
         if (keepalive) add("keepalive" to "1")
     }

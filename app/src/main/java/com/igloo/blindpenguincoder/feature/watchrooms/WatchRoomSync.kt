@@ -109,8 +109,10 @@ data class WatchRoomSync(
         val live = copy(connection = RoomConnection.Live, connectedUserIds = connected, pendingEchoes = emptyList())
         val ownPosition = known?.positionAt(nowMs) ?: 0.0
         // An emptied room (server restart, or this TV was the last link) resets to paused at 0;
-        // coming back alone, this TV puts it back where it is.
-        val forgotten = playback.paused && playback.positionSec == 0.0 && ownPosition > 0.0
+        // coming back alone, this TV puts it back where it is. With a changedAt somebody set it to
+        // 0. An older server sends none, so there the two look the same.
+        val forgotten = playback.changedAt == null &&
+            playback.paused && playback.positionSec == 0.0 && ownPosition > 0.0
         if (known != null && forgotten && live.alone) {
             val kept = known.copy(positionSec = ownPosition, atMs = nowMs)
             val command = WatchRoomClientEvent(
@@ -124,7 +126,7 @@ data class WatchRoomSync(
         }
         // The forgotten room's last stream outlived it and starts after this position. Asking for
         // the same position makes the server open one that holds it, named in the answer.
-        if (current != null && playback.positionSec < current.startSec) {
+        if (current != null && playback.changedAt == null && playback.positionSec < current.startSec) {
             val command = WatchRoomClientEvent(WatchRoomCommandType.Seek, playback.positionSec)
             return RoomSyncStep(
                 live.following(playback, stream, nowMs).copy(pendingEchoes = listOf(PendingEcho(command, nowMs))),

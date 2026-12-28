@@ -35,7 +35,7 @@ class WatchRoomSyncTest {
         nowMs: Long = 0,
         connected: List<Long> = listOf(me, 2),
         stream: WatchRoomStream? = null,
-    ) = WatchRoomSync(selfId = me).onEvent(snapshot(paused, position, connected, stream), nowMs).sync
+    ) = WatchRoomSync(selfId = me).onEvent(snapshot(paused, position, connected, stream = stream), nowMs).sync
 
     @Test
     fun `the first snapshot makes the room live and asks the player to follow it`() {
@@ -213,6 +213,20 @@ class WatchRoomSyncTest {
     }
 
     @Test
+    fun `a return to the start while this TV was away is followed, not undone`() {
+        val down = live(paused = false, position = 100.0, nowMs = 0, connected = listOf(me)).onDisconnected()
+
+        val step = down.onEvent(
+            snapshot(paused = true, position = 0.0, connected = listOf(me), changedAt = "2026-12-27T18:30:00.5Z"),
+            10_000,
+        )
+
+        assertNull(step.send)
+        assertEquals(RoomPlayhead(true, 0.0, 10_000), step.sync.playhead)
+        assertEquals(down.followGeneration + 1, step.sync.followGeneration)
+    }
+
+    @Test
     fun `a reset room with others in it is theirs to follow`() {
         val down = live(paused = false, position = 100.0).onDisconnected()
 
@@ -297,5 +311,16 @@ class WatchRoomSyncTest {
         val answered = step.sync.onEvent(changed(paused = true, position = 0.0, stream = third), 50).sync
         assertEquals(third, answered.stream)
         assertNull(answered.notice)
+    }
+
+    @Test
+    fun `a set place just before the asked start is already in a copied stream`() {
+        val step = WatchRoomSync(selfId = me).onEvent(
+            snapshot(paused = true, position = 3_588.0, connected = listOf(me), changedAt = "2026-12-28T04:13:15Z", stream = second),
+            nowMs = 0,
+        )
+
+        assertNull(step.send)
+        assertEquals(second, step.sync.stream)
     }
 }

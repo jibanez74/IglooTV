@@ -1,5 +1,7 @@
 package com.igloo.blindpenguincoder.playback.hls
 
+import com.igloo.blindpenguincoder.data.model.PlaybackMode
+import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.max
 
@@ -72,6 +74,15 @@ fun isVideoHlsRequestPath(path: String?): Boolean =
 
 fun hlsResumeStartSec(requestedSec: Double): Int =
     floor(max(0.0, requestedSec - HLS_RESUME_REWIND_BUFFER_SEC)).toInt()
+
+/**
+ * The `play_offset` of a session opened at [startSec] to play from [targetSec]. A copy's playlist
+ * grows from its start: Media3 waits for a position past its end, but looks again only once per
+ * target duration, so the server is asked to answer when the output has got there. Null, so not
+ * sent, for a transcode (its playlist is whole at once) and for a play from the beginning.
+ */
+fun hlsPlayOffsetSec(mode: PlaybackMode, targetSec: Double, startSec: Int): Int? =
+    if (mode == PlaybackMode.Remux && targetSec > 0.0) ceil(targetSec - startSec).toInt() else null
 
 /**
  * [settledSec] is where playback last came to rest: ExoPlayer reports a pending seek's target as

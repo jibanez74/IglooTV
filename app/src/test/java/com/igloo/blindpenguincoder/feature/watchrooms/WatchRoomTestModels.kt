@@ -10,10 +10,11 @@ internal fun snapshot(
     paused: Boolean,
     position: Double,
     connected: List<Long>,
+    changedAt: String? = null,
     stream: WatchRoomStream? = null,
 ) = WatchRoomServerEvent(
     type = WatchRoomEventType.RoomSnapshot,
-    playback = WatchRoomPlaybackState(paused, position),
+    playback = WatchRoomPlaybackState(paused, position, changedAt),
     stream = stream,
     connectedUserIds = connected,
 )
