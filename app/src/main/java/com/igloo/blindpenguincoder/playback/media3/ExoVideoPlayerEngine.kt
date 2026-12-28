@@ -333,6 +333,9 @@ internal class ExoVideoPlayerEngine(
         if (!playbackIntent.acceptsCommands) return
         val direct = (pendingMode ?: committedRequestedMode) == PlaybackMode.Direct
         val known = roomStream
+        // The server measured this window's true start after it answered the playlist without one.
+        val startsEarlier = known != null && stream?.window == known.window && pendingRestart == null &&
+            positionSec < timelineOffsetSec
         when {
             mode == PlaybackMode.Direct -> if (!direct) {
                 roomStream = null
@@ -340,7 +343,7 @@ internal class ExoVideoPlayerEngine(
             }
             stream == null -> Unit
             // A 404 can teach the engine a window before that window's own event arrives.
-            direct || known == null || stream.window > known.window -> {
+            direct || known == null || stream.window > known.window || startsEarlier -> {
                 roomStream = stream
                 restartInPlace(mode, currentAudioTypeIndex, positionSec)
             }
