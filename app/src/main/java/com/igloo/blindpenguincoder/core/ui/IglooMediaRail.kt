@@ -121,6 +121,8 @@ fun <T> IglooMediaRail(
             upFocusRequester?.let { up = it }
             downFocusRequester?.let { down = it }
         }
+    // Not on Retry: its card clips the bounds.
+    val lastAnchorModifier = Modifier.endsRowForAccessibility().then(anchorModifier)
 
     val direction = LocalLayoutDirection.current
     val insetStart = contentInset.calculateStartPadding(direction)
@@ -141,7 +143,7 @@ fun <T> IglooMediaRail(
 
         when (state) {
             is IglooRailState.Loading -> RailSkeleton(
-                anchorModifier = anchorModifier,
+                anchorModifier = lastAnchorModifier,
                 loadingLabel = loadingLabel,
                 cardAspect = cardAspect,
                 cardWidth = cardWidth,
@@ -166,7 +168,7 @@ fun <T> IglooMediaRail(
                     LocalMediaSectionTitle provides title.takeIf { announceSectionTitle },
                 ) {
                     IglooFocusableEmpty(
-                        anchorModifier = anchorModifier,
+                        anchorModifier = lastAnchorModifier,
                         icon = emptyIcon,
                         message = emptyText,
                         contentPadding = IglooTheme.spacing.xl,
@@ -205,7 +207,7 @@ fun <T> IglooMediaRail(
                         CompositionLocalProvider(LocalMediaSectionTitle provides spokenTitle) {
                             itemContent(
                                 item,
-                                Modifier
+                                (if (index == state.items.lastIndex) Modifier.endsRowForAccessibility() else Modifier)
                                     .focusRequester(itemRequesters.getValue(key))
                                     .withRequester(entryRequester.takeIf { key == entryKey })
                                     .withRequester(returnRequester.takeIf { key == entryKey })
