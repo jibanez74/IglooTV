@@ -345,7 +345,7 @@ private fun RailRow(
     }
 }
 
-/** TalkBack for TV only follows focus onto nodes already on screen (docs/known-issues.md). */
+/** TalkBack for TV only follows focus onto nodes already on screen (design system §11.2). */
 private class NeighbourRevealingScroll(
     private val scrollState: ScrollState,
     private val gapPx: Float,

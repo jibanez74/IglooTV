@@ -280,6 +280,39 @@ class WatchRoomViewModelTest {
     }
 
     @Test
+    fun `a held seek already stands as the room's place, so buffering cannot undo it`() = test { viewModel, link ->
+        link.emit(snapshot(paused = false, position = 100.0, connected = listOf(1, 2)))
+        runCurrent()
+        val before = viewModel.uiState.value.sync
+
+        viewModel.onTransport(TransportCommand.SeekTo(300.0), 300.0)
+        runCurrent()
+
+        val held = viewModel.uiState.value.sync
+        assertEquals(RoomPlayhead(paused = false, positionSec = 300.0, atMs = testScheduler.currentTime), held.playhead)
+        assertEquals("the player is already there", before.followGeneration, held.followGeneration)
+        assertTrue("nothing to echo until it is sent", held.pendingEchoes.isEmpty())
+        assertTrue(link.sent.isEmpty())
+    }
+
+    @Test
+    fun `a seek while the link is down stands at once and is never sent`() = test { viewModel, link ->
+        link.emit(snapshot(paused = true, position = 100.0, connected = listOf(1, 2)))
+        runCurrent()
+        link.hangUp()
+        runCurrent()
+        assertEquals(RoomConnection.Reconnecting, viewModel.uiState.value.sync.connection)
+
+        viewModel.onTransport(TransportCommand.SeekTo(300.0), 300.0)
+        runCurrent()
+        assertEquals(300.0, viewModel.uiState.value.sync.playhead!!.positionSec, 0.0)
+
+        advanceTimeBy(ROOM_SEEK_SETTLE_MS + 1)
+        assertEquals(300.0, viewModel.uiState.value.sync.playhead!!.positionSec, 0.0)
+        assertTrue(link.sent.isEmpty())
+    }
+
+    @Test
     fun `a room that is no longer the user's is left with the web's words`() = test(
         FakeRoomLink(detail()).apply { join = ApiResult.Failure(AppError.Api("access denied", 403)) },
     ) { viewModel, _ ->

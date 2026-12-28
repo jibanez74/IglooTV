@@ -620,12 +620,12 @@ it for a ≤1.5:1 effect.
   four arrows itself and moves to whichever node lies geometrically next to its cursor; only Back
   and Select reach the app. `adb shell input keyevent` is injected past TalkBack, so a pass
   driven by adb tests the app's path, not a TalkBack user's. Drive TalkBack checks with a virtual
-  remote (`/system/bin/hid`, a uhid consumer-control device). So the spine rule above holds for
+  remote (§12.2). So the spine rule above holds for
   TalkBack by geometry: the collapsed rail lets TalkBack hear only the current destination's row
   (§11.2), so it is the one target left of the content, and the hero's node starts at the pane's
   gutter (§11.3.1), so the rail is to its left at all. While expanded, the rail exposes a single
   route back into the pane (§11.2). Within content, geometry can still bypass focus memory.
-  See `docs/known-issues.md`.
+  See [#50](https://github.com/jibanez74/IglooTV/issues/50).
 - **No traps.** Every focusable region has a reachable exit in every direction that looks like
   it should work.
 - **Skeletons are grid-matched** (§10) so focus does not jump when content arrives.
@@ -1580,9 +1580,8 @@ so re-verify it at `UiScale.Large` after any spine change.
 fit in 540dp, so the destinations have their own scrolling column. When a row takes focus, the
 column scrolls just far enough to show one whole row past it on each side
 (`NeighbourRevealingScroll`). The row the d-pad reaches next must already be on screen, or
-TalkBack for TV does not follow focus onto it (the same cause as the grid entry in
-`docs/known-issues.md`). This replaces Compose's TV default, which parks every focused row 30%
-down the viewport. That scrolled the resting rail on every destination below Home and cut the
+TalkBack for TV does not follow focus onto it. This replaces Compose's TV default, which parks
+every focused row 30% down the viewport. That scrolled the resting rail on every destination below Home and cut the
 rows above it in half. `LocalBringIntoViewSpec` is experimental; its only other use is the
 details pages' hero rule (§11.4.1, Focus).
 
@@ -3237,8 +3236,8 @@ Cancel and **Save invitees**, inert (state "No changes") until a check differs. 
 room; a failure closes the dialog and says why on the page, as a dialog carries no inline error.
 Anyone unchecked leaves the room at once on every device: the server sends their sockets
 `room_access_revoked`, which leaves the room with "You're no longer in the watch room for {title}.",
-and the others `members_changed`, which re-reads the page. The room's mode and tracks stay fixed
-(docs/known-issues.md).
+and the others `members_changed`, which re-reads the page. The room's mode and tracks stay fixed,
+because the server has no route to change them ([Igloo #530](https://github.com/jibanez74/Igloo/issues/530)).
 
 **Leave room** asks first (§9.3 confirm, "Leave this watch room?", Destructive confirm "Leave
 room") and then leaves the room for good: it drops off the list on every device, and only the host
@@ -3267,8 +3266,11 @@ it takes, re-checking membership before each attempt; OkHttp pings it every 25 s
 server never sends a Close frame and a link that died silently would otherwise look open forever.
 The app going to the background takes the link down — the others see this viewer leave, as the
 web's page hide does — and the foreground brings it back. The server forgets an empty room's
-position and starts it again paused at 0; a viewer who comes back to such a room alone puts it
-back where it was.
+position and starts it again paused at 0
+([Igloo #529](https://github.com/jibanez74/Igloo/issues/529)); a viewer who comes back to such a
+room alone puts it back where it was. The app takes "paused at 0" as the sign, when its own position
+is later and no other user is connected, so a room that somebody paused at 0 looks the same
+([#47](https://github.com/jibanez74/IglooTV/issues/47)).
 
 **Focus.** Watch is the entry anchor; under a screen reader the hero's summary stop takes it, as
 on every details page, with Watch one press down. The action row walks left and right between its
@@ -3299,7 +3301,8 @@ The room's player is §11.8's, given a `PlayerRoom`. What changes:
   interface as a personal session, so its capacity waits, lost-session recovery and keepalive all
   apply; but nothing of the player's own spec is sent, the keepalive is the same plain request,
   the session is never stopped from here (it is everyone's), and a seek never rebases it — it
-  covers the movie from 0, so a far seek waits on the room's encoder instead. Subtitles are the
+  covers the movie from 0, so a far seek waits on the room's encoder instead
+  ([Igloo #500](https://github.com/jibanez74/Igloo/issues/500)). Subtitles are the
   movie's own stream, at the room's track. A 409 on any room route means the movie's file was
   replaced under the room: "This room's movie file was replaced. The room has to be closed and
   created again."
@@ -3307,8 +3310,12 @@ The room's player is §11.8's, given a `PlayerRoom`. What changes:
   keys, and the system's media controls and Assistant, which the engine hands up to the screen
   (§11.8) — go to the room with where the player is. A run of seeks (a held Left or Right) goes
   out as one once it has been quiet for 400 ms, so the others are not dragged through every step;
-  a play or pause sends the pending seek first. The end of the movie pauses the room, as on the web.
-  While the link is down a press only moves this player, and the room's state wins when it is back.
+  a play or pause sends the pending seek first. This player takes the new place as the room's at the
+  press itself, so the Buffering check below cannot pull it back while the seek waits. The end of the
+  movie pauses the room, as on the web.
+  While the link is down a press only moves this player, and the room's state wins when it is back,
+  except in the restore case of §11.10.1. This is deliberate: sending the presses later would replay
+  a viewer's pauses onto a room that moved on without them. Only a seek still inside its 400 ms goes out if the link is back first.
 - **Following the room.** On each new room state — another member's command, a snapshot, or the
   server's echo of this viewer's own — and again once a new engine can take commands, the player
   matches the room: it seeks only when it is more than **1.5 s** off where the room is now (the
@@ -3316,8 +3323,8 @@ The room's player is §11.8's, given a `PlayerRoom`. What changes:
   Following calls the engine directly, never the transport above, so the room's moves never go
   back out as this viewer's. The server sends a command back to its sender too; the tolerance makes
   that harmless, and the last echo is followed anyway, so a command that crossed someone else's
-  settles on the order the server ran them. Drift between commands is not corrected
-  (docs/known-issues.md).
+  settles on the order the server ran them. The player also matches the room when it enters
+  or leaves Buffering. Drift during unbroken playback is not corrected.
 - **No menus.** The room fixes the tracks and the quality for everyone, so Audio, Subtitles and
   Quality are gone; Chapters, Up Next and the resume prompt never apply.
 - **No progress.** A shared showing is no one's own: nothing is saved to Continue Watching or
@@ -3392,7 +3399,8 @@ Non-negotiable. This section covers the design-system side.
   physical or virtual HID remote before the app sees them. Its cursor can reach non-focusable
   text and diverge from input focus. Compose focus requesters and pins govern ordinary d-pad
   input. Check both paths separately. Injecting keys with `adb shell input keyevent` bypasses
-  TalkBack's input filter. See the [remote verification notes](known-issues.md#talkback-with-a-physical-remote-bypasses-the-apps-d-pad-wiring).
+  TalkBack's input filter. Use a virtual remote instead (§12.2). What the arrows still bypass is in
+  [#50](https://github.com/jibanez74/IglooTV/issues/50).
 - Give important text a deliberate home on a control or a **reading stop**. A reading stop
   groups a heading and its prose in a single focusable node without an action while
   `rememberSpokenAccessibilityEnabled()` reports a spoken service (§11.4.1). Hide redundant
@@ -3427,6 +3435,21 @@ accessibility setting, which deserves an explicit justification rather than sile
 
 **This is the design-system decision most worth revisiting.** If the `heightIn` discipline holds
 across the full app, the clamp should be loosened or removed.
+
+### 12.2 Testing TalkBack with a virtual remote
+
+`adb shell input keyevent` and `input dpad keyevent` are injected after the accessibility input
+filter, so TalkBack never sees those keys. Drive TalkBack checks through `/system/bin/hid`, which
+creates a uhid consumer-control device:
+
+- Descriptor: `05 0C 09 01 A1 01 15 00 26 FF 03 19 00 2A FF 03 75 10 95 01 81 00 C0`, with
+  `"bus": "bluetooth"` (required on Android 11).
+- Send two-byte usage reports: 0x41 select, 0x42 up, 0x43 down, 0x44 left, 0x45 right, 0x224 back,
+  and `[0, 0]` to release.
+- Read TalkBack's verbose log for `action=SPEAK`. An arrow that TalkBack takes shows as
+  `action=NAVIGATE`, and a search that finds nothing ends in `success=false`.
+
+SELinux denies writing to the real remote's `/dev/input/event*` node.
 
 ---
 
@@ -3516,10 +3539,20 @@ forgot to change the code.**
 
 ## Changelog
 
+**2026-12-27 — A seek in a room no longer jumps back first (§11.10.2).**
+
+- **§11.10.2** — A seek counts as the room's place from the press, not from when it is sent 400 ms
+  later.
+
 **2026-12-27 — TalkBack reads a card once per press again (§6.3).**
 
 - **§6.3** — Compose 1.13's repeated accessibility-focus event during a scroll is turned off for
   the whole app.
+
+**2026-12-26 — Known issues move to GitHub (§6.3, §11.10, §12.2).**
+
+- `docs/known-issues.md` is gone; its open entries are GitHub issues. The virtual-remote steps for
+  TalkBack are now §12.2. §11.10 says when a room's player corrects drift and when it restores a room.
 
 **2026-12-19 — PIN entry redesigned (§5.3, §6.3, §7.2, §11.1, §11.1.1, §11.1.2).**
 
@@ -3658,7 +3691,7 @@ forgot to change the code.**
   spine, Right from the spine reaches it, and Down still reads the Continue Watching heading
   first.
 - **§6.3**: records the real-remote rule and the virtual-remote method (`/system/bin/hid`). What
-  the rule still bypasses is in `docs/known-issues.md`.
+  the rule still bypasses is in [#50](https://github.com/jibanez74/IglooTV/issues/50).
 
 **2026-10-30 — Subtitles under HLS stream the original track (§11.4.1).**
 
@@ -3768,7 +3801,7 @@ forgot to change the code.**
   bring-into-view rule scrolls back to the top for any target inside the hero and defers to the
   platform's TV pivot for everything else, rails included. The pivot used to park the hero's
   action 30% down the viewport and scroll the hero's top off with it; the in-theaters page lost
-  the top of its poster (the Shield finding recorded in `docs/known-issues.md`), the library
+  the top of its poster (seen on the Shield), the library
   movie and show pages the safe area above it. The hero and its artwork carry `details_hero` and
   `details_hero_artwork` so the geometry is pinned by test on the movie, show and album pages.
 
@@ -3945,7 +3978,7 @@ queue-shaped player (§11.5, §11.5.1, §11.5.2, §11.8.2, §9.1, §8.2).**
   musician circle is a radius, not a component; `IglooIconButton` gains `stateDescription`,
   `actionLabel`, `iconTint`. The Movies append state moves to `feature/shared/AppendState`.
 - **Wire:** `TrackListItem` and `SimpleMusician` had drifted past decoding after the `b8dc4c2`
-  sync (`docs/known-issues.md`, instances nine and ten); `MusicianDetailsData` is typed.
+  sync; `MusicianDetailsData` is typed.
 
 **2026-09-02 — Movies tab review: the debounce, the genres wait, and one pill body (§11.4,
 §9.1, §3.1).**

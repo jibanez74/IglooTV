@@ -71,6 +71,12 @@ data class WatchRoomSync(
         return RoomSyncStep(moved.copy(pendingEchoes = echoes.takeLast(MAX_PENDING_ECHOES)), send = command)
     }
 
+    // Before a seek is sent, so a player that buffers on it is not pulled back to the old place.
+    fun onSeekHeld(positionSec: Double, nowMs: Long): WatchRoomSync = copy(
+        playhead = playhead?.copy(positionSec = positionSec, atMs = nowMs),
+        notice = null,
+    )
+
     fun onDisconnected(): WatchRoomSync = copy(
         connection = if (playhead == null) RoomConnection.Connecting else RoomConnection.Reconnecting,
         pendingEchoes = emptyList(),

@@ -185,6 +185,7 @@ class WatchRoomViewModel(
     fun onTransport(command: TransportCommand, positionSec: Double) {
         if (command is TransportCommand.SeekTo) {
             heldSeekSec = positionSec
+            room.update { it.copy(sync = it.sync.onSeekHeld(positionSec, clock())) }
             heldSeekJob?.cancel()
             heldSeekJob = viewModelScope.launch {
                 delay(ROOM_SEEK_SETTLE_MS)
