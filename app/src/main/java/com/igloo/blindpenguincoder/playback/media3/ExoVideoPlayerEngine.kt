@@ -29,7 +29,6 @@ import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.source.MediaSource
 import androidx.media3.exoplayer.source.MergingMediaSource
 import androidx.media3.exoplayer.source.ProgressiveMediaSource
-import androidx.media3.extractor.DefaultExtractorsFactory
 import androidx.media3.ui.SubtitleView
 import androidx.media3.ui.compose.ContentFrame
 import androidx.media3.ui.compose.SURFACE_TYPE_SURFACE_VIEW
@@ -39,6 +38,7 @@ import com.igloo.blindpenguincoder.playback.hls.HlsSessionController
 import com.igloo.blindpenguincoder.playback.hls.HlsSessionStart
 import com.igloo.blindpenguincoder.playback.hls.HlsStartException
 import com.igloo.blindpenguincoder.playback.hls.effectivePlaybackMode
+import com.igloo.blindpenguincoder.playback.hls.hlsPlayOffsetSec
 import com.igloo.blindpenguincoder.playback.hls.hlsResumeStartSec
 import com.igloo.blindpenguincoder.playback.hls.isPastEndHlsSegment
 import com.igloo.blindpenguincoder.playback.hls.sessionLostRecoveriesAt
@@ -510,6 +510,7 @@ internal class ExoVideoPlayerEngine(
                     audioTypeIndex = audioTypeIndex ?: request.effectiveAudioTypeIndex,
                     audioProfile = conversionFor(audioTypeIndex),
                     startSec = startSec,
+                    playOffsetSec = hlsPlayOffsetSec(mode, targetAbsoluteSec, startSec),
                 ) { message ->
                     if (isRestartCurrent(generation)) {
                         emit(VideoPlayerEvent.StatusMessage(message))
@@ -608,7 +609,7 @@ internal class ExoVideoPlayerEngine(
     private fun directMediaSource(): MediaSource =
         ProgressiveMediaSource.Factory(
             services.progressiveDataSourceFactory,
-            DefaultExtractorsFactory().setSubtitleParserFactory(SubRipHardSpaceParserFactory()),
+            DirectPlayExtractorsFactory(SubRipHardSpaceParserFactory()),
         )
             .createMediaSource(
                 MediaItem.Builder()
