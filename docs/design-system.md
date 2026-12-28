@@ -850,15 +850,16 @@ death.
 **A list that pages by number reads back when the total changes.** A page number counts rows, so a
 scan that adds or deletes titles between two requests moves the rows that follow. Rows that come
 again are dropped by id. Rows a deletion pulled onto a page already read are on no later page, so
-when a page's `total` is not that of the pages before it, `PageJoiner` reads back to a page that
-starts with a loaded row and appends what was missed. Search is sorted by a rank that a scan can
-change, so there it reads back to the first page. If the total changes again while it reads back, it
-takes nothing and starts over. Rows are only ever added at the end, so focus never moves. A library
-that stays the same costs no extra request. Until the server has cursors for these lists ([Igloo
+when a page's `total` is not that of the pages before it, `PageJoiner` reads every page before it
+again and appends what was missed. Reading back only as far as a loaded row is not enough: a scan
+can rename that one, or change its rank in Search. If the total changes again while it reads back,
+it takes nothing and starts over, so far down a list the skeletons can stay longer during a scan.
+Rows are only ever added at the end, so focus never moves. A library that stays the same costs no
+extra request. Until the server has cursors for these lists ([Igloo
 #546](https://github.com/jibanez74/Igloo/issues/546)), a row can still be left out until Refresh:
 when a change leaves the total the same, or when the library changes while the server puts one
 answer together. Deleted rows stay on screen until Refresh, and rows added above the end of the list
-are missing or come at its end. The Tracks tab has a cursor (§11.5).
+come at its end, or are missing if it was complete. The Tracks tab has a cursor (§11.5).
 
 **Under a screen reader, a grid reveals a row before focusing into it, and holds its scroll
 while it does.** Compose's own Down from the bottom visible row composes the next row and focuses

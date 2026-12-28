@@ -703,27 +703,6 @@ class SearchViewModelTest {
         assertEquals(6L, model.uiState.value.movies.total)
     }
 
-    /** Deleting 12 ranks 11 last: page 2 is one loaded row, and the unseen ones are on page 1. */
-    @Test
-    fun `a match that a deletion ranked onto a loaded page is still listed`() = runTest {
-        var ranking = listOf(10L, 11L, 12L, 20L, 21L)
-        val http = routedHttp(page = { request ->
-            val number = request.url.parameters["page"]!!.toLong()
-            val ids = ranking.drop((number.toInt() - 1) * 3).take(3)
-            val rows = ids.map { movieLibraryItemJson(id = it, title = "Movie $it") }
-            jsonResponse(searchPageJson(rows, total = ranking.size.toLong(), page = number, totalPages = 2))
-        })
-        val model = model(http)
-        type(model, "help")
-        model.pressTab(SearchTab.Movies)
-
-        ranking = listOf(10L, 20L, 21L, 11L)
-        model.loadMore()
-
-        assertEquals(listOf(10L, 11L, 12L, 20L, 21L), model.uiState.value.movies.items().map { it.id })
-        assertEquals(AppendState.End, model.uiState.value.movies.append)
-    }
-
     @Test
     fun `a failed first page offers Retry and a failed tail keeps the pages`() = runTest {
         var fail = true

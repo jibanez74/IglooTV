@@ -33,19 +33,15 @@ internal fun previousPage(page: Long): Long? = (page - 1).takeIf { it >= FIRST_P
  * Joins the pages of an endless list, so that each row is listed once.
  *
  * A page number counts rows, so deleting loaded rows pulls the next ones onto a page already read. A
- * changed total gives that away: then read back through [before] to a page that starts with a loaded
- * row. A cursor that names a place needs none of it. In a [ranked] list the rows left can trade
- * places too, so a loaded row marks no border and everything is read back.
+ * changed total gives that away: then read every page [before] again. Not only as far as a loaded
+ * row, since a scan can rename that one, or change its rank in a search, and so move it past rows
+ * that were never loaded. A cursor that names a place needs none of it.
  *
  * Until the server has such cursors for every list (Igloo#546), a row can still be left out: when a
  * change leaves the total the same, or when the library changes while the server puts one answer
  * together, because it counts the rows and reads them in two steps.
  */
-internal class PageJoiner<C : Any, T>(
-    private val id: (T) -> Long,
-    private val before: (C) -> C?,
-    private val ranked: Boolean = false,
-) {
+internal class PageJoiner<C : Any, T>(private val id: (T) -> Long, private val before: (C) -> C?) {
     private val seenIds = mutableSetOf<Long>()
 
     /** Of the joined pages. Null once an answer differs, so that a retry still reads back. */
@@ -74,7 +70,7 @@ internal class PageJoiner<C : Any, T>(
         if (page.total != total) {
             total = null
             var earlier = before(cursor)
-            while (earlier != null && (ranked || rows.firstOrNull()?.let { id(it) in seenIds } != true)) {
+            while (earlier != null) {
                 val readBack = when (val result = fetch(earlier)) {
                     is ApiResult.Success -> result.value
                     is ApiResult.Failure -> return result
@@ -125,7 +121,6 @@ class PagedLoader<S, C : Any, T, R>(
     private val fetch: suspend (cursor: C) -> ApiResult<LoadedPage<C, T>>,
     /** [previousPage] for an endpoint that pages by number, see [PageJoiner]. */
     before: (C) -> C?,
-    ranked: Boolean = false,
     private val onFirstPageStarted: (S, userInitiated: Boolean) -> S = { s, _ -> s },
     private val onFirstPageLoaded: (S) -> S = { it },
     private val onFirstPageFailed: (S, message: String, hadContent: Boolean) -> S = { s, _, _ -> s },
@@ -133,7 +128,7 @@ class PagedLoader<S, C : Any, T, R>(
     /** Null once the last page is loaded. */
     var cursor: C? = firstCursor
         private set
-    private val pages = PageJoiner(id, before, ranked)
+    private val pages = PageJoiner(id, before)
     private var job: Job? = null
     private var generation = 0
 

@@ -81,7 +81,7 @@ class PagedLoaderTest {
     }
 
     @Test
-    fun `rows an addition pushed down are not listed twice and nothing is read again`() = runTest {
+    fun `rows an addition pushed down are listed once, and the added ones at the end`() = runTest {
         val library = Library((1L..12L).toList())
         val loader = loaderOver(library)
 
@@ -89,8 +89,20 @@ class PagedLoaderTest {
         loader.loadMore()
         loader.loadMore()
 
-        assertEquals((1L..10L).toList(), loader.loaded)
-        assertEquals(listOf(1L, 2L, 3L), library.requested)
+        assertEquals((1L..4L) + listOf(101L, 102L) + (5L..10L), loader.loaded)
+        assertEquals(listOf(1L, 2L, 1L, 3L), library.requested)
+    }
+
+    /** As when a new track renames an artist: page 2 starts with a loaded row, but 5 is on page 1. */
+    @Test
+    fun `a row that a loaded one moved past is still listed`() = runTest {
+        val library = Library((1L..6L).toList())
+        val loader = loaderOver(library)
+
+        library.ids = listOf(1L, 3L, 4L, 5L, 2L, 6L, 7L)
+        loader.loadMore()
+
+        assertEquals((1L..7L).toList(), loader.loaded)
     }
 
     /** The second change also restores the first total, which must not pass for a quiet library. */

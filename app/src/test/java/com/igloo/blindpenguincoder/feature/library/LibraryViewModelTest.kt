@@ -224,7 +224,6 @@ class LibraryViewModelTest {
         model.loadMore()
 
         assertEquals((1L..6L).toList(), model.uiState.value.gridIds())
-        assertEquals(listOf("1", "2", "1"), http.libraryPages)
     }
 
     @Test
