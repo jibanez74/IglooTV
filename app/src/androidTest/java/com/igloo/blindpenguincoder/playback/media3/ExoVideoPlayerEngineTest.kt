@@ -1552,6 +1552,25 @@ class ExoVideoPlayerEngineTest {
         assertEquals(1L, engine.sourceSettingsVersion)
     }
 
+    /** Else a failure of the old window would look like one of the new settings' source. */
+    @Test
+    fun anOldWindowStartedAgainDoesNotCountForSettingsThatHaveYetToNameTheirs() {
+        val api = FakeHlsApi(pathPrefix = "/api")
+        api.result = HlsManifestResult.Ready("remux", actualStartSec = 3_590.0)
+        val engine = roomEngine(SubtitleFixtureServer(), api, startSec = 3_594.0)
+        engine.waitForTimeIn(3_594.5..3_602.0)
+
+        onMain { engine.followRoom(inRoom(null, version = 1), 3_595.0) }
+        onMain { engine.seekTo(3_580.0) }
+        waitFor("the old window asked for again") { api.fetched.size == 2 }
+        assertEquals(0L, engine.sourceSettingsVersion)
+
+        api.result = HlsManifestResult.Ready("remux", actualStartSec = 60.0)
+        onMain { engine.followRoom(inRoom(movedWindow, version = 1), 60.0) }
+        waitFor("the new window") { api.fetched.size == 3 }
+        assertEquals(1L, engine.sourceSettingsVersion)
+    }
+
     /** The file flags a text track as its default, which Media3 would pick by itself. */
     @Test
     fun aRoomThatGoesDirectWithItsSubtitlesOffShowsNone() {

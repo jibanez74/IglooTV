@@ -747,8 +747,13 @@ internal class ExoVideoPlayerEngine(
         settledAbsoluteSec = timelineOffsetSec + positionMs.msToSec()
     }
 
+    /** Not for a window that the room's newest settings have not named: theirs is still to come. */
     private fun noteSourceSettings() {
-        sourceSettingsVersion = room?.settingsVersion ?: 0
+        val room = room ?: return
+        val named = room.stream?.window
+        if (room.mode == PlaybackMode.Direct || named != null && named == roomStream?.window) {
+            sourceSettingsVersion = room.settingsVersion
+        }
     }
 
     private fun cancelPendingModeSwitch() {
