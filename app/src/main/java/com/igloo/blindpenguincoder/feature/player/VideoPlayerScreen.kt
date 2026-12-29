@@ -302,9 +302,13 @@ fun VideoPlayerScreen(
     }
     // A save is also how the owner repairs a room whose file was replaced, and may come while the
     // source that then fails is still loading. The room may have moved on since: start where it is.
+    // One that has yet to name the stream of its new settings has nothing to start: that would
+    // spend the only try.
     val failed = state.phase == VideoPlayerPhase.Error
-    LaunchedEffect(failed, room?.settingsVersion) {
-        if (!failed || room == null || room.settingsVersion <= engine.sourceSettingsVersion) return@LaunchedEffect
+    val hasSource = room != null && (room.request.mode == PlaybackMode.Direct || room.stream != null)
+    LaunchedEffect(failed, room?.settingsVersion, hasSource) {
+        if (!failed || room == null || !hasSource) return@LaunchedEffect
+        if (room.settingsVersion <= engine.sourceSettingsVersion) return@LaunchedEffect
         room.confirmed?.let {
             chosenStartSec = it.positionAt(room.clock())
             lastPositionSec = 0.0

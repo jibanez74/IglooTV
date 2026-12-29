@@ -765,6 +765,29 @@ class VideoPlayerScreenTest {
         assertFalse(second.released)
     }
 
+    /** A forgotten room that is put back has the new settings before their stream. */
+    @Test
+    fun aRepairWaitsForTheStreamOfTheNewSettings() {
+        setRoomContent(stream = WatchRoomStream(window = 10, startSec = 0))
+        startPlaying()
+        val failed = engine
+        engine.emit(VideoPlayerEvent.Error("The server is busy."))
+        composeRule.waitForIdle()
+
+        engine = FakeVideoPlayerEngine()
+        room = roomAt(room!!.playhead, generation = 1, settingsVersion = 1)
+        composeRule.waitForIdle()
+        assertFalse("there is no stream to start yet", failed.released)
+
+        val named = WatchRoomStream(window = 11, startSec = 90)
+        room = roomAt(room!!.playhead, generation = 2, stream = named, settingsVersion = 1)
+        composeRule.waitForIdle()
+        assertTrue(failed.released)
+        assertEquals("start:100.0:true", engine.playbackCommands.first())
+        assertEquals(1L, engine.sourceSettingsVersion)
+        composeRule.onNodeWithContentDescription("Retry playing movie").assertDoesNotExist()
+    }
+
     @Test
     fun aSourceStartedWithTheNewestSettingsIsNotTriedAgain() {
         setRoomContent(stream = WatchRoomStream(window = 10, startSec = 0))

@@ -344,6 +344,10 @@ class WatchRoomSyncTest {
 
         assertEquals(second, late.confirmed.stream)
         assertEquals(RoomPlayhead(true, 900.0, 1_000), late.playhead)
+
+        val direct = before.withSettings(settingsWith(6, null), null, 0)
+        val lateThere = direct.onEvent(changed(paused = true, position = 900.0, stream = second), 1_000).sync
+        assertNull("a direct room has none", lateThere.confirmed.stream)
     }
 
     @Test

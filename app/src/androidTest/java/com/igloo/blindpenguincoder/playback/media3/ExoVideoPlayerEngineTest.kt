@@ -1481,6 +1481,7 @@ class ExoVideoPlayerEngineTest {
         loading.complete(HlsManifestResult.Ready("remux", actualStartSec = 60.0))
         waitFor("the new track's cue", timeoutMs = 15_000) { "One" in engine.cueTexts() }
         assertTrue(server.subtitleRequests(2) > 0)
+        assertTrue(api.subtitleUrls.last().endsWith("?start=60.0"))
         assertEquals("the old choice was opened", 0, server.subtitleRequests(1))
     }
 
@@ -1828,7 +1829,7 @@ class ExoVideoPlayerEngineTest {
         val engine = roomEngine(SubtitleFixtureServer(), api, startSec = 3_594.0)
 
         repeat(2) { moved ->
-            waitFor("a retry") { api.fetched.count { it.roomStream?.window == 10L + moved } >= 2 }
+            waitFor("a retry") { readOnMain { api.fetched.count { it.roomStream?.window == 10L + moved } } >= 2 }
             onMain { engine.followRoom(inRoom(WatchRoomStream(window = 11L + moved, startSec = 3_600)), 3_610.0) }
         }
 

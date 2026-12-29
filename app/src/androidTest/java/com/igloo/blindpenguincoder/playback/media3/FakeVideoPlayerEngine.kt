@@ -77,7 +77,8 @@ class FakeVideoPlayerEngine : RecordingFakeEngine<VideoPlayerEvent>(), VideoPlay
     }
 
     override fun followRoom(room: RoomPlayback, positionSec: Double, paused: Boolean) {
-        if (released) return
+        // As the real engine: one that has failed takes nothing more.
+        if (released || events.replayCache.any { it is VideoPlayerEvent.Error }) return
         val last = this.room
         this.room = room
         currentSubtitleTypeIndex = room.subtitleTypeIndex

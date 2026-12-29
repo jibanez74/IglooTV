@@ -2,6 +2,7 @@ package com.igloo.blindpenguincoder.feature.watchrooms
 
 import com.igloo.blindpenguincoder.core.network.backoffMillis
 import com.igloo.blindpenguincoder.core.ui.formatSpokenTime
+import com.igloo.blindpenguincoder.data.model.PlaybackMode
 import com.igloo.blindpenguincoder.data.model.WatchRoomClientEvent
 import com.igloo.blindpenguincoder.data.model.WatchRoomCommandType
 import com.igloo.blindpenguincoder.data.model.WatchRoomEventType
@@ -39,14 +40,16 @@ data class ConfirmedRoom(
         chosen: WatchRoomSettings? = null,
     ): ConfirmedRoom {
         val age = chosen?.version?.compareTo(settings?.version ?: -1) ?: 0
+        val newest = if (age > 0) chosen else settings
         return ConfirmedRoom(
             playhead = now ?: playhead,
             stream = when {
+                newest?.playbackMode == PlaybackMode.Direct.wireId -> null
                 age > 0 && settings != null -> named
                 age < 0 -> stream
                 else -> listOfNotNull(stream, named).maxByOrNull { it.window }
             },
-            settings = if (age > 0) chosen else settings,
+            settings = newest,
         )
     }
 
