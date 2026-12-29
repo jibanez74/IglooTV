@@ -7,16 +7,23 @@ import com.igloo.blindpenguincoder.core.error.AppError
 import com.igloo.blindpenguincoder.core.network.ServerUrlProvider
 import com.igloo.blindpenguincoder.core.network.withServerAddress
 import com.igloo.blindpenguincoder.core.ui.IglooRailState
+import com.igloo.blindpenguincoder.data.model.MovieTechnicalDetailsData
+import com.igloo.blindpenguincoder.data.model.PlaybackMode
 import com.igloo.blindpenguincoder.data.model.WatchRoomClientEvent
 import com.igloo.blindpenguincoder.data.model.WatchRoomCommandType
+import com.igloo.blindpenguincoder.data.model.WatchRoomDetail
 import com.igloo.blindpenguincoder.data.model.WatchRoomEventType
+import com.igloo.blindpenguincoder.data.model.WatchRoomSettings
 import com.igloo.blindpenguincoder.data.repository.MovieRepository
 import com.igloo.blindpenguincoder.data.repository.RoomSocket
 import com.igloo.blindpenguincoder.data.repository.WatchRoomLink
 import com.igloo.blindpenguincoder.feature.auth.toFailureNotice
+import com.igloo.blindpenguincoder.feature.movies.PlaybackSettingsUi
+import com.igloo.blindpenguincoder.feature.movies.roomPlaybackSettings
 import com.igloo.blindpenguincoder.feature.player.PlayerRoom
 import com.igloo.blindpenguincoder.feature.shared.DetailsState
 import com.igloo.blindpenguincoder.feature.shared.ReadOnlyDetailsLoader
+import com.igloo.blindpenguincoder.feature.shared.map
 import com.igloo.blindpenguincoder.playback.model.RoomPlayhead
 import com.igloo.blindpenguincoder.playback.model.TransportCommand
 import com.igloo.blindpenguincoder.playback.model.VideoPlayRequest
@@ -52,9 +59,10 @@ data class WatchRoomUiState(
     val confirmingLeave: Boolean = false,
     val leaving: Boolean = false,
     val editing: EditInviteesUi? = null,
+    val editingSettings: EditRoomSettingsUi? = null,
     val notice: String? = null,
 ) {
-    val dialogOpen: Boolean get() = confirmingClose || confirmingLeave || editing != null
+    val dialogOpen: Boolean get() = confirmingClose || confirmingLeave || editing != null || editingSettings != null
 
     /** Where the player has to be; null while it is the one to start the room. */
     val followedPlayhead: RoomPlayhead? get() = sync.playhead.takeUnless { startingAlone }
@@ -84,10 +92,17 @@ data class WatchRoomActions(
     val onSaveInvitees: () -> Unit,
     val onRetryInvitees: () -> Unit,
     val onDismissEdit: () -> Unit,
+    val onEditSettings: () -> Unit,
+    val onSelectRoomMode: (PlaybackMode) -> Unit,
+    val onSelectRoomAudio: (streamId: Long) -> Unit,
+    val onSelectRoomSubtitle: (streamId: Long?) -> Unit,
+    val onSaveSettings: (PlaybackSettingsUi) -> Unit,
+    val onDismissSettings: () -> Unit,
     val onForeground: () -> Unit,
     val onBackground: () -> Unit,
     val onTransport: (command: TransportCommand, positionSec: Double) -> Unit,
     val onPlaybackStarted: (positionSec: Double) -> Unit,
+    val onPlayerRepaired: () -> Unit,
     val hasLeft: (seenGeneration: Long, positionSec: Double) -> Boolean,
     val clock: () -> Long,
 )
@@ -109,20 +124,24 @@ class WatchRoomViewModel(
         openId = PageState::id,
         details = PageState::details,
         withDetails = { state, details -> state.copy(details = details) },
-        fetch = ::fetchPage,
+        fetch = { id ->
+            fetchSource(id).also { if (it is ApiResult.Failure) source?.technical?.let(::announceSettings) }
+        },
         toUi = { it },
     )
     private val room = MutableStateFlow(WatchRoomUiState(sync = WatchRoomSync(selfId)))
 
     val uiState: StateFlow<WatchRoomUiState> = combine(room, loader.uiState) { room, page ->
-        room.copy(openRoomId = page.id, details = page.details)
+        room.copy(openRoomId = page.id, details = page.details.map { it.toPageUi(room.sync.confirmed.settings) })
     }.stateIn(viewModelScope, SharingStarted.Eagerly, room.value)
 
     init {
         viewModelScope.launch {
             loader.uiState.collect { state ->
                 val loaded = (state.details as? DetailsState.Loaded)?.value ?: return@collect
-                followMembers(loaded.ownerId, loaded.members.map { it.id }.toSet())
+                followMembers(loaded.room.owner.id, loaded.room.members.map { it.id }.toSet())
+                announceSettings(loaded.technical)
+                followTracks(loaded.technical)
             }
         }
     }
@@ -134,6 +153,10 @@ class WatchRoomViewModel(
     private var connectJob: Job? = null
     private var inviteesJob: Job? = null
     private var savingInvitees = false
+    private var savingSettings = false
+    // The tracks the settings dialog lists: what is saved is what its rows say.
+    private var settingsTracks: MovieTechnicalDetailsData? = null
+    private var announcedSettings: WatchRoomSettings? = null
     // After a drop or a return from the background, the next snapshot is a reconnect: re-read.
     private var roomSeen = false
     private var socket: RoomSocket? = null
@@ -143,7 +166,9 @@ class WatchRoomViewModel(
 
     private val openId: Long? get() = loader.uiState.value.id
 
-    private val page: WatchRoomPageUi? get() = (loader.uiState.value.details as? DetailsState.Loaded)?.value
+    private val source: WatchRoomSource? get() = (loader.uiState.value.details as? DetailsState.Loaded)?.value
+
+    private val page: WatchRoomPageUi? get() = source?.toPageUi(room.value.sync.confirmed.settings)
 
     fun open(roomId: Long) {
         leave()
@@ -157,6 +182,7 @@ class WatchRoomViewModel(
         inviteesJob?.cancel()
         disconnect()
         loader.close()
+        announcedSettings = null
         room.value = WatchRoomUiState(sync = WatchRoomSync(selfId))
     }
 
@@ -176,10 +202,12 @@ class WatchRoomViewModel(
     // A paused room with others is joined paused so this press doesn't start it for everyone.
     fun watch() {
         val page = page ?: return
-        val sync = room.value.sync
+        val sync = room.value.sync.withoutOwn()
         val playhead = sync.playhead ?: return
         val startingAlone = sync.pausedAlone
-        room.update { it.copy(startPlaying = !playhead.paused || startingAlone, startingAlone = startingAlone) }
+        room.update {
+            it.copy(sync = sync, startPlaying = !playhead.paused || startingAlone, startingAlone = startingAlone)
+        }
         playRequestChannel.trySend(
             page.playRequest.copy(resumeAtSec = playhead.positionAt(clock()).takeIf { it > 0.0 }),
         )
@@ -206,6 +234,8 @@ class WatchRoomViewModel(
         room.update { it.copy(startingAlone = false) }
         send(WatchRoomCommandType.Play, positionSec)
     }
+
+    fun onPlayerRepaired() = room.update { it.copy(sync = it.sync.copy(own = null), startingAlone = false) }
 
     fun hasLeft(seenGeneration: Long, positionSec: Double): Boolean {
         val state = room.value
@@ -329,6 +359,113 @@ class WatchRoomViewModel(
         }
     }
 
+    fun editSettings() {
+        val source = source ?: return
+        val settings = room.value.sync.confirmed.settings ?: return
+        // A save still out answers first.
+        if (!source.room.isOwner || room.value.editingSettings != null || savingSettings) return
+        settingsTracks = source.technical
+        room.update {
+            it.copy(editingSettings = EditRoomSettingsUi(roomSettingsOn(source.technical, settings)), notice = null)
+        }
+        // The room may need new settings because its movie's file was replaced: [followTracks].
+        loader.refresh()
+    }
+
+    private fun roomSettingsOn(technical: MovieTechnicalDetailsData, settings: WatchRoomSettings) =
+        roomPlaybackSettings(technical, RoomChoices(technical, settings).selection)
+
+    private fun followTracks(technical: MovieTechnicalDetailsData) {
+        if (technical == settingsTracks) return
+        room.update { state ->
+            val settings = state.sync.confirmed.settings ?: return@update state
+            val editing = state.editingSettings?.takeUnless { it.saving } ?: return@update state
+            settingsTracks = technical
+            state.copy(editingSettings = editing.copy(settings = roomSettingsOn(technical, settings)))
+        }
+    }
+
+    fun selectMode(mode: PlaybackMode) = editSelection { withRoomMode(it, mode) }
+
+    fun selectAudio(streamId: Long) = editSelection { withRoomAudio(it, streamId) }
+
+    fun selectSubtitle(streamId: Long?) = editSelection { withRoomSubtitle(it, streamId) }
+
+    private fun editSelection(change: PlaybackSettingsUi.(MovieTechnicalDetailsData) -> PlaybackSettingsUi) {
+        val technical = settingsTracks ?: return
+        room.update { state ->
+            val editing = state.editingSettings?.takeUnless { it.saving } ?: return@update state
+            state.copy(editingSettings = editing.copy(settings = editing.settings.change(technical)))
+        }
+    }
+
+    // §9.3
+    fun dismissSettings() {
+        room.update { it.copy(editingSettings = null) }
+    }
+
+    // §9.3: a failure closes the dialog and says why on the page. [shown] is what the owner saw: the
+    // tracks of another file can have replaced it before the next frame.
+    fun saveSettings(shown: PlaybackSettingsUi) {
+        val source = source ?: return
+        val id = source.room.id
+        val technical = settingsTracks ?: return
+        val editing = room.value.editingSettings ?: return
+        if (editing.saving || editing.settings != shown) return
+        room.update { it.copy(editingSettings = editing.copy(saving = true)) }
+        savingSettings = true
+        viewModelScope.launch {
+            val saved = link.updateSettings(id, editing.settings.toRoomRequest(technical))
+            val failure = (saved as? ApiResult.Failure)?.error
+            // A server without the route answers as for a room that is gone, so ask for the room.
+            val missing = failure?.isRouteOrRoomMissing() == true
+            val roomRead = if (missing) link.watchRoom(id) else null
+            savingSettings = false
+            if (openId != id) return@launch
+            when {
+                failure?.isConflict() == true -> {
+                    room.update { it.copy(editingSettings = null, notice = ROOM_FILE_REPLACED_NOTICE) }
+                    loader.refresh()
+                }
+                saved is ApiResult.Success -> {
+                    val known = room.value.sync.confirmed.settings
+                    told(saved.value)
+                    room.update { it.copy(editingSettings = null) }
+                    if (hasOtherSettingsThan(known)) loader.refresh()
+                }
+                roomRead is ApiResult.Failure && roomRead.error.isRoomGone() -> roomGone(id, closedNotice())
+                else -> room.update {
+                    it.copy(
+                        editingSettings = null,
+                        notice = if (roomRead is ApiResult.Success) {
+                            ROOM_SETTINGS_UNSUPPORTED_NOTICE
+                        } else {
+                            (saved as ApiResult.Failure).error.toFailureNotice("change the room's settings")
+                        },
+                    )
+                }
+            }
+        }
+    }
+
+    private fun told(answer: WatchRoomDetail) = room.update {
+        it.copy(sync = it.sync.withSettings(answer.settings, answer.stream, clock()))
+    }
+
+    // Each new settings are followed by one read: they may be for a new file, with its own tracks.
+    private fun hasOtherSettingsThan(known: WatchRoomSettings?) = known != null && room.value.sync.confirmed.settings != known
+
+    // After the read that follows a change, also a failed one: a repair of the room for a replaced
+    // file names that file's tracks.
+    private fun announceSettings(technical: MovieTechnicalDetailsData) {
+        val known = announcedSettings
+        val next = room.value.sync.confirmed.settings ?: return
+        announcedSettings = next
+        if (known == null || known == next) return
+        val change = RoomChoices(technical, known).changeTo(RoomChoices(technical, next))
+        room.update { it.copy(sync = it.sync.withNotice(change)) }
+    }
+
     // The PUT replaces the whole list, so follow other devices' member changes or a save would undo
     // them. The owner's own choices in the dialog are kept.
     private fun followMembers(ownerId: Long, memberIds: Set<Long>) {
@@ -376,6 +513,7 @@ class WatchRoomViewModel(
                         link.connect(roomId) { connected ->
                             socket = connected
                             connected.events.collect { event ->
+                                var reconnected = false
                                 when (event.type) {
                                     WatchRoomEventType.RoomDeleted -> {
                                         // Before the hang-up that follows reads as a dropped link.
@@ -400,11 +538,12 @@ class WatchRoomViewModel(
                                         attempt = 0
                                         // A member change made during a drop or the background
                                         // never reached this TV.
-                                        if (roomSeen) loader.refresh()
+                                        reconnected = roomSeen
                                         roomSeen = true
                                     }
                                     else -> Unit
                                 }
+                                val known = room.value.sync.confirmed.settings
                                 val step = room.value.sync.onEvent(event, clock())
                                 room.update { state ->
                                     state.copy(
@@ -420,6 +559,7 @@ class WatchRoomViewModel(
                                     )
                                 }
                                 step.send?.let { deliver(connected, it) }
+                                if (reconnected || hasOtherSettingsThan(known)) loader.refresh()
                             }
                         }
                     } catch (cancellation: CancellationException) {
@@ -490,11 +630,13 @@ class WatchRoomViewModel(
     private fun removedNotice(): String = page?.title
         ?.let { "You're no longer in the watch room for $it." } ?: "You're no longer in this watch room."
 
-    private suspend fun fetchPage(id: Long): ApiResult<WatchRoomPageUi> = coroutineScope {
+    private suspend fun fetchSource(id: Long): ApiResult<WatchRoomSource> = coroutineScope {
         when (val detail = link.watchRoom(id)) {
             is ApiResult.Failure -> detail
             is ApiResult.Success -> {
                 val room = detail.value
+                // The player does not wait for the names of the tracks, which can fail to come.
+                if (openId == id) told(room)
                 val movie = async { movies.movieDetails(room.movieId) }
                 val technical = async { movies.movieTechnicalDetails(room.movieId) }
                 // The movie's own page only lends the backdrop and runtime; the room plays without
@@ -503,7 +645,7 @@ class WatchRoomViewModel(
                 when (val tech = technical.await().withServerAddress(serverUrl)) {
                     is ApiResult.Failure -> tech
                     is ApiResult.Success -> ApiResult.Success(
-                        toWatchRoomPageUi(room, movieValue, tech.value.first, tech.value.second),
+                        WatchRoomSource(room, movieValue, tech.value.first, tech.value.second),
                     )
                 }
             }
@@ -512,7 +654,7 @@ class WatchRoomViewModel(
 
     private data class PageState(
         val id: Long?,
-        val details: DetailsState<WatchRoomPageUi> = DetailsState.Loading,
+        val details: DetailsState<WatchRoomSource> = DetailsState.Loading,
     )
 }
 
@@ -530,10 +672,17 @@ fun WatchRoomViewModel.actions() = WatchRoomActions(
     onSaveInvitees = ::saveInvitees,
     onRetryInvitees = ::retryInvitees,
     onDismissEdit = ::dismissEdit,
+    onEditSettings = ::editSettings,
+    onSelectRoomMode = ::selectMode,
+    onSelectRoomAudio = ::selectAudio,
+    onSelectRoomSubtitle = ::selectSubtitle,
+    onSaveSettings = ::saveSettings,
+    onDismissSettings = ::dismissSettings,
     onForeground = ::onForeground,
     onBackground = ::onBackground,
     onTransport = ::onTransport,
     onPlaybackStarted = ::onPlaybackStarted,
+    onPlayerRepaired = ::onPlayerRepaired,
     hasLeft = ::hasLeft,
     clock = clock,
 )
@@ -543,19 +692,40 @@ private fun AppError.isRoomGone() = this is AppError.Api && (status == 403 || st
 
 private fun AppError.isNotFound() = this is AppError.Api && status == 404
 
+private fun AppError.isConflict() = this is AppError.Api && status == 409
+
+private fun AppError.isRouteOrRoomMissing() = this is AppError.Api && (status == 404 || status == 405)
+
+internal const val ROOM_SETTINGS_UNSUPPORTED_NOTICE =
+    "This Igloo server can't change a room's settings yet. Update the server, or close the room and create a new one."
+
+internal const val ROOM_FILE_REPLACED_NOTICE =
+    "This movie's file was replaced. Open the room's settings and choose again."
+
 internal const val ROOM_UNAVAILABLE_NOTICE = "This room no longer exists or you were not invited."
 
 internal const val ROOM_SEEK_SETTLE_MS = 400L
 
-// §11.10.2
-fun WatchRoomUiState.toPlayerRoom(actions: WatchRoomActions) = PlayerRoom(
-    playhead = followedPlayhead,
-    stream = sync.stream,
-    followGeneration = sync.followGeneration,
-    notice = sync.notice,
-    startPlaying = startPlaying,
-    clock = actions.clock,
-    hasLeft = actions.hasLeft,
-    onTransport = actions.onTransport,
-    onPlaybackStarted = actions.onPlaybackStarted,
-)
+// §11.10.2. [playing] stands in until the room is read, as after a restart of the app; the server's
+// settings can be known before that. Its own subtitles are from before the restart.
+fun WatchRoomUiState.toPlayerRoom(playing: VideoPlayRequest, actions: WatchRoomActions): PlayerRoom {
+    val settings = sync.confirmed.settings
+    val chosen = (details as? DetailsState.Loaded)?.value?.playRequest
+        ?: settings?.let(playing::withSettings)
+        ?: playing.copy(subtitleTypeIndex = null)
+    return PlayerRoom(
+        playhead = followedPlayhead,
+        confirmed = sync.confirmed.playhead,
+        request = chosen,
+        stream = sync.confirmed.stream,
+        followGeneration = sync.followGeneration,
+        settingsVersion = settings?.version ?: 0,
+        notice = sync.notice,
+        startPlaying = startPlaying,
+        clock = actions.clock,
+        hasLeft = actions.hasLeft,
+        onTransport = actions.onTransport,
+        onPlaybackStarted = actions.onPlaybackStarted,
+        onRepaired = actions.onPlayerRepaired,
+    )
+}

@@ -923,7 +923,7 @@ fun IglooApp(
                         videoPlayRequest = next
                         handedOffEpisode = true
                     },
-                    room = watchRoom.toPlayerRoom(watchRoomActions).takeIf { request.watchRoomId != null },
+                    room = watchRoom.toPlayerRoom(request, watchRoomActions).takeIf { request.watchRoomId != null },
                     topBarAccessory = if (request.watchRoomId != null) {
                         { RoomPresenceBadge(watchRoom) }
                     } else {

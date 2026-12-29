@@ -64,6 +64,7 @@ import com.igloo.blindpenguincoder.playback.model.PlayableSubtitleTrack
 import com.igloo.blindpenguincoder.playback.model.PlaybackChapter
 import com.igloo.blindpenguincoder.playback.model.PlaybackMediaRef
 import com.igloo.blindpenguincoder.playback.model.RoomNotice
+import com.igloo.blindpenguincoder.playback.model.RoomPlayback
 import com.igloo.blindpenguincoder.playback.model.RoomPlayhead
 import com.igloo.blindpenguincoder.playback.model.TrackOption
 import com.igloo.blindpenguincoder.playback.model.TransportCommand
@@ -114,6 +115,7 @@ class VideoPlayerScreenTest {
     private var newestRoomGeneration: Long? = null
     private val roomReports = mutableListOf<Pair<TransportCommand, Double>>()
     private val roomStarts = mutableListOf<Double>()
+    private var roomRepairs = 0
     private var networkRecovery by mutableStateOf(0)
 
     private val advanced = mutableListOf<VideoPlayRequest>()
@@ -292,23 +294,33 @@ class VideoPlayerScreenTest {
         }
     }
 
+    private val roomRequest = testVideoPlayRequest(mode = PlaybackMode.Remux)
+        .copy(watchRoomId = 7, promptForResume = false)
+
     private fun roomAt(
         playhead: RoomPlayhead?,
         generation: Long,
         notice: RoomNotice? = null,
         startPlaying: Boolean = true,
         stream: WatchRoomStream? = null,
+        request: VideoPlayRequest = roomRequest,
+        settingsVersion: Long = 0,
+        confirmed: RoomPlayhead? = playhead,
     ) =
         PlayerRoom(
             playhead = playhead,
+            confirmed = confirmed,
+            request = request,
             stream = stream,
             followGeneration = generation,
+            settingsVersion = settingsVersion,
             notice = notice,
             startPlaying = startPlaying,
             clock = { roomClockMs },
             hasLeft = { seen, _ -> seen != (newestRoomGeneration ?: generation) },
             onTransport = { command, positionSec -> roomReports += command to positionSec },
             onPlaybackStarted = { roomStarts += it },
+            onRepaired = { roomRepairs++ },
         )
 
     private fun setRoomContent(
@@ -319,11 +331,9 @@ class VideoPlayerScreenTest {
         roomClockMs = 0L
         roomReports.clear()
         roomStarts.clear()
+        roomRepairs = 0
         room = roomAt(playhead, generation = 1, startPlaying = startPlaying, stream = stream)
-        setContent(
-            testVideoPlayRequest(resumeAtSec = playhead?.positionSec)
-                .copy(watchRoomId = 7, promptForResume = false),
-        )
+        setContent(roomRequest.copy(resumeAtSec = playhead?.positionSec))
     }
 
     private fun startPlaying() {
@@ -695,7 +705,8 @@ class VideoPlayerScreenTest {
         val second = WatchRoomStream(window = 11, startSec = 3_590)
         setRoomContent(stream = first)
         startPlaying()
-        assertEquals(listOf<WatchRoomStream?>(first), engine.startRoomStreams)
+        assertEquals(first, engine.room?.stream)
+        assertTrue("the start says it all", engine.roomFollows.isEmpty())
 
         // This viewer's own seek leaves it to the engine whether it has to wait for the room.
         composeRule.onNodeWithTag("movie_play_pause").performKeyInput { pressKey(Key.MediaRewind) }
@@ -705,8 +716,135 @@ class VideoPlayerScreenTest {
         roomClockMs = 5_000
         room = roomAt(RoomPlayhead(false, 3_600.0, atMs = 3_000), generation = 2, stream = second)
         composeRule.waitForIdle()
-        assertEquals(second to 3_602.0, engine.roomStreams.last())
+        val followed = engine.roomFollows.single()
+        assertEquals(second to 3_602.0, followed.room.stream to followed.positionSec)
         assertEquals("following never waits for the room", listOf(90.0), engine.seeksAwaitingRoom)
+    }
+
+    @Test
+    fun theOwnersSettingsReachThePlayerInOneStepAtTheRoomsOwnPlace() {
+        val confirmed = RoomPlayhead(false, 100.0, atMs = 0)
+        val second = WatchRoomStream(window = 11, startSec = 90)
+        setRoomContent(playhead = confirmed, stream = WatchRoomStream(window = 10, startSec = 90))
+        startPlaying()
+
+        // The room has not answered this viewer's own seek yet.
+        val seeking = RoomPlayhead(false, 500.0, atMs = 0)
+        val saved = roomRequest.copy(mode = PlaybackMode.P720Mbps3, subtitleTypeIndex = 1)
+        room = roomAt(seeking, generation = 1, stream = second, request = saved, settingsVersion = 1, confirmed = confirmed)
+        composeRule.waitForIdle()
+
+        val followed = engine.roomFollows.single()
+        assertEquals(RoomPlayback(saved.mode, second, 1, false, settingsVersion = 1, followGeneration = 1), followed.room)
+        assertEquals(100.0, followed.positionSec, 0.0)
+        assertFalse(followed.paused)
+        assertTrue(roomReports.isEmpty())
+    }
+
+    @Test
+    fun aRepairThatOvertookTheFailureIsTriedOnceMoreAndOnlyOnce() {
+        val direct = roomRequest.copy(mode = PlaybackMode.Direct)
+        setRoomContent()
+        room = roomAt(room!!.playhead, generation = 1, request = direct)
+        startPlaying()
+        val loading = engine
+        engine = FakeVideoPlayerEngine()
+        room = roomAt(room!!.playhead, generation = 1, request = direct, settingsVersion = 1)
+        composeRule.waitForIdle()
+        assertFalse("nothing has failed yet", loading.released)
+
+        loading.emit(VideoPlayerEvent.Error("This room's movie file was replaced."))
+        composeRule.waitForIdle()
+        assertTrue(loading.released)
+        composeRule.onNodeWithContentDescription("Retry playing movie").assertDoesNotExist()
+
+        val second = engine
+        second.emit(VideoPlayerEvent.Error("This room's movie file was replaced."))
+        composeRule.waitForIdle()
+        composeRule.onNodeWithContentDescription("Retry playing movie").assertIsFocused()
+        assertFalse(second.released)
+    }
+
+    /** A forgotten room that is put back has the new settings before their stream. */
+    @Test
+    fun aRepairWaitsForTheStreamOfTheNewSettings() {
+        setRoomContent(stream = WatchRoomStream(window = 10, startSec = 0))
+        startPlaying()
+        val failed = engine
+        engine.emit(VideoPlayerEvent.Error("The server is busy."))
+        composeRule.waitForIdle()
+
+        engine = FakeVideoPlayerEngine()
+        room = roomAt(room!!.playhead, generation = 1, settingsVersion = 1)
+        composeRule.waitForIdle()
+        assertFalse("there is no stream to start yet", failed.released)
+
+        val named = WatchRoomStream(window = 11, startSec = 90)
+        room = roomAt(room!!.playhead, generation = 2, stream = named, settingsVersion = 1)
+        composeRule.waitForIdle()
+        assertTrue(failed.released)
+        assertEquals("start:100.0:true", engine.playbackCommands.first())
+        assertEquals(1L, engine.sourceSettingsVersion)
+        composeRule.onNodeWithContentDescription("Retry playing movie").assertDoesNotExist()
+    }
+
+    @Test
+    fun aSourceStartedWithTheNewestSettingsIsNotTriedAgain() {
+        setRoomContent(stream = WatchRoomStream(window = 10, startSec = 0))
+        startPlaying()
+        val moved = WatchRoomStream(window = 11, startSec = 90)
+        room = roomAt(room!!.playhead, generation = 2, stream = moved, settingsVersion = 1)
+        composeRule.waitForIdle()
+
+        engine.emit(VideoPlayerEvent.Error("The server is busy."))
+        composeRule.waitForIdle()
+
+        assertFalse(engine.released)
+        composeRule.onNodeWithContentDescription("Retry playing movie").assertIsFocused()
+    }
+
+    @Test
+    fun aDirectRoomThatFailedHerePlaysItsReplacedFileOnceItsOwnerSavesTheSettings() {
+        val direct = roomRequest.copy(mode = PlaybackMode.Direct)
+        setRoomContent()
+        room = roomAt(room!!.playhead, generation = 1, request = direct)
+        startPlaying()
+        val failed = engine
+        engine.emit(VideoPlayerEvent.Error("This room's movie file was replaced."))
+        composeRule.waitForIdle()
+        composeRule.onNodeWithContentDescription("Retry playing movie").assertIsFocused()
+
+        engine = FakeVideoPlayerEngine()
+        room = roomAt(room!!.playhead, generation = 2, request = direct)
+        composeRule.waitForIdle()
+        assertFalse("a member's command is not a repair", failed.released)
+
+        // A direct room's repair names no stream and the settings it had. Others have moved on, and
+        // this viewer's own seek from before the failure has no answer yet.
+        roomClockMs = 5_000
+        room = roomAt(
+            RoomPlayhead(false, 40.0, atMs = 4_000),
+            generation = 3,
+            request = direct,
+            settingsVersion = 1,
+            confirmed = RoomPlayhead(true, 900.0, atMs = 4_000),
+        )
+        composeRule.waitForIdle()
+
+        assertTrue(failed.released)
+        assertEquals("start:900.0:false", engine.playbackCommands.first())
+        assertEquals("the unanswered seek is not followed", 1, roomRepairs)
+        composeRule.onNodeWithContentDescription("Retry playing movie").assertDoesNotExist()
+        composeRule.onNodeWithTag("movie_play_pause").assertIsFocused()
+
+        // The new file's tracks are read after the event.
+        val reloaded = engine
+        engine = FakeVideoPlayerEngine()
+        val replaced = direct.copy(subtitleTracks = listOf(PlayableSubtitleTrack("English")), subtitleTypeIndex = 0)
+        room = roomAt(room!!.playhead, generation = 3, request = replaced, settingsVersion = 1)
+        composeRule.waitForIdle()
+        assertFalse("other tracks alone do not stop the picture", reloaded.released)
+        assertEquals(0, reloaded.currentSubtitleTypeIndex)
     }
 
     @Test
@@ -716,6 +854,19 @@ class VideoPlayerScreenTest {
 
         assertEquals(listOf("start:null:true"), engine.playbackCommands)
         assertEquals(listOf(0.0), roomStarts)
+
+        // Nor is a paused room that this viewer starts alone, also when its owner saves meanwhile.
+        room = roomAt(
+            playhead = null,
+            generation = 2,
+            stream = WatchRoomStream(window = 11, startSec = 90),
+            settingsVersion = 1,
+            confirmed = RoomPlayhead(true, 100.0, atMs = 0),
+        )
+        composeRule.waitForIdle()
+        val followed = engine.roomFollows.single()
+        assertEquals(100.0, followed.positionSec, 0.0)
+        assertFalse(followed.paused)
     }
 
     @Test

@@ -24,7 +24,8 @@ import com.igloo.blindpenguincoder.core.design.IglooTheme
 
 /**
  * The [IglooConfirmDialog] recipe (§9.3). Every direction but up/down cancels so focus can't fall
- * through the scrim; entry focus moves to row [entryIndex] once a late list lands.
+ * through the scrim; entry focus moves to row [entryIndex] once a late list lands. Null [buttons]
+ * is a lone Done.
  */
 @Composable
 internal fun IglooListDialog(
@@ -37,17 +38,7 @@ internal fun IglooListDialog(
     doneTestTag: String = "",
     header: @Composable ColumnScope.() -> Unit = {},
     footer: @Composable ColumnScope.() -> Unit = {},
-    buttons: @Composable ColumnScope.(entry: FocusRequester, up: FocusRequester?) -> Unit = { entry, up ->
-        IglooButton(
-            text = "Done",
-            onClick = onDismiss,
-            modifier = Modifier
-                .fillMaxWidth()
-                .focusRequester(entry)
-                .pinnedSideways(up = up)
-                .testTag(doneTestTag),
-        )
-    },
+    buttons: (@Composable ColumnScope.(entry: FocusRequester, up: FocusRequester?) -> Unit)? = null,
     rows: @Composable ColumnScope.(rowFocus: Modifier.(index: Int) -> Modifier) -> Unit,
 ) {
     // The host gates its own Back handlers while this is composed (§9.3).
@@ -90,6 +81,19 @@ internal fun IglooListDialog(
 
         footer()
 
-        buttons(actionRequester, rowRequesters.lastOrNull())
+        val lastRow = rowRequesters.lastOrNull()
+        if (buttons != null) {
+            buttons(actionRequester, lastRow)
+        } else {
+            IglooButton(
+                text = "Done",
+                onClick = onDismiss,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .focusRequester(actionRequester)
+                    .pinnedSideways(up = lastRow)
+                    .testTag(doneTestTag),
+            )
+        }
     }
 }

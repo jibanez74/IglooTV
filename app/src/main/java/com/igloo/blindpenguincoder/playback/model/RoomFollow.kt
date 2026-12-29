@@ -1,5 +1,7 @@
 package com.igloo.blindpenguincoder.playback.model
 
+import com.igloo.blindpenguincoder.data.model.PlaybackMode
+import com.igloo.blindpenguincoder.data.model.WatchRoomStream
 import kotlin.math.abs
 
 /**
@@ -14,6 +16,21 @@ data class RoomPlayhead(
     fun positionAt(nowMs: Long): Double =
         if (paused) positionSec else positionSec + (nowMs - atMs).coerceAtLeast(0).msToSec()
 }
+
+/** What a watch room's player has to play, all of it: the engine finds out what changed. */
+data class RoomPlayback(
+    val mode: PlaybackMode,
+    /** Null for a direct room, and while its server has named none. */
+    val stream: WatchRoomStream?,
+    /** The server's own number, also when no track list at hand has it. Null = off. */
+    val subtitleTypeIndex: Int?,
+    /** By the track list at hand, which can be of a file that was replaced; the file knows better. */
+    val subtitleIsBitmap: Boolean,
+    /** In newer settings the same subtitle number can mean another track. */
+    val settingsVersion: Long,
+    /** Moves when the room's place is the answer to a seek, or somebody changed it. */
+    val followGeneration: Long,
+)
 
 /** A new [id] makes the same words a second announcement. */
 data class RoomNotice(val text: String, val id: Long)

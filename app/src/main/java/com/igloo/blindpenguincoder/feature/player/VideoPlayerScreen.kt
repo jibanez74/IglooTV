@@ -93,7 +93,7 @@ fun VideoPlayerScreen(
     val host = rememberPlayerHostLifecycle(
         initialPlayWhenReady = room?.startPlaying ?: (request.resumePromptSec == null),
     )
-    val engine = remember(host.reloadKey) { engineFactory(context, request) }
+    val engine = remember(host.reloadKey) { engineFactory(context, room?.request ?: request) }
     val latestRequest by rememberUpdatedState(request)
     val latestOnPlaybackModeRequested by rememberUpdatedState(onPlaybackModeRequested)
     val latestOnTrackSelectionChanged by rememberUpdatedState(onTrackSelectionChanged)
@@ -286,16 +286,35 @@ fun VideoPlayerScreen(
                 watched ?: chosenStartSec.takeIf { it > 0.0 },
                 initialPlayWhenReady = host.playWhenReadyIntent,
                 rewindOnResume = watched == null,
-                roomStream = latestRoom?.stream,
+                room = latestRoom?.playback,
             )
         }
     }
 
-    // Before the follow below, which then measures a player already on the room's stream.
-    LaunchedEffect(engine, room?.followGeneration) {
+    // Before the follow below, which then measures a player already on the room's source.
+    LaunchedEffect(engine, room?.playback) {
         val current = latestRoom ?: return@LaunchedEffect
-        val stream = current.stream ?: return@LaunchedEffect
-        engine.followRoomStream(stream, current.playhead?.positionAt(current.clock()) ?: state.currentTimeSec)
+        engine.followRoom(
+            current.playback,
+            positionSec = current.confirmed?.positionAt(current.clock()) ?: state.currentTimeSec,
+            paused = if (current.playhead == null) !state.playWhenReady else current.confirmed?.paused == true,
+        )
+    }
+    // A save is also how the owner repairs a room whose file was replaced, and may come while the
+    // source that then fails is still loading. The room may have moved on since: start where it is.
+    // One that has yet to name the stream of its new settings has nothing to start: that would
+    // spend the only try.
+    val failed = state.phase == VideoPlayerPhase.Error
+    val hasSource = room != null && (room.request.mode == PlaybackMode.Direct || room.stream != null)
+    LaunchedEffect(failed, room?.settingsVersion, hasSource) {
+        if (!failed || room == null || !hasSource) return@LaunchedEffect
+        if (room.settingsVersion <= engine.sourceSettingsVersion) return@LaunchedEffect
+        room.confirmed?.let {
+            chosenStartSec = it.positionAt(room.clock())
+            lastPositionSec = 0.0
+        }
+        room.onRepaired()
+        host.rebuildEngine(playWhenReady = room.confirmed?.paused != true)
     }
 
     val followable = state.phase == VideoPlayerPhase.Playing ||

@@ -1007,11 +1007,12 @@ fun watchRoomDetailJson(
     audioTrack: Long = 0,
     subtitleTrack: Long? = null,
     stream: String = "null",
+    settingsVersion: Long = 0,
 ): String = """{"error":false,"message":"watch room","data":{"room":{"id":$id,"movie_id":$movieId,""" +
     """"movie_title":"$movieTitle","movie_poster":"/heat.jpg","owner":$owner,""" +
     """"members":[${members.joinToString(",")}],"playback_mode":"$playbackMode",""" +
     """"is_owner":$isOwner,"created_at":"2026-11-12 18:30:00","audio_track":$audioTrack,""" +
-    """"subtitle_track":$subtitleTrack,"stream":$stream}}}"""
+    """"subtitle_track":$subtitleTrack,"settings_version":$settingsVersion,"stream":$stream}}}"""
 
 fun watchRoomsJson(vararg rooms: String): String =
     """{"error":false,"message":"watch rooms","data":{"rooms":[${rooms.joinToString(",")}]}}"""

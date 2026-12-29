@@ -8,6 +8,7 @@ import com.igloo.blindpenguincoder.data.model.CreateWatchRoomData
 import com.igloo.blindpenguincoder.data.model.CreateWatchRoomRequest
 import com.igloo.blindpenguincoder.data.model.InviteUsersData
 import com.igloo.blindpenguincoder.data.model.UpdateWatchRoomMembersRequest
+import com.igloo.blindpenguincoder.data.model.UpdateWatchRoomSettingsRequest
 import com.igloo.blindpenguincoder.data.model.UserSummary
 import com.igloo.blindpenguincoder.data.model.WatchRoomClientEvent
 import com.igloo.blindpenguincoder.data.model.WatchRoomData
@@ -33,6 +34,8 @@ interface WatchRoomLink {
     suspend fun inviteUsers(): ApiResult<List<UserSummary>>
 
     suspend fun updateMembers(id: Long, invitedUserIds: List<Long>): ApiResult<Unit>
+
+    suspend fun updateSettings(id: Long, settings: UpdateWatchRoomSettingsRequest): ApiResult<WatchRoomDetail>
 
     suspend fun leave(id: Long): ApiResult<Unit>
 
@@ -65,6 +68,12 @@ class WatchRoomRepository(
 
     override suspend fun updateMembers(id: Long, invitedUserIds: List<Long>): ApiResult<Unit> =
         emptyResponse { api.updateMembers(id, UpdateWatchRoomMembersRequest(invitedUserIds)) }
+
+    override suspend fun updateSettings(
+        id: Long,
+        settings: UpdateWatchRoomSettingsRequest,
+    ): ApiResult<WatchRoomDetail> =
+        envelopeData<WatchRoomData>("watch room") { api.updateSettings(id, settings) }.map { it.room }
 
     override suspend fun leave(id: Long): ApiResult<Unit> = emptyResponse { api.leave(id) }
 

@@ -3377,32 +3377,52 @@ every entry, after the load that found nothing, and again when a Refresh comes b
 **Being on the room's screen is being in the room.** Opening it confirms membership
 (`POST /watch-rooms/{id}/join`) and connects to the room's WebSocket at once, so the others see
 this viewer arrive and the screen can say who is there and whether it is playing. Any member may
-play, pause or seek for everyone; there is no host control, no chat, and nothing the owner can do
-that a guest cannot except close the room. The screen is a layer of its own over the details slot
-— shell → details → room → player — so a room opened from a movie's page leaves that page under
-it, and Back from the room returns there.
+play, pause or seek for everyone; there is no chat, and all the owner can do that a guest cannot is
+change the playback settings, edit the invitees and close the room. The screen is a layer of its own
+over the details slot — shell → details → room → player — so a room opened from a movie's page
+leaves that page under it, and Back from the room returns there.
 
 **Layout.** The details pages' hero (§11.4.1): the movie's backdrop (`W1280`, from the movie's own
 page, which only lends the backdrop and the runtime — the room plays without it) behind the
-poster and a prose column — the title, "Hosted by {name}" with "(you)", the room's fixed choices
+poster and a prose column — the title, "Hosted by {name}" with "(you)", the room's settings
 in the Playback Settings dialog's words ("Original quality — audio adjusted · English · 5.1
-surround · Subtitles off", `roomSettingsLine`, shared with §11.10.3), and where the room is now:
+surround · Subtitles off", `roomSettingsLine`, shared with §11.10.3; "Subtitles on" for a track that
+is not among those read last), and where the room is now:
 "● Playing · 1:02:10" moving each second, "Paused at 0:00", "Connecting…" or "Reconnecting…".
-Under it the action row: **Watch** (Primary, play glyph), for the owner **Edit invitees**
-(Ghost) and **Close room** (Destructive), and for an invitee **Leave room** (OutlineDestructive,
-§9.1: a removal that its confirmation, not this button, carries out). Below the hero, **People in this room**: everyone, the host
-first, each with an avatar at `icons.lg`, "(you)" on this viewer, a "Host" tag and a status dot —
-`primary` and "Watching" while connected (on this screen or in the player), `muted` and "Away"
-otherwise.
+Under it the action row: **Watch** (Primary, play glyph), for the owner **Settings** and
+**Invitees** (Ghost; spoken in full as "Playback settings" and "Edit invitees", which would not fit
+beside the others at the Large scale) and **Close room** (Destructive), and for an invitee **Leave
+room** (OutlineDestructive, §9.1: a removal that its confirmation, not this button, carries out).
+Below the hero, **People in this room**: everyone, the host first, each with an avatar at
+`icons.lg`, "(you)" on this viewer, a "Host" tag and a status dot — `primary` and "Watching" while
+connected (on this screen or in the player), `muted` and "Away" otherwise.
 
-**Edit invitees** opens a §9.3 list dialog over the room, the Watch Together dialog's shell
-(§11.10.3): everyone on the server as `IglooCheckRow`s with the room's invitees checked, then
-Cancel and **Save invitees**, inert (state "No changes") until a check differs. A save re-reads the
-room; a failure closes the dialog and says why on the page, as a dialog carries no inline error.
-Anyone unchecked leaves the room at once on every device: the server sends their sockets
-`room_access_revoked`, which leaves the room with "You're no longer in the watch room for {title}.",
-and the others `members_changed`, which re-reads the page. The room's mode and tracks stay fixed,
-because the server has no route to change them ([Igloo #530](https://github.com/jibanez74/Igloo/issues/530)).
+**Invitees** opens the "Edit invitees" dialog, a §9.3 list dialog over the room, the Watch Together
+dialog's shell (§11.10.3): everyone on the server as `IglooCheckRow`s with the room's invitees
+checked, then Cancel and **Save invitees**, inert (state "No changes") until a check differs. A save
+re-reads the room; a failure closes the dialog and says why on the page, as a dialog carries no
+inline error. Anyone unchecked leaves the room at once on every device: the server sends their
+sockets `room_access_revoked`, which leaves the room with "You're no longer in the watch room for
+{title}.", and the others `members_changed`, which re-reads the page.
+
+**Settings** opens the movie page's Playback Settings dialog (§11.4.1) on the room's own choices,
+under a line that says who gets them, with **Cancel** and **Save for everyone** in place of Done: a
+choice changes nothing until the save, which sends quality, audio and subtitles together. Original
+quality is offered only where the server allows a direct room (§11.10.3), and it plays the first
+audio track, so the last choice made moves the other. Save is live without a change, because saving
+is also how a room whose movie file was replaced plays again. The movie's tracks are read again as
+the dialog opens, and other tracks replace its rows and choices; found only at the save, they close
+the dialog instead ("This movie's file was replaced. Open the room's settings and choose again.").
+"Saving settings…" stands in for the buttons meanwhile (§9.3). A failure closes the dialog and says
+why on the page ("Couldn't change the room's settings: …"); a server that has no such route is told
+from a closed room by reading the room again, and the page then says "This Igloo server can't change
+a room's settings yet. Update the server, or close the room and create a new one." A change reaches
+every member's page and player (§11.10.2) whatever brings it first, the socket, a read of the room
+or the answer to the save: the server numbers a room's settings, and only a larger number counts
+(`ConfirmedRoom.told`). TalkBack hears what changed once the room has been read again, so
+the repair of a replaced file names that file's tracks. Under a screen reader no notice of the page
+is there as a dialog closes: it would take TalkBack's cursor or go unread, so it comes once the
+cursor has found the page again.
 
 **Leave room** asks first (§9.3 confirm, "Leave this watch room?", Destructive confirm "Leave
 room") and then leaves the room for good: it drops off the list on every device, and only the host
@@ -3450,27 +3470,30 @@ host line, settings line and the status as it stands — "Playing", never a tick
 would be read again each second. The people panel reads "People in this room: Jose (you), host,
 watching. Maria, away". What another member does is spoken through a polite announcement wherever
 focus is, and nothing is drawn for it: "Room paused at 12 minutes", "Room playing from 1 minute",
-"Room jumped to 1 hour and 2 minutes", "Maria joined the room", "Maria left the room". This
+"Room jumped to 1 hour and 2 minutes", "Maria joined the room", "Maria left the room", and for new
+settings what changed: "Quality changed to 720p — lower bandwidth", "Audio changed to Spanish · Stereo",
+"Subtitles turned off". The owner hears that too, as the answer to the save. This
 viewer's own presses add nothing to what the player already says.
 
 **Tags.** `watch_room_layer`, `watch_room`, `watch_room_backdrop`, `watch_room_info`,
-`watch_room_status`, `watch_room_watch`, `watch_room_edit`, `watch_room_close`,
-`watch_room_notice`, `watch_room_people`, `watch_room_member_{id}`.
+`watch_room_status`, `watch_room_watch`, `watch_room_settings`, `watch_room_edit`,
+`watch_room_close`, `watch_room_notice`, `watch_room_people`, `watch_room_member_{id}`,
+`room_settings_cancel`, `room_settings_save`.
 
 #### 11.10.2 In a room: the player
 
 The room's player is §11.8's, given a `PlayerRoom`. What changes:
 
 - **What plays.** The room's own stream: its original file for a direct room, otherwise its one
-  shared HLS session (`/watch-rooms/{id}/hls/playlist.m3u8`), whose profile and audio the room
-  fixed at creation, H.264 only. The session controller drives it through the same
+  shared HLS session (`/watch-rooms/{id}/hls/playlist.m3u8`), whose profile and audio are the
+  room's, H.264 only. The session controller drives it through the same
   interface as a personal session, so its capacity waits, lost-session recovery and keepalive all
   apply; but nothing of the player's own spec is sent, the keepalive is the same plain request,
   the session is never stopped from here (it is everyone's), and a seek never rebases it: the
   server alone moves it (next point). Subtitles are the
   movie's own stream, at the room's track. A 409 on any room route means the movie's file was
-  replaced under the room: "This room's movie file was replaced. The room has to be closed and
-  created again."
+  replaced under the room: "This room's movie file was replaced. The host has to save the
+  room's playback settings again."
 - **The stream's window.** The room names the part of the film its session covers (`stream`: a
   `window` number and its start), so joining late or seeking far does not wait for an encoder that
   began at 0. The player opens that window (`?window=`) and puts video and subtitles on the film's
@@ -3484,17 +3507,33 @@ The room's player is §11.8's, given a `PlayerRoom`. What changes:
   place, and the answer names a window that holds it; with others there the app sends nothing, since
   one of them can be about to put the room back. A server that names no stream has one session from
   0, and a far seek waits for its encoder.
+- **New settings.** Another quality or audio track is a newer window, or for a direct room its file.
+  The player loads it with the room's subtitles in one step, where the server last said that the
+  room is, playing or paused. A seek of this viewer's that the room has not answered yet is not that
+  place: it is followed with its answer. Another subtitle track, or the same one read again after a
+  save, never touches the picture: a room's session has a slot for subtitles that opens the chosen
+  file (`OnDemandSubtitleSource`), so the change is a track selection, and drift is not corrected
+  with it either. The room names its subtitles by number, and that number goes to the player as it
+  is, also when the tracks read last do not have it, as after the movie's file was replaced: those
+  tracks only give the wording and the first guess whether it is text or pictures, which the opened
+  file corrects. A window the room has left opens no subtitles any more, and one that the player
+  found through a 404 opens them once the room itself has named it, since it can be of newer
+  settings. A track that fails goes quiet with the player's usual message, for this TV alone and
+  until the next window. A player that fails, or has failed, on older settings than the newest loads
+  the room again at the room's place, paused if the room is, once for each save: it may be the
+  repair of a replaced file, which names no change.
 - **Every press is the viewer's command to everyone.** Play, pause and seek — from the chrome, the
   keys, and the system's media controls and Assistant, which the engine hands up to the screen
-  (§11.8) — go to the room with where the player is. A run of seeks (a held Left or Right) goes
-  out as one once it has been quiet for 400 ms, so the others are not dragged through every step;
-  a play or pause sends the pending seek first. This player takes the new place as the room's at the
-  press itself, so neither the Buffering check below nor the room's answer to an earlier seek can
-  pull it back while the seek waits. The end of the movie pauses the room, as on the web, unless the
-  room or this viewer has just left that place.
-  While the link is down a press only moves this player, and the room's state wins when it is back,
-  except in the restore case of §11.10.1. This is deliberate: sending the presses later would replay
-  a viewer's pauses onto a room that moved on without them. Only a seek still inside its 400 ms goes out if the link is back first.
+  (§11.8) — go to the room with where the player is. A run of seeks (a held Left or Right) goes out
+  as one once it has been quiet for 400 ms, so the others are not dragged through every step; a play
+  or pause sends the pending seek first. This player keeps the new place as its own from the press
+  until it follows the room, so neither the Buffering check below nor the room's answer to an
+  earlier seek can pull it back while the seek waits. The end of the movie pauses the room, as on
+  the web, unless the room or this viewer has just left that place. While the link is down a press
+  only moves this player, and the room's state wins when it is back, except in the restore case of
+  §11.10.1. This is deliberate: sending the presses later would replay a viewer's pauses onto a room
+  that moved on without them. Only a seek still inside its 400 ms goes out if the link is back
+  first.
 - **Following the room.** On each new room state — another member's command, a snapshot, or the
   server's echo of this viewer's own — and again once a new engine can take commands, the player
   matches the room: it seeks only when it is more than **1.5 s** off where the room is now (the
@@ -3504,8 +3543,8 @@ The room's player is §11.8's, given a `PlayerRoom`. What changes:
   that harmless, and the last echo is followed anyway, so a command that crossed someone else's
   settles on the order the server ran them. The player also matches the room when it enters
   or leaves Buffering. Drift during unbroken playback is not corrected.
-- **No menus.** The room fixes the tracks and the quality for everyone, so Audio, Subtitles and
-  Quality are gone; Chapters, Up Next and the resume prompt never apply.
+- **No menus.** The owner chooses the tracks and the quality for everyone, on the room's screen, so
+  Audio, Subtitles and Quality are gone; Chapters, Up Next and the resume prompt never apply.
 - **No progress.** A shared showing is no one's own: nothing is saved to Continue Watching or
   the watched state.
 - **The presence badge** sits at the far end of the top bar: a `sizes.dot` dot in `primary`,
@@ -3526,15 +3565,15 @@ A movie's More menu → **Watch Together** makes a room for it, on the TV as on 
 dialog on §9.3's list-dialog shell (`IglooListDialog`), a partial overlay that clears the page's
 semantics under it:
 
-- **What the room will fix.** "Create a private room for {title}. Everyone you invite gets these
+- **What the room will play.** "Create a private room for {title}. Everyone you invite gets these
   settings and can play, pause and seek for everyone.", then the room's settings line
   (`roomSettingsLine`, the Playback Settings dialog's words) — the page's **current Playback
-  Settings**, which the room fixes for everyone. Direct is kept only where the server allows a
-  direct room — an MP4, its first audio track chosen unambiguously in a codec browsers decode
-  (AAC, MP3, Opus, Vorbis, FLAC), and 8-bit 4:2:0 progressive H.264 — and becomes Remux anywhere
-  else, the web client's same turn, so the same settings make the same room on either client
-  (`WatchRoomPresets`). Pressed before the page has the file's track details, the menu item says
-  so on the page instead of opening.
+  Settings**, which the owner can change later for everyone (§11.10.1). Direct is kept only where
+  the server allows a direct room — an MP4, its first audio track chosen unambiguously in a codec
+  browsers decode (AAC, MP3, Opus, Vorbis, FLAC), and 8-bit 4:2:0 progressive H.264 — and becomes
+  Remux anywhere else, the web client's same turn, so the same settings make the same room on either
+  client (`WatchRoomPresets`). Pressed before the page has the file's track details, the menu item
+  says so on the page instead of opening.
 - **Who to invite.** "Invite people", then everyone else on the server (`GET /users`) as
   `IglooCheckRow`s — a check glyph, their avatar at `icons.lg`, their name — in the server's
   order. Each is a Checkbox node offering "Invite" or "Don't invite". Loading, a failure ("Couldn't
@@ -3726,6 +3765,13 @@ forgot to change the code.**
 ---
 
 ## Changelog
+
+**2026-12-28 — A room's owner changes its quality, audio and subtitles (§11.10.1, §11.10.2).**
+
+- **§11.10.1** — Settings on the room's screen, for the owner alone, is the movie page's
+  dialog with Cancel and Save for everyone. Everyone hears what changed. Edit invitees reads Invitees.
+- **§11.10.2** — The player follows the new settings at the room's place. A room's subtitles change
+  without a pause in the picture.
 
 **2026-12-28 — A room's stream starts where the room is (§11.10.2).**
 

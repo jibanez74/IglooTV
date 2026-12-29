@@ -7,6 +7,12 @@ sealed interface DetailsState<out T> {
     data class Error(val message: String) : DetailsState<Nothing>
 }
 
+internal fun <T, R> DetailsState<T>.map(transform: (T) -> R): DetailsState<R> = when (this) {
+    is DetailsState.Loaded -> DetailsState.Loaded(transform(value))
+    DetailsState.Loading -> DetailsState.Loading
+    is DetailsState.Error -> this
+}
+
 /**
  * A background refresh keeps content already on screen: a TV waking from standby must not swap a
  * readable page for an error card the user never asked for.

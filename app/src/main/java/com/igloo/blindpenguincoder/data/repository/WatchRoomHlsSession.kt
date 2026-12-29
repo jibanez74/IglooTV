@@ -10,7 +10,7 @@ import com.igloo.blindpenguincoder.playback.model.PlaybackMediaRef
 import com.igloo.blindpenguincoder.playback.model.WATCH_ROOM_TRACKS_CHANGED_MESSAGE
 import com.igloo.blindpenguincoder.playback.model.WATCH_ROOM_TRACKS_CHANGED_STATUS
 
-/** The room fixed its profile, audio and start, so of an [HlsSessionSpec] only its window is sent. */
+/** The room sets its profile, audio and start, so of an [HlsSessionSpec] only its window is sent. */
 internal class WatchRoomHlsSession(
     private val roomId: Long,
     private val api: WatchRoomApi,

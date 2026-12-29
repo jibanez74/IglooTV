@@ -39,6 +39,30 @@ internal fun watchRoomPresets(
     )
 }
 
+/**
+ * §11.10.1. Direct is offered only where the server allows a direct room, with the first audio track.
+ */
+internal fun roomPlaybackSettings(
+    technical: MovieTechnicalDetailsData,
+    selection: PlaybackSelection,
+): PlaybackSettingsUi {
+    val audio = technical.audioStreams.sortedBy { it.streamIndex }
+    val directAllowed =
+        roomDirectAllowed(technical.movie.mimeType, technical.videoStreams, audio, audioIndex = 0)
+    val settings = playbackSettingsUi(
+        audioStreams = audio,
+        subtitles = technical.subtitles,
+        // The file may have been replaced since the room was made.
+        selection = if (directAllowed || selection.mode != PlaybackMode.Direct) {
+            selection
+        } else {
+            selection.copy(mode = PlaybackMode.Remux)
+        },
+        adjustsDirectAudio = false,
+    )
+    return settings.copy(modes = settings.modes.filter { it.mode != PlaybackMode.Direct || directAllowed })
+}
+
 /** Mirrors the server's direct-room rule (`watch_room_handler.go`) so it is never refused. */
 internal fun roomDirectAllowed(
     mimeType: String,
@@ -59,11 +83,16 @@ internal fun roomDirectAllowed(
         video.fieldOrder?.orNull()?.normalized() !in INTERLACED_FIELD_ORDERS
 }
 
-internal fun roomSettingsLine(mode: PlaybackMode?, audio: String?, subtitle: String?): String =
+internal fun roomSettingsLine(
+    mode: PlaybackMode?,
+    audio: String?,
+    subtitle: String?,
+    subtitlesOn: Boolean = subtitle != null,
+): String =
     listOfNotNull(
         mode?.let(::playbackModeLabel),
         audio ?: AUDIO_DEFAULT_LABEL,
-        subtitle?.let { "Subtitles: $it" } ?: "Subtitles off",
+        subtitle?.let { "Subtitles: $it" } ?: if (subtitlesOn) "Subtitles on" else "Subtitles off",
     ).joinToString(" · ")
 
 /** No default flags means the container's order decides. */

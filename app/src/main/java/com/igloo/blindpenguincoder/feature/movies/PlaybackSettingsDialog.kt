@@ -1,8 +1,10 @@
 package com.igloo.blindpenguincoder.feature.movies
 
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.heading
@@ -15,7 +17,10 @@ import com.igloo.blindpenguincoder.core.ui.IglooRadioRow
 import com.igloo.blindpenguincoder.core.ui.IglooText
 import com.igloo.blindpenguincoder.data.model.PlaybackMode
 
-/** §11.4.1. Selection is not dismissal: OK keeps focus so the user hears the explanation. */
+/**
+ * §11.4.1. Selection is not dismissal: OK keeps focus so the user hears the explanation. A watch
+ * room (§11.10.1) adds its own [header] and [buttons].
+ */
 @Composable
 internal fun PlaybackSettingsDialog(
     settings: PlaybackSettingsUi,
@@ -23,6 +28,8 @@ internal fun PlaybackSettingsDialog(
     onSelectAudio: (Long) -> Unit,
     onSelectSubtitle: (Long?) -> Unit,
     onDismiss: () -> Unit,
+    header: @Composable ColumnScope.() -> Unit = {},
+    buttons: (@Composable ColumnScope.(entry: FocusRequester, up: FocusRequester?) -> Unit)? = null,
 ) {
     val rowCount = settings.modes.size + settings.audioTracks.size + settings.subtitleTracks.size
     IglooListDialog(
@@ -34,6 +41,8 @@ internal fun PlaybackSettingsDialog(
         onDismiss = onDismiss,
         testTag = "playback_settings_dialog",
         doneTestTag = "playback_settings_done",
+        header = header,
+        buttons = buttons,
         footer = {
             // Polite live region: the consequence of an OK press is exactly what the radio state
             // alone cannot tell a TalkBack user.

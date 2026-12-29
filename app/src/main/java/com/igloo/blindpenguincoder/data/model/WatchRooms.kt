@@ -40,6 +40,8 @@ data class WatchRoomDetail(
     @SerialName("audio_track") val audioTrack: Long,
     /** Zero-based position in the movie's subtitle list, or null for none. */
     @SerialName("subtitle_track") val subtitleTrack: Long?,
+    /** [WatchRoomSettings.version] of the three above. */
+    @SerialName("settings_version") val settingsVersion: Long = 0,
     /** The room's limit on a position. Null when the server does not know it or is older. */
     @SerialName("movie_duration_sec") val movieDurationSec: Double? = null,
     /** Null for a direct room, and from an older server. */
@@ -77,6 +79,32 @@ data class UpdateWatchRoomMembersRequest(
     @SerialName("invited_user_ids") val invitedUserIds: List<Long>,
 )
 
+/**
+ * The server replaces all three, so an omitted (null) [subtitleTrack] turns subtitles off. The ids
+ * say which tracks the owner saw there: 409 when another file has replaced them.
+ */
+@Serializable
+data class UpdateWatchRoomSettingsRequest(
+    val mode: String,
+    @SerialName("audio_track") val audioTrack: Long,
+    @SerialName("subtitle_track") val subtitleTrack: Long?,
+    @SerialName("audio_stream_id") val audioStreamId: Long? = null,
+    @SerialName("subtitle_id") val subtitleId: Long? = null,
+)
+
+/** What the room fixes for everyone, with [WatchRoomDetail]'s meanings. */
+@Serializable
+data class WatchRoomSettings(
+    @SerialName("playback_mode") val playbackMode: String,
+    @SerialName("audio_track") val audioTrack: Long,
+    @SerialName("subtitle_track") val subtitleTrack: Long?,
+    /**
+     * The larger is the newer. A repair of a room whose file was replaced raises it and can leave
+     * the rest as it was. 0 from an older server, which cannot change settings.
+     */
+    val version: Long = 0,
+)
+
 @Serializable
 data class CreateWatchRoomData(
     @SerialName("room_id") val roomId: Long,
@@ -104,6 +132,7 @@ data class WatchRoomServerEvent(
     val member: UserSummary? = null,
     val members: List<UserSummary>? = null,
     @SerialName("connected_user_ids") val connectedUserIds: List<Long>? = null,
+    val settings: WatchRoomSettings? = null,
 )
 
 @Serializable
@@ -121,6 +150,8 @@ enum class WatchRoomEventType {
     @SerialName("member_left") MemberLeft,
 
     @SerialName("members_changed") MembersChanged,
+
+    @SerialName("settings_changed") SettingsChanged,
 
     /** The socket closes next. */
     @SerialName("room_deleted") RoomDeleted,

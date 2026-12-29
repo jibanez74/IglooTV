@@ -76,13 +76,14 @@ private fun parsePrefixedOrdinal(optionId: String, prefix: String): Int? =
 private const val HLS_AUDIO_OPTION_PREFIX = "audio:"
 private const val HLS_SUBTITLE_OPTION_PREFIX = "sub:"
 
-/** A merged source prefixes format ids with its child's index; the session's media is child 0. */
-internal fun subtitleStreamOptionId(tracks: Tracks): String? =
+/**
+ * A merged source prefixes format ids with its child's index; the session's media is child 0 and
+ * its subtitle streams follow.
+ */
+internal fun subtitleStreamOptionId(tracks: Tracks, slot: Int = 0): String? =
     typeGroups(tracks, C.TRACK_TYPE_TEXT)
-        .firstOrNull { (_, group) -> group.getTrackFormat(0).id?.startsWith(SUBTITLE_STREAM_ID_PREFIX) == true }
+        .firstOrNull { (_, group) -> group.getTrackFormat(0).id?.startsWith("${slot + 1}:") == true }
         ?.let { (groupIndex, _) -> groupOptionId(groupIndex) }
-
-internal const val SUBTITLE_STREAM_ID_PREFIX = "1:"
 
 /** ffprobe's Nth stream of a type is the container's Nth track group of that type. */
 internal fun trackOptionId(tracks: Tracks, trackType: Int, typeIndex: Int): String? =

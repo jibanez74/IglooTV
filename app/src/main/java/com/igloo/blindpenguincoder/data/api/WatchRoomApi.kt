@@ -3,6 +3,7 @@ package com.igloo.blindpenguincoder.data.api
 import com.igloo.blindpenguincoder.core.network.ServerUrlProvider
 import com.igloo.blindpenguincoder.data.model.CreateWatchRoomRequest
 import com.igloo.blindpenguincoder.data.model.UpdateWatchRoomMembersRequest
+import com.igloo.blindpenguincoder.data.model.UpdateWatchRoomSettingsRequest
 import io.ktor.client.HttpClient
 import io.ktor.client.plugins.websocket.DefaultClientWebSocketSession
 import io.ktor.client.plugins.websocket.webSocket
@@ -36,6 +37,10 @@ class WatchRoomApi(
     /** Anyone removed loses the room at once, on every device. */
     suspend fun updateMembers(id: Long, body: UpdateWatchRoomMembersRequest): HttpResponse =
         client.put(serverUrl.api("/watch-rooms/$id/members")) { jsonBody(body) }
+
+    /** The owner's alone. A server older than the route answers 404, as it does for no such room. */
+    suspend fun updateSettings(id: Long, body: UpdateWatchRoomSettingsRequest): HttpResponse =
+        client.put(serverUrl.api("/watch-rooms/$id/settings")) { jsonBody(body) }
 
     /** The owner gets 409 and closes the room instead. */
     suspend fun leave(id: Long): HttpResponse =

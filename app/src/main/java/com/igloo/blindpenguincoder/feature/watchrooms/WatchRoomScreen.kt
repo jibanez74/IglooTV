@@ -27,6 +27,8 @@ import com.igloo.blindpenguincoder.core.design.IglooTheme
 import com.igloo.blindpenguincoder.core.design.OVER_MEDIA_SECONDARY
 import com.igloo.blindpenguincoder.core.design.overMedia
 import com.igloo.blindpenguincoder.core.design.scaled
+import com.igloo.blindpenguincoder.core.ui.ANNOUNCED_FOCUS_WAIT_MS
+import com.igloo.blindpenguincoder.core.ui.ANNOUNCED_LINE_WAIT_MS
 import com.igloo.blindpenguincoder.core.ui.IglooButton
 import com.igloo.blindpenguincoder.core.ui.IglooButtonVariant
 import com.igloo.blindpenguincoder.core.ui.IglooConfirmDialog
@@ -70,11 +72,13 @@ fun WatchRoomScreen(
     val closeRequester = remember { FocusRequester() }
     val leaveRequester = remember { FocusRequester() }
     val editRequester = remember { FocusRequester() }
+    val settingsRequester = remember { FocusRequester() }
     val page = (state.details as? DetailsState.Loaded)?.value
     // An effect, not the dismiss callback, because the view model ends some dialogs itself (§9.3).
     OnClosed(state.confirmingClose) { closeRequester.requestFocusSafely() }
     OnClosed(state.confirmingLeave) { leaveRequester.requestFocusSafely() }
     OnClosed(state.editing != null) { editRequester.requestFocusSafely() }
+    OnClosed(state.editingSettings != null) { settingsRequester.requestFocusSafely() }
 
     LifecycleStartEffect(actions) {
         actions.onForeground()
@@ -101,8 +105,7 @@ fun WatchRoomScreen(
             )
         },
         overlays = {
-            // §12
-            PoliteAnnouncement(state.sync.notice?.text)
+            PoliteAnnouncement(noticeAfterDialog(state.sync.notice, state.dialogOpen)?.text)
 
             if (state.confirmingClose && page != null) {
                 IglooConfirmDialog(
@@ -137,6 +140,10 @@ fun WatchRoomScreen(
             if (editing != null && page != null) {
                 EditInviteesDialog(title = page.title, editing = editing, actions = actions)
             }
+            val editingSettings = state.editingSettings
+            if (editingSettings != null) {
+                RoomSettingsDialog(editing = editingSettings, actions = actions)
+            }
         },
     ) { loaded, entryRequester ->
         RoomContent(
@@ -147,10 +154,33 @@ fun WatchRoomScreen(
             closeRequester = closeRequester,
             leaveRequester = leaveRequester,
             editRequester = editRequester,
+            settingsRequester = settingsRequester,
             watchReturnRequester = watchReturnRequester,
             spokenAccessibilityEnabled = spokenAccessibilityEnabled,
         )
     }
+}
+
+/**
+ * §12. TalkBack puts its cursor on an unseen notice that is there as a dialog closes, so Select then
+ * presses nothing, and does not read a visible one. A notice from the dialog's time waits until the
+ * cursor has found the page again.
+ */
+@Composable
+private fun <T : Any> noticeAfterDialog(notice: T?, dialogOpen: Boolean): T? {
+    var settled by remember { mutableStateOf(true) }
+    var heard by remember { mutableStateOf<T?>(null) }
+    LaunchedEffect(dialogOpen) {
+        if (dialogOpen) {
+            // One still waiting from the dialog before this one has not been heard.
+            if (settled) heard = notice
+            settled = false
+        } else if (!settled) {
+            delay(ANNOUNCED_FOCUS_WAIT_MS + ANNOUNCED_LINE_WAIT_MS)
+            settled = true
+        }
+    }
+    return notice.takeIf { settled && !dialogOpen && it != heard }
 }
 
 @Composable
@@ -162,6 +192,7 @@ private fun RoomContent(
     closeRequester: FocusRequester,
     leaveRequester: FocusRequester,
     editRequester: FocusRequester,
+    settingsRequester: FocusRequester,
     watchReturnRequester: FocusRequester,
     spokenAccessibilityEnabled: Boolean,
 ) {
@@ -217,12 +248,14 @@ private fun RoomContent(
                         closeRequester = closeRequester,
                         leaveRequester = leaveRequester,
                         editRequester = editRequester,
+                        settingsRequester = settingsRequester,
                         watchReturnRequester = watchReturnRequester,
                         upRequester = if (stops) infoRequester else Cancel,
                         downRequester = peopleRequester,
                         onActionFocused = { lastAction = it },
                     )
-                    state.notice?.let { notice ->
+                    val notice = if (stops) noticeAfterDialog(state.notice, state.dialogOpen) else state.notice
+                    if (notice != null) {
                         IglooNotice(text = notice, modifier = Modifier.testTag("watch_room_notice"))
                     }
                 }
@@ -253,6 +286,7 @@ private fun RoomActionRow(
     closeRequester: FocusRequester,
     leaveRequester: FocusRequester,
     editRequester: FocusRequester,
+    settingsRequester: FocusRequester,
     watchReturnRequester: FocusRequester,
     upRequester: FocusRequester,
     downRequester: FocusRequester,
@@ -261,6 +295,7 @@ private fun RoomActionRow(
     val buttons = buildList {
         add(watchRequester)
         if (page.isOwner) {
+            add(settingsRequester)
             add(editRequester)
             add(closeRequester)
         } else {
@@ -296,7 +331,20 @@ private fun RoomActionRow(
         )
         if (page.isOwner) {
             IglooButton(
-                text = "Edit invitees",
+                // The full names of these two do not fit beside the others at the Large scale.
+                text = "Settings",
+                semanticLabel = "Playback settings",
+                actionLabel = "Change the playback settings",
+                onClick = actions.onEditSettings,
+                variant = IglooButtonVariant.Ghost,
+                overMedia = overMedia,
+                modifier = Modifier
+                    .testTag("watch_room_settings")
+                    .inRow(settingsRequester),
+            )
+            IglooButton(
+                text = "Invitees",
+                semanticLabel = "Edit invitees",
                 onClick = actions.onEditInvitees,
                 variant = IglooButtonVariant.Ghost,
                 overMedia = overMedia,

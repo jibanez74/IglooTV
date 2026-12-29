@@ -14,6 +14,7 @@ import androidx.media3.datasource.HttpDataSource
 import androidx.media3.datasource.TransferListener
 import androidx.test.platform.app.InstrumentationRegistry
 import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Semaphore
 
 // Fixtures from `fixtures/generate-subtitle-streams.sh`: track 0 is PGS, 1 SubRip, served with no
 // length like the server's chunked stream. Cues sit at 1.0–2.5, 3.0–4.5, 6.0–7.0, 8.0–9.5 s.
@@ -26,6 +27,13 @@ internal class SubtitleFixtureServer(private val directFile: String = "direct.mk
     @Volatile
     var subtitleFailure: Int? = null
 
+    /** Holds a subtitle's answer, [subtitleFailure] too, until it opens. */
+    @Volatile
+    var subtitleGate: CountDownLatch? = null
+
+    /** One permit for each subtitle answered with [subtitleFailure]. */
+    val subtitleRefusals = Semaphore(0)
+
     @Volatile
     var segmentFailure: Int? = null
 
@@ -34,6 +42,10 @@ internal class SubtitleFixtureServer(private val directFile: String = "direct.mk
     var segmentPastEnd: Boolean = false
 
     val segmentHold = CountDownLatch(1)
+
+    /** Holds the stream's own files until it opens: the player knows the playlist, but no tracks. */
+    @Volatile
+    var mediaGate: CountDownLatch? = null
 
     /** An EVENT playlist without its end tag, as while FFmpeg runs; Media3 plays it as live. */
     @Volatile
@@ -45,8 +57,9 @@ internal class SubtitleFixtureServer(private val directFile: String = "direct.mk
 
     val factory: DataSource.Factory = DataSource.Factory { FixtureDataSource() }
 
-    fun subtitleRequests(trackIndex: Int): Int =
-        synchronized(requests) { requests.count { it.contains("/subtitles/$trackIndex/stream.mkv") } }
+    fun subtitleRequests(trackIndex: Int): Int = requestsEndingWith("/subtitles/$trackIndex/stream.mkv")
+
+    fun requestsEndingWith(suffix: String): Int = synchronized(requests) { requests.count { it.endsWith(suffix) } }
 
     private inner class FixtureDataSource : DataSource {
         private var delegate: DataSource? = null
@@ -60,10 +73,13 @@ internal class SubtitleFixtureServer(private val directFile: String = "direct.mk
             requests += path
             uri = dataSpec.uri
             val subtitle = SUBTITLE_STREAM.find(path)
+            if (subtitle != null) subtitleGate?.await()
             val failure = if (subtitle != null) subtitleFailure else segmentFailure.takeIf { path.endsWith(".m4s") }
+            if (path.endsWith(".mp4") || path.endsWith(".m4s")) mediaGate?.await()
             val pastEnd = segmentPastEnd && path.endsWith(".m4s")
             if (pastEnd) segmentHold.await()
             if (failure != null || pastEnd) {
+                if (subtitle != null) subtitleRefusals.release()
                 throw HttpDataSource.InvalidResponseCodeException(
                     failure ?: 404,
                     /* responseMessage= */ null,

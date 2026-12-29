@@ -32,6 +32,7 @@ import com.igloo.blindpenguincoder.playback.model.HlsAudioProfile
 import com.igloo.blindpenguincoder.playback.model.PlayableAudioTrack
 import com.igloo.blindpenguincoder.playback.model.PlayableSubtitleTrack
 import com.igloo.blindpenguincoder.playback.model.PlaybackMediaRef
+import com.igloo.blindpenguincoder.playback.model.RoomPlayback
 import com.igloo.blindpenguincoder.playback.model.SUBTITLES_UNAVAILABLE_MESSAGE
 import com.igloo.blindpenguincoder.playback.model.TrackOption
 import com.igloo.blindpenguincoder.playback.model.TransportCommand
@@ -39,6 +40,8 @@ import com.igloo.blindpenguincoder.playback.model.VideoPlayRequest
 import com.igloo.blindpenguincoder.playback.model.VideoPlayerEvent
 import com.igloo.blindpenguincoder.readOnMain
 import com.igloo.blindpenguincoder.testVideoPlayRequest
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -882,7 +885,7 @@ class ExoVideoPlayerEngineTest {
         onMain {
             selected = (engine as ExoVideoPlayerEngine).currentTracks.groups.any {
                 it.type == C.TRACK_TYPE_TEXT && it.isSelected &&
-                    it.getTrackFormat(0).id?.startsWith(SUBTITLE_STREAM_ID_PREFIX) == true
+                    it.getTrackFormat(0).id?.startsWith("1:") == true
             }
         }
         return selected
@@ -907,13 +910,15 @@ class ExoVideoPlayerEngineTest {
         server: SubtitleFixtureServer,
         api: FakeHlsApi,
         subtitleTypeIndex: Int?,
+        room: RoomPlayback? = null,
     ): VideoPlayerEngine {
         val engine = engine(
-            playRequest(mode = PlaybackMode.Remux, subtitleTypeIndex = subtitleTypeIndex, subtitleTracks = mixedSubtitles()),
+            playRequest(mode = PlaybackMode.Remux, subtitleTypeIndex = subtitleTypeIndex, subtitleTracks = mixedSubtitles())
+                .copy(watchRoomId = room?.let { 7 }),
             api,
             hlsDataSourceFactory = server.factory,
         )
-        onMain { engine.startPlayback(null, initialPlayWhenReady = true, rewindOnResume = false) }
+        onMain { engine.startPlayback(null, initialPlayWhenReady = true, rewindOnResume = false, room = room) }
         return engine
     }
 
@@ -1010,6 +1015,99 @@ class ExoVideoPlayerEngineTest {
 
         assertEquals(1, server.subtitleRequests(1))
         assertTrue("${engine.errors()}", engine.errors().isEmpty())
+    }
+
+    @Test
+    fun aRoomsSubtitleChangeLeavesItsStreamAlone() {
+        val server = SubtitleFixtureServer()
+        val api = FakeHlsApi(pathPrefix = "/api")
+        val engine = streamingEngine(server, api, subtitleTypeIndex = null, room = inRoom(subtitle = null))
+        waitFor("playback", timeoutMs = 15_000) { engine.latestTimeSec() > 0.0 }
+
+        onMain { engine.followRoom(inRoom(subtitle = 1, version = 1)) }
+        waitFor("the cue at 1.0 s", timeoutMs = 15_000) { "One" in engine.cueTexts() }
+
+        // New settings can mean another track by the same number.
+        val opened = server.subtitleRequests(1)
+        onMain { engine.followRoom(inRoom(subtitle = 1, version = 2)) }
+        waitFor("the same track's file again") { server.subtitleRequests(1) > opened }
+        waitFor("its cues") { engine.cueTexts().isNotEmpty() }
+
+        assertEquals("only the chosen tracks open", 0, server.subtitleRequests(0) + server.subtitleRequests(2))
+
+        // The second choice comes while the first is still opening.
+        onMain {
+            engine.followRoom(inRoom(subtitle = 2, version = 3))
+            engine.followRoom(inRoom(subtitle = 0, isBitmap = true, version = 4))
+        }
+        waitFor("the file of pictures") { server.subtitleRequests(0) > 0 }
+        onMain {
+            engine.followRoom(inRoom(subtitle = null, version = 5))
+            // A track list of a replaced file takes this text for pictures.
+            engine.followRoom(inRoom(subtitle = 3, isBitmap = true, version = 6))
+        }
+        waitFor("the text file after it", timeoutMs = 15_000) {
+            server.subtitleRequests(3) > 0 && engine.cueTexts().isNotEmpty()
+        }
+
+        // Even a refusal: the picture is not the subtitles' to stop, and the session hears of a 401.
+        server.subtitleFailure = 403
+        onMain { engine.followRoom(inRoom(subtitle = 2, version = 7)) }
+        waitFor("the drop of a track that fails") { SUBTITLES_UNAVAILABLE_MESSAGE in engine.statusMessages() }
+        assertNull(engine.currentSubtitleTypeIndex)
+        engine.assertPlaysToTheEndUndisturbed(server)
+    }
+
+    /** A replaced file's settings come before its track list, whose read can fail for good. */
+    @Test
+    fun picturesTakenForTextShowWithoutTheTrackListAndLetTheFilmEnd() {
+        val server = SubtitleFixtureServer()
+        val engine = streamingEngine(server, FakeHlsApi(pathPrefix = "/api"), subtitleTypeIndex = null, room = inRoom(subtitle = null))
+        waitFor("playback", timeoutMs = 15_000) { engine.latestTimeSec() > 0.0 }
+
+        onMain { engine.followRoom(inRoom(subtitle = 0, isBitmap = false, version = 1)) }
+        waitFor("a picture", timeoutMs = 15_000) {
+            readOnMain { (engine as ExoVideoPlayerEngine).currentCues.any { it.bitmap != null } }
+        }
+
+        // The list that comes after all has nothing to add.
+        val opened = server.subtitleRequests(0)
+        onMain { engine.followRoom(inRoom(subtitle = 0, isBitmap = true, version = 1)) }
+        engine.assertPlaysToTheEndUndisturbed(server)
+        assertEquals(opened, server.subtitleRequests(0))
+    }
+
+    private fun VideoPlayerEngine.assertPlaysToTheEndUndisturbed(server: SubtitleFixtureServer) {
+        waitFor("the film's end", timeoutMs = 20_000) { VideoPlayerEvent.Ended in events.replayCache }
+        assertEquals(1, server.playlistRequests())
+        val afterReady = events.replayCache.dropWhile { it !is VideoPlayerEvent.Ready }
+        assertTrue("rebuffered: $afterReady", afterReady.none { it is VideoPlayerEvent.Buffering })
+        assertTrue("${errors()}", errors().isEmpty())
+    }
+
+    @Test
+    fun aLateFailureOfTheOldSubtitlesLeavesTheNewOnesOn() {
+        val server = SubtitleFixtureServer()
+        val engine = streamingEngine(server, FakeHlsApi(pathPrefix = "/api"), subtitleTypeIndex = null, room = inRoom(subtitle = null))
+        waitFor("playback", timeoutMs = 15_000) { engine.latestTimeSec() > 0.0 }
+        val gate = CountDownLatch(1)
+        server.subtitleGate = gate
+        server.subtitleFailure = 403
+        onMain { engine.followRoom(inRoom(subtitle = 1, version = 1)) }
+        waitFor("the first file") { server.subtitleRequests(1) == 1 }
+        instrumentation.waitForIdleSync()
+
+        onMain {
+            gate.countDown()
+            // The failure is reported behind this block, in which the new settings arrive.
+            assertTrue(server.subtitleRefusals.tryAcquire(10, TimeUnit.SECONDS))
+            server.subtitleFailure = null
+            engine.followRoom(inRoom(subtitle = 1, version = 2))
+        }
+
+        waitFor("the new file's cues", timeoutMs = 15_000) { engine.cueTexts().isNotEmpty() }
+        assertEquals(1, engine.currentSubtitleTypeIndex)
+        assertFalse(SUBTITLES_UNAVAILABLE_MESSAGE in engine.statusMessages())
     }
 
     /** A remux session still being produced: Media3 plays its EVENT playlist as live. */
@@ -1268,14 +1366,28 @@ class ExoVideoPlayerEngineTest {
     // §11.10.2. The fixture is 12 s long, so a window at 3590 s loads up to 3602 s.
 
     private val roomWindow = WatchRoomStream(window = 10, startSec = 3_590)
-
     private val movedWindow = WatchRoomStream(window = 11, startSec = 60)
+    private var roomMoves = 0L
+
+    /** As the room's place moves, unless its [generation] is an old one. */
+    private fun inRoom(
+        stream: WatchRoomStream? = null,
+        mode: PlaybackMode = PlaybackMode.Remux,
+        subtitle: Int? = 1,
+        isBitmap: Boolean = false,
+        version: Long = 0,
+        generation: Long = ++roomMoves,
+    ) = RoomPlayback(mode, stream, subtitle, isBitmap, version, generation)
+
+    private fun VideoPlayerEngine.followRoom(room: RoomPlayback, positionSec: Double = 0.0) =
+        followRoom(room, positionSec, paused = false)
 
     private fun roomEngine(
         server: SubtitleFixtureServer,
         api: FakeHlsApi,
         startSec: Double,
         finished: Boolean = false,
+        progressiveDataSourceFactory: DataSource.Factory = DefaultHttpDataSource.Factory(),
     ): VideoPlayerEngine {
         server.eventPlaylist = !finished
         val engine = engine(
@@ -1283,9 +1395,10 @@ class ExoVideoPlayerEngineTest {
                 .copy(watchRoomId = 7),
             api,
             hlsDataSourceFactory = server.factory,
+            progressiveDataSourceFactory = progressiveDataSourceFactory,
         )
         onMain {
-            engine.startPlayback(startSec, initialPlayWhenReady = true, rewindOnResume = false, roomStream = roomWindow)
+            engine.startPlayback(startSec, initialPlayWhenReady = true, rewindOnResume = false, room = inRoom(roomWindow))
         }
         return engine
     }
@@ -1309,24 +1422,208 @@ class ExoVideoPlayerEngineTest {
         assertTrue(api.subtitleUrls.last().endsWith("?start=3590.0"))
 
         api.result = HlsManifestResult.Ready("remux", actualStartSec = 58.2)
-        onMain { engine.followRoomStream(movedWindow, 61.0) }
+        onMain { engine.followRoom(inRoom(movedWindow), 61.0) }
         engine.waitForTimeIn(61.0..70.2)
 
         assertEquals(movedWindow, api.fetched.last().roomStream)
         assertTrue(api.subtitleUrls.last().endsWith("?start=58.2"))
         // The same window again, and one the room has already left, change nothing.
         onMain {
-            engine.followRoomStream(movedWindow, 61.0)
-            engine.followRoomStream(roomWindow, 3_594.0)
+            engine.followRoom(inRoom(movedWindow), 61.0)
+            engine.followRoom(inRoom(roomWindow), 3_594.0)
         }
         instrumentation.waitForIdleSync()
         assertEquals(2, api.fetched.size)
         assertTrue("${engine.errors()}", engine.errors().isEmpty())
     }
 
+    /** The new source's text slot looks like the old one's, whose file must not open in it. */
+    @Test
+    fun aNewWindowWithAnotherTextTrackOpensThatTrackAlone() {
+        val api = FakeHlsApi(pathPrefix = "/api")
+        api.result = HlsManifestResult.Ready("remux", actualStartSec = 3_590.0)
+        val server = SubtitleFixtureServer()
+        val engine = roomEngine(server, api, startSec = 3_590.0)
+        waitFor("the old track's cue", timeoutMs = 15_000) { "One" in engine.cueTexts() }
+        val before = server.subtitleRequests(1)
+
+        api.result = HlsManifestResult.Ready("remux", actualStartSec = 60.0)
+        onMain { engine.followRoom(inRoom(movedWindow, subtitle = 2, version = 1), 60.0) }
+        engine.waitForTimeIn(61.2..62.4)
+
+        waitFor("the new track's cue") { "One" in engine.cueTexts() }
+        assertEquals(2, engine.currentSubtitleTypeIndex)
+        assertEquals("the old file was opened again", before, server.subtitleRequests(1))
+        // Not a number: Media3 asks twice for a file that it opens past the start of its source.
+        assertTrue(server.subtitleRequests(2) > 0)
+    }
+
+    @Test
+    fun aSaveWhileAWindowIsStillOpeningOpensItsSubtitlesInTheNextOneOnly() {
+        val api = FakeHlsApi(pathPrefix = "/api")
+        api.result = HlsManifestResult.Ready("remux", actualStartSec = 3_590.0)
+        val server = SubtitleFixtureServer()
+        val media = CountDownLatch(1)
+        server.mediaGate = media
+        val engine = roomEngine(server, api, startSec = 3_590.0)
+        waitFor("the old window's first file", timeoutMs = 15_000) { server.requestsEndingWith(".mp4") > 0 }
+
+        val loading = CompletableDeferred<HlsManifestResult>()
+        api.suspendedResult = loading
+        onMain { engine.followRoom(inRoom(movedWindow, subtitle = 2, version = 1), 60.0) }
+        media.countDown()
+        waitFor("the old window's tracks") {
+            readOnMain { (engine as ExoVideoPlayerEngine).currentTracks.groups.isNotEmpty() }
+        }
+        SystemClock.sleep(500)
+        assertEquals("opened in the old window", 0, server.subtitleRequests(1) + server.subtitleRequests(2))
+
+        loading.complete(HlsManifestResult.Ready("remux", actualStartSec = 60.0))
+        waitFor("the new track's cue", timeoutMs = 15_000) { "One" in engine.cueTexts() }
+        assertTrue(server.subtitleRequests(2) > 0)
+        assertTrue(api.subtitleUrls.last().endsWith("?start=60.0"))
+        assertEquals("the old choice was opened", 0, server.subtitleRequests(1))
+    }
+
+    /** The owner can save between the request that made the engine and its start. */
+    @Test
+    fun aRoomStartsWithItsOwnSubtitlesNotThoseOfTheRequest() {
+        val server = SubtitleFixtureServer()
+        val engine = streamingEngine(server, FakeHlsApi(pathPrefix = "/api"), subtitleTypeIndex = 1, room = inRoom(subtitle = 2))
+
+        waitFor("the cue at 1.0 s", timeoutMs = 15_000) { "One" in engine.cueTexts() }
+        assertEquals(2, engine.currentSubtitleTypeIndex)
+        assertEquals(0, server.subtitleRequests(1))
+    }
+
+    @Test
+    fun aRoomsFailedSubtitleIsTriedAgainInItsNextWindow() {
+        val api = FakeHlsApi(pathPrefix = "/api")
+        api.result = HlsManifestResult.Ready("remux", actualStartSec = 3_590.0)
+        val server = SubtitleFixtureServer().apply { subtitleFailure = 404 }
+        val engine = roomEngine(server, api, startSec = 3_594.0)
+        waitFor("the drop", timeoutMs = 15_000) { SUBTITLES_UNAVAILABLE_MESSAGE in engine.statusMessages() }
+
+        server.subtitleFailure = null
+        api.result = HlsManifestResult.Ready("remux", actualStartSec = 60.0)
+        onMain { engine.followRoom(inRoom(movedWindow), 60.0) }
+        waitFor("its cues", timeoutMs = 15_000) { "One" in engine.cueTexts() }
+    }
+
+    // The 404 can come before the save that made the new window.
+    @Test
+    fun aWindowLearnedFromA404GetsItsSubtitlesFromTheRoom() {
+        val api = FakeHlsApi(pathPrefix = "/api")
+        api.queuedResults += HlsManifestResult.Moved(movedWindow)
+        api.result = HlsManifestResult.Ready("remux", actualStartSec = 60.0)
+        val server = SubtitleFixtureServer()
+        val engine = roomEngine(server, api, startSec = 60.0)
+        engine.waitForTimeIn(60.5..72.0)
+
+        // Older news, from before that window.
+        onMain { engine.followRoom(inRoom(roomWindow, subtitle = 3, version = 1), 60.5) }
+        engine.waitForTimeIn(61.5..72.0)
+        assertEquals("subtitles of older settings", 0, server.subtitleRequests(1) + server.subtitleRequests(3))
+
+        onMain { engine.followRoom(inRoom(movedWindow, subtitle = 2, version = 2), 61.5) }
+        waitFor("the new window's subtitles") { server.subtitleRequests(2) > 0 }
+
+        // Newer settings whose window the room still has to name: here it is the same one.
+        onMain { engine.followRoom(inRoom(null, subtitle = 3, version = 3), 62.0) }
+        engine.waitForTimeIn(63.0..72.0)
+        assertEquals("subtitles of a window not named yet", 0, server.subtitleRequests(3))
+        onMain { engine.followRoom(inRoom(movedWindow, subtitle = 3, version = 3), 63.0) }
+        waitFor("the last subtitles") { server.subtitleRequests(3) > 0 }
+        assertEquals("the video was loaded again", 2, api.fetched.size)
+    }
+
+    @Test
+    fun aSourceTheEngineRestartsByItselfHasTheNewestSettings() {
+        val api = FakeHlsApi(pathPrefix = "/api")
+        api.result = HlsManifestResult.Ready("remux", actualStartSec = 3_590.0)
+        val engine = roomEngine(SubtitleFixtureServer(), api, startSec = 3_594.0)
+        engine.waitForTimeIn(3_594.5..3_602.0)
+
+        onMain { engine.followRoom(inRoom(roomWindow, subtitle = 2, version = 1), 3_595.0) }
+        assertEquals("other subtitles start no source", 0L, engine.sourceSettingsVersion)
+
+        onMain { engine.seekTo(3_580.0) }
+        waitFor("the window asked for again") { api.fetched.size == 2 }
+        assertEquals(1L, engine.sourceSettingsVersion)
+    }
+
+    /** Else a failure of the old window would look like one of the new settings' source. */
+    @Test
+    fun anOldWindowStartedAgainDoesNotCountForSettingsThatHaveYetToNameTheirs() {
+        val api = FakeHlsApi(pathPrefix = "/api")
+        api.result = HlsManifestResult.Ready("remux", actualStartSec = 3_590.0)
+        val engine = roomEngine(SubtitleFixtureServer(), api, startSec = 3_594.0)
+        engine.waitForTimeIn(3_594.5..3_602.0)
+
+        onMain { engine.followRoom(inRoom(null, version = 1), 3_595.0) }
+        onMain { engine.seekTo(3_580.0) }
+        waitFor("the old window asked for again") { api.fetched.size == 2 }
+        assertEquals(0L, engine.sourceSettingsVersion)
+
+        api.result = HlsManifestResult.Ready("remux", actualStartSec = 60.0)
+        onMain { engine.followRoom(inRoom(movedWindow, version = 1), 60.0) }
+        waitFor("the new window") { api.fetched.size == 3 }
+        assertEquals(1L, engine.sourceSettingsVersion)
+    }
+
+    /** The file flags a text track as its default, which Media3 would pick by itself. */
+    @Test
+    fun aRoomThatGoesDirectWithItsSubtitlesOffShowsNone() {
+        val api = FakeHlsApi(pathPrefix = "/api")
+        api.result = HlsManifestResult.Ready("remux", actualStartSec = 0.0)
+        val server = SubtitleFixtureServer("direct-webvtt.mkv")
+        val engine = roomEngine(server, api, startSec = 0.0, progressiveDataSourceFactory = server.factory)
+        engine.waitForTimeIn(0.2..12.0)
+
+        onMain { engine.followRoom(inRoom(null, PlaybackMode.Direct, subtitle = null, version = 1), 0.0) }
+        waitFor("the file's text tracks", timeoutMs = 15_000) { engine.subtitleRows().size == 4 }
+        engine.waitForTimeIn(1.2..2.4)
+
+        assertTrue(engine.subtitleRows().none { it.selected })
+        assertEquals(emptyList<String>(), engine.cueTexts())
+
+        // The choice for a stream that the room has not named yet is not this file's to show.
+        onMain { engine.followRoom(inRoom(null, subtitle = 3, version = 2), 2.0) }
+        assertNull(engine.currentSubtitleTypeIndex)
+        onMain { engine.followRoom(inRoom(null, PlaybackMode.Direct, subtitle = 3, version = 3), 2.0) }
+        waitFor("the direct file's own choice") { engine.subtitleRows().last().selected }
+    }
+
+    @Test
+    fun aRoomsNewModeIsPlayedAtTheRoomsPlaceFromDirectToASessionAndBack() {
+        val api = FakeHlsApi(pathPrefix = "/api")
+        api.result = HlsManifestResult.Ready("remux", actualStartSec = 3_590.0)
+        val engine = roomEngine(SubtitleFixtureServer(), api, startSec = 3_594.0)
+        engine.waitForTimeIn(3_594.5..3_602.0)
+
+        onMain { engine.followRoom(inRoom(null, PlaybackMode.Direct), 3_596.0) }
+        assertEquals(PlaybackMode.Direct.name, selectedQualityId(engine))
+        // The room's state can name a stream before this TV knows which mode it is, and the reverse.
+        onMain {
+            engine.followRoom(inRoom(roomWindow, PlaybackMode.Direct), 3_596.0)
+            engine.followRoom(inRoom(null, PlaybackMode.P720Mbps3), 3_596.0)
+        }
+        instrumentation.waitForIdleSync()
+        assertEquals(PlaybackMode.Direct.name, selectedQualityId(engine))
+        assertEquals(1, api.fetched.size)
+
+        api.result = HlsManifestResult.Ready(PlaybackMode.P720Mbps3.wireId, actualStartSec = 60.0)
+        onMain { engine.followRoom(inRoom(movedWindow, PlaybackMode.P720Mbps3), 61.0) }
+        engine.waitForTimeIn(61.0..72.0)
+
+        assertEquals(movedWindow, api.fetched.last().roomStream)
+        assertEquals(PlaybackMode.P720Mbps3.name, selectedQualityId(engine))
+        assertTrue("${engine.errors()}", engine.errors().isEmpty())
+    }
+
     @Test
     fun theFilmsEndIsNotReportedOnceTheRoomIsLeavingThatWindow() =
-        assertEndUnreportedBehind({ it.followRoomStream(movedWindow, 61.0) }, answer = movedWindow, answerSec = 61.0)
+        assertEndUnreportedBehind({ it.followRoom(inRoom(movedWindow), 61.0) }, answer = movedWindow, answerSec = 61.0)
 
     @Test
     fun theFilmsEndIsNotReportedOnceTheViewerSoughtOutOfThatWindow() =
@@ -1353,7 +1650,7 @@ class ExoVideoPlayerEngineTest {
         waitFor("the player's own end") { engine.sessionState() == Player.STATE_ENDED }
         assertFalse("everyone would be paused at the end", VideoPlayerEvent.Ended in engine.events.replayCache)
 
-        onMain { engine.followRoomStream(answer, answerSec) }
+        onMain { engine.followRoom(inRoom(answer), answerSec) }
         loading.complete(HlsManifestResult.Ready("remux", actualStartSec = 58.2))
         // Short of where the film ended, so that only new playback counts.
         engine.waitForTimeIn(answerSec..answerSec + 4)
@@ -1382,7 +1679,7 @@ class ExoVideoPlayerEngineTest {
         server.segmentPastEnd = false
         // What the screen does when it follows the room.
         onMain {
-            engine.followRoomStream(roomWindow, 3_595.0)
+            engine.followRoom(inRoom(roomWindow), 3_595.0)
             engine.seekTo(3_595.0)
             engine.play()
             assertTrue(
@@ -1408,7 +1705,7 @@ class ExoVideoPlayerEngineTest {
         assertFalse("everyone would be paused at the end", VideoPlayerEvent.Ended in engine.events.replayCache)
 
         server.segmentPastEnd = false
-        onMain { engine.followRoomStream(roomWindow, 3_595.0) }
+        onMain { engine.followRoom(inRoom(roomWindow), 3_595.0) }
         engine.waitForTimeIn(3_595.0..3_602.0)
         assertEquals(1, api.fetched.size)
     }
@@ -1423,7 +1720,7 @@ class ExoVideoPlayerEngineTest {
         api.suspendedResult = CompletableDeferred()
         onMain {
             engine.seekTo(3_597.0)
-            engine.followRoomStream(movedWindow, 61.0)
+            engine.followRoom(inRoom(movedWindow), 61.0)
         }
         waitFor("the outgoing source to be ready") { engine.sessionState() == Player.STATE_READY }
         assertTrue(
@@ -1444,7 +1741,7 @@ class ExoVideoPlayerEngineTest {
         val loading = CompletableDeferred<HlsManifestResult>()
         api.suspendedResult = loading
         onMain {
-            engine.followRoomStream(movedWindow, 61.0)
+            engine.followRoom(inRoom(movedWindow), 61.0)
             engine.seekTo(5_000.0, awaitsRoom = true)
         }
         fun qualityEvents() = engine.events.replayCache.count { it is VideoPlayerEvent.QualityOptionsChanged }
@@ -1453,7 +1750,7 @@ class ExoVideoPlayerEngineTest {
         waitFor("the new window to be open") { qualityEvents() > whileLoading }
         assertTrue("the system sees ${sessionSec()}", sessionSec() in 3_594.0..3_602.0)
 
-        onMain { engine.followRoomStream(movedWindow, 61.0) }
+        onMain { engine.followRoom(inRoom(movedWindow), 61.0) }
         engine.waitForTimeIn(61.0..70.2)
         assertTrue("the system sees ${sessionSec()}", sessionSec() in 61.0..70.2)
         assertEquals(2, api.fetched.size)
@@ -1471,9 +1768,14 @@ class ExoVideoPlayerEngineTest {
             SystemClock.sleep(1_500)
             assertEquals("a tick would pull the seek bar back", VideoPlayerEvent.Buffering, engine.events.replayCache.last())
             assertEquals("the room alone opens a window", 1, api.fetched.size)
+            // Nor are new subtitles the answer.
+            val saved = inRoom(roomWindow, subtitle = 2, version = roomMoves, generation = roomMoves)
+            onMain { engine.followRoom(saved, positionSec = 3_592.0) }
+            SystemClock.sleep(300)
+            assertEquals(VideoPlayerEvent.Buffering, engine.events.replayCache.last { it !is VideoPlayerEvent.TracksChanged })
 
             // The room kept its window: the viewer goes where the room is.
-            onMain { engine.followRoomStream(roomWindow, answer) }
+            onMain { engine.followRoom(inRoom(roomWindow), answer) }
             engine.waitForTimeIn(answer..3_602.0)
         }
         assertTrue("${engine.errors()}", engine.errors().isEmpty())
@@ -1487,7 +1789,7 @@ class ExoVideoPlayerEngineTest {
         engine.waitForTimeIn(3_594.5..3_602.0)
 
         api.result = HlsManifestResult.Ready("remux", actualStartSec = 3_584.0)
-        onMain { engine.followRoomStream(roomWindow, 3_587.0) }
+        onMain { engine.followRoom(inRoom(roomWindow), 3_587.0) }
         engine.waitForTimeIn(3_587.0..3_589.9)
         assertEquals(listOf(roomWindow, roomWindow), api.fetched.map { it.roomStream })
 
@@ -1513,11 +1815,11 @@ class ExoVideoPlayerEngineTest {
         assertTrue("the window is not put on screen either", api.subtitleUrls.isEmpty())
 
         // Late news of a window the room has left is not the answer.
-        onMain { engine.followRoomStream(WatchRoomStream(window = 9, startSec = 0), 3_595.0) }
+        onMain { engine.followRoom(inRoom(WatchRoomStream(window = 9, startSec = 0)), 3_595.0) }
         SystemClock.sleep(500)
         assertTrue(engine.isStillResting())
 
-        onMain { engine.followRoomStream(roomWindow, 3_595.0) }
+        onMain { engine.followRoom(inRoom(roomWindow), 3_595.0) }
         engine.waitForTimeIn(3_595.0..3_602.0)
         assertEquals(1, api.fetched.size)
     }
@@ -1546,8 +1848,8 @@ class ExoVideoPlayerEngineTest {
         val engine = roomEngine(SubtitleFixtureServer(), api, startSec = 3_594.0)
 
         repeat(2) { moved ->
-            waitFor("a retry") { api.fetched.count { it.roomStream?.window == 10L + moved } >= 2 }
-            onMain { engine.followRoomStream(WatchRoomStream(window = 11L + moved, startSec = 3_600), 3_610.0) }
+            waitFor("a retry") { readOnMain { api.fetched.count { it.roomStream?.window == 10L + moved } } >= 2 }
+            onMain { engine.followRoom(inRoom(WatchRoomStream(window = 11L + moved, startSec = 3_600)), 3_610.0) }
         }
 
         waitFor("the busy error", timeoutMs = 15_000) { engine.errors().isNotEmpty() }
