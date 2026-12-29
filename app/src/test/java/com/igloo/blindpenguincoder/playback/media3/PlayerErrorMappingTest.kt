@@ -1,6 +1,7 @@
 package com.igloo.blindpenguincoder.playback.media3
 
 import androidx.media3.common.PlaybackException
+import com.igloo.blindpenguincoder.playback.model.PLAYBACK_FILE_CHANGED_MESSAGE
 import com.igloo.blindpenguincoder.playback.model.PLAYBACK_SERVER_BUSY_MESSAGE
 import com.igloo.blindpenguincoder.playback.model.PLAYBACK_SERVER_UNREACHABLE_MESSAGE
 import com.igloo.blindpenguincoder.playback.model.PLAYBACK_SESSION_LOST_MESSAGE
@@ -71,6 +72,16 @@ class PlayerErrorMappingTest {
             "The server refused the stream (HTTP 409).",
             event(httpResponseCode = 409, httpRequestPath = "/api/movies/7/stream").message,
         )
+    }
+
+    @Test
+    fun `a solo playlist's 409 says the file was changed`() {
+        listOf("/api/movies/7/hls/remux/playlist.m3u8", "/api/shows/episodes/900/hls/remux/playlist.m3u8").forEach {
+            assertEquals(
+                PLAYBACK_FILE_CHANGED_MESSAGE,
+                event(httpResponseCode = 409, isHls = true, httpRequestPath = it).message,
+            )
+        }
     }
 
     @Test

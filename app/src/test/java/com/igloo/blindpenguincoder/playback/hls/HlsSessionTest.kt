@@ -189,6 +189,17 @@ class HlsSessionTest {
     }
 
     @Test
+    fun `a 409 says the file was changed and is not retried with other audio`() {
+        assertEquals(
+            HlsManifestResult.Failed(
+                "This video's file was changed on the server, so playback stopped. " +
+                    "Start it again to watch the new version.",
+            ),
+            parseHlsManifestResponse(409, spec(), headers()),
+        )
+    }
+
+    @Test
     fun `any other status fails naming the code`() {
         val failed = parseHlsManifestResponse(500, spec(), headers()) as HlsManifestResult.Failed
         assertTrue(failed.message.contains("500"))

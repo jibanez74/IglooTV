@@ -574,6 +574,10 @@ fun IglooApp(
         roomOrigin = null
         focus.restore(roomReturnRequester(origin))
     }
+    // The room's screen stays, and says why.
+    LaunchedEffect(watchRoom.fileChanged) {
+        if (watchRoom.fileChanged && playerOpen && videoPlayOrigin == VideoPlayOrigin.WatchRoom) closeVideoPlayer()
+    }
     val closeTrailer = {
         val origin = trailerRequest?.origin
         trailerRequest = null
@@ -863,6 +867,7 @@ fun IglooApp(
                     state = watchRoom,
                     actions = watchRoomActions,
                     watchReturnRequester = roomWatchReturnRequester,
+                    playerOpen = playerOpen,
                     spokenAccessibilityEnabled = spokenAccessibilityEnabled,
                 )
             }

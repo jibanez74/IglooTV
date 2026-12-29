@@ -60,6 +60,8 @@ data class WatchRoomUiState(
     val leaving: Boolean = false,
     val editing: EditInviteesUi? = null,
     val editingSettings: EditRoomSettingsUi? = null,
+    // The movie's file was replaced, which stopped the room until [WatchRoomActions.onReopen].
+    val fileChanged: Boolean = false,
     val notice: String? = null,
 ) {
     val dialogOpen: Boolean get() = confirmingClose || confirmingLeave || editing != null || editingSettings != null
@@ -80,6 +82,7 @@ data class EditInviteesUi(
 
 data class WatchRoomActions(
     val onWatch: () -> Unit,
+    val onReopen: () -> Unit,
     val onRetry: () -> Unit,
     val onRequestClose: () -> Unit,
     val onDismissClose: () -> Unit,
@@ -171,17 +174,26 @@ class WatchRoomViewModel(
     private val page: WatchRoomPageUi? get() = source?.toPageUi(room.value.sync.confirmed.settings)
 
     fun open(roomId: Long) {
-        leave()
+        reset()
         roomSeen = false
         loader.open(roomId)
         if (foreground) connect(roomId)
     }
 
+    // Not through [leave], after which the host would close the room's screen.
+    fun reopen() {
+        openId?.let(::open)
+    }
+
     // The socket closing is how the others learn this viewer left.
     fun leave() {
+        reset()
+        loader.close()
+    }
+
+    private fun reset() {
         inviteesJob?.cancel()
         disconnect()
-        loader.close()
         announcedSettings = null
         room.value = WatchRoomUiState(sync = WatchRoomSync(selfId))
     }
@@ -191,7 +203,7 @@ class WatchRoomViewModel(
     fun onForeground() {
         foreground = true
         val id = openId ?: return
-        if (connectJob?.isActive != true) connect(id)
+        if (connectJob?.isActive != true && !room.value.fileChanged) connect(id)
     }
 
     fun onBackground() {
@@ -412,6 +424,7 @@ class WatchRoomViewModel(
         val technical = settingsTracks ?: return
         val editing = room.value.editingSettings ?: return
         if (editing.saving || editing.settings != shown) return
+        val wasStopped = room.value.fileChanged
         room.update { it.copy(editingSettings = editing.copy(saving = true)) }
         savingSettings = true
         viewModelScope.launch {
@@ -423,10 +436,8 @@ class WatchRoomViewModel(
             savingSettings = false
             if (openId != id) return@launch
             when {
-                failure?.isConflict() == true -> {
-                    room.update { it.copy(editingSettings = null, notice = ROOM_FILE_REPLACED_NOTICE) }
-                    loader.refresh()
-                }
+                // What the owner chose for the new file: the notice said to open the room again.
+                saved is ApiResult.Success && wasStopped -> reopen()
                 saved is ApiResult.Success -> {
                     val known = room.value.sync.confirmed.settings
                     told(saved.value)
@@ -526,6 +537,10 @@ class WatchRoomViewModel(
                                         roomGone(roomId, if (room.value.leaving) leftNotice() else removedNotice())
                                         return@collect
                                     }
+                                    WatchRoomEventType.MovieFileChanged -> {
+                                        stopForChangedFile()
+                                        return@collect
+                                    }
                                     WatchRoomEventType.MembersChanged -> {
                                         val ownerId = page?.ownerId
                                         val members = event.members
@@ -583,6 +598,20 @@ class WatchRoomViewModel(
         connectJob = null
         socket = null
         room.update { it.copy(sync = it.sync.onDisconnected().copy(heldSeekSec = null)) }
+    }
+
+    // Before the hang-up that follows reads as a dropped link. The room and its settings stay.
+    private fun stopForChangedFile() {
+        disconnect()
+        room.update {
+            it.copy(
+                fileChanged = true,
+                notice = ROOM_FILE_CHANGED_NOTICE,
+                sync = it.sync.copy(connectedUserIds = emptyList()),
+            )
+        }
+        // An open settings dialog lists the old file's tracks: [followTracks].
+        loader.refresh()
     }
 
     private fun sendHeldSeek() {
@@ -660,6 +689,7 @@ class WatchRoomViewModel(
 
 fun WatchRoomViewModel.actions() = WatchRoomActions(
     onWatch = ::watch,
+    onReopen = ::reopen,
     onRetry = ::retry,
     onRequestClose = ::requestClose,
     onDismissClose = ::dismissClose,
@@ -692,15 +722,15 @@ private fun AppError.isRoomGone() = this is AppError.Api && (status == 403 || st
 
 private fun AppError.isNotFound() = this is AppError.Api && status == 404
 
-private fun AppError.isConflict() = this is AppError.Api && status == 409
 
 private fun AppError.isRouteOrRoomMissing() = this is AppError.Api && (status == 404 || status == 405)
 
 internal const val ROOM_SETTINGS_UNSUPPORTED_NOTICE =
     "This Igloo server can't change a room's settings yet. Update the server, or close the room and create a new one."
 
-internal const val ROOM_FILE_REPLACED_NOTICE =
-    "This movie's file was replaced. Open the room's settings and choose again."
+internal const val ROOM_FILE_CHANGED_NOTICE =
+    "This movie's file was changed on the server, so playback stopped for everyone. " +
+        "Open the room again to play the new version from the beginning."
 
 internal const val ROOM_UNAVAILABLE_NOTICE = "This room no longer exists or you were not invited."
 

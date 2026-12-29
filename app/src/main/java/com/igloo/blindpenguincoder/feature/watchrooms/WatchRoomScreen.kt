@@ -67,6 +67,7 @@ fun WatchRoomScreen(
     actions: WatchRoomActions,
     watchReturnRequester: FocusRequester,
     modifier: Modifier = Modifier,
+    playerOpen: Boolean = false,
     spokenAccessibilityEnabled: Boolean = rememberSpokenAccessibilityEnabled(),
 ) {
     val closeRequester = remember { FocusRequester() }
@@ -156,6 +157,7 @@ fun WatchRoomScreen(
             editRequester = editRequester,
             settingsRequester = settingsRequester,
             watchReturnRequester = watchReturnRequester,
+            playerOpen = playerOpen,
             spokenAccessibilityEnabled = spokenAccessibilityEnabled,
         )
     }
@@ -164,7 +166,7 @@ fun WatchRoomScreen(
 /**
  * §12. TalkBack puts its cursor on an unseen notice that is there as a dialog closes, so Select then
  * presses nothing, and does not read a visible one. A notice from the dialog's time waits until the
- * cursor has found the page again.
+ * cursor has found the page again. So does one from the player's.
  */
 @Composable
 private fun <T : Any> noticeAfterDialog(notice: T?, dialogOpen: Boolean): T? {
@@ -194,6 +196,7 @@ private fun RoomContent(
     editRequester: FocusRequester,
     settingsRequester: FocusRequester,
     watchReturnRequester: FocusRequester,
+    playerOpen: Boolean,
     spokenAccessibilityEnabled: Boolean,
 ) {
     val stops = spokenAccessibilityEnabled
@@ -206,7 +209,11 @@ private fun RoomContent(
     var lastAction by remember { mutableStateOf(watchRequester) }
     val playhead = state.sync.playhead
     val position = rememberRoomPosition(playhead, actions.clock)
-    val status = roomStatus(state.sync.connection, playhead, position)
+    val status = if (state.fileChanged) {
+        RoomStatus("Stopped", "Stopped", false)
+    } else {
+        roomStatus(state.sync.connection, playhead, position)
+    }
 
     DetailsScrollColumn(
         scrollState = rememberScrollState(),
@@ -242,6 +249,7 @@ private fun RoomContent(
                     RoomActionRow(
                         page = page,
                         canWatch = playhead != null,
+                        fileChanged = state.fileChanged,
                         actions = actions,
                         overMedia = overMedia,
                         watchRequester = watchRequester,
@@ -254,7 +262,11 @@ private fun RoomContent(
                         downRequester = peopleRequester,
                         onActionFocused = { lastAction = it },
                     )
-                    val notice = if (stops) noticeAfterDialog(state.notice, state.dialogOpen) else state.notice
+                    val notice = if (stops) {
+                        noticeAfterDialog(state.notice, state.dialogOpen || playerOpen)
+                    } else {
+                        state.notice
+                    }
                     if (notice != null) {
                         IglooNotice(text = notice, modifier = Modifier.testTag("watch_room_notice"))
                     }
@@ -280,6 +292,7 @@ private fun RoomContent(
 private fun RoomActionRow(
     page: WatchRoomPageUi,
     canWatch: Boolean,
+    fileChanged: Boolean,
     actions: WatchRoomActions,
     overMedia: Boolean,
     watchRequester: FocusRequester,
@@ -317,13 +330,14 @@ private fun RoomActionRow(
         modifier = Modifier.padding(top = IglooTheme.spacing.sm),
         horizontalArrangement = Arrangement.spacedBy(IglooTheme.spacing.md),
     ) {
+        // One button for both, so it keeps the focus as it changes.
         IglooButton(
-            text = "Watch",
-            onClick = actions.onWatch.takeIf { canWatch },
+            text = if (fileChanged) "Reopen" else "Watch",
+            onClick = if (fileChanged) actions.onReopen else actions.onWatch.takeIf { canWatch },
             icon = IglooIcons.Play,
-            semanticLabel = "Watch ${page.title}",
-            stateDescription = if (canWatch) null else "Connecting to the room",
-            actionLabel = "Watch",
+            semanticLabel = if (fileChanged) "Open the room again" else "Watch ${page.title}",
+            stateDescription = if (canWatch || fileChanged) null else "Connecting to the room",
+            actionLabel = if (fileChanged) "Open again" else "Watch",
             modifier = Modifier
                 .testTag("watch_room_watch")
                 .withRequester(watchReturnRequester)

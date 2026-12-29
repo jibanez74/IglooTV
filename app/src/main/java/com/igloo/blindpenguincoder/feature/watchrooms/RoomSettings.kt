@@ -118,8 +118,6 @@ internal fun PlaybackSettingsUi.toRoomRequest(technical: MovieTechnicalDetailsDa
             mode = it.mode.wireId,
             audioTrack = it.audioTrack,
             subtitleTrack = it.subtitleTrack,
-            audioStreamId = selectedAudioId,
-            subtitleId = selectedSubtitleId,
         )
     }
 

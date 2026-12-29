@@ -7,6 +7,7 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.HttpDataSource
 import com.igloo.blindpenguincoder.core.network.causeChain
 import com.igloo.blindpenguincoder.playback.hls.isVideoHlsRequestPath
+import com.igloo.blindpenguincoder.playback.model.PLAYBACK_FILE_CHANGED_MESSAGE
 import com.igloo.blindpenguincoder.playback.model.PLAYBACK_SERVER_BUSY_MESSAGE
 import com.igloo.blindpenguincoder.playback.model.PLAYBACK_SERVER_UNREACHABLE_MESSAGE
 import com.igloo.blindpenguincoder.playback.model.PLAYBACK_SESSION_LOST_MESSAGE
@@ -58,6 +59,9 @@ internal fun playerFailure(
         PlaybackFailure(PLAYBACK_SERVER_BUSY_MESSAGE)
     httpResponseCode == WATCH_ROOM_TRACKS_CHANGED_STATUS && httpRequestPath?.startsWith(WATCH_ROOM_PATH_PREFIX) == true ->
         PlaybackFailure(WATCH_ROOM_TRACKS_CHANGED_MESSAGE)
+    // A copied stream's playlist is loaded again and again, so Media3 can meet the 409 as well.
+    httpResponseCode == 409 && isVideoHlsRequestPath(httpRequestPath) ->
+        PlaybackFailure(PLAYBACK_FILE_CHANGED_MESSAGE)
     httpResponseCode != null -> PlaybackFailure(
         playbackServerRefusedMessage(httpResponseCode),
     )

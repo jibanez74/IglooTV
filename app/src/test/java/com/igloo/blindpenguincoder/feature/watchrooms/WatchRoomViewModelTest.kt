@@ -534,6 +534,72 @@ class WatchRoomViewModelTest {
     }
 
     @Test
+    fun `a replaced file stops the room without a reconnect, and says why`() = test { viewModel, link ->
+        link.emit(snapshot(paused = false, position = 600.0, connected = listOf(1, 2)))
+        link.emit(WatchRoomServerEvent(type = WatchRoomEventType.MovieFileChanged))
+        link.hangUp()
+        runCurrent()
+
+        val state = viewModel.uiState.value
+        assertTrue(state.fileChanged)
+        assertEquals(ROOM_FILE_CHANGED_NOTICE, state.notice)
+        assertEquals("nobody is in it any more", emptyList<Long>(), state.sync.connectedUserIds)
+        assertEquals("the room stays", 7L, state.openRoomId)
+        assertTrue(gone.isEmpty())
+        advanceTimeBy(60_000)
+        viewModel.onBackground()
+        viewModel.onForeground()
+        runCurrent()
+        assertEquals("only its viewer opens it again", 1, link.joins)
+    }
+
+    @Test
+    fun `a room stopped for a replaced file opens again from the start, with the new file's tracks`() = test { viewModel, link ->
+        link.emit(snapshot(paused = false, position = 600.0, connected = listOf(1, 2)))
+        link.emit(WatchRoomServerEvent(type = WatchRoomEventType.MovieFileChanged))
+        runCurrent()
+        technicalDetails = technicalDetailsJson(subtitles = listOf(subtitleJson(id = 8), subtitleJson(id = 9)))
+        val openIds = mutableListOf<Long?>()
+        val collector = backgroundScope.launch { viewModel.uiState.collect { openIds += it.openRoomId } }
+
+        viewModel.reopen()
+        runCurrent()
+        link.emit(snapshot(paused = true, position = 0.0, connected = listOf(1)))
+        runCurrent()
+        collector.cancel()
+
+        assertEquals("the room's screen stays", setOf<Long?>(7L), openIds.toSet())
+        assertEquals(2, link.joins)
+        assertFalse(viewModel.uiState.value.fileChanged)
+        assertNull(viewModel.uiState.value.notice)
+        assertTrue("the old position is not put back", link.sent.isEmpty())
+        val request = watched(viewModel).single()
+        assertNull(request.resumeAtSec)
+        assertEquals(2, request.subtitleTracks.size)
+    }
+
+    @Test
+    fun `settings open as the file is replaced list the new file's tracks, and saving them opens the room again`() =
+        test { viewModel, link ->
+            link.emit(snapshot(paused = false, position = 600.0, connected = listOf(1, 2)))
+            viewModel.editSettings()
+            runCurrent()
+            technicalDetails = technicalDetailsJson(subtitles = listOf(subtitleJson(id = 8), subtitleJson(id = 9)))
+            link.emit(WatchRoomServerEvent(type = WatchRoomEventType.MovieFileChanged))
+            runCurrent()
+            assertEquals("Off and two", 3, viewModel.uiState.value.editingSettings!!.settings.subtitleTracks.size)
+
+            viewModel.selectSubtitle(9)
+            viewModel.saveShownSettings()
+            runCurrent()
+
+            assertEquals(1L, link.settingsSent.single().subtitleTrack)
+            assertEquals(2, link.joins)
+            assertFalse(viewModel.uiState.value.fileChanged)
+            assertNull(viewModel.uiState.value.editingSettings)
+        }
+
+    @Test
     fun `closing asks, then deletes and leaves`() = test { viewModel, link ->
         viewModel.requestClose()
         assertTrue(viewModel.uiState.value.confirmingClose)
@@ -1069,7 +1135,7 @@ class WatchRoomViewModelTest {
         runCurrent()
 
         assertEquals(
-            listOf(UpdateWatchRoomSettingsRequest("1080p_8mbps", audioTrack = 0, subtitleTrack = 0, audioStreamId = 1, subtitleId = 1)),
+            listOf(UpdateWatchRoomSettingsRequest("1080p_8mbps", audioTrack = 0, subtitleTrack = 0)),
             link.settingsSent,
         )
         assertNull(viewModel.uiState.value.editingSettings)
@@ -1325,23 +1391,6 @@ class WatchRoomViewModelTest {
         viewModel.saveShownSettings()
         runCurrent()
         assertEquals(1, link.settingsSent.size)
-    }
-
-    @Test
-    fun `tracks replaced after the dialog read them are not saved over`() = test { viewModel, link ->
-        viewModel.editSettings()
-        runCurrent()
-        technicalDetails = technicalDetailsJson(subtitles = listOf(subtitleJson(id = 8), subtitleJson(id = 9)))
-        link.settingsFailure = ApiResult.Failure(AppError.Api("another file", 409))
-        viewModel.selectSubtitle(1)
-        viewModel.saveShownSettings()
-        runCurrent()
-
-        assertEquals("the track the owner saw", 1L, link.settingsSent.single().subtitleId)
-        assertNull(viewModel.uiState.value.editingSettings)
-        assertEquals(ROOM_FILE_REPLACED_NOTICE, viewModel.uiState.value.notice)
-        viewModel.editSettings()
-        assertEquals(3, viewModel.uiState.value.editingSettings!!.settings.subtitleTracks.size)
     }
 
     @Test

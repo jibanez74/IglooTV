@@ -79,17 +79,12 @@ data class UpdateWatchRoomMembersRequest(
     @SerialName("invited_user_ids") val invitedUserIds: List<Long>,
 )
 
-/**
- * The server replaces all three, so an omitted (null) [subtitleTrack] turns subtitles off. The ids
- * say which tracks the owner saw there: 409 when another file has replaced them.
- */
+/** The server replaces all three, so an omitted (null) [subtitleTrack] turns subtitles off. */
 @Serializable
 data class UpdateWatchRoomSettingsRequest(
     val mode: String,
     @SerialName("audio_track") val audioTrack: Long,
     @SerialName("subtitle_track") val subtitleTrack: Long?,
-    @SerialName("audio_stream_id") val audioStreamId: Long? = null,
-    @SerialName("subtitle_id") val subtitleId: Long? = null,
 )
 
 /** What the room fixes for everyone, with [WatchRoomDetail]'s meanings. */
@@ -152,6 +147,9 @@ enum class WatchRoomEventType {
     @SerialName("members_changed") MembersChanged,
 
     @SerialName("settings_changed") SettingsChanged,
+
+    /** A scan stored another file for the movie. The room stays, stopped; the socket closes next. */
+    @SerialName("movie_file_changed") MovieFileChanged,
 
     /** The socket closes next. */
     @SerialName("room_deleted") RoomDeleted,
