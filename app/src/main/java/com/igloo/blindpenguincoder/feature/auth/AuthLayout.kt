@@ -19,6 +19,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusProperties
@@ -48,8 +49,13 @@ import com.igloo.blindpenguincoder.core.ui.iglooAuroraBackdrop
 import com.igloo.blindpenguincoder.core.ui.rememberRefocusAfterSwap
 import com.igloo.blindpenguincoder.core.ui.rememberSpokenAccessibilityEnabled
 import com.igloo.blindpenguincoder.core.ui.requestFocusAnnounced
+import com.igloo.blindpenguincoder.core.ui.requestFocusSafely
 import com.igloo.blindpenguincoder.feature.shared.readingStopRing
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 enum class AuthCanvas {
     Split,
@@ -62,6 +68,9 @@ enum class AuthCanvas {
  * the keyboard at the same moment: 0.7 to 3 s on a busy emulator.
  */
 internal const val HEADLINE_STOP_WAIT_MS = 3_000L
+
+/** Outlasts that answer where no keyboard opens: it came 92 ms after the first focus on a SHIELD. */
+internal const val FIRST_FOCUS_ANSWER_WAIT_MS = 400L
 
 /**
  * How an auth screen opens (§11.1): on its own first control, spoken, with the identity block as a
@@ -81,7 +90,7 @@ internal class AuthArrival(val spokenAccessibilityEnabled: Boolean) {
     private var hasLanded = false
 
     /** Whether focus is where the user put it, and not where a landing or a lost control left it. */
-    private var userMoved = false
+    private var userMoved by mutableStateOf(false)
 
     /** Whether the next control to get focus gets it by itself. */
     private var dropped = false
@@ -117,11 +126,13 @@ internal class AuthArrival(val spokenAccessibilityEnabled: Boolean) {
     /**
      * Suspends until the identity block has joined; [onFocused] runs as soon as focus has moved.
      * Only a [newTarget] waits to be heard. The first landing overrules focus that moves meanwhile:
-     * TalkBack's own first focus looks like a user's. A later one leaves focus where the user put it.
+     * TalkBack's own first focus looks like a user's. It can also come just after the landing, which
+     * then takes focus back, once. A later landing leaves focus where the user put it.
      */
     suspend fun land(target: FocusRequester, newTarget: Boolean = !hasLanded, onFocused: () -> Unit = {}) {
         anchor = target
         if (!staysWithUser) withdrawHeadline()
+        val isFirst = !hasLanded
         var takesFocus = false
         target.requestFocusAnnounced(spokenAccessibilityEnabled && newTarget) {
             takesFocus = !staysWithUser
@@ -134,9 +145,19 @@ internal class AuthArrival(val spokenAccessibilityEnabled: Boolean) {
         hasLanded = true
         onFocused()
         if (spokenAccessibilityEnabled) {
-            delay(HEADLINE_STOP_WAIT_MS)
+            coroutineScope {
+                if (isFirst) launch { takeBackFromFirstFocus(target) }
+                delay(HEADLINE_STOP_WAIT_MS)
+            }
             headlineIsStop = true
         }
+    }
+
+    private suspend fun takeBackFromFirstFocus(target: FocusRequester) {
+        withTimeoutOrNull(FIRST_FOCUS_ANSWER_WAIT_MS) { snapshotFlow { userMoved }.first { it } } ?: return
+        anchor = target
+        target.requestFocusSafely()
+        userMoved = false
     }
 
     /** For a retry button that an answer takes away: if focus goes with it, the screen lands again. */

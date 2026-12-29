@@ -1255,7 +1255,9 @@ late. An answer later than the wait still lands there. Until the stop joins, the
 the accessibility tree, so the cursor cannot land on it either.
 
 **When a landing may move focus.** Opening a screen overrules focus that moved during the wait:
-TalkBack's own first focus cannot be told from a user's. Every later landing on the same screen (a
+TalkBack's own first focus cannot be told from a user's. On a SHIELD that focus comes just *after*
+the landing (92 ms, on "Change server" in the picker and on the dots of the PIN screen), so for
+`FIRST_FOCUS_ANSWER_WAIT_MS` (400 ms) the first landing takes focus back, once. Every later landing on the same screen (a
 failed attempt, a code that has gone or is new, an answered restore whose retry button had focus)
 leaves focus on a control the user has moved to: "Change server" keeps it when a code expires or a
 sign-in fails. It takes focus when the control that had it went away or was disabled, wherever that
@@ -3765,6 +3767,11 @@ forgot to change the code.**
 ---
 
 ## Changelog
+
+**2026-12-29 — An auth screen keeps the control it opens on (§11.1).**
+
+- **§11.1** — On a SHIELD TalkBack's own first focus comes just after the landing. The first landing
+  takes focus back from it, once, within 400 ms.
 
 **2026-12-28 — A room's owner changes its quality, audio and subtitles (§11.10.1, §11.10.2).**
 
