@@ -387,6 +387,7 @@ internal class ExoVideoPlayerEngine(
         // A direct file has only its own tracks, so new settings give it nothing to load again. A
         // track list that comes later changes nothing either: the file has said what it holds.
         val otherSubtitle = last == null || room.subtitleTypeIndex != last.subtitleTypeIndex ||
+            room.mode != last.mode ||
             isHls && (room.settingsVersion > last.settingsVersion || room.stream?.window != last.stream?.window)
         val before = restartGeneration
         followRoomSource(room, positionSec, moved = room.followGeneration != last?.followGeneration)
@@ -507,11 +508,12 @@ internal class ExoVideoPlayerEngine(
     }
 
     /**
-     * None for a window that a 404 named before the room did: it can be of newer settings than these,
-     * and the room's own word for it is on its way.
+     * None for a source that is not of these settings: a window that a 404 named before the room did,
+     * or what still plays while the room has yet to name theirs. Its word is on its way.
      */
     private fun takeRoomSubtitle(room: RoomPlayback) {
-        val ofThisSource = !isHls || room.stream?.window == roomStream?.window
+        val ofThisSource =
+            if (isHls) room.stream?.window == roomStream?.window else room.mode == PlaybackMode.Direct
         chooseRoomSubtitle(room.subtitleTypeIndex.takeIf { ofThisSource }, room.subtitleIsBitmap)
     }
 

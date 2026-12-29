@@ -1566,6 +1566,12 @@ class ExoVideoPlayerEngineTest {
 
         assertTrue(engine.subtitleRows().none { it.selected })
         assertEquals(emptyList<String>(), engine.cueTexts())
+
+        // The choice for a stream that the room has not named yet is not this file's to show.
+        onMain { engine.followRoom(inRoom(null, subtitle = 3, version = 2), 2.0) }
+        assertNull(engine.currentSubtitleTypeIndex)
+        onMain { engine.followRoom(inRoom(null, PlaybackMode.Direct, subtitle = 3, version = 3), 2.0) }
+        waitFor("the direct file's own choice") { engine.subtitleRows().last().selected }
     }
 
     @Test
