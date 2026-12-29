@@ -10,6 +10,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
@@ -19,6 +20,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.pressKey
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.igloo.blindpenguincoder.AnimationScaleRule
@@ -66,6 +68,7 @@ class AuthArrivalTest {
                         enabled = !busy && signInEnabled,
                         modifier = Modifier.focusRequester(target),
                     )
+                    IglooButton(text = "Change server", onClick = {}, enabled = !busy)
                 }
                 LaunchedEffect(arrival, landings) { arrival.land(target) }
             }
@@ -143,6 +146,51 @@ class AuthArrivalTest {
         landings++
         composeRule.waitForIdle()
         button("Sign in").assertIsFocused()
+    }
+
+    // On a SHIELD TalkBack's own first focus came 92 ms after the landing. It is the same action as a
+    // move with the remote.
+    @Test
+    fun theFirstLandingTakesFocusBackOnceFromAMoveRightAfterIt() {
+        setScreen(AuthCanvas.Stacked, spokenAccessibilityEnabled = true)
+        waitForAnnouncement()
+
+        button("Retry").performSemanticsAction(SemanticsActions.RequestFocus)
+        composeRule.waitForIdle()
+        button("Sign in").assertIsFocused()
+
+        button("Retry").performSemanticsAction(SemanticsActions.RequestFocus)
+        waitForTheStop()
+        button("Retry").assertIsFocused()
+    }
+
+    // As on the picker: the pressed tile is disabled at once, and the user goes on to another control.
+    @Test
+    fun aMoveStaysTheUsersIfTheFirstControlCannotTakeFocusBack() {
+        setScreen(AuthCanvas.Stacked, spokenAccessibilityEnabled = true)
+        waitForAnnouncement()
+        signInEnabled = false
+        composeRule.waitForIdle()
+        button("Retry").assertIsFocused()
+        button("Change server").performSemanticsAction(SemanticsActions.RequestFocus)
+        composeRule.waitForIdle()
+
+        signInEnabled = true
+        landings++
+        waitForTheStop()
+        button("Change server").assertIsFocused()
+    }
+
+    @Test
+    fun theFirstLandingLeavesALaterMoveAlone() {
+        setScreen(AuthCanvas.Stacked, spokenAccessibilityEnabled = true)
+        waitForAnnouncement()
+        advance(FIRST_FOCUS_ANSWER_WAIT_MS)
+        button("Sign in").assertIsFocused()
+
+        button("Retry").performSemanticsAction(SemanticsActions.RequestFocus)
+        waitForTheStop()
+        button("Retry").assertIsFocused()
     }
 
     // As on the picker: the pressed tile is disabled, and its focus falls on a control nobody chose.
