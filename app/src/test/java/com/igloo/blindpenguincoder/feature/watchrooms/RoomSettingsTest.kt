@@ -33,7 +33,7 @@ class RoomSettingsTest {
         assertEquals(PlaybackMode.P720Mbps3, settings.selectedMode)
         assertEquals(11L, settings.selectedAudioId)
         assertEquals(21L, settings.selectedSubtitleId)
-        assertEquals(UpdateWatchRoomSettingsRequest("720p_3mbps", 1, 1, 11, 21), settings.toRoomRequest(file()))
+        assertEquals(UpdateWatchRoomSettingsRequest("720p_3mbps", 1, 1), settings.toRoomRequest(file()))
     }
 
     @Test

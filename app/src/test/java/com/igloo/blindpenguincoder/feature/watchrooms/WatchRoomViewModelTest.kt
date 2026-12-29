@@ -1069,7 +1069,7 @@ class WatchRoomViewModelTest {
         runCurrent()
 
         assertEquals(
-            listOf(UpdateWatchRoomSettingsRequest("1080p_8mbps", audioTrack = 0, subtitleTrack = 0, audioStreamId = 1, subtitleId = 1)),
+            listOf(UpdateWatchRoomSettingsRequest("1080p_8mbps", audioTrack = 0, subtitleTrack = 0)),
             link.settingsSent,
         )
         assertNull(viewModel.uiState.value.editingSettings)
@@ -1337,7 +1337,7 @@ class WatchRoomViewModelTest {
         viewModel.saveShownSettings()
         runCurrent()
 
-        assertEquals("the track the owner saw", 1L, link.settingsSent.single().subtitleId)
+        assertEquals("the track the owner saw", 0L, link.settingsSent.single().subtitleTrack)
         assertNull(viewModel.uiState.value.editingSettings)
         assertEquals(ROOM_FILE_REPLACED_NOTICE, viewModel.uiState.value.notice)
         viewModel.editSettings()

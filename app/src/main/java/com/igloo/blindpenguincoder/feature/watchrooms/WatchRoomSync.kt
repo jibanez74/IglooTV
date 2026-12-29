@@ -116,6 +116,7 @@ data class WatchRoomSync(
             onPresence(event, "left the room"),
         )
         // A pong answers a ping the TV never sends.
+        WatchRoomEventType.MovieFileChanged,
         WatchRoomEventType.RoomDeleted,
         WatchRoomEventType.RoomAccessRevoked,
         WatchRoomEventType.MembersChanged,
