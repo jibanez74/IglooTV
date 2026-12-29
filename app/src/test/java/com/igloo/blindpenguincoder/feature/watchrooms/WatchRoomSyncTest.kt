@@ -370,6 +370,23 @@ class WatchRoomSyncTest {
         }
     }
 
+    /** A replaced file's repair can keep the mode and the track, and still end the windows before it. */
+    @Test
+    fun `an own seek's answer from before a repair does not name the repair's stream`() {
+        val repair = WatchRoomStream(window = 12, startSec = 500)
+        val sent = before.seekHeld().seekSent()
+
+        val saved = sent.withSettings(settings(6), repair, 1_000)
+        val answered = saved.onEvent(changed(false, 500.0, second), 1_050).sync
+
+        assertNull("its window is over", answered.confirmed.stream)
+        assertEquals(RoomPlayhead(false, 500.0, 1_050), answered.playhead)
+        val event = changed(false, 500.5, repair, WatchRoomEventType.SettingsChanged).copy(settings = settings(6))
+        val told = answered.onEvent(event, 1_100).sync
+        assertEquals(repair, told.confirmed.stream)
+        assertEquals(answered.followGeneration + 1, told.followGeneration)
+    }
+
     @Test
     fun `what the server said before an HTTP answer that overtook it does not bring the old stream back`() {
         val answered = before.withSettings(settings(6), second, 0)

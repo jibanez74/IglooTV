@@ -28,6 +28,8 @@ data class ConfirmedRoom(
     // Always one of [settings]' own, so null while the room has not named theirs.
     val stream: WatchRoomStream? = null,
     val settings: WatchRoomSettings? = null,
+    // The window put off by [withoutStream]: a smaller one is from before it.
+    val putOffWindow: Long = 0,
 ) {
     /**
      * The one way in, whatever the server said it with. Older [chosen] settings are ignored, and
@@ -47,11 +49,15 @@ data class ConfirmedRoom(
                 newest?.playbackMode == PlaybackMode.Direct.wireId -> null
                 age > 0 && settings != null -> named
                 age < 0 -> stream
-                else -> listOfNotNull(stream, named).maxByOrNull { it.window }
+                else -> listOfNotNull(stream, named?.takeIf { it.window >= putOffWindow }).maxByOrNull { it.window }
             },
             settings = newest,
+            putOffWindow = putOffWindow,
         )
     }
+
+    /** Until the room names this stream again, or a later one. */
+    fun withoutStream(): ConfirmedRoom = copy(stream = null, putOffWindow = stream?.window ?: putOffWindow)
 
     fun hasSourceOf(other: ConfirmedRoom): Boolean =
         stream == other.stream && settings?.playbackMode == other.settings?.playbackMode
@@ -253,7 +259,7 @@ data class WatchRoomSync(
     private fun settled(next: ConfirmedRoom, nowMs: Long): WatchRoomSync = when {
         next.hasSourceOf(confirmed) -> copy(confirmed = next)
         next.hasTracksOf(confirmed) && ownCommandUnanswered(pendingEchoes.unexpired(nowMs)) ->
-            copy(confirmed = next.copy(stream = null))
+            copy(confirmed = next.withoutStream())
         else -> following(next)
     }
 
