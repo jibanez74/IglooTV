@@ -114,7 +114,13 @@ private val PlaybackSettingsUi.selection: PlaybackSelection
 
 internal fun PlaybackSettingsUi.toRoomRequest(technical: MovieTechnicalDetailsData): UpdateWatchRoomSettingsRequest =
     watchRoomPresets(technical, this).let {
-        UpdateWatchRoomSettingsRequest(it.mode.wireId, it.audioTrack, it.subtitleTrack)
+        UpdateWatchRoomSettingsRequest(
+            mode = it.mode.wireId,
+            audioTrack = it.audioTrack,
+            subtitleTrack = it.subtitleTrack,
+            audioStreamId = selectedAudioId,
+            subtitleId = selectedSubtitleId,
+        )
     }
 
 // §11.10.1. Save is live without a change: it is also how a room whose file was replaced plays again.

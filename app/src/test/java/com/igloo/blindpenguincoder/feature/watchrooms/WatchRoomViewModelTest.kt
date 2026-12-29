@@ -1069,7 +1069,7 @@ class WatchRoomViewModelTest {
         runCurrent()
 
         assertEquals(
-            listOf(UpdateWatchRoomSettingsRequest(mode = "1080p_8mbps", audioTrack = 0, subtitleTrack = 0)),
+            listOf(UpdateWatchRoomSettingsRequest("1080p_8mbps", audioTrack = 0, subtitleTrack = 0, audioStreamId = 1, subtitleId = 1)),
             link.settingsSent,
         )
         assertNull(viewModel.uiState.value.editingSettings)
@@ -1156,18 +1156,6 @@ class WatchRoomViewModelTest {
         assertEquals(ROOM_SETTINGS_UNSUPPORTED_NOTICE, viewModel.uiState.value.notice)
         assertNull(viewModel.uiState.value.editingSettings)
         assertTrue(gone.isEmpty())
-    }
-
-    @Test
-    fun `tracks that cannot be read before a save are not an old server's answer`() = test { viewModel, link ->
-        viewModel.editSettings()
-        runCurrent()
-        technicalDetails = null
-        viewModel.saveSettings()
-        runCurrent()
-
-        assertEquals("Couldn't change the room's settings: movie not found", viewModel.uiState.value.notice)
-        assertTrue(link.settingsSent.isEmpty())
     }
 
     @Test
@@ -1325,11 +1313,12 @@ class WatchRoomViewModelTest {
         viewModel.editSettings()
         runCurrent()
         technicalDetails = technicalDetailsJson(subtitles = listOf(subtitleJson(id = 8), subtitleJson(id = 9)))
+        link.settingsFailure = ApiResult.Failure(AppError.Api("another file", 409))
         viewModel.selectSubtitle(1)
         viewModel.saveSettings()
         runCurrent()
 
-        assertTrue(link.settingsSent.isEmpty())
+        assertEquals("the track the owner saw", 1L, link.settingsSent.single().subtitleId)
         assertNull(viewModel.uiState.value.editingSettings)
         assertEquals(ROOM_FILE_REPLACED_NOTICE, viewModel.uiState.value.notice)
         viewModel.editSettings()

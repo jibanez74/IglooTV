@@ -414,21 +414,15 @@ class WatchRoomViewModel(
         room.update { it.copy(editingSettings = editing.copy(saving = true)) }
         savingSettings = true
         viewModelScope.launch {
-            // The numbers sent would name other tracks in a file that has replaced this one.
-            val tracks = movies.movieTechnicalDetails(source.room.movieId)
-            val replaced = tracks is ApiResult.Success && tracks.value != technical
-            val saved = if (tracks is ApiResult.Success && !replaced) {
-                link.updateSettings(id, editing.settings.toRoomRequest(technical))
-            } else {
-                null
-            }
+            val saved = link.updateSettings(id, editing.settings.toRoomRequest(technical))
+            val failure = (saved as? ApiResult.Failure)?.error
             // A server without the route answers as for a room that is gone, so ask for the room.
-            val missing = (saved as? ApiResult.Failure)?.error?.isRouteOrRoomMissing() == true
+            val missing = failure?.isRouteOrRoomMissing() == true
             val roomRead = if (missing) link.watchRoom(id) else null
             savingSettings = false
             if (openId != id) return@launch
             when {
-                replaced -> {
+                failure?.isConflict() == true -> {
                     room.update { it.copy(editingSettings = null, notice = ROOM_FILE_REPLACED_NOTICE) }
                     loader.refresh()
                 }
@@ -445,7 +439,7 @@ class WatchRoomViewModel(
                         notice = if (roomRead is ApiResult.Success) {
                             ROOM_SETTINGS_UNSUPPORTED_NOTICE
                         } else {
-                            ((saved ?: tracks) as ApiResult.Failure).error.toFailureNotice("change the room's settings")
+                            (saved as ApiResult.Failure).error.toFailureNotice("change the room's settings")
                         },
                     )
                 }
@@ -696,6 +690,8 @@ fun WatchRoomViewModel.actions() = WatchRoomActions(
 private fun AppError.isRoomGone() = this is AppError.Api && (status == 403 || status == 404)
 
 private fun AppError.isNotFound() = this is AppError.Api && status == 404
+
+private fun AppError.isConflict() = this is AppError.Api && status == 409
 
 private fun AppError.isRouteOrRoomMissing() = this is AppError.Api && (status == 404 || status == 405)
 
