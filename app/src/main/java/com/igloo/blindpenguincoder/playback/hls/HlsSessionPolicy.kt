@@ -35,9 +35,9 @@ private const val HLS_CAPACITY_RETRY_DEFAULT_DELAY_SEC = 5
 const val HLS_SEGMENT_NOT_READY_MAX_RETRIES = 3
 
 /**
- * Ceiling on one [HlsSessionController.start]: a server that never answers burns the request
- * timeout
- * per attempt. Must fit a ~75s server cold start plus capacity retries (web client gives up ~135s).
+ * Ceiling on one [HlsSessionController.start], and in a room's window on all of them until a picture
+ * is ready: a server that never answers burns the request timeout per attempt. Must fit a ~75s
+ * server cold start plus capacity retries (web client gives up ~135s).
  */
 const val HLS_START_TOTAL_BUDGET_MS = 150_000L
 
@@ -66,11 +66,17 @@ private val VIDEO_HLS_REQUEST_PATH =
 
 private val VIDEO_HLS_SEGMENT_PATH = Regex(VIDEO_HLS_PREFIX + "segment_[0-9]+\\.m4s$")
 
+private val ROOM_HLS_INIT_PATH = Regex("^/api/watch-rooms/[^/]+/hls/init\\.mp4$")
+
 private fun isVideoHlsSegmentPath(path: String?): Boolean =
     path != null && VIDEO_HLS_SEGMENT_PATH.matches(path)
 
 fun isVideoHlsRequestPath(path: String?): Boolean =
     path != null && VIDEO_HLS_REQUEST_PATH.matches(path)
+
+/** The files that answer 500 once FFmpeg died: a segment, and in a room init.mp4 as well. */
+private fun isFailedHlsSessionPath(path: String?): Boolean =
+    isVideoHlsSegmentPath(path) || path != null && ROOM_HLS_INIT_PATH.matches(path)
 
 fun hlsResumeStartSec(requestedSec: Double): Int =
     floor(max(0.0, requestedSec - HLS_RESUME_REWIND_BUFFER_SEC)).toInt()
@@ -97,6 +103,28 @@ fun shouldRebaseHlsSeek(targetSec: Double, actualStartSec: Double, settledSec: D
 fun shouldRebasePendingHlsSeek(targetSec: Double, pendingStartSec: Int): Boolean =
     shouldRebaseHlsSeek(targetSec, pendingStartSec.toDouble(), pendingStartSec.toDouble())
 
+enum class RoomStreamStep { Play, LoadAgain, Rest }
+
+/**
+ * What a watch room's player does with a place in the film while it has a window loaded from
+ * [startSec] to [endSec] (null while no playlist is). The room's own place is always in its window,
+ * so one before [startSec] means that the server had not measured the start yet: load the window
+ * once more, unless [startChecked]. Only the room can place an [ownSeek] outside of what is loaded.
+ */
+fun roomStreamStep(
+    targetSec: Double,
+    startSec: Double,
+    endSec: Double?,
+    ownSeek: Boolean,
+    startChecked: Boolean,
+): RoomStreamStep = when {
+    ownSeek ->
+        if (endSec != null && targetSec in startSec..endSec) RoomStreamStep.Play else RoomStreamStep.Rest
+    targetSec >= startSec -> RoomStreamStep.Play
+    startChecked -> RoomStreamStep.Rest
+    else -> RoomStreamStep.LoadAgain
+}
+
 /** Null = give up. */
 fun capacityRetryDelayMs(attempt: Int, retryAfterSec: Int?): Long? {
     if (attempt > HLS_CAPACITY_RETRY_MAX_ATTEMPTS) return null
@@ -116,8 +144,8 @@ fun sessionLostRecoveryDelayMs(lastRecoveryAtMs: Long, nowMs: Long): Long =
 
 /**
  * A 404 on a video HLS asset means the server session evaporated (idle eviction, restart); a 500 on
- * a segment means FFmpeg died, and the server replaces a failed session on the next manifest
- * request.
+ * a segment (in a room on any file) means FFmpeg died, and the server replaces a failed session on
+ * the next manifest request.
  */
 fun shouldRecoverLostHlsSession(
     responseCode: Int?,
@@ -126,7 +154,7 @@ fun shouldRecoverLostHlsSession(
 ): Boolean = recoveries < HLS_SESSION_LOST_MAX_ATTEMPTS &&
     when (responseCode) {
         404 -> isVideoHlsRequestPath(requestPath)
-        500 -> isVideoHlsSegmentPath(requestPath)
+        500 -> isFailedHlsSessionPath(requestPath)
         else -> false
     }
 
@@ -152,7 +180,7 @@ private fun headerValueFrom(headerFields: Map<out String?, List<String>>?, name:
 
 /**
  * A 503 (not encoded yet / no capacity) gets patient retries honoring `Retry-After`, not Media3's
- * three quick ones. A segment 500 fails at once: FFmpeg died and only session recovery helps.
+ * three quick ones. A 500 of a dead FFmpeg fails at once: only session recovery helps.
  */
 internal fun hlsLoadRetryDelayMs(
     responseCode: Int?,
@@ -166,7 +194,7 @@ internal fun hlsLoadRetryDelayMs(
     return when {
         responseCode == 503 && segment && errorCount > HLS_SEGMENT_NOT_READY_MAX_RETRIES -> null
         responseCode == 503 -> capacityRetryDelayMs(errorCount, retryAfterSec)
-        responseCode == 500 && segment -> null
+        responseCode == 500 && isFailedHlsSessionPath(requestPath) -> null
         defaultRetryDelayMs == null -> null
         errorCount > defaultRetryCount -> null
         else -> defaultRetryDelayMs

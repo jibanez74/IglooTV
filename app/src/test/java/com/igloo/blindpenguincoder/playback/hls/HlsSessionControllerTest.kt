@@ -2,13 +2,17 @@ package com.igloo.blindpenguincoder.playback.hls
 
 import com.igloo.blindpenguincoder.core.storage.InMemoryPreferencesDataStore
 import com.igloo.blindpenguincoder.core.storage.PlaybackPreferencesStore
+import com.igloo.blindpenguincoder.data.model.WatchRoomStream
 import com.igloo.blindpenguincoder.playback.model.HLS_AUDIO_CONVERSION_UNAVAILABLE_MESSAGE
 import com.igloo.blindpenguincoder.playback.model.HLS_VIDEO_CODEC_HEVC
 import com.igloo.blindpenguincoder.playback.model.HlsAudioProfile
+import com.igloo.blindpenguincoder.playback.model.PLAYBACK_SERVER_BUSY_MESSAGE
+import com.igloo.blindpenguincoder.playback.model.PLAYBACK_SESSION_LOST_MESSAGE
 import com.igloo.blindpenguincoder.playback.model.PlaybackMediaRef
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -607,5 +611,85 @@ class HlsSessionControllerTest {
 
         assertEquals(episode, api.fetchedSpecs.single().media)
         assertEquals(listOf(episode to firstUuid), api.stops)
+    }
+
+    private val oldWindow = WatchRoomStream(window = 10, startSec = 0)
+    private val newWindow = WatchRoomStream(window = 11, startSec = 3_590)
+
+    @Test
+    fun `a watch room that moved is followed to its new window at once`() = runTest {
+        val api = FakeHlsApi()
+        api.queuedResults += HlsManifestResult.Moved(newWindow)
+        api.queuedResults += HlsManifestResult.Ready("remux", 3_588.2)
+        val controller = HlsSessionController(movie, api, backgroundScope, backgroundScope)
+
+        val start = controller.start("remux", 0, null, 3_600, roomStream = oldWindow)
+
+        assertEquals(listOf(oldWindow, newWindow), api.fetchedSpecs.map { it.roomStream })
+        assertEquals(newWindow, start.roomStream)
+        assertEquals(3_588.2, start.actualStartSec, 0.0)
+        assertEquals("no wait before the new window", 0L, currentTime)
+    }
+
+    @Test
+    fun `a watch room that keeps moving away is given up on`() = runTest {
+        val api = FakeHlsApi()
+        api.fetchOverride = {
+            HlsManifestResult.Moved(WatchRoomStream(window = 10L + api.fetchedSpecs.size, startSec = 3_590))
+        }
+        val controller = HlsSessionController(movie, api, backgroundScope, backgroundScope)
+
+        try {
+            controller.start("remux", 0, null, 0, roomStream = oldWindow)
+            fail("expected the start to fail")
+        } catch (failure: HlsStartException) {
+            assertEquals(PLAYBACK_SESSION_LOST_MESSAGE, failure.message)
+        }
+        assertEquals(1 + HLS_SESSION_LOST_MAX_ATTEMPTS, api.fetchedSpecs.size)
+    }
+
+    @Test
+    fun `a start that replaces an unfinished one has only what is left of its time`() = runTest {
+        val api = FakeHlsApi()
+        api.fetchOverride = { awaitCancellation() }
+        val controller =
+            HlsSessionController(movie, api, backgroundScope, backgroundScope, elapsedMs = { currentTime })
+        val replaced = launch { controller.start("remux", 0, null, 0, roomStream = oldWindow) }
+        advanceTimeBy(100_000)
+        // As the engine does it: the next start does not wait for this one to unwind.
+        replaced.cancel()
+
+        try {
+            controller.start("remux", 0, null, 0, roomStream = newWindow)
+            fail("expected the start to fail")
+        } catch (failure: HlsStartException) {
+            assertEquals(HLS_START_TOTAL_BUDGET_MS, currentTime)
+        }
+    }
+
+    @Test
+    fun `a room's retries are counted on until a session has delivered`() = runTest {
+        val api = FakeHlsApi()
+        val controller =
+            HlsSessionController(movie, api, backgroundScope, backgroundScope, elapsedMs = { currentTime })
+        suspend fun startAfterBusy(times: Int, roomStream: WatchRoomStream? = newWindow) {
+            repeat(times) { api.queuedResults += HlsManifestResult.Busy(retryAfterSec = 1) }
+            api.queuedResults += HlsManifestResult.Ready("remux", 0.0)
+            controller.start("remux", 0, null, 0, roomStream = roomStream)
+        }
+
+        // Without a room's window every start has retries of its own.
+        repeat(2) { startAfterBusy(HLS_CAPACITY_RETRY_MAX_ATTEMPTS, roomStream = null) }
+        controller.notePlayable()
+
+        startAfterBusy(HLS_CAPACITY_RETRY_MAX_ATTEMPTS)
+        controller.notePlayable()
+        startAfterBusy(HLS_CAPACITY_RETRY_MAX_ATTEMPTS)
+        try {
+            startAfterBusy(1)
+            fail("expected the start to fail")
+        } catch (failure: HlsStartException) {
+            assertEquals(PLAYBACK_SERVER_BUSY_MESSAGE, failure.message)
+        }
     }
 }

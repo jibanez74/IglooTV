@@ -9,6 +9,7 @@ import com.igloo.blindpenguincoder.data.model.WatchRoomCommandType
 import com.igloo.blindpenguincoder.data.model.WatchRoomEventType
 import com.igloo.blindpenguincoder.data.model.WatchRoomPlaybackState
 import com.igloo.blindpenguincoder.data.model.WatchRoomServerEvent
+import com.igloo.blindpenguincoder.data.model.WatchRoomStream
 import com.igloo.blindpenguincoder.playback.hls.HlsManifestResult
 import com.igloo.blindpenguincoder.playback.hls.HlsSessionSpec
 import com.igloo.blindpenguincoder.playback.model.PlaybackMediaRef
@@ -195,6 +196,17 @@ class WatchRoomRepositoryTest {
             WatchRoomServerEvent(type = WatchRoomEventType.RoomAccessRevoked),
             decodeRoomEvent("""{"type":"room_access_revoked","room_id":7}"""),
         )
+        assertEquals(
+            WatchRoomServerEvent(
+                type = WatchRoomEventType.StreamChanged,
+                playback = WatchRoomPlaybackState(paused = true, positionSec = 3_600.0),
+                stream = WatchRoomStream(window = 1_766_836_800_123, startSec = 3_590),
+            ),
+            decodeRoomEvent(
+                """{"type":"stream_changed","room_id":7,"playback":{"paused":true,"position_sec":3600,""" +
+                    """"updated_at":"2026-12-27T18:30:00Z"},"stream":{"window":1766836800123,"start_sec":3590}}""",
+            ),
+        )
     }
 
     @Test
@@ -331,5 +343,49 @@ class WatchRoomRepositoryTest {
             session.subtitleStreamUrl(PlaybackMediaRef.Movie(101), trackIndex = 2, startSec = 0.0),
         )
         assertEquals("$TEST_SERVER/watch-rooms/7/stream", http.watchRoomRepository.streamUrl(7))
+    }
+
+    private val roomSpec = movieSessionSpec.copy(roomStream = WatchRoomStream(window = 10, startSec = 590))
+
+    @Test
+    fun `a named window is asked for and an unmeasured start is the one the room asked for`() = runTest {
+        val requests = mutableListOf<HttpRequestData>()
+        val http = TestHttp {
+            requests += it
+            respond("#EXTM3U", HttpStatusCode.OK)
+        }
+        val session = http.watchRoomRepository.hlsSession(7, http.videoPlaybackRepository)
+
+        assertEquals(
+            HlsManifestResult.Ready(effectiveProfileId = "remux", actualStartSec = 590.0),
+            session.fetchHlsManifest(roomSpec),
+        )
+        assertEquals("$TEST_SERVER/watch-rooms/7/hls/playlist.m3u8?window=10", requests.single().url.toString())
+        assertEquals("$TEST_SERVER/watch-rooms/7/hls/playlist.m3u8?window=10", session.hlsPlaylistUrl(roomSpec))
+    }
+
+    @Test
+    fun `a window that is over is looked up in the room, but not by a keepalive`() = runTest {
+        var stream = """{"window":11,"start_sec":3590}"""
+        val requests = mutableListOf<String>()
+        val http = TestHttp { request ->
+            requests += request.url.encodedPath
+            if (request.url.encodedPath.endsWith("playlist.m3u8")) {
+                respond("", HttpStatusCode.NotFound)
+            } else {
+                jsonResponse(watchRoomDetailJson(stream = stream))
+            }
+        }
+        val session = http.watchRoomRepository.hlsSession(7, http.videoPlaybackRepository)
+
+        assertEquals(
+            HlsManifestResult.Moved(WatchRoomStream(window = 11, startSec = 3_590)),
+            session.fetchHlsManifest(roomSpec),
+        )
+        stream = """{"window":10,"start_sec":590}"""
+        assertEquals(HlsManifestResult.Lost, session.fetchHlsManifest(roomSpec))
+        requests.clear()
+        assertEquals(HlsManifestResult.Lost, session.fetchHlsManifest(roomSpec, keepalive = true))
+        assertEquals(listOf("/api/watch-rooms/7/hls/playlist.m3u8"), requests)
     }
 }

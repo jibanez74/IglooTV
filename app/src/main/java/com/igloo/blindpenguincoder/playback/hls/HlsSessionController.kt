@@ -1,5 +1,6 @@
 package com.igloo.blindpenguincoder.playback.hls
 
+import com.igloo.blindpenguincoder.data.model.WatchRoomStream
 import com.igloo.blindpenguincoder.playback.model.HLS_AUDIO_CONVERSION_UNAVAILABLE_MESSAGE
 import com.igloo.blindpenguincoder.playback.model.HLS_RECONNECTING_MESSAGE
 import com.igloo.blindpenguincoder.playback.model.HLS_WAITING_FOR_CAPACITY_MESSAGE
@@ -38,7 +39,25 @@ class HlsSessionController(
     private val stopScope: CoroutineScope,
     sessionUuid: String = UUID.randomUUID().toString(),
     private val videoCodecs: suspend () -> String? = { null },
+    private val elapsedMs: () -> Long = { System.nanoTime() / 1_000_000 },
 ) {
+    /** What was spent on retries and on waiting for the server; see [start] for how long it counts. */
+    private class StartBudget {
+        var spentMs = 0L
+            private set
+        var busyAttempts = 0
+        var lostAttempts = 0
+        private var runningStarts = 0
+        private var countedUntilMs = 0L
+
+        /** A replaced start can still be unwinding when the next one begins; time both ran counts once. */
+        fun noteRunning(change: Int, nowMs: Long) {
+            if (runningStarts > 0) spentMs += nowMs - countedUntilMs
+            countedUntilMs = nowMs
+            runningStarts += change
+        }
+    }
+
     private var sessionUuid: String = sessionUuid
     private var currentSpec: HlsSessionSpec? = null
     private var manifestRequestIssued = false
@@ -46,34 +65,51 @@ class HlsSessionController(
     private var keepaliveJob: Job? = null
     private var generation = 0L
     private var generationReserved = false
+    private var unfinishedStart: StartBudget? = null
 
     /** Marks this UUID as owned by a pending HLS transition before its coroutine is dispatched. */
     fun reserveGeneration() {
         generationReserved = true
     }
 
+    /** The started session has delivered: the next start has a budget of its own. */
+    fun notePlayable() {
+        unfinishedStart = null
+    }
+
+    /**
+     * In a room's named window it goes on with what is left of the budget since the last
+     * [notePlayable], so a room that keeps moving on, or whose files keep failing, is not waited
+     * for without end.
+     */
     suspend fun start(
         profileId: String,
         audioTypeIndex: Int?,
         audioProfile: HlsAudioProfile?,
         startSec: Int,
         playOffsetSec: Int? = null,
+        roomStream: WatchRoomStream? = null,
         onStatus: (String?) -> Unit = {},
     ): HlsSessionStart {
         reserveGeneration()
         val startGeneration = generation
         val startUuid = sessionUuid
+        val budget = unfinishedStart?.takeIf { roomStream != null } ?: StartBudget()
+        unfinishedStart = budget
+        budget.noteRunning(+1, elapsedMs())
         // Attempt budgets bound retries, not time: a server that never answers spends the
         // request timeout on each one.
         return try {
-            withTimeout(HLS_START_TOTAL_BUDGET_MS) {
+            withTimeout(HLS_START_TOTAL_BUDGET_MS - budget.spentMs) {
                 startLoop(
                     startGeneration, startUuid, profileId, audioTypeIndex, audioProfile,
-                    startSec, playOffsetSec, onStatus,
+                    startSec, playOffsetSec, roomStream, budget, onStatus,
                 )
             }
         } catch (_: TimeoutCancellationException) {
             throw HlsStartException(PLAYBACK_SERVER_BUSY_MESSAGE)
+        } finally {
+            budget.noteRunning(-1, elapsedMs())
         }
     }
 
@@ -85,11 +121,12 @@ class HlsSessionController(
         requestedAudioProfile: HlsAudioProfile?,
         startSec: Int,
         playOffsetSec: Int?,
+        requestedRoomStream: WatchRoomStream?,
+        budget: StartBudget,
         onStatus: (String?) -> Unit,
     ): HlsSessionStart {
-        var busyAttempts = 0
-        var lostAttempts = 0
         var audioProfile = requestedAudioProfile
+        var roomStream = requestedRoomStream
         val declaredVideoCodecs = videoCodecs()
         while (true) {
             ensureCurrent(startGeneration, startUuid)
@@ -103,6 +140,7 @@ class HlsSessionController(
                 audioProfile = audioProfile,
                 videoCodecs = declaredVideoCodecs,
                 playOffsetSec = playOffsetSec,
+                roomStream = roomStream,
             )
             manifestRequestIssued = true
             val result = api.fetchHlsManifest(spec)
@@ -115,22 +153,29 @@ class HlsSessionController(
                         effectiveProfileId = result.effectiveProfileId,
                         actualStartSec = result.actualStartSec,
                         playlistUrl = api.hlsPlaylistUrl(spec),
+                        roomStream = roomStream,
                     )
                 }
                 is HlsManifestResult.Busy -> {
-                    busyAttempts++
-                    val delayMs = capacityRetryDelayMs(busyAttempts, result.retryAfterSec)
+                    budget.busyAttempts++
+                    val delayMs = capacityRetryDelayMs(budget.busyAttempts, result.retryAfterSec)
                         ?: throw HlsStartException(PLAYBACK_SERVER_BUSY_MESSAGE)
                     onStatus(HLS_WAITING_FOR_CAPACITY_MESSAGE)
                     delay(delayMs)
                 }
                 is HlsManifestResult.Lost -> {
-                    lostAttempts++
+                    budget.lostAttempts++
                     reload++
-                    val delayMs = sessionLostRetryDelayMs(lostAttempts)
+                    val delayMs = sessionLostRetryDelayMs(budget.lostAttempts)
                         ?: throw HlsStartException(PLAYBACK_SESSION_LOST_MESSAGE)
                     onStatus(HLS_RECONNECTING_MESSAGE)
                     delay(delayMs)
+                }
+                is HlsManifestResult.Moved -> {
+                    if (++budget.lostAttempts > HLS_SESSION_LOST_MAX_ATTEMPTS) {
+                        throw HlsStartException(PLAYBACK_SESSION_LOST_MESSAGE)
+                    }
+                    roomStream = result.stream
                 }
                 is HlsManifestResult.Failed ->
                     // A 400/422 on the conversion pair: retry once with legacy audio. The

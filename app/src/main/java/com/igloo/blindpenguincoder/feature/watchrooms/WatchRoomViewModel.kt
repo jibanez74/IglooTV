@@ -17,8 +17,10 @@ import com.igloo.blindpenguincoder.feature.auth.toFailureNotice
 import com.igloo.blindpenguincoder.feature.player.PlayerRoom
 import com.igloo.blindpenguincoder.feature.shared.DetailsState
 import com.igloo.blindpenguincoder.feature.shared.ReadOnlyDetailsLoader
+import com.igloo.blindpenguincoder.playback.model.RoomPlayhead
 import com.igloo.blindpenguincoder.playback.model.TransportCommand
 import com.igloo.blindpenguincoder.playback.model.VideoPlayRequest
+import com.igloo.blindpenguincoder.playback.model.followRoom
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
@@ -53,6 +55,9 @@ data class WatchRoomUiState(
     val notice: String? = null,
 ) {
     val dialogOpen: Boolean get() = confirmingClose || confirmingLeave || editing != null
+
+    /** Where the player has to be; null while it is the one to start the room. */
+    val followedPlayhead: RoomPlayhead? get() = sync.playhead.takeUnless { startingAlone }
 }
 
 data class EditInviteesUi(
@@ -83,6 +88,7 @@ data class WatchRoomActions(
     val onBackground: () -> Unit,
     val onTransport: (command: TransportCommand, positionSec: Double) -> Unit,
     val onPlaybackStarted: (positionSec: Double) -> Unit,
+    val hasLeft: (seenGeneration: Long, positionSec: Double) -> Boolean,
     val clock: () -> Long,
 )
 
@@ -133,7 +139,6 @@ class WatchRoomViewModel(
     private var socket: RoomSocket? = null
     private val sendLock = Mutex()
     private var heldSeekJob: Job? = null
-    private var heldSeekSec: Double? = null
     private var foreground = true
 
     private val openId: Long? get() = loader.uiState.value.id
@@ -184,7 +189,6 @@ class WatchRoomViewModel(
     // step.
     fun onTransport(command: TransportCommand, positionSec: Double) {
         if (command is TransportCommand.SeekTo) {
-            heldSeekSec = positionSec
             room.update { it.copy(sync = it.sync.onSeekHeld(positionSec, clock())) }
             heldSeekJob?.cancel()
             heldSeekJob = viewModelScope.launch {
@@ -201,6 +205,13 @@ class WatchRoomViewModel(
         if (!room.value.startingAlone) return
         room.update { it.copy(startingAlone = false) }
         send(WatchRoomCommandType.Play, positionSec)
+    }
+
+    fun hasLeft(seenGeneration: Long, positionSec: Double): Boolean {
+        val state = room.value
+        val playhead = state.followedPlayhead ?: return false
+        return state.sync.followGeneration != seenGeneration &&
+            followRoom(positionSec, playhead, clock()).seekToSec != null
     }
 
     fun requestClose() {
@@ -428,18 +439,16 @@ class WatchRoomViewModel(
     private fun disconnect() {
         heldSeekJob?.cancel()
         heldSeekJob = null
-        heldSeekSec = null
         connectJob?.cancel()
         connectJob = null
         socket = null
-        room.update { it.copy(sync = it.sync.onDisconnected()) }
+        room.update { it.copy(sync = it.sync.onDisconnected().copy(heldSeekSec = null)) }
     }
 
     private fun sendHeldSeek() {
         heldSeekJob?.cancel()
         heldSeekJob = null
-        val target = heldSeekSec ?: return
-        heldSeekSec = null
+        val target = room.value.sync.heldSeekSec ?: return
         send(WatchRoomCommandType.Seek, target)
     }
 
@@ -525,6 +534,7 @@ fun WatchRoomViewModel.actions() = WatchRoomActions(
     onBackground = ::onBackground,
     onTransport = ::onTransport,
     onPlaybackStarted = ::onPlaybackStarted,
+    hasLeft = ::hasLeft,
     clock = clock,
 )
 
@@ -539,11 +549,13 @@ internal const val ROOM_SEEK_SETTLE_MS = 400L
 
 // §11.10.2
 fun WatchRoomUiState.toPlayerRoom(actions: WatchRoomActions) = PlayerRoom(
-    playhead = sync.playhead.takeUnless { startingAlone },
+    playhead = followedPlayhead,
+    stream = sync.stream,
     followGeneration = sync.followGeneration,
     notice = sync.notice,
     startPlaying = startPlaying,
     clock = actions.clock,
+    hasLeft = actions.hasLeft,
     onTransport = actions.onTransport,
     onPlaybackStarted = actions.onPlaybackStarted,
 )

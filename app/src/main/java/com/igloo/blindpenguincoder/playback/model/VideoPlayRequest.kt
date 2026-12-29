@@ -30,7 +30,7 @@ data class VideoPlayRequest(
     val chapters: List<PlaybackChapter> = emptyList(),
     val episode: EpisodeContext? = null,
     val promptForResume: Boolean = true,
-    /** A room fixes its stream on the server (mode, audio, start at 0). */
+    /** A room fixes its stream on the server (mode, audio, start). */
     val watchRoomId: Long? = null,
     /** §11.8.3. Trailers still to play before this movie. */
     val preroll: List<PrerollTrailer> = emptyList(),

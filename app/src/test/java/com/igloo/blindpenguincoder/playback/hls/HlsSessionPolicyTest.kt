@@ -9,6 +9,7 @@ import org.junit.Test
 
 private const val SEGMENT = "/api/movies/7/hls/1080p_8mbps/segment_42.m4s"
 private const val PLAYLIST = "/api/movies/7/hls/remux/playlist.m3u8"
+private const val ROOM_INIT = "/api/watch-rooms/7/hls/init.mp4"
 
 class HlsSessionPolicyTest {
 
@@ -159,11 +160,14 @@ class HlsSessionPolicyTest {
     }
 
     @Test
-    fun `a segment 500 goes straight to the lost-session recovery`() {
+    fun `a segment 500, or one on a room's init file, goes straight to the lost-session recovery`() {
         // FFmpeg died: every quick retry gets the same 500, and only recreating the session helps.
-        assertNull(
-            hlsLoadRetryDelayMs(500, SEGMENT, null, errorCount = 1, defaultRetryCount = 3, defaultRetryDelayMs = 1_000L),
-        )
+        listOf(SEGMENT, ROOM_INIT).forEach { path ->
+            assertNull(
+                path,
+                hlsLoadRetryDelayMs(500, path, null, errorCount = 1, defaultRetryCount = 3, defaultRetryDelayMs = 1_000L),
+            )
+        }
         assertEquals(
             1_000L,
             hlsLoadRetryDelayMs(500, PLAYLIST, null, errorCount = 1, defaultRetryCount = 3, defaultRetryDelayMs = 1_000L),
@@ -258,6 +262,7 @@ class HlsSessionPolicyTest {
         assertTrue(shouldRecoverLostHlsSession(500, ROOM_SEGMENT_PATH, recoveries = 0))
         assertFalse(shouldRecoverLostHlsSession(500, "/api/movies/7/hls/remux/playlist.m3u8", 0))
         assertFalse(shouldRecoverLostHlsSession(500, "/api/movies/7/hls/remux/init.mp4", 0))
+        assertTrue(shouldRecoverLostHlsSession(500, ROOM_INIT, 0))
         assertFalse(
             shouldRecoverLostHlsSession(500, MOVIE_SEGMENT_PATH, HLS_SESSION_LOST_MAX_ATTEMPTS),
         )
@@ -353,5 +358,39 @@ class HlsSessionPolicyTest {
         const val MOVIE_SEGMENT_PATH = "/api/movies/7/hls/remux/segment_1.m4s"
         const val ROOM_SEGMENT_PATH = "/api/watch-rooms/7/hls/segment_1.m4s"
         const val EPISODE_SEGMENT_PATH = "/api/shows/episodes/900/hls/remux/segment_1.m4s"
+    }
+
+    @Test
+    fun `a place in a room's stream is played, loaded again or left to the room`() {
+        // The window is loaded from 3590 to 3650.
+        fun step(targetSec: Double, ownSeek: Boolean, startChecked: Boolean) =
+            roomStreamStep(targetSec, startSec = 3_590.0, endSec = 3_650.0, ownSeek, startChecked)
+
+        val room = listOf(
+            Triple(3_589.9, false, RoomStreamStep.LoadAgain),
+            Triple(3_589.9, true, RoomStreamStep.Rest),
+            Triple(3_590.0, false, RoomStreamStep.Play),
+            Triple(3_620.0, true, RoomStreamStep.Play),
+            // The room is ahead of what is written: the player waits for the file.
+            Triple(3_700.0, false, RoomStreamStep.Play),
+        )
+        room.forEach { (targetSec, startChecked, expected) ->
+            assertEquals("room at $targetSec", expected, step(targetSec, ownSeek = false, startChecked))
+        }
+
+        val own = listOf(
+            3_589.9 to RoomStreamStep.Rest,
+            3_590.0 to RoomStreamStep.Play,
+            3_650.0 to RoomStreamStep.Play,
+            3_650.1 to RoomStreamStep.Rest,
+        )
+        own.forEach { (targetSec, expected) ->
+            assertEquals("own seek to $targetSec", expected, step(targetSec, ownSeek = true, startChecked = false))
+        }
+        assertEquals(
+            "nothing is loaded yet",
+            RoomStreamStep.Rest,
+            roomStreamStep(0.0, startSec = 0.0, endSec = null, ownSeek = true, startChecked = false),
+        )
     }
 }

@@ -3462,23 +3462,36 @@ viewer's own presses add nothing to what the player already says.
 The room's player is §11.8's, given a `PlayerRoom`. What changes:
 
 - **What plays.** The room's own stream: its original file for a direct room, otherwise its one
-  shared HLS session (`/watch-rooms/{id}/hls/playlist.m3u8`), which the room fixed at creation —
-  profile, audio and a start at 0, H.264 only. The session controller drives it through the same
+  shared HLS session (`/watch-rooms/{id}/hls/playlist.m3u8`), whose profile and audio the room
+  fixed at creation, H.264 only. The session controller drives it through the same
   interface as a personal session, so its capacity waits, lost-session recovery and keepalive all
   apply; but nothing of the player's own spec is sent, the keepalive is the same plain request,
-  the session is never stopped from here (it is everyone's), and a seek never rebases it — it
-  covers the movie from 0, so a far seek waits on the room's encoder instead
-  ([Igloo #500](https://github.com/jibanez74/Igloo/issues/500)). Subtitles are the
+  the session is never stopped from here (it is everyone's), and a seek never rebases it: the
+  server alone moves it (next point). Subtitles are the
   movie's own stream, at the room's track. A 409 on any room route means the movie's file was
   replaced under the room: "This room's movie file was replaced. The room has to be closed and
   created again."
+- **The stream's window.** The room names the part of the film its session covers (`stream`: a
+  `window` number and its start), so joining late or seeking far does not wait for an encoder that
+  began at 0. The player opens that window (`?window=`) and puts video and subtitles on the film's
+  time with the start the server measured. When the room names a newer window — after a far seek, or
+  because its FFmpeg failed, which nobody did and nothing announces — the player loads it at the
+  room's place. This viewer's own seek moves the picture at once inside what is loaded; outside it
+  the seek bar shows the target and the picture rests, buffering, until the room's answer says which
+  window to play, or, while the link is down, until it is back. A 404 means the window is over: the
+  room is read for the current one, within the lost session's usual tries. A room the server forgot
+  can stand before the start of its last window. A viewer alone in it then sends a seek to that same
+  place, and the answer names a window that holds it; with others there the app sends nothing, since
+  one of them can be about to put the room back. A server that names no stream has one session from
+  0, and a far seek waits for its encoder.
 - **Every press is the viewer's command to everyone.** Play, pause and seek — from the chrome, the
   keys, and the system's media controls and Assistant, which the engine hands up to the screen
   (§11.8) — go to the room with where the player is. A run of seeks (a held Left or Right) goes
   out as one once it has been quiet for 400 ms, so the others are not dragged through every step;
   a play or pause sends the pending seek first. This player takes the new place as the room's at the
-  press itself, so the Buffering check below cannot pull it back while the seek waits. The end of the
-  movie pauses the room, as on the web.
+  press itself, so neither the Buffering check below nor the room's answer to an earlier seek can
+  pull it back while the seek waits. The end of the movie pauses the room, as on the web, unless the
+  room or this viewer has just left that place.
   While the link is down a press only moves this player, and the room's state wins when it is back,
   except in the restore case of §11.10.1. This is deliberate: sending the presses later would replay
   a viewer's pauses onto a room that moved on without them. Only a seek still inside its 400 ms goes out if the link is back first.
@@ -3713,6 +3726,12 @@ forgot to change the code.**
 ---
 
 ## Changelog
+
+**2026-12-28 — A room's stream starts where the room is (§11.10.2).**
+
+- **§11.10.2** — The player follows the stream window the room names: late joins and far seeks no
+  longer wait for the encoder, and an own seek outside the loaded stream rests at its target until
+  the room answers. An older server's rooms play as before.
 
 **2026-12-28 — TalkBack's own remote moves reach the hero's pages, the remembered card and the players (§6.3, §11.3.1, §11.3.2, §11.4.1, §11.8, §11.8.1).**
 

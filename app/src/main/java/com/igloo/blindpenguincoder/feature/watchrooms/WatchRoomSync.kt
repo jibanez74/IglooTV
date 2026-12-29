@@ -7,6 +7,7 @@ import com.igloo.blindpenguincoder.data.model.WatchRoomCommandType
 import com.igloo.blindpenguincoder.data.model.WatchRoomEventType
 import com.igloo.blindpenguincoder.data.model.WatchRoomPlaybackState
 import com.igloo.blindpenguincoder.data.model.WatchRoomServerEvent
+import com.igloo.blindpenguincoder.data.model.WatchRoomStream
 import com.igloo.blindpenguincoder.playback.model.ROOM_DRIFT_TOLERANCE_SEC
 import com.igloo.blindpenguincoder.playback.model.RoomNotice
 import com.igloo.blindpenguincoder.playback.model.RoomPlayhead
@@ -24,9 +25,12 @@ data class WatchRoomSync(
     val selfId: Long,
     val connection: RoomConnection = RoomConnection.Connecting,
     val playhead: RoomPlayhead? = null,
+    val stream: WatchRoomStream? = null,
     val followGeneration: Long = 0,
     val connectedUserIds: List<Long> = emptyList(),
     val pendingEchoes: List<PendingEcho> = emptyList(),
+    // This viewer's last seek while it waits to be sent: newer than anything the room answers.
+    val heldSeekSec: Double? = null,
     val notice: RoomNotice? = null,
 ) {
     // This user's other devices count as them.
@@ -36,10 +40,16 @@ data class WatchRoomSync(
 
     fun onEvent(event: WatchRoomServerEvent, nowMs: Long): RoomSyncStep = when (event.type) {
         WatchRoomEventType.RoomSnapshot -> event.playback
-            ?.let { onSnapshot(it, event.connectedUserIds.orEmpty(), nowMs) }
+            ?.let { onSnapshot(it, event.stream, event.connectedUserIds.orEmpty(), nowMs) }
             ?: RoomSyncStep(this)
         WatchRoomEventType.PlaybackChanged -> RoomSyncStep(
-            event.playback?.let { onPlaybackChanged(it, nowMs) } ?: this,
+            event.playback?.let { onPlaybackChanged(it, event.stream, nowMs) } ?: this,
+        )
+        // Nobody did this, so there is nothing to say, and it does not undo an own command under way:
+        // the answer to that one names the stream too.
+        WatchRoomEventType.StreamChanged -> RoomSyncStep(
+            event.playback?.takeUnless { ownCommandUnanswered(pendingEchoes.unexpired(nowMs)) }
+                ?.let { following(it, event.stream, nowMs) } ?: this,
         )
         WatchRoomEventType.MemberJoined -> RoomSyncStep(
             onPresence(event, "joined the room"),
@@ -64,7 +74,11 @@ data class WatchRoomSync(
             WatchRoomCommandType.Seek -> current.paused
         }
         // A stale notice would stand in for what the player says about this press.
-        val moved = copy(playhead = RoomPlayhead(paused, positionSec, nowMs), notice = null)
+        val moved = copy(
+            playhead = RoomPlayhead(paused, positionSec, nowMs),
+            heldSeekSec = heldSeekSec.takeIf { type != WatchRoomCommandType.Seek },
+            notice = null,
+        )
         if (connection != RoomConnection.Live) return RoomSyncStep(moved)
         val command = WatchRoomClientEvent(type, positionSec)
         val echoes = pendingEchoes.unexpired(nowMs) + PendingEcho(command, nowMs)
@@ -72,10 +86,14 @@ data class WatchRoomSync(
     }
 
     // Before a seek is sent, so a player that buffers on it is not pulled back to the old place.
-    fun onSeekHeld(positionSec: Double, nowMs: Long): WatchRoomSync = copy(
-        playhead = playhead?.copy(positionSec = positionSec, atMs = nowMs),
-        notice = null,
-    )
+    fun onSeekHeld(positionSec: Double, nowMs: Long): WatchRoomSync {
+        val current = playhead ?: return this
+        return copy(
+            playhead = current.copy(positionSec = positionSec, atMs = nowMs),
+            heldSeekSec = positionSec,
+            notice = null,
+        )
+    }
 
     fun onDisconnected(): WatchRoomSync = copy(
         connection = if (playhead == null) RoomConnection.Connecting else RoomConnection.Reconnecting,
@@ -84,6 +102,7 @@ data class WatchRoomSync(
 
     private fun onSnapshot(
         playback: WatchRoomPlaybackState,
+        current: WatchRoomStream?,
         connected: List<Long>,
         nowMs: Long,
     ): RoomSyncStep {
@@ -106,23 +125,44 @@ data class WatchRoomSync(
                 send = command,
             )
         }
-        return RoomSyncStep(live.copy(playhead = playback.at(nowMs), followGeneration = followGeneration + 1))
+        // The forgotten room's last stream outlived it and starts after this position. Asking for
+        // the same position makes the server open one that holds it, named in the answer. With
+        // others here the first one back can be about to put the room where it was.
+        if (live.alone && current != null && playback.changedAt == null && playback.positionSec < current.startSec) {
+            val command = WatchRoomClientEvent(WatchRoomCommandType.Seek, playback.positionSec)
+            return RoomSyncStep(
+                live.copy(playhead = playback.at(nowMs), pendingEchoes = listOf(PendingEcho(command, nowMs))),
+                send = command,
+            )
+        }
+        return RoomSyncStep(live.following(playback, current, nowMs))
     }
 
-    private fun onPlaybackChanged(playback: WatchRoomPlaybackState, nowMs: Long): WatchRoomSync {
+    private fun onPlaybackChanged(
+        playback: WatchRoomPlaybackState,
+        current: WatchRoomStream?,
+        nowMs: Long,
+    ): WatchRoomSync {
         val echoes = pendingEchoes.unexpired(nowMs)
         val head = echoes.firstOrNull()
         if (head != null && head.command.isEchoedBy(playback)) {
             val rest = echoes.drop(1)
-            // With newer commands still in flight this echo is stale. The last one is followed:
-            // another member's command may have landed between the press and its echo.
-            if (rest.isNotEmpty()) return copy(pendingEchoes = rest)
-            return copy(pendingEchoes = rest, playhead = playback.at(nowMs), followGeneration = followGeneration + 1)
+            // With newer commands in flight or about to be sent this echo is stale. The last one is
+            // followed: another member's command may have landed between the press and its echo.
+            if (ownCommandUnanswered(rest)) return copy(pendingEchoes = rest)
+            return following(playback, current, nowMs).copy(pendingEchoes = rest)
         }
-        val next = playback.at(nowMs)
-        return copy(pendingEchoes = echoes, playhead = next, followGeneration = followGeneration + 1)
-            .withNotice(describeChange(playhead, next, nowMs))
+        return following(playback, current, nowMs).copy(pendingEchoes = echoes)
+            .withNotice(describeChange(playhead, playback.at(nowMs), nowMs))
     }
+
+    private fun ownCommandUnanswered(echoes: List<PendingEcho>) = heldSeekSec != null || echoes.isNotEmpty()
+
+    private fun following(playback: WatchRoomPlaybackState, current: WatchRoomStream?, nowMs: Long) = copy(
+        playhead = playback.at(nowMs),
+        stream = current,
+        followGeneration = followGeneration + 1,
+    )
 
     private fun onPresence(event: WatchRoomServerEvent, verb: String): WatchRoomSync {
         val moved = copy(connectedUserIds = event.connectedUserIds ?: connectedUserIds)

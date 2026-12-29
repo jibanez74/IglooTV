@@ -53,11 +53,13 @@ class WatchRoomApi(
 
     fun streamUrl(id: Long): String = serverUrl.api("/watch-rooms/$id/stream")
 
-    /** Any member's request keeps the room's session alive; one that idled out restarts from 0. */
-    suspend fun hlsPlaylist(id: Long): HttpResponse =
-        client.get(hlsPlaylistUrl(id)) { awaitMediaPreparation() }
+    /** Any member's request keeps the room's session alive. A [window] that is over answers 404. */
+    suspend fun hlsPlaylist(id: Long, window: Long?): HttpResponse =
+        client.get(hlsPlaylistUrl(id, window)) { awaitMediaPreparation() }
 
-    fun hlsPlaylistUrl(id: Long): String = serverUrl.api("/watch-rooms/$id/hls/playlist.m3u8")
+    /** Without a [window], the room's stream from 0 to the end. */
+    fun hlsPlaylistUrl(id: Long, window: Long?): String =
+        serverUrl.api("/watch-rooms/$id/hls/playlist.m3u8") + window?.let { "?window=$it" }.orEmpty()
 
     suspend fun inviteUsers(): HttpResponse =
         client.get(serverUrl.api("/users"))

@@ -6,6 +6,7 @@ import com.igloo.blindpenguincoder.data.model.WatchRoomCommandType
 import com.igloo.blindpenguincoder.data.model.WatchRoomEventType
 import com.igloo.blindpenguincoder.data.model.WatchRoomPlaybackState
 import com.igloo.blindpenguincoder.data.model.WatchRoomServerEvent
+import com.igloo.blindpenguincoder.data.model.WatchRoomStream
 import com.igloo.blindpenguincoder.playback.model.RoomPlayhead
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -18,11 +19,23 @@ class WatchRoomSyncTest {
     private val me = 1L
     private val maria = UserSummary(id = 2, name = "Maria", avatar = null)
 
-    private fun changed(paused: Boolean, position: Double) =
-        WatchRoomServerEvent(type = WatchRoomEventType.PlaybackChanged, playback = WatchRoomPlaybackState(paused, position))
+    private val first = WatchRoomStream(window = 10, startSec = 0)
+    private val second = WatchRoomStream(window = 11, startSec = 3_590)
 
-    private fun live(paused: Boolean = false, position: Double = 100.0, nowMs: Long = 0, connected: List<Long> = listOf(me, 2)) =
-        WatchRoomSync(selfId = me).onEvent(snapshot(paused, position, connected), nowMs).sync
+    private fun changed(
+        paused: Boolean,
+        position: Double,
+        stream: WatchRoomStream? = null,
+        type: WatchRoomEventType = WatchRoomEventType.PlaybackChanged,
+    ) = WatchRoomServerEvent(type = type, playback = WatchRoomPlaybackState(paused, position), stream = stream)
+
+    private fun live(
+        paused: Boolean = false,
+        position: Double = 100.0,
+        nowMs: Long = 0,
+        connected: List<Long> = listOf(me, 2),
+        stream: WatchRoomStream? = null,
+    ) = WatchRoomSync(selfId = me).onEvent(snapshot(paused, position, connected, stream = stream), nowMs).sync
 
     @Test
     fun `the first snapshot makes the room live and asks the player to follow it`() {
@@ -227,5 +240,88 @@ class WatchRoomSyncTest {
     @Test
     fun `reconnects wait 1, 2, 4, 8 and then 16 seconds for good`() {
         assertEquals(listOf(1_000L, 2_000L, 4_000L, 8_000L, 16_000L, 16_000L, 16_000L), (0..6).map(::roomReconnectDelayMs))
+    }
+
+    @Test
+    fun `the room's stream comes with its state and an own far seek's answer names the new one`() {
+        val room = live(stream = first)
+        assertEquals(first, room.stream)
+        val sent = room.onLocalCommand(WatchRoomCommandType.Seek, 3_600.0, nowMs = 1_000).sync
+        assertEquals(first, sent.stream)
+
+        val answered = sent.onEvent(changed(paused = false, position = 3_600.0, stream = second), 1_050).sync
+
+        assertEquals(second, answered.stream)
+        assertEquals(sent.followGeneration + 1, answered.followGeneration)
+        assertNull(answered.notice)
+    }
+
+    @Test
+    fun `a stream the server moved by itself is followed without a word`() {
+        val room = live(position = 3_600.0, stream = first)
+
+        val moved = room.onEvent(
+            changed(paused = false, position = 3_605.0, stream = second, type = WatchRoomEventType.StreamChanged),
+            nowMs = 1_000,
+        ).sync
+
+        assertEquals(second, moved.stream)
+        assertEquals(RoomPlayhead(false, 3_605.0, 1_000), moved.playhead)
+        assertEquals(room.followGeneration + 1, moved.followGeneration)
+        assertNull(moved.notice)
+    }
+
+    @Test
+    fun `putting a forgotten room back waits for the answer's stream`() {
+        val down = live(position = 3_600.0, connected = listOf(me), stream = first).onDisconnected()
+
+        val back = down.onEvent(snapshot(paused = true, position = 0.0, connected = listOf(me), stream = second), 1_000)
+
+        assertEquals(WatchRoomClientEvent(WatchRoomCommandType.Play, 3_601.0), back.send)
+        assertEquals(first, back.sync.stream)
+        val third = WatchRoomStream(window = 12, startSec = 3_591)
+        val answered = back.sync.onEvent(changed(paused = false, position = 3_601.0, stream = third), 1_050).sync
+        assertEquals(third, answered.stream)
+        assertEquals(down.followGeneration + 1, answered.followGeneration)
+    }
+
+    @Test
+    fun `a room that stands before its stream's start is asked for one that holds it`() {
+        val step = WatchRoomSync(selfId = me)
+            .onEvent(snapshot(paused = true, position = 0.0, connected = listOf(me), stream = second), 0)
+
+        assertEquals(WatchRoomClientEvent(WatchRoomCommandType.Seek, 0.0), step.send)
+        assertNull("a player must not open a stream without the room's place", step.sync.stream)
+        assertEquals("nothing to follow before the answer", 0L, step.sync.followGeneration)
+        assertEquals(RoomPlayhead(true, 0.0, 0), step.sync.playhead)
+        val third = WatchRoomStream(window = 12, startSec = 0)
+        val answered = step.sync.onEvent(changed(paused = true, position = 0.0, stream = third), 50).sync
+        assertEquals(third, answered.stream)
+        assertNull(answered.notice)
+    }
+
+    @Test
+    fun `with others in it a forgotten room is left for them to put back`() {
+        val step = live(position = 3_600.0, stream = first).onDisconnected()
+            .onEvent(snapshot(paused = true, position = 0.0, connected = listOf(me, 2), stream = second), 1_000)
+
+        assertNull("a seek to 0 could undo the other's return to the room's place", step.send)
+        assertEquals(RoomPlayhead(true, 0.0, 1_000), step.sync.playhead)
+        assertEquals(second, step.sync.stream)
+        val third = WatchRoomStream(window = 12, startSec = 3_591)
+        val back = step.sync.onEvent(changed(paused = false, position = 3_601.0, stream = third), 1_050).sync
+        assertEquals(RoomPlayhead(false, 3_601.0, 1_050), back.playhead)
+        assertEquals(third, back.stream)
+    }
+
+    @Test
+    fun `a set place just before the asked start is already in a copied stream`() {
+        val step = WatchRoomSync(selfId = me).onEvent(
+            snapshot(paused = true, position = 3_588.0, connected = listOf(me), changedAt = "2026-12-28T04:13:15Z", stream = second),
+            nowMs = 0,
+        )
+
+        assertNull(step.send)
+        assertEquals(second, step.sync.stream)
     }
 }

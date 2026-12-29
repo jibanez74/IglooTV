@@ -50,6 +50,7 @@ import com.igloo.blindpenguincoder.core.error.ApiResult
 import com.igloo.blindpenguincoder.core.error.AppError
 import com.igloo.blindpenguincoder.data.model.PlaybackMode
 import com.igloo.blindpenguincoder.data.model.UpdateWatchProgressRequest
+import com.igloo.blindpenguincoder.data.model.WatchRoomStream
 import com.igloo.blindpenguincoder.data.model.WatchedData
 import com.igloo.blindpenguincoder.feature.auth.toFailureNotice
 import com.igloo.blindpenguincoder.findActivity
@@ -109,6 +110,8 @@ class VideoPlayerScreenTest {
 
     private var room by mutableStateOf<PlayerRoom?>(null)
     private var roomClockMs = 0L
+    // The room's own generation when the screen has not been given it yet.
+    private var newestRoomGeneration: Long? = null
     private val roomReports = mutableListOf<Pair<TransportCommand, Double>>()
     private val roomStarts = mutableListOf<Double>()
     private var networkRecovery by mutableStateOf(0)
@@ -289,22 +292,34 @@ class VideoPlayerScreenTest {
         }
     }
 
-    private fun roomAt(playhead: RoomPlayhead?, generation: Long, notice: RoomNotice? = null, startPlaying: Boolean = true) =
+    private fun roomAt(
+        playhead: RoomPlayhead?,
+        generation: Long,
+        notice: RoomNotice? = null,
+        startPlaying: Boolean = true,
+        stream: WatchRoomStream? = null,
+    ) =
         PlayerRoom(
             playhead = playhead,
+            stream = stream,
             followGeneration = generation,
             notice = notice,
             startPlaying = startPlaying,
             clock = { roomClockMs },
+            hasLeft = { seen, _ -> seen != (newestRoomGeneration ?: generation) },
             onTransport = { command, positionSec -> roomReports += command to positionSec },
             onPlaybackStarted = { roomStarts += it },
         )
 
-    private fun setRoomContent(playhead: RoomPlayhead? = RoomPlayhead(false, 100.0, atMs = 0), startPlaying: Boolean = true) {
+    private fun setRoomContent(
+        playhead: RoomPlayhead? = RoomPlayhead(false, 100.0, atMs = 0),
+        startPlaying: Boolean = true,
+        stream: WatchRoomStream? = null,
+    ) {
         roomClockMs = 0L
         roomReports.clear()
         roomStarts.clear()
-        room = roomAt(playhead, generation = 1, startPlaying = startPlaying)
+        room = roomAt(playhead, generation = 1, startPlaying = startPlaying, stream = stream)
         setContent(
             testVideoPlayRequest(resumeAtSec = playhead?.positionSec)
                 .copy(watchRoomId = 7, promptForResume = false),
@@ -675,6 +690,26 @@ class VideoPlayerScreenTest {
     }
 
     @Test
+    fun theRoomsStreamIsPlayedFromTheStartAndFollowedWhenItMoves() {
+        val first = WatchRoomStream(window = 10, startSec = 90)
+        val second = WatchRoomStream(window = 11, startSec = 3_590)
+        setRoomContent(stream = first)
+        startPlaying()
+        assertEquals(listOf<WatchRoomStream?>(first), engine.startRoomStreams)
+
+        // This viewer's own seek leaves it to the engine whether it has to wait for the room.
+        composeRule.onNodeWithTag("movie_play_pause").performKeyInput { pressKey(Key.MediaRewind) }
+        composeRule.waitForIdle()
+        assertEquals(listOf(90.0), engine.seeksAwaitingRoom)
+
+        roomClockMs = 5_000
+        room = roomAt(RoomPlayhead(false, 3_600.0, atMs = 3_000), generation = 2, stream = second)
+        composeRule.waitForIdle()
+        assertEquals(second to 3_602.0, engine.roomStreams.last())
+        assertEquals("following never waits for the room", listOf(90.0), engine.seeksAwaitingRoom)
+    }
+
+    @Test
     fun aRoomWhoseStateIsNotKnownYetIsNotFollowed() {
         setRoomContent(playhead = null)
         startPlaying()
@@ -695,6 +730,46 @@ class VideoPlayerScreenTest {
 
         assertEquals(1, roomStarts.size)
         assertEquals(TransportCommand.Pause to 7_200.0, roomReports.last())
+    }
+
+    @Test
+    fun anEndThatOutrunsTheRoomsLatestMoveNeitherPausesTheRoomNorCloses() {
+        setRoomContent()
+        startPlaying()
+        engine.emit(VideoPlayerEvent.Time(currentSec = 7_199.9, durationSec = 7200.0))
+        composeRule.waitForIdle()
+
+        newestRoomGeneration = 2
+        engine.emit(VideoPlayerEvent.Ended)
+        composeRule.waitForIdle()
+        assertTrue("the others' seek would be undone", roomReports.isEmpty())
+        room = roomAt(RoomPlayhead(false, 1_000.0, atMs = 0), generation = 2)
+        composeRule.waitForIdle()
+        assertTrue("seek:1000.0" in engine.playbackCommands)
+        assertFalse("the player stays open", engine.released)
+
+        // Once followed, an end is the film's again.
+        engine.emit(VideoPlayerEvent.Ended)
+        composeRule.waitForIdle()
+        assertEquals(TransportCommand.Pause, roomReports.single().first)
+        assertTrue(engine.released)
+    }
+
+    @Test
+    fun anEndThatArrivesBehindASeekAwayFromItIsNotTheFilms() {
+        setRoomContent()
+        startPlaying()
+
+        // As the engine reports it: a seek or a new source turns it to buffering at once. In one turn
+        // of the UI thread, or the screen can collect the end before the buffering is there.
+        composeRule.runOnUiThread {
+            engine.emit(VideoPlayerEvent.Ended)
+            engine.emit(VideoPlayerEvent.Buffering)
+        }
+        composeRule.waitForIdle()
+
+        assertTrue(roomReports.isEmpty())
+        assertFalse("the player stays open", engine.released)
     }
 
     @Test

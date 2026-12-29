@@ -16,6 +16,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableDoubleStateOf
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -188,19 +189,28 @@ fun VideoPlayerScreen(
         if (state.playWhenReady) pause() else play()
     }
     val seekToSec: (Double) -> Unit = { targetSec ->
-        engine.seekTo(targetSec)
+        engine.seekTo(targetSec, awaitsRoom = latestRoom != null)
         state = state.onSeekApplied(targetSec)
         if (upNextOutsideLead(state)) upNextDismissed = false
         latestRoom?.onTransport(TransportCommand.SeekTo(targetSec), targetSec)
     }
     val seekBy = { deltaSec: Double -> seekToSec(state.seekTarget(deltaSec)) }
 
+    var followedGeneration by remember { mutableLongStateOf(room?.followGeneration ?: 0) }
     LaunchedEffect(engine) {
         // In-place source switches keep the same engine, so their open menu deliberately survives.
         playerMenu = null
         if (resumeDecided) playPauseRequester.requestFocusSafely()
         var startReported = false
         engine.events.collect { event ->
+            // An end can arrive behind a seek away from it, or in the frame before the follow below
+            // makes that seek. It would pause everyone at a place they have just left.
+            if (
+                event is VideoPlayerEvent.Ended &&
+                (engine.hasLeftItsEnd() || latestRoom?.hasLeft(followedGeneration, state.currentTimeSec) == true)
+            ) {
+                return@collect
+            }
             val previous = state
             val next = previous.onEvent(event)
             state = next
@@ -276,8 +286,16 @@ fun VideoPlayerScreen(
                 watched ?: chosenStartSec.takeIf { it > 0.0 },
                 initialPlayWhenReady = host.playWhenReadyIntent,
                 rewindOnResume = watched == null,
+                roomStream = latestRoom?.stream,
             )
         }
+    }
+
+    // Before the follow below, which then measures a player already on the room's stream.
+    LaunchedEffect(engine, room?.followGeneration) {
+        val current = latestRoom ?: return@LaunchedEffect
+        val stream = current.stream ?: return@LaunchedEffect
+        engine.followRoomStream(stream, current.playhead?.positionAt(current.clock()) ?: state.currentTimeSec)
     }
 
     val followable = state.phase == VideoPlayerPhase.Playing ||
@@ -288,6 +306,7 @@ fun VideoPlayerScreen(
     val settled = state.phase == VideoPlayerPhase.Playing || state.phase == VideoPlayerPhase.Paused
     LaunchedEffect(engine, room?.followGeneration, followable, settled) {
         val current = latestRoom ?: return@LaunchedEffect
+        followedGeneration = current.followGeneration
         val playhead = current.playhead ?: return@LaunchedEffect
         if (!followable) return@LaunchedEffect
         val follow = followRoom(state.currentTimeSec, playhead, current.clock())
@@ -826,6 +845,10 @@ private fun ChapterMenuDialog(
         }
     }
 }
+
+/** Any seek or new source turns a player that has ended to buffering at once. */
+private fun VideoPlayerEngine.hasLeftItsEnd(): Boolean =
+    events.replayCache.takeLastWhile { it != VideoPlayerEvent.Ended }.any { it == VideoPlayerEvent.Buffering }
 
 private val PROGRESS_FLUSH_PHASES = setOf(
     VideoPlayerPhase.Playing,

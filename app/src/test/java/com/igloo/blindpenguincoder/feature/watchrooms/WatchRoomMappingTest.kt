@@ -2,12 +2,15 @@ package com.igloo.blindpenguincoder.feature.watchrooms
 
 import com.igloo.blindpenguincoder.core.network.IglooJson
 import com.igloo.blindpenguincoder.data.model.ApiEnvelope
+import com.igloo.blindpenguincoder.data.model.MovieDetailsData
 import com.igloo.blindpenguincoder.data.model.MovieTechnicalDetailsData
 import com.igloo.blindpenguincoder.data.model.PlaybackMode
+import com.igloo.blindpenguincoder.data.model.SqlNullFloat64
 import com.igloo.blindpenguincoder.data.model.UserSummary
 import com.igloo.blindpenguincoder.data.model.WatchRoomDetail
 import com.igloo.blindpenguincoder.data.model.WatchRoomListItem
 import com.igloo.blindpenguincoder.data.repository.audioStreamJson
+import com.igloo.blindpenguincoder.data.repository.movieDetailsJson
 import com.igloo.blindpenguincoder.data.repository.subtitleJson
 import com.igloo.blindpenguincoder.data.repository.technicalDetailsJson
 import com.igloo.blindpenguincoder.data.repository.testServerAddress
@@ -160,5 +163,16 @@ class WatchRoomMappingTest {
 
         assertNull(page.playRequest.subtitleTypeIndex)
         assertTrue(page.settingsLine.endsWith("Subtitles off"))
+    }
+
+    @Test
+    fun `the room's length of the film goes before the movie's, which an older server leaves alone`() {
+        val movie = IglooJson.decodeFromString<ApiEnvelope<MovieDetailsData>>(movieDetailsJson()).data!!.movie
+            .copy(duration = SqlNullFloat64(10_200.0, valid = true))
+        fun durationSec(room: WatchRoomDetail) =
+            toWatchRoomPageUi(room, movie, technical(), server).playRequest.durationSec!!
+
+        assertEquals(10_226.4, durationSec(detail().copy(movieDurationSec = 10_226.4)), 0.0)
+        assertEquals(10_200.0, durationSec(detail()), 0.0)
     }
 }
