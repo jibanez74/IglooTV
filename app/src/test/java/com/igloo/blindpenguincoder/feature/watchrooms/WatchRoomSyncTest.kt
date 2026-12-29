@@ -438,13 +438,15 @@ class WatchRoomSyncTest {
     }
 
     @Test
-    fun `a snapshot that a room read overtook is not measured against the later stream`() {
-        val read = WatchRoomSync(selfId = me).withSettings(settings(5), second, 0)
+    fun `a snapshot that a room read overtook moves nobody`() {
+        for ((stream, version) in listOf(first to 5L, second to 4L)) {
+            val read = WatchRoomSync(selfId = me).withSettings(settings(5), second, 0)
 
-        val step = read.onEvent(snapshot(true, 0.0, listOf(me), stream = first, settings = settings(5)), 0)
+            val step = read.onEvent(snapshot(true, 0.0, listOf(me), stream = stream, settings = settings(version)), 0)
 
-        assertNull("a seek to 0 would undo what moved the room", step.send)
-        assertEquals(second, step.sync.confirmed.stream)
+            assertNull("a seek to 0 would undo what happened since: $stream, $version", step.send)
+            assertEquals(second, step.sync.confirmed.stream)
+        }
     }
 
     @Test

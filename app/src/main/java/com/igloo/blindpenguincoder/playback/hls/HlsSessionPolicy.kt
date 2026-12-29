@@ -57,7 +57,7 @@ const val HLS_SESSION_LOST_INCIDENT_WINDOW_MS = 60_000L
 private const val HLS_SEGMENT_STATUS_HEADER = "X-Igloo-Segment"
 private const val HLS_SEGMENT_STATUS_PAST_END = "past-end"
 
-// A watch room's one session has no profile segment; its profile is fixed with the room.
+// A watch room's one session has no profile segment; its profile is the room's.
 private const val VIDEO_HLS_PREFIX =
     "^/api/(?:(?:movies|shows/episodes)/[^/]+/hls/[^/]+|watch-rooms/[^/]+/hls)/"
 

@@ -204,9 +204,10 @@ data class WatchRoomSync(
         }
         // The forgotten room's last stream outlived it and starts after this position. Asking for
         // the same position makes the server open one that holds it, named in the answer. With
-        // others here the first one back can be about to put the room where it was. A room read that
-        // overtook this snapshot can know a later stream, which says nothing about this position.
-        val outlived = named != null && named == next.stream && playback.changedAt == null &&
+        // others here the first one back can be about to put the room where it was. Not when a room
+        // read has overtaken this snapshot: the room can be elsewhere by now.
+        val overtaken = named != next.stream || chosen != null && chosen != next.settings
+        val outlived = !overtaken && named != null && playback.changedAt == null &&
             playback.positionSec < named.startSec
         if (outlived && live.alone) {
             return asking(WatchRoomClientEvent(WatchRoomCommandType.Seek, playback.positionSec), own = null)

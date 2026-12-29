@@ -24,6 +24,7 @@ import com.igloo.blindpenguincoder.data.repository.subtitleJson
 import com.igloo.blindpenguincoder.data.repository.technicalDetailsJson
 import com.igloo.blindpenguincoder.feature.shared.DetailsState
 import com.igloo.blindpenguincoder.playback.model.PlaybackMediaRef
+import com.igloo.blindpenguincoder.playback.model.RoomNotice
 import com.igloo.blindpenguincoder.playback.model.RoomPlayhead
 import com.igloo.blindpenguincoder.playback.model.TransportCommand
 import com.igloo.blindpenguincoder.playback.model.VideoPlayRequest
@@ -1232,7 +1233,8 @@ class WatchRoomViewModelTest {
         runCurrent()
 
         assertEquals(0, viewModel.shownPage.playRequest.subtitleTypeIndex)
-        assertEquals("Subtitles changed to English", viewModel.uiState.value.sync.notice?.text)
+        // Once, though both the read and the snapshot bring it.
+        assertEquals(RoomNotice("Subtitles changed to English", id = 1), viewModel.uiState.value.sync.notice)
     }
 
     @Test
