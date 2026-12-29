@@ -1065,7 +1065,7 @@ class WatchRoomViewModelTest {
         viewModel.selectSubtitle(1)
         runCurrent()
         assertTrue("nothing leaves the TV before Save", link.settingsSent.isEmpty())
-        viewModel.saveSettings()
+        viewModel.saveShownSettings()
         runCurrent()
 
         assertEquals(
@@ -1082,7 +1082,7 @@ class WatchRoomViewModelTest {
                 link.emit(snapshot(paused = false, position = 600.0, connected = listOf(1, 2)))
                 viewModel.editSettings()
                 viewModel.selectMode(PlaybackMode.P1080Mbps8)
-                viewModel.saveSettings()
+                viewModel.saveShownSettings()
                 runCurrent()
                 val reads = link.roomReads
                 val arrivals = listOf(
@@ -1105,7 +1105,7 @@ class WatchRoomViewModelTest {
         viewModel.selectMode(PlaybackMode.P1080Mbps8)
         runCurrent()
         link.roomRead = ApiResult.Failure(AppError.Network)
-        viewModel.saveSettings()
+        viewModel.saveShownSettings()
         runCurrent()
 
         assertEquals("Quality changed to 1080p — best quality", viewModel.uiState.value.sync.notice?.text)
@@ -1124,7 +1124,7 @@ class WatchRoomViewModelTest {
         )
 
         viewModel.selectSubtitle(9)
-        viewModel.saveSettings()
+        viewModel.saveShownSettings()
         runCurrent()
         assertEquals(1L, link.settingsSent.single().subtitleTrack)
     }
@@ -1136,7 +1136,7 @@ class WatchRoomViewModelTest {
         val before = viewModel.shownPage
         viewModel.editSettings()
         viewModel.selectMode(PlaybackMode.P1080Mbps8)
-        viewModel.saveSettings()
+        viewModel.saveShownSettings()
         runCurrent()
 
         val state = viewModel.uiState.value
@@ -1150,7 +1150,7 @@ class WatchRoomViewModelTest {
         FakeRoomLink(detail()).apply { settingsFailure = ApiResult.Failure(AppError.Api("not found", 404)) },
     ) { viewModel, _ ->
         viewModel.editSettings()
-        viewModel.saveSettings()
+        viewModel.saveShownSettings()
         runCurrent()
 
         assertEquals(ROOM_SETTINGS_UNSUPPORTED_NOTICE, viewModel.uiState.value.notice)
@@ -1164,7 +1164,7 @@ class WatchRoomViewModelTest {
     ) { viewModel, link ->
         viewModel.editSettings()
         link.roomRead = ApiResult.Failure(AppError.Api("access denied", 403))
-        viewModel.saveSettings()
+        viewModel.saveShownSettings()
         runCurrent()
 
         assertEquals(listOf(7L to "The watch room for Heat was closed."), gone)
@@ -1181,7 +1181,7 @@ class WatchRoomViewModelTest {
         FakeRoomLink(detail()).apply { settingsGate = CompletableDeferred() },
     ) { viewModel, link ->
         viewModel.editSettings()
-        viewModel.saveSettings()
+        viewModel.saveShownSettings()
         runCurrent()
         viewModel.dismissSettings()
         viewModel.editSettings()
@@ -1309,13 +1309,32 @@ class WatchRoomViewModelTest {
     }
 
     @Test
+    fun `a press on Save counts for the choices on screen, not for those of a file read since`() = test { viewModel, link ->
+        viewModel.editSettings()
+        val shown = viewModel.uiState.value.editingSettings!!.settings
+        viewModel.dismissSettings()
+        technicalDetails = technicalDetailsJson(subtitles = listOf(subtitleJson(id = 8), subtitleJson(id = 9)))
+        viewModel.editSettings()
+        runCurrent()
+        assertEquals("the new file's tracks", 3, viewModel.uiState.value.editingSettings!!.settings.subtitleTracks.size)
+
+        viewModel.saveSettings(shown)
+        runCurrent()
+        assertTrue(link.settingsSent.isEmpty())
+
+        viewModel.saveShownSettings()
+        runCurrent()
+        assertEquals(1, link.settingsSent.size)
+    }
+
+    @Test
     fun `tracks replaced after the dialog read them are not saved over`() = test { viewModel, link ->
         viewModel.editSettings()
         runCurrent()
         technicalDetails = technicalDetailsJson(subtitles = listOf(subtitleJson(id = 8), subtitleJson(id = 9)))
         link.settingsFailure = ApiResult.Failure(AppError.Api("another file", 409))
         viewModel.selectSubtitle(1)
-        viewModel.saveSettings()
+        viewModel.saveShownSettings()
         runCurrent()
 
         assertEquals("the track the owner saw", 1L, link.settingsSent.single().subtitleId)
@@ -1333,7 +1352,7 @@ class WatchRoomViewModelTest {
                 link.emit(snapshot(paused = false, position = 600.0, connected = listOf(1, 2)))
                 viewModel.editSettings()
                 viewModel.selectMode(PlaybackMode.P1080Mbps8)
-                viewModel.saveSettings()
+                viewModel.saveShownSettings()
                 runCurrent()
                 // The owner's other device saves too, and its event outruns the answer.
                 link.roomRead = ApiResult.Failure(AppError.Network)
@@ -1359,3 +1378,5 @@ class WatchRoomViewModelTest {
         assertNull(viewModel.uiState.value.sync.notice)
     }
 }
+
+private fun WatchRoomViewModel.saveShownSettings() = saveSettings(uiState.value.editingSettings!!.settings)

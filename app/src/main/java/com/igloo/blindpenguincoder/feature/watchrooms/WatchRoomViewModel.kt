@@ -96,7 +96,7 @@ data class WatchRoomActions(
     val onSelectRoomMode: (PlaybackMode) -> Unit,
     val onSelectRoomAudio: (streamId: Long) -> Unit,
     val onSelectRoomSubtitle: (streamId: Long?) -> Unit,
-    val onSaveSettings: () -> Unit,
+    val onSaveSettings: (PlaybackSettingsUi) -> Unit,
     val onDismissSettings: () -> Unit,
     val onForeground: () -> Unit,
     val onBackground: () -> Unit,
@@ -404,13 +404,14 @@ class WatchRoomViewModel(
         room.update { it.copy(editingSettings = null) }
     }
 
-    // §9.3: a failure closes the dialog and says why on the page.
-    fun saveSettings() {
+    // §9.3: a failure closes the dialog and says why on the page. [shown] is what the owner saw: the
+    // tracks of another file can have replaced it before the next frame.
+    fun saveSettings(shown: PlaybackSettingsUi) {
         val source = source ?: return
         val id = source.room.id
         val technical = settingsTracks ?: return
         val editing = room.value.editingSettings ?: return
-        if (editing.saving) return
+        if (editing.saving || editing.settings != shown) return
         room.update { it.copy(editingSettings = editing.copy(saving = true)) }
         savingSettings = true
         viewModelScope.launch {

@@ -146,7 +146,7 @@ fun RoomSettingsDialog(editing: EditRoomSettingsUi, actions: WatchRoomActions) {
                     onCancel = actions.onDismissSettings,
                     cancelTag = "room_settings_cancel",
                     actionText = "Save for everyone",
-                    onAction = actions.onSaveSettings,
+                    onAction = { actions.onSaveSettings(editing.settings) },
                     actionTag = "room_settings_save",
                 )
             }
