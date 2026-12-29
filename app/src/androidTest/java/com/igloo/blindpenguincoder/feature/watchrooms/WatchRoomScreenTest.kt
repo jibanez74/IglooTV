@@ -2,7 +2,9 @@ package com.igloo.blindpenguincoder.feature.watchrooms
 
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -10,6 +12,7 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertHasClickAction
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
@@ -31,6 +34,7 @@ import com.igloo.blindpenguincoder.data.model.PlaybackMode
 import com.igloo.blindpenguincoder.feature.movies.PlaybackSelection
 import com.igloo.blindpenguincoder.focusAndPress
 import com.igloo.blindpenguincoder.inertWatchRoomActions
+import com.igloo.blindpenguincoder.isPoliteLiveRegion
 import com.igloo.blindpenguincoder.openDestination
 import com.igloo.blindpenguincoder.playback.model.RoomPlayhead
 import com.igloo.blindpenguincoder.playback.model.VideoPlayRequest
@@ -60,6 +64,7 @@ class WatchRoomScreenTest {
     private val selected = mutableListOf<Long>()
     private var leaves = 0
     private var watches = 0
+    private var reopens = 0
     private var closeRequests = 0
     private var closeDismissals = 0
     private var leaveRequests = 0
@@ -77,6 +82,7 @@ class WatchRoomScreenTest {
                 watchRoom = room,
                 watchRoomActions = inertWatchRoomActions.copy(
                     onWatch = { watches += 1 },
+                    onReopen = { reopens += 1 },
                     onRequestClose = {
                         closeRequests += 1
                         room = room.copy(confirmingClose = true)
@@ -338,6 +344,61 @@ class WatchRoomScreenTest {
         composeRule.onNodeWithTag("movie_player").assertDoesNotExist()
         composeRule.onNodeWithTag("watch_room_layer").assertDoesNotExist()
         composeRule.onNodeWithTag("watch_room_card_1").assertIsFocused()
+    }
+
+    private fun stopForChangedFile() {
+        openRoom(testWatchRoomState(playhead = RoomPlayhead(paused = false, positionSec = 600.0, atMs = 0)))
+        composeRule.focusAndPress("watch_room_watch")
+        roomPlayRequests.tryEmit(testWatchRoomPage().playRequest)
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("movie_player").assertExists()
+
+        room = room.copy(fileChanged = true, notice = ROOM_FILE_CHANGED_NOTICE)
+    }
+
+    @Test
+    fun aReplacedFileClosesThePlayerOntoTheRoomWhichSaysWhyAndCanBeReopened() {
+        stopForChangedFile()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("movie_player").assertDoesNotExist()
+        composeRule.onNodeWithText(ROOM_FILE_CHANGED_NOTICE).assertIsDisplayed()
+        composeRule.onNodeWithText("Stopped").assertExists()
+        composeRule.onNodeWithTag("watch_room_watch")
+            .assertIsFocused()
+            .assertContentDescriptionEquals("Open the room again")
+            .performKeyInput { pressKey(Key.DirectionCenter) }
+        assertEquals(1, reopens)
+        assertEquals("Watch once, before the change", 1, watches)
+        assertEquals(0, leaves)
+    }
+
+    /** As after a dialog: there as the player closes, it would take TalkBack's cursor or go unread. */
+    @Test
+    fun underAScreenReaderTheReplacedFilesNoticeWaitsForTheCursorToFindThePage() {
+        room = testWatchRoomState()
+        var playerOpen by mutableStateOf(true)
+        composeRule.setIglooContent {
+            WatchRoomScreen(
+                state = room,
+                actions = inertWatchRoomActions,
+                watchReturnRequester = remember { FocusRequester() },
+                playerOpen = playerOpen,
+                spokenAccessibilityEnabled = true,
+            )
+        }
+        composeRule.waitForIdle()
+
+        composeRule.mainClock.autoAdvance = false
+        room = room.copy(fileChanged = true, notice = ROOM_FILE_CHANGED_NOTICE)
+        composeRule.mainClock.advanceTimeBy(2_000)
+        composeRule.onNodeWithTag("watch_room_notice").assertDoesNotExist()
+
+        playerOpen = false
+        composeRule.mainClock.advanceTimeBy(500)
+        composeRule.onNodeWithTag("watch_room_notice").assertDoesNotExist()
+        composeRule.mainClock.advanceTimeBy(1_000)
+        composeRule.onNodeWithTag("watch_room_notice").assert(isPoliteLiveRegion())
     }
 
     @Test

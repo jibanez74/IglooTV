@@ -205,6 +205,14 @@ class WatchRoomRepositoryTest {
     }
 
     @Test
+    fun `a replaced file's event decodes`() {
+        assertEquals(
+            WatchRoomServerEvent(type = WatchRoomEventType.MovieFileChanged),
+            decodeRoomEvent("""{"type":"movie_file_changed","room_id":7}"""),
+        )
+    }
+
+    @Test
     fun `a settings change decodes its settings`() {
         assertEquals(
             WatchRoomServerEvent(

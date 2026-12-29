@@ -3423,8 +3423,8 @@ every member's page and player (§11.10.2) whatever brings it first, the socket,
 or the answer to the save: the server numbers a room's settings, and only a larger number counts
 (`ConfirmedRoom.told`). TalkBack hears what changed once the room has been read again, so
 the repair of a replaced file names that file's tracks. Under a screen reader no notice of the page
-is there as a dialog closes: it would take TalkBack's cursor or go unread, so it comes once the
-cursor has found the page again.
+is there as a dialog, or the player, closes: it would take TalkBack's cursor or go unread, so it
+comes once the cursor has found the page again.
 
 **Leave room** asks first (§9.3 confirm, "Leave this watch room?", Destructive confirm "Leave
 room") and then leaves the room for good: it drops off the list on every device, and only the host
@@ -3447,6 +3447,15 @@ close the room: …"). A close that lands leaves the room as below.
 **When a room goes away on its own** — `room_deleted` on the socket, or a membership check that
 answers 403/404 — the room screen and any player over it close, focus returns to where the room
 was opened from, and the list's header says why (§11.10).
+
+**When the movie's file changes** — `movie_file_changed`, sent when a library scan stores another
+file for the movie — only the player closes. The room's screen stays, its status "Stopped", with a
+notice under the actions: "This movie's file has changed. It was changed on the server, so playback
+stopped for everyone. Open the room again to play the new version from the beginning." The link stays
+down, also across a trip to the background, until the viewer presses **Reopen**, spoken "Open the room
+again". It is Watch's own button, so focus is on it as the player closes and stays there if the viewer
+was on the screen. It opens the room afresh, and the server has it at 0:00. Settings works before that
+too, for an owner whose tracks the new file has moved.
 
 **The link.** The socket reconnects on the web's schedule, 1, 2, 4, 8 and then 16 s for as long as
 it takes, re-checking membership before each attempt; OkHttp pings it every 25 s, because the
@@ -3478,7 +3487,7 @@ settings what changed: "Quality changed to 720p — lower bandwidth", "Audio cha
 viewer's own presses add nothing to what the player already says.
 
 **Tags.** `watch_room_layer`, `watch_room`, `watch_room_backdrop`, `watch_room_info`,
-`watch_room_status`, `watch_room_watch`, `watch_room_settings`, `watch_room_edit`,
+`watch_room_status`, `watch_room_watch` (also as Reopen), `watch_room_settings`, `watch_room_edit`,
 `watch_room_close`, `watch_room_notice`, `watch_room_people`, `watch_room_member_{id}`,
 `room_settings_cancel`, `room_settings_save`.
 
@@ -3767,6 +3776,11 @@ forgot to change the code.**
 ---
 
 ## Changelog
+
+**2026-12-29 — A replaced file stops a room with a message (§11.10.1).**
+
+- **§11.10.1** — `movie_file_changed` closes the player onto the room's screen, which says why. Nothing
+  reconnects until Reopen, in Watch's place.
 
 **2026-12-29 — An auth screen keeps the control it opens on (§11.1).**
 

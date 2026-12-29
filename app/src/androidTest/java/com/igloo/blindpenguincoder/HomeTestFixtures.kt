@@ -852,6 +852,7 @@ internal val closedWatchRoomState = WatchRoomUiState(sync = WatchRoomSync(selfId
 
 internal val inertWatchRoomActions = WatchRoomActions(
     onWatch = {},
+    onReopen = {},
     onRetry = {},
     onRequestClose = {},
     onDismissClose = {},
