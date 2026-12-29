@@ -68,6 +68,7 @@ class AuthArrivalTest {
                         enabled = !busy && signInEnabled,
                         modifier = Modifier.focusRequester(target),
                     )
+                    IglooButton(text = "Change server", onClick = {}, enabled = !busy)
                 }
                 LaunchedEffect(arrival, landings) { arrival.land(target) }
             }
@@ -163,11 +164,29 @@ class AuthArrivalTest {
         button("Retry").assertIsFocused()
     }
 
+    // As on the picker: the pressed tile is disabled at once, and the user goes on to another control.
+    @Test
+    fun aMoveStaysTheUsersIfTheFirstControlCannotTakeFocusBack() {
+        setScreen(AuthCanvas.Stacked, spokenAccessibilityEnabled = true)
+        waitForAnnouncement()
+        signInEnabled = false
+        composeRule.waitForIdle()
+        button("Retry").assertIsFocused()
+        button("Change server").performSemanticsAction(SemanticsActions.RequestFocus)
+        composeRule.waitForIdle()
+
+        signInEnabled = true
+        landings++
+        waitForTheStop()
+        button("Change server").assertIsFocused()
+    }
+
     @Test
     fun theFirstLandingLeavesALaterMoveAlone() {
         setScreen(AuthCanvas.Stacked, spokenAccessibilityEnabled = true)
         waitForAnnouncement()
         advance(FIRST_FOCUS_ANSWER_WAIT_MS)
+        button("Sign in").assertIsFocused()
 
         button("Retry").performSemanticsAction(SemanticsActions.RequestFocus)
         waitForTheStop()

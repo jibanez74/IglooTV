@@ -1257,17 +1257,17 @@ the accessibility tree, so the cursor cannot land on it either.
 **When a landing may move focus.** Opening a screen overrules focus that moved during the wait:
 TalkBack's own first focus cannot be told from a user's. On a SHIELD that focus comes just *after*
 the landing (92 ms, on "Change server" in the picker and on the dots of the PIN screen), so for
-`FIRST_FOCUS_ANSWER_WAIT_MS` (400 ms) the first landing takes focus back, once. Every later landing on the same screen (a
-failed attempt, a code that has gone or is new, an answered restore whose retry button had focus)
-leaves focus on a control the user has moved to: "Change server" keeps it when a code expires or a
-sign-in fails. It takes focus when the control that had it went away or was disabled, wherever that
-dropped focus fell, as long as the user has not moved on from there. A new code clears focus to
-start again at its first character, and leaves the user alone who moves during its wait. The other
-later landings are for a control TalkBack already knows, so they do not wait. Submitting a form asks
-for the answer's focus, also when a blank field leaves the pressed button enabled. The stop
-withdraws while a landing takes focus and joins again after it. "Try again" on a failed pairing
-hands focus on as it is pressed. When a restore's retry button leaves, the block can hold the
-dropped focus for a moment before that.
+`FIRST_FOCUS_ANSWER_WAIT_MS` (400 ms) the first landing takes focus back, once. Every later landing
+on the same screen (a failed attempt, a code that has gone or is new, an answered restore whose
+retry button had focus) leaves focus on a control the user has moved to: "Change server" keeps it
+when a code expires or a sign-in fails. It takes focus when the control that had it went away or was
+disabled, wherever that dropped focus fell, as long as the user has not moved on from there. A new
+code clears focus to start again at its first character, and leaves the user alone who moves during
+its wait. The other later landings are for a control TalkBack already knows, so they do not wait.
+Submitting a form asks for the answer's focus, also when a blank field leaves the pressed button
+enabled. The stop withdraws while a landing takes focus and joins again after it. "Try again" on a
+failed pairing hands focus on as it is pressed. When a restore's retry button leaves, the block can
+hold the dropped focus for a moment before that.
 
 While a form is **busy** and every control in it is disabled, the block is hidden the same way: it
 would take the focus they lose and talk over "Signing in…". The picker leaves it in place while a

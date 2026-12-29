@@ -69,7 +69,7 @@ enum class AuthCanvas {
  */
 internal const val HEADLINE_STOP_WAIT_MS = 3_000L
 
-/** Outlasts that answer where no keyboard opens: it came 92 ms after the first focus on a SHIELD. */
+/** Outlasts TalkBack's answer on a screen without a keyboard: 92 ms after the first focus on a SHIELD. */
 internal const val FIRST_FOCUS_ANSWER_WAIT_MS = 400L
 
 /**
@@ -155,9 +155,8 @@ internal class AuthArrival(val spokenAccessibilityEnabled: Boolean) {
 
     private suspend fun takeBackFromFirstFocus(target: FocusRequester) {
         withTimeoutOrNull(FIRST_FOCUS_ANSWER_WAIT_MS) { snapshotFlow { userMoved }.first { it } } ?: return
-        anchor = target
-        target.requestFocusSafely()
-        userMoved = false
+        // The control can be disabled by now, and then the move was the user's.
+        if (target.requestFocusSafely()) userMoved = false
     }
 
     /** For a retry button that an answer takes away: if focus goes with it, the screen lands again. */
