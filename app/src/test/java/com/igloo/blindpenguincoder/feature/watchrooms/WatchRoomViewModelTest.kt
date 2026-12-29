@@ -579,6 +579,27 @@ class WatchRoomViewModelTest {
     }
 
     @Test
+    fun `settings open as the file is replaced list the new file's tracks, and saving them opens the room again`() =
+        test { viewModel, link ->
+            link.emit(snapshot(paused = false, position = 600.0, connected = listOf(1, 2)))
+            viewModel.editSettings()
+            runCurrent()
+            technicalDetails = technicalDetailsJson(subtitles = listOf(subtitleJson(id = 8), subtitleJson(id = 9)))
+            link.emit(WatchRoomServerEvent(type = WatchRoomEventType.MovieFileChanged))
+            runCurrent()
+            assertEquals("Off and two", 3, viewModel.uiState.value.editingSettings!!.settings.subtitleTracks.size)
+
+            viewModel.selectSubtitle(9)
+            viewModel.saveShownSettings()
+            runCurrent()
+
+            assertEquals(1L, link.settingsSent.single().subtitleTrack)
+            assertEquals(2, link.joins)
+            assertFalse(viewModel.uiState.value.fileChanged)
+            assertNull(viewModel.uiState.value.editingSettings)
+        }
+
+    @Test
     fun `closing asks, then deletes and leaves`() = test { viewModel, link ->
         viewModel.requestClose()
         assertTrue(viewModel.uiState.value.confirmingClose)
@@ -1370,23 +1391,6 @@ class WatchRoomViewModelTest {
         viewModel.saveShownSettings()
         runCurrent()
         assertEquals(1, link.settingsSent.size)
-    }
-
-    @Test
-    fun `tracks replaced after the dialog read them are not saved over`() = test { viewModel, link ->
-        viewModel.editSettings()
-        runCurrent()
-        technicalDetails = technicalDetailsJson(subtitles = listOf(subtitleJson(id = 8), subtitleJson(id = 9)))
-        link.settingsFailure = ApiResult.Failure(AppError.Api("another file", 409))
-        viewModel.selectSubtitle(1)
-        viewModel.saveShownSettings()
-        runCurrent()
-
-        assertEquals("the track the owner saw", 0L, link.settingsSent.single().subtitleTrack)
-        assertNull(viewModel.uiState.value.editingSettings)
-        assertEquals(ROOM_FILE_REPLACED_NOTICE, viewModel.uiState.value.notice)
-        viewModel.editSettings()
-        assertEquals(3, viewModel.uiState.value.editingSettings!!.settings.subtitleTracks.size)
     }
 
     @Test

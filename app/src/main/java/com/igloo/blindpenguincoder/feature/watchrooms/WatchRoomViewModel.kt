@@ -424,6 +424,7 @@ class WatchRoomViewModel(
         val technical = settingsTracks ?: return
         val editing = room.value.editingSettings ?: return
         if (editing.saving || editing.settings != shown) return
+        val wasStopped = room.value.fileChanged
         room.update { it.copy(editingSettings = editing.copy(saving = true)) }
         savingSettings = true
         viewModelScope.launch {
@@ -435,10 +436,8 @@ class WatchRoomViewModel(
             savingSettings = false
             if (openId != id) return@launch
             when {
-                failure?.isConflict() == true -> {
-                    room.update { it.copy(editingSettings = null, notice = ROOM_FILE_REPLACED_NOTICE) }
-                    loader.refresh()
-                }
+                // What the owner chose for the new file: the notice said to open the room again.
+                saved is ApiResult.Success && wasStopped -> reopen()
                 saved is ApiResult.Success -> {
                     val known = room.value.sync.confirmed.settings
                     told(saved.value)
@@ -611,6 +610,8 @@ class WatchRoomViewModel(
                 sync = it.sync.copy(connectedUserIds = emptyList()),
             )
         }
+        // An open settings dialog lists the old file's tracks: [followTracks].
+        loader.refresh()
     }
 
     private fun sendHeldSeek() {
@@ -721,18 +722,14 @@ private fun AppError.isRoomGone() = this is AppError.Api && (status == 403 || st
 
 private fun AppError.isNotFound() = this is AppError.Api && status == 404
 
-private fun AppError.isConflict() = this is AppError.Api && status == 409
 
 private fun AppError.isRouteOrRoomMissing() = this is AppError.Api && (status == 404 || status == 405)
 
 internal const val ROOM_SETTINGS_UNSUPPORTED_NOTICE =
     "This Igloo server can't change a room's settings yet. Update the server, or close the room and create a new one."
 
-internal const val ROOM_FILE_REPLACED_NOTICE =
-    "This movie's file was replaced. Open the room's settings and choose again."
-
 internal const val ROOM_FILE_CHANGED_NOTICE =
-    "This movie's file has changed. It was changed on the server, so playback stopped for everyone. " +
+    "This movie's file was changed on the server, so playback stopped for everyone. " +
         "Open the room again to play the new version from the beginning."
 
 internal const val ROOM_UNAVAILABLE_NOTICE = "This room no longer exists or you were not invited."

@@ -3418,8 +3418,8 @@ choice changes nothing until the save, which sends quality, audio and subtitles 
 quality is offered only where the server allows a direct room (§11.10.3), and it plays the first
 audio track, so the last choice made moves the other. Save is live without a change, because saving
 is also how a room whose movie file was replaced plays again. The movie's tracks are read again as
-the dialog opens, and other tracks replace its rows and choices; found only at the save, they close
-the dialog instead ("This movie's file was replaced. Open the room's settings and choose again.").
+the dialog opens and when the movie's file changes meanwhile, and other tracks replace its rows and
+choices.
 "Saving settings…" stands in for the buttons meanwhile (§9.3). A failure closes the dialog and says
 why on the page ("Couldn't change the room's settings: …"); a server that has no such route is told
 from a closed room by reading the room again, and the page then says "This Igloo server can't change
@@ -3455,12 +3455,11 @@ was opened from, and the list's header says why (§11.10).
 
 **When the movie's file changes** — `movie_file_changed`, sent when a library scan stores another
 file for the movie — only the player closes. The room's screen stays, its status "Stopped", with a
-notice under the actions: "This movie's file has changed. It was changed on the server, so playback
-stopped for everyone. Open the room again to play the new version from the beginning." The link stays
-down, also across a trip to the background, until the viewer presses **Reopen**, spoken "Open the room
+notice under the actions: "This movie's file was changed on the server, so playback stopped for
+everyone. Open the room again to play the new version from the beginning." The link stays down, also across a trip to the background, until the viewer presses **Reopen**, spoken "Open the room
 again". It is Watch's own button, so focus is on it as the player closes and stays there if the viewer
 was on the screen. It opens the room afresh, and the server has it at 0:00. Settings works before that
-too, for an owner whose tracks the new file has moved.
+too, for an owner whose tracks the new file has moved, and a save then opens the room again.
 
 **The link.** The socket reconnects on the web's schedule, 1, 2, 4, 8 and then 16 s for as long as
 it takes, re-checking membership before each attempt; OkHttp pings it every 25 s, because the
