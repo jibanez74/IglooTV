@@ -1526,6 +1526,13 @@ class ExoVideoPlayerEngineTest {
 
         onMain { engine.followRoom(inRoom(movedWindow, subtitle = 2, version = 2), 61.5) }
         waitFor("the new window's subtitles") { server.subtitleRequests(2) > 0 }
+
+        // Newer settings whose window the room still has to name: here it is the same one.
+        onMain { engine.followRoom(inRoom(null, subtitle = 3, version = 3), 62.0) }
+        engine.waitForTimeIn(63.0..72.0)
+        assertEquals("subtitles of a window not named yet", 0, server.subtitleRequests(3))
+        onMain { engine.followRoom(inRoom(movedWindow, subtitle = 3, version = 3), 63.0) }
+        waitFor("the last subtitles") { server.subtitleRequests(3) > 0 }
         assertEquals("the video was loaded again", 2, api.fetched.size)
     }
 

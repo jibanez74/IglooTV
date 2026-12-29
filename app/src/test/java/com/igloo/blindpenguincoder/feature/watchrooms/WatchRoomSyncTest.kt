@@ -378,7 +378,7 @@ class WatchRoomSyncTest {
         val back = down.onEvent(snapshot(true, 0.0, listOf(me), stream = second, settings = settings(6)), 1_000)
 
         assertEquals(6L, back.sync.confirmed.settings?.version)
-        assertEquals(first, back.sync.confirmed.stream)
+        assertNull("the last window was made for other settings", back.sync.confirmed.stream)
         assertEquals(WatchRoomCommandType.Play, back.send?.type)
         assertEquals("a repair waits for the answer", RoomPlayhead(true, 0.0, 1_000), back.sync.withoutOwn().playhead)
 

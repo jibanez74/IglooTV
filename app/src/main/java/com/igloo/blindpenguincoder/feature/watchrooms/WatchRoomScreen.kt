@@ -172,8 +172,9 @@ private fun <T : Any> noticeAfterDialog(notice: T?, dialogOpen: Boolean): T? {
     var heard by remember { mutableStateOf<T?>(null) }
     LaunchedEffect(dialogOpen) {
         if (dialogOpen) {
+            // One still waiting from the dialog before this one has not been heard.
+            if (settled) heard = notice
             settled = false
-            heard = notice
         } else if (!settled) {
             delay(ANNOUNCED_FOCUS_WAIT_MS + ANNOUNCED_LINE_WAIT_MS)
             settled = true

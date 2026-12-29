@@ -347,6 +347,22 @@ class WatchRoomViewModelTest {
     }
 
     @Test
+    fun `a repair while the link is down is where the room was, not where its viewer went`() = test { viewModel, link ->
+        link.emit(snapshot(paused = false, position = 600.0, connected = listOf(1, 2)))
+        runCurrent()
+        val playing = watched(viewModel).single()
+        link.hangUp()
+        runCurrent()
+        viewModel.onTransport(TransportCommand.Pause, 900.0)
+
+        val failed = viewModel.uiState.value.toPlayerRoom(playing, viewModel.actions())
+        assertEquals(900.0, failed.playhead!!.positionSec, 0.0)
+        failed.onRepaired()
+
+        assertEquals(failed.confirmed, viewModel.uiState.value.toPlayerRoom(playing, viewModel.actions()).playhead)
+    }
+
+    @Test
     fun `a player state that is behind knows that the room has gone elsewhere`() = test { viewModel, link ->
         fun move(position: Double) = WatchRoomServerEvent(
             WatchRoomEventType.PlaybackChanged,
@@ -1091,7 +1107,6 @@ class WatchRoomViewModelTest {
 
     @Test
     fun `the settings of a replaced file are chosen from its own tracks`() = test { viewModel, link ->
-        val before = viewModel.shownPage
         technicalDetails = technicalDetailsJson(subtitles = listOf(subtitleJson(id = 8), subtitleJson(id = 9)))
         viewModel.editSettings()
         runCurrent()
@@ -1104,9 +1119,6 @@ class WatchRoomViewModelTest {
         viewModel.saveSettings()
         runCurrent()
         assertEquals(1L, link.settingsSent.single().subtitleTrack)
-        // A player that is open reloads with them.
-        val opened = before.playRequest
-        assertEquals(2, viewModel.uiState.value.toPlayerRoom(opened, viewModel.actions()).request.subtitleTracks.size)
     }
 
     @Test

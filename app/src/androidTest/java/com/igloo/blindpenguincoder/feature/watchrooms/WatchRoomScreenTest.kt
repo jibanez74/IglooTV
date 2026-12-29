@@ -234,8 +234,14 @@ class WatchRoomScreenTest {
         openRoom()
         composeRule.focusAndPress("watch_room_settings")
 
+        val dialog = room.editingSettings
         composeRule.mainClock.autoAdvance = false
         room = room.copy(editingSettings = null, sync = room.sync.withNotice("Quality changed"))
+        composeRule.mainClock.advanceTimeBy(500)
+        // Opened again before the notice was heard.
+        room = room.copy(editingSettings = dialog)
+        composeRule.mainClock.advanceTimeBy(500)
+        room = room.copy(editingSettings = null)
         composeRule.mainClock.advanceTimeBy(500)
         composeRule.onNodeWithContentDescription("Quality changed").assertDoesNotExist()
         composeRule.mainClock.advanceTimeBy(1_000)

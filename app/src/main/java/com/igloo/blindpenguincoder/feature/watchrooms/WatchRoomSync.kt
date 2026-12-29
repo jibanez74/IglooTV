@@ -24,6 +24,7 @@ data class RoomSyncStep(val sync: WatchRoomSync, val send: WatchRoomClientEvent?
 data class ConfirmedRoom(
     // Null until the first snapshot: an HTTP answer brings no play state.
     val playhead: RoomPlayhead? = null,
+    // Always one of [settings]' own, so null while the room has not named theirs.
     val stream: WatchRoomStream? = null,
     val settings: WatchRoomSettings? = null,
 ) {
@@ -143,7 +144,7 @@ data class WatchRoomSync(
     }
 
     /**
-     * For a source that starts at the room's place: not at a seek that the room has not answered.
+     * For Watch, which starts at the room's place: not at a seek that the room has not answered.
      * Without a link there is only this TV's place.
      */
     fun withoutOwn(): WatchRoomSync = if (connection == RoomConnection.Live) copy(own = null) else this
@@ -174,10 +175,11 @@ data class WatchRoomSync(
         val known = playhead
         val next = confirmed.told(playback.at(nowMs), named, chosen)
         val live = copy(connection = RoomConnection.Live, connectedUserIds = connected, pendingEchoes = emptyList())
-        // Alone in a forgotten room; the answer to [command] names the stream, not this snapshot.
+        // Alone in a forgotten room; the answer to [command] names the stream, not this snapshot. The
+        // last one stays until then, unless it was made for other settings.
         fun asking(command: WatchRoomClientEvent, own: RoomPlayhead?) = RoomSyncStep(
             live.copy(
-                confirmed = next.copy(stream = confirmed.stream),
+                confirmed = next.copy(stream = confirmed.stream.takeIf { next.settings == confirmed.settings }),
                 own = own,
                 pendingEchoes = listOf(PendingEcho(command, nowMs)),
             ),

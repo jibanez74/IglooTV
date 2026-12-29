@@ -235,7 +235,7 @@ class WatchRoomViewModel(
         send(WatchRoomCommandType.Play, positionSec)
     }
 
-    fun onPlayerRepaired() = room.update { it.copy(sync = it.sync.withoutOwn(), startingAlone = false) }
+    fun onPlayerRepaired() = room.update { it.copy(sync = it.sync.copy(own = null), startingAlone = false) }
 
     fun hasLeft(seenGeneration: Long, positionSec: Double): Boolean {
         val state = room.value
