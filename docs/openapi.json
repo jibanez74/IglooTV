@@ -15566,7 +15566,7 @@
           },
           "movie_duration_sec": {
             "type": "number",
-            "description": "The length in seconds of the file that the movie has now, up to which commands and the room's clock count. It can differ from the one in the room's details read before: a rescan can have replaced the file. Absent when unknown."
+            "description": "The length in seconds of the file that the movie has now, up to which commands and the room's clock count. It can differ from the one in the room's details read before: a rescan can have replaced the file. 0 when the file has no stored length; absent when the server could not read it."
           },
           "changed_at": {
             "type": "string",
@@ -15590,7 +15590,14 @@
             "format": "int64",
             "minimum": 1,
             "maximum": 9007199254740991,
-            "description": "Grows with every change of the room's settings, a repair included, which leaves the other fields as they were. The larger version is the newer one, whatever brought it (a room's details, room_snapshot or settings_changed): a client ignores a smaller one with its stream, keeps the larger stream window with an equal one, and with a larger one loads its subtitles again, and its source too if the mode, the audio track or the stream window differs or its player has failed. It also grows when the server restarts, unless the clock was set back."
+            "description": "Grows with every change of the room's settings, a repair included, which leaves the other fields as they were. The larger version is the newer one, whatever brought it (a room's details, room_snapshot or settings_changed): a client ignores a smaller one with its stream, keeps the larger stream window with an equal one, and with a larger one loads its subtitles again, and its source too if the mode, the audio track or the stream window differs, if source_version says so, or if its player has failed. It also grows when the server restarts, unless the clock was set back."
+          },
+          "source_version": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1,
+            "maximum": 9007199254740991,
+            "description": "The last version that gave the room another source: another mode or audio track, or a repair after the file was replaced. Other subtitles alone leave it. A client that plays the file itself (playback_mode direct) opens it again when this is larger than the version it opened it with; one that plays a stream gets a new stream window instead. Absent until there is such a change, and again after a restart of the server."
           },
           "playback_mode": {
             "$ref": "#/components/schemas/PlaybackMode"
