@@ -6,6 +6,7 @@ import com.igloo.blindpenguincoder.data.model.WatchRoomStream
 import com.igloo.blindpenguincoder.playback.model.HLS_AUDIO_CONVERSION_UNAVAILABLE_MESSAGE
 import com.igloo.blindpenguincoder.playback.model.HLS_VIDEO_CODEC_HEVC
 import com.igloo.blindpenguincoder.playback.model.HlsAudioProfile
+import com.igloo.blindpenguincoder.playback.model.PLAYBACK_FILE_CHANGED_MESSAGE
 import com.igloo.blindpenguincoder.playback.model.PLAYBACK_SERVER_BUSY_MESSAGE
 import com.igloo.blindpenguincoder.playback.model.PLAYBACK_SESSION_LOST_MESSAGE
 import com.igloo.blindpenguincoder.playback.model.PlaybackMediaRef
@@ -105,6 +106,22 @@ class HlsSessionControllerTest {
         runCurrent()
 
         assertEquals(firstUuid, api.stops.single().second)
+        assertTrue(api.fetchedSpecs.last().sessionUuid != firstUuid)
+    }
+
+    @Test
+    fun `the engine's stop after a changed file gives the next start a new uuid`() = runTest {
+        val api = FakeHlsApi()
+        val controller = HlsSessionController(movie, api, backgroundScope, this, sessionUuid = firstUuid)
+        controller.start("remux", 0, null, 0)
+        api.queuedResults += HlsManifestResult.Failed(PLAYBACK_FILE_CHANGED_MESSAGE)
+
+        val failure = runCatching { controller.start("remux", 0, null, 3_600) }.exceptionOrNull()
+        assertEquals(PLAYBACK_FILE_CHANGED_MESSAGE, (failure as HlsStartException).message)
+        assertEquals("one ask, no retry", 2, api.fetchedSpecs.size)
+        controller.releaseAndStop()
+        controller.start("remux", 0, null, 3_600)
+
         assertTrue(api.fetchedSpecs.last().sessionUuid != firstUuid)
     }
 

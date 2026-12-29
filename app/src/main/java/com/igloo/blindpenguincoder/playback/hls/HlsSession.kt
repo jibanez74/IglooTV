@@ -3,6 +3,7 @@ package com.igloo.blindpenguincoder.playback.hls
 import com.igloo.blindpenguincoder.data.model.WatchRoomStream
 import com.igloo.blindpenguincoder.playback.model.HlsAudioProfile
 import com.igloo.blindpenguincoder.playback.model.PlaybackMediaRef
+import com.igloo.blindpenguincoder.playback.model.PLAYBACK_FILE_CHANGED_MESSAGE
 import com.igloo.blindpenguincoder.playback.model.PLAYBACK_UNAUTHORIZED_MESSAGE
 import com.igloo.blindpenguincoder.playback.model.playbackServerRefusedMessage
 
@@ -93,6 +94,7 @@ fun parseHlsManifestResponse(
         message = PLAYBACK_UNAUTHORIZED_MESSAGE,
         unauthorized = true,
     )
+    409 -> HlsManifestResult.Failed(PLAYBACK_FILE_CHANGED_MESSAGE)
     else -> HlsManifestResult.Failed(
         message = playbackServerRefusedMessage(status),
         rejectedRequest = status == 400 || status == 422,

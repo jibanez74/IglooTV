@@ -29,6 +29,7 @@ import com.igloo.blindpenguincoder.playback.hls.HlsManifestResult
 import com.igloo.blindpenguincoder.playback.hls.HlsSessionApi
 import com.igloo.blindpenguincoder.playback.hls.HlsSessionSpec
 import com.igloo.blindpenguincoder.playback.model.HlsAudioProfile
+import com.igloo.blindpenguincoder.playback.model.PLAYBACK_FILE_CHANGED_MESSAGE
 import com.igloo.blindpenguincoder.playback.model.PlayableAudioTrack
 import com.igloo.blindpenguincoder.playback.model.PlayableSubtitleTrack
 import com.igloo.blindpenguincoder.playback.model.PlaybackMediaRef
@@ -49,6 +50,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -227,6 +229,30 @@ class ExoVideoPlayerEngineTest {
         onMain { engine.seekTo(1_000.0) }
         waitFor("the forward rebase") { api.fetched.size == 3 }
         assertEquals(1_000, api.fetched[2].startSec)
+    }
+
+    @Test
+    fun aChangedFileEndsPlaybackWithItsMessageAndRetrysEngineAsksWithANewUuid() {
+        val api = FakeHlsApi()
+        val engine = engine(playRequest(mode = PlaybackMode.Remux), api)
+        onMain { engine.startPlayback(600.0, initialPlayWhenReady = false, rewindOnResume = false) }
+        waitFor("the first manifest") { api.fetched.size == 1 }
+        api.result = HlsManifestResult.Failed(PLAYBACK_FILE_CHANGED_MESSAGE)
+
+        onMain { engine.seekTo(3_600.0) }
+        waitFor("the error") { engine.errors().isNotEmpty() }
+        assertEquals(PLAYBACK_FILE_CHANGED_MESSAGE, engine.errors().single().message)
+        assertEquals("one ask, no retry", 2, api.fetched.size)
+
+        // Retry is a new engine at the last position: see VideoPlayerScreenTest.
+        api.result = HlsManifestResult.Ready("remux", 600.0)
+        val retry = engine(playRequest(mode = PlaybackMode.Remux), api)
+        onMain { retry.startPlayback(600.0, initialPlayWhenReady = false, rewindOnResume = false) }
+        waitFor("the retry's manifest") { api.fetched.size == 3 }
+        val (began, refused, again) = api.fetched
+        assertEquals(began.sessionUuid, refused.sessionUuid)
+        assertNotEquals(began.sessionUuid, again.sessionUuid)
+        assertEquals(600, again.startSec)
     }
 
     @Test

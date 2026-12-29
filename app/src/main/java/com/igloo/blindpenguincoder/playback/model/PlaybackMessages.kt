@@ -15,6 +15,11 @@ const val PLAYBACK_SERVER_BUSY_MESSAGE =
 const val PLAYBACK_SERVER_UNREACHABLE_MESSAGE =
     "The server could not be reached. Check the connection and try again."
 
+/** A solo HLS manifest's 409: not the file that this `playback_session` began with. */
+const val PLAYBACK_FILE_CHANGED_MESSAGE =
+    "This video's file was changed on the server, so playback stopped. " +
+        "Start it again to watch the new version."
+
 /** A rescan replaced a room's movie file and moved the tracks the room plays. */
 internal const val WATCH_ROOM_TRACKS_CHANGED_STATUS = 409
 

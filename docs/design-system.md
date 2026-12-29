@@ -3102,6 +3102,11 @@ Retry keeps the original save session id and takes a higher sequence. A retry or
 success clears the error, safely restores focus if Retry held it, and refreshes movie details and
 Continue Watching.
 
+**A replaced file.** The server answers 409 to an HLS manifest when the file is no longer the one that
+the playback began with. The error surface then says "This video's file was changed on the server, so
+playback stopped. Start it again to watch the new version." Its Retry starts a new playback, with a new
+`playback_session`, at the last played position. Direct play names no session, so it is not checked.
+
 **Media3 does not go through the app's Ktor client**, so playback requests carry no
 `Authorization` header and their 401s never reach the session state machine. When the player
 lands it must inject the bearer from `DeviceCredentialSource` and bridge a 401 from
@@ -3777,8 +3782,9 @@ forgot to change the code.**
 
 ## Changelog
 
-**2026-12-29 — A replaced file stops a room with a message (§11.10.1).**
+**2026-12-29 — A replaced file stops playback with a message (§11.8, §11.10.1).**
 
+- **§11.8** — An HLS manifest's 409 has its own words in the player's error.
 - **§11.10.1** — `movie_file_changed` closes the player onto the room's screen, which says why. Nothing
   reconnects until Reopen, in Watch's place.
 
