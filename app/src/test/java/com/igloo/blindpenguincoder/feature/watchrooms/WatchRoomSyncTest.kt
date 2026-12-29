@@ -262,9 +262,14 @@ class WatchRoomSyncTest {
 
     private class Arrival(val name: String, val playing: Boolean, val follows: Boolean, val on: (WatchRoomSync) -> WatchRoomSync)
 
-    /** A direct room names no stream. */
-    private fun settingsWith(version: Long, stream: WatchRoomStream?) =
-        settings(version).let { if (stream == null) it.copy(playbackMode = "direct") else it }
+    /** A direct room names no stream; from version 6 on, another one is of another audio track. */
+    private fun settingsWith(version: Long, stream: WatchRoomStream?) = settings(version).let {
+        when {
+            stream == null -> it.copy(playbackMode = "direct")
+            version > 5 && stream != first -> it.copy(audioTrack = 1)
+            else -> it
+        }
+    }
 
     /** The ways in which the settings of [version] and their [stream] reach this TV, one second after the start. */
     private fun arrivals(version: Long, stream: WatchRoomStream?): List<Arrival> {
@@ -333,6 +338,35 @@ class WatchRoomSyncTest {
                 assertEquals(case, known.own.takeUnless { arrival.follows }, after.own)
                 assertEquals(case, before.followGeneration + if (arrival.follows) 1 else 0, after.followGeneration)
             }
+        }
+    }
+
+    @Test
+    fun `new subtitles do not take the player to the window of an earlier seek`() {
+        val earlier = before.onLocalCommand(WatchRoomCommandType.Seek, 7_200.0, nowMs = 800).sync
+        val newest = mapOf("held" to earlier.seekHeld(), "sent" to earlier.seekHeld().seekSent())
+        val chosen = settings(6).copy(subtitleTrack = 1)
+        for ((own, seek) in newest) for (heard in listOf(true, false)) {
+            val case = "$own, answer heard: $heard"
+            val known = if (heard) seek.onEvent(changed(false, 7_200.0, second), 1_000).sync else seek
+            val event = changed(false, 7_200.5, second, WatchRoomEventType.SettingsChanged).copy(settings = chosen)
+
+            // The save's HTTP answer can come before the socket's event, and before the seek's answer.
+            val read = known.withSettings(chosen, second, 1_000)
+            for (saved in listOf(read, known.onEvent(event, 1_000).sync, read.onEvent(event, 1_000).sync)) {
+                assertEquals(case, chosen, saved.confirmed.settings)
+                assertEquals(case, known.own, saved.own)
+                assertEquals(case, before.followGeneration, saved.followGeneration)
+                assertNull("$case: its answer names the stream", saved.confirmed.stream)
+            }
+
+            val third = WatchRoomStream(window = 12, startSec = 0)
+            val sent = if (read.heldSeekSec != null) read.seekSent() else read
+            val passed = if (heard) sent else sent.onEvent(changed(false, 7_200.0, second), 1_050).sync
+            val answered = passed.onEvent(changed(false, 500.0, third), 1_100).sync
+            assertEquals(case, third, answered.confirmed.stream)
+            assertEquals(case, RoomPlayhead(false, 500.0, 1_100), answered.playhead)
+            assertEquals(case, before.followGeneration + 1, answered.followGeneration)
         }
     }
 
@@ -446,6 +480,14 @@ class WatchRoomSyncTest {
 
             assertNull("a seek to 0 would undo what happened since: $stream, $version", step.send)
             assertEquals(second, step.sync.confirmed.stream)
+
+            // Nor does a viewer who remembers a place put the room back there.
+            val back = live(position = 3_600.0, connected = listOf(me), stream = first).knowing(settings(4))
+                .onDisconnected().withSettings(settings(5), second, 900)
+                .onEvent(snapshot(true, 0.0, listOf(me), stream = stream, settings = settings(version)), 1_000)
+            assertNull("$stream, $version", back.send)
+            assertEquals(RoomPlayhead(true, 0.0, 1_000), back.sync.playhead)
+            assertEquals(second, back.sync.confirmed.stream)
         }
     }
 

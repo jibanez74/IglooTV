@@ -55,6 +55,9 @@ data class ConfirmedRoom(
 
     fun hasSourceOf(other: ConfirmedRoom): Boolean =
         stream == other.stream && settings?.playbackMode == other.settings?.playbackMode
+
+    fun hasTracksOf(other: ConfirmedRoom): Boolean =
+        settings?.playbackMode == other.settings?.playbackMode && settings?.audioTrack == other.settings?.audioTrack
 }
 
 data class WatchRoomSync(
@@ -99,7 +102,7 @@ data class WatchRoomSync(
         )
         // What it says needs the movie's track names: [withNotice].
         WatchRoomEventType.SettingsChanged ->
-            RoomSyncStep(settled(confirmed.told(event.playback?.at(nowMs), event.stream, event.settings)))
+            RoomSyncStep(settled(confirmed.told(event.playback?.at(nowMs), event.stream, event.settings), nowMs))
         WatchRoomEventType.MemberJoined -> RoomSyncStep(
             onPresence(event, "joined the room"),
         )
@@ -160,7 +163,7 @@ data class WatchRoomSync(
     fun withSettings(chosen: WatchRoomSettings, named: WatchRoomStream?, nowMs: Long): WatchRoomSync {
         val answerDue = chosen.version == confirmed.settings?.version &&
             ownCommandUnanswered(pendingEchoes.unexpired(nowMs))
-        return settled(confirmed.told(named = named.takeUnless { answerDue }, chosen = chosen))
+        return settled(confirmed.told(named = named.takeUnless { answerDue }, chosen = chosen), nowMs)
     }
 
     fun onDisconnected(): WatchRoomSync = copy(
@@ -194,7 +197,9 @@ data class WatchRoomSync(
         // 0. An older server sends none, so there the two look the same.
         val forgotten = playback.changedAt == null &&
             playback.paused && playback.positionSec == 0.0 && ownPosition > 0.0
-        if (known != null && forgotten && live.alone) {
+        // Not when a room read has overtaken this snapshot: somebody can have moved the room by now.
+        val overtaken = named != null && named != next.stream || chosen != null && chosen != next.settings
+        if (known != null && forgotten && live.alone && !overtaken) {
             val kept = known.copy(positionSec = ownPosition, atMs = nowMs)
             val command = WatchRoomClientEvent(
                 if (kept.paused) WatchRoomCommandType.Pause else WatchRoomCommandType.Play,
@@ -204,12 +209,9 @@ data class WatchRoomSync(
         }
         // The forgotten room's last stream outlived it and starts after this position. Asking for
         // the same position makes the server open one that holds it, named in the answer. With
-        // others here the first one back can be about to put the room where it was. Not when a room
-        // read has overtaken this snapshot: the room can be elsewhere by now.
-        val overtaken = named != next.stream || chosen != null && chosen != next.settings
-        val outlived = !overtaken && named != null && playback.changedAt == null &&
-            playback.positionSec < named.startSec
-        if (outlived && live.alone) {
+        // others here the first one back can be about to put the room where it was.
+        val outlived = named != null && playback.changedAt == null && playback.positionSec < named.startSec
+        if (outlived && live.alone && !overtaken) {
             return asking(WatchRoomClientEvent(WatchRoomCommandType.Seek, playback.positionSec), own = null)
         }
         return RoomSyncStep(live.following(next))
@@ -243,9 +245,17 @@ data class WatchRoomSync(
     /** The room on its way to this viewer's newest command, whose answer names the stream too. */
     private fun passing(now: RoomPlayhead) = copy(confirmed = confirmed.copy(playhead = now))
 
-    /** New subtitles alone are not followed: to correct this player's drift would move the picture. */
-    private fun settled(next: ConfirmedRoom) =
-        if (next.hasSourceOf(confirmed)) copy(confirmed = next) else following(next)
+    /**
+     * New subtitles alone are not followed: to correct this player's drift would move the picture.
+     * Nor is another window of the same tracks while an own command is unanswered: it can be from an
+     * earlier command, and the answer names the one to open.
+     */
+    private fun settled(next: ConfirmedRoom, nowMs: Long): WatchRoomSync = when {
+        next.hasSourceOf(confirmed) -> copy(confirmed = next)
+        next.hasTracksOf(confirmed) && ownCommandUnanswered(pendingEchoes.unexpired(nowMs)) ->
+            copy(confirmed = next.copy(stream = null))
+        else -> following(next)
+    }
 
     private fun onPresence(event: WatchRoomServerEvent, verb: String): WatchRoomSync {
         val moved = copy(connectedUserIds = event.connectedUserIds ?: connectedUserIds)

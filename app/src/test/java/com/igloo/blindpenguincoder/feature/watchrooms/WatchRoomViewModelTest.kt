@@ -451,14 +451,21 @@ class WatchRoomViewModelTest {
         // Nor does a window that moved by itself, before the seek is sent or answered.
         link.emit(playbackChanged(300.1, window = 12, type = WatchRoomEventType.StreamChanged))
         runCurrent()
-        assertEquals(afterAnswer, viewModel.uiState.value.sync.copy(confirmed = afterAnswer.confirmed))
+        fun movedTo(positionSec: Double) = RoomPlayhead(paused = false, positionSec, atMs = testScheduler.currentTime)
+        assertEquals(
+            afterAnswer.copy(confirmed = afterAnswer.confirmed.copy(playhead = movedTo(300.1))),
+            viewModel.uiState.value.sync,
+        )
 
         advanceTimeBy(ROOM_SEEK_SETTLE_MS + 1)
         assertEquals(listOf(300.0, 320.0), link.sent.map { it.positionSec })
         val sent = viewModel.uiState.value.sync
         link.emit(playbackChanged(300.5, window = 12, type = WatchRoomEventType.StreamChanged))
         runCurrent()
-        assertEquals(sent, viewModel.uiState.value.sync.copy(confirmed = sent.confirmed))
+        assertEquals(
+            sent.copy(confirmed = sent.confirmed.copy(playhead = movedTo(300.5))),
+            viewModel.uiState.value.sync,
+        )
         link.emit(playbackChanged(320.0, window = 13))
         runCurrent()
         val settled = viewModel.uiState.value.sync
