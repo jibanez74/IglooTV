@@ -387,13 +387,13 @@ internal class ExoVideoPlayerEngine(
         // A direct file has only its own tracks, so new settings give it nothing to load again. A
         // track list that comes later changes nothing either: the file has said what it holds.
         val otherSubtitle = last == null || room.subtitleTypeIndex != last.subtitleTypeIndex ||
-            isHls && room.settingsVersion > last.settingsVersion
+            isHls && (room.settingsVersion > last.settingsVersion || room.stream?.window != last.stream?.window)
         val before = restartGeneration
         followRoomSource(room, positionSec, moved = room.followGeneration != last?.followGeneration)
         if (restartGeneration != before) {
             if (paused) pause() else play()
         } else if (otherSubtitle && !roomSourceOutgoing) {
-            chooseRoomSubtitle(room.subtitleTypeIndex, room.subtitleIsBitmap)
+            takeRoomSubtitle(room)
             settleRoomSubtitle(player.currentTracks)
         }
     }
@@ -504,6 +504,15 @@ internal class ExoVideoPlayerEngine(
                 .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
         }
         player.trackSelectionParameters = builder.build()
+    }
+
+    /**
+     * None for a window that a 404 named before the room did: it can be of newer settings than these,
+     * and the room's own word for it is on its way.
+     */
+    private fun takeRoomSubtitle(room: RoomPlayback) {
+        val ofThisSource = !isHls || room.stream?.window == roomStream?.window
+        chooseRoomSubtitle(room.subtitleTypeIndex.takeIf { ofThisSource }, room.subtitleIsBitmap)
     }
 
     /** For the source in the player; the next one takes the room's as it is prepared. */
@@ -721,7 +730,7 @@ internal class ExoVideoPlayerEngine(
         timelineOffsetSec = sessionStartSec
         initialSelectionApplied = false
         noteSourceSettings()
-        room?.let { chooseRoomSubtitle(it.subtitleTypeIndex, it.subtitleIsBitmap) }
+        room?.let(::takeRoomSubtitle)
         // No subtitle: renderer off and stale overrides cleared, so Media3 never auto-selects
         // a track the container flags. In a room not even for a chosen one: its slot looks like the
         // last source's, whose override would open it before it is told which file.
@@ -860,7 +869,7 @@ internal class ExoVideoPlayerEngine(
         }.toTypedArray()
     }
 
-    /** News of a room's subtitle file, from a loading thread; [choose] answers it with another choice. */
+    /** News of a room's subtitle file, off the main thread; [choose] answers it with another choice. */
     private fun ifStillOpen(start: HlsSessionStart, choose: () -> Unit) {
         handler.post {
             if (!playbackIntent.acceptsCommands || roomSourceOutgoing || start !== preparedHlsStart) return@post

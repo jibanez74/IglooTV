@@ -1224,6 +1224,22 @@ class WatchRoomViewModelTest {
     }
 
     @Test
+    fun `what the room answers counts also when its movie's tracks cannot be read`() = test { viewModel, link ->
+        link.emit(snapshot(paused = false, position = 600.0, connected = listOf(1, 2)))
+        runCurrent()
+        val opened = viewModel.shownPage.playRequest
+        link.room = detail().withSettings(settingsChanged(subtitleTrack = 0).settings!!)
+        technicalDetails = null
+        reconnect(link)
+        // From a server that puts no settings in it.
+        link.emit(snapshot(paused = false, position = 601.0, connected = listOf(1, 2)))
+        runCurrent()
+
+        val played = viewModel.uiState.value.toPlayerRoom(opened, viewModel.actions()).playback
+        assertEquals(2L to 0, played.settingsVersion to played.subtitleTypeIndex)
+    }
+
+    @Test
     fun `a settings change made before the first snapshot is caught up with it`() = test { viewModel, link ->
         link.roomRead = ApiResult.Failure(AppError.Network)
         val missed = settingsChanged(subtitleTrack = 0).settings!!
@@ -1245,11 +1261,15 @@ class WatchRoomViewModelTest {
                 mimeType = "video/x-matroska",
                 mode = PlaybackMode.Remux,
                 audioTypeIndex = null,
-                subtitleTypeIndex = null,
+                subtitleTypeIndex = 1,
                 resumeAtSec = null,
                 durationSec = null,
                 watchRoomId = 7,
             )
+            if (roomRead != null) {
+                val unknown = viewModel.uiState.value.toPlayerRoom(opened, viewModel.actions()).playback
+                assertNull("no subtitles before the room has said which", unknown.subtitleTypeIndex)
+            }
             // From here on no read succeeds: the file was replaced and these tracks are the old ones.
             link.roomRead = ApiResult.Failure(AppError.Network)
             link.emit(snapshot(paused = false, position = 600.0, connected = listOf(1, 2)))

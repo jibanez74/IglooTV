@@ -1509,6 +1509,26 @@ class ExoVideoPlayerEngineTest {
         waitFor("its cues", timeoutMs = 15_000) { "One" in engine.cueTexts() }
     }
 
+    // The 404 can come before the save that made the new window.
+    @Test
+    fun aWindowLearnedFromA404GetsItsSubtitlesFromTheRoom() {
+        val api = FakeHlsApi(pathPrefix = "/api")
+        api.queuedResults += HlsManifestResult.Moved(movedWindow)
+        api.result = HlsManifestResult.Ready("remux", actualStartSec = 60.0)
+        val server = SubtitleFixtureServer()
+        val engine = roomEngine(server, api, startSec = 60.0)
+        engine.waitForTimeIn(60.5..72.0)
+
+        // Older news, from before that window.
+        onMain { engine.followRoom(inRoom(roomWindow, subtitle = 3, version = 1), 60.5) }
+        engine.waitForTimeIn(61.5..72.0)
+        assertEquals("subtitles of older settings", 0, server.subtitleRequests(1) + server.subtitleRequests(3))
+
+        onMain { engine.followRoom(inRoom(movedWindow, subtitle = 2, version = 2), 61.5) }
+        waitFor("the new window's subtitles") { server.subtitleRequests(2) > 0 }
+        assertEquals("the video was loaded again", 2, api.fetched.size)
+    }
+
     @Test
     fun aSourceTheEngineRestartsByItselfHasTheNewestSettings() {
         val api = FakeHlsApi(pathPrefix = "/api")

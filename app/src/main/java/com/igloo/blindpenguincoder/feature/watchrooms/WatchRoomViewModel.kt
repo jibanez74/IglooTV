@@ -11,6 +11,7 @@ import com.igloo.blindpenguincoder.data.model.MovieTechnicalDetailsData
 import com.igloo.blindpenguincoder.data.model.PlaybackMode
 import com.igloo.blindpenguincoder.data.model.WatchRoomClientEvent
 import com.igloo.blindpenguincoder.data.model.WatchRoomCommandType
+import com.igloo.blindpenguincoder.data.model.WatchRoomDetail
 import com.igloo.blindpenguincoder.data.model.WatchRoomEventType
 import com.igloo.blindpenguincoder.data.model.WatchRoomSettings
 import com.igloo.blindpenguincoder.data.repository.MovieRepository
@@ -139,7 +140,6 @@ class WatchRoomViewModel(
             loader.uiState.collect { state ->
                 val loaded = (state.details as? DetailsState.Loaded)?.value ?: return@collect
                 followMembers(loaded.room.owner.id, loaded.room.members.map { it.id }.toSet())
-                room.update { it.copy(sync = it.sync.withSettings(loaded.room.settings, loaded.room.stream, clock())) }
                 announceSettings(loaded.technical)
                 followTracks(loaded.technical)
             }
@@ -434,12 +434,8 @@ class WatchRoomViewModel(
                 }
                 saved is ApiResult.Success -> {
                     val known = room.value.sync.confirmed.settings
-                    room.update {
-                        it.copy(
-                            editingSettings = null,
-                            sync = it.sync.withSettings(saved.value.settings, saved.value.stream, clock()),
-                        )
-                    }
+                    told(saved.value)
+                    room.update { it.copy(editingSettings = null) }
                     if (hasOtherSettingsThan(known)) loader.refresh()
                 }
                 roomRead is ApiResult.Failure && roomRead.error.isRoomGone() -> roomGone(id, closedNotice())
@@ -455,6 +451,10 @@ class WatchRoomViewModel(
                 }
             }
         }
+    }
+
+    private fun told(answer: WatchRoomDetail) = room.update {
+        it.copy(sync = it.sync.withSettings(answer.settings, answer.stream, clock()))
     }
 
     // Each new settings are followed by one read: they may be for a new file, with its own tracks.
@@ -640,6 +640,8 @@ class WatchRoomViewModel(
             is ApiResult.Failure -> detail
             is ApiResult.Success -> {
                 val room = detail.value
+                // The player does not wait for the names of the tracks, which can fail to come.
+                if (openId == id) told(room)
                 val movie = async { movies.movieDetails(room.movieId) }
                 val technical = async { movies.movieTechnicalDetails(room.movieId) }
                 // The movie's own page only lends the backdrop and runtime; the room plays without
@@ -708,12 +710,12 @@ internal const val ROOM_UNAVAILABLE_NOTICE = "This room no longer exists or you 
 internal const val ROOM_SEEK_SETTLE_MS = 400L
 
 // §11.10.2. [playing] stands in until the room is read, as after a restart of the app; the server's
-// settings can be known before that.
+// settings can be known before that. Its own subtitles are from before the restart.
 fun WatchRoomUiState.toPlayerRoom(playing: VideoPlayRequest, actions: WatchRoomActions): PlayerRoom {
     val settings = sync.confirmed.settings
     val chosen = (details as? DetailsState.Loaded)?.value?.playRequest
         ?: settings?.let(playing::withSettings)
-        ?: playing
+        ?: playing.copy(subtitleTypeIndex = null)
     return PlayerRoom(
         playhead = followedPlayhead,
         confirmed = sync.confirmed.playhead,

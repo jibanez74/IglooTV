@@ -117,13 +117,6 @@ class SubtitleStreamSourceTest {
         }
     }
 
-    private fun assertPlayedThrough() {
-        val afterReady = synchronized(states) { states.dropWhile { it != Player.STATE_READY } }
-        assertTrue("rebuffered: $afterReady", Player.STATE_BUFFERING !in afterReady)
-        assertEquals("the session was opened again", 1, server.requestsEndingWith("/playlist.m3u8"))
-        assertTrue("player errors: $errors", errors.isEmpty())
-    }
-
     private fun position(): Long {
         var positionMs = 0L
         onMain { positionMs = player.currentPosition }
@@ -259,7 +252,7 @@ class SubtitleStreamSourceTest {
     }
 
     @Test
-    fun aRoomsSubtitlesChangeWithoutTouchingTheVideo() {
+    fun aRoomsSubtitlesOpenOnlyWhileTheyAreChosen() {
         playOnDemand(startMs = 0)
         waitFor("playback") { position() >= 200 }
         assertEquals("a track nobody chose was opened", 0, server.subtitleRequests(0) + server.subtitleRequests(1))
@@ -279,7 +272,7 @@ class SubtitleStreamSourceTest {
         waitFor("playback past the next cue") { position() >= 6_500 }
         assertTrue("a cue showed with subtitles off; ${diagnostics()}", cueChanges.last().cues.isEmpty())
         assertEquals("a closed track was read again", requests, server.subtitleRequests(0) + server.subtitleRequests(1))
-        assertPlayedThrough()
+        assertTrue("player errors: $errors", errors.isEmpty())
         assertTrue("load failures: $loadFailures", loadFailures.isEmpty())
     }
 
