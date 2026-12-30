@@ -150,10 +150,15 @@ fun VideoPlayerScreen(
     val progressRetryRequester = remember { FocusRequester() }
     val menuButtonRequesters = remember { PlayerMenu.entries.associateWith { FocusRequester() } }
 
-    val persistTrackSelection: (VideoPlayerEngine) -> Unit = { source ->
+    val engineRequest = remember(engine) { request }
+    val persistTrackSelection: (VideoPlayerEngine) -> Unit = persist@{ source ->
         val audioTypeIndex = source.currentAudioTypeIndex
         val subtitleTypeIndex = source.currentSubtitleTypeIndex
         val saved = latestRequest
+        // The numbers count in the lists the engine was built with; a replaced file has its own.
+        val sameTracks = saved.audioTracks == engineRequest.audioTracks &&
+            saved.subtitleTracks == engineRequest.subtitleTracks
+        if (!sameTracks) return@persist
         if (
             audioTypeIndex != saved.audioTypeIndex ||
             subtitleTypeIndex != saved.subtitleTypeIndex
@@ -162,13 +167,8 @@ fun VideoPlayerScreen(
         }
     }
 
-    // This engine's tracks are those of a file that the server no longer has.
-    var tracksOutdated by remember(engine) { mutableStateOf(false) }
-    var rereading by remember { mutableStateOf(false) }
-    val scope = rememberCoroutineScope()
-
     val releaseEngine: () -> Unit = {
-        if (!tracksOutdated) persistTrackSelection(engine)
+        persistTrackSelection(engine)
         engine.release()
     }
     DisposableEffect(engine) {
@@ -178,18 +178,23 @@ fun VideoPlayerScreen(
         releaseEngine()
         onClose()
     }
+    // Survives a failed read, which replaces the message.
+    var fileChanged by remember(engine) { mutableStateOf(false) }
+    var rereading by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
     val retry: () -> Unit = {
-        if (!tracksOutdated) persistTrackSelection(engine)
-        if (state.errorMessage == PLAYBACK_FILE_CHANGED_MESSAGE) tracksOutdated = true
-        if (!tracksOutdated) {
+        persistTrackSelection(engine)
+        if (state.errorMessage == PLAYBACK_FILE_CHANGED_MESSAGE) fileChanged = true
+        if (!fileChanged) {
             // A fresh Play intent: the failed engine's terminal boundary cleared every pending
             // transport command.
             host.rebuildEngine(playWhenReady = true)
         } else if (!rereading) {
             rereading = true
+            host.playWhenReadyIntent = true
             scope.launch {
                 when (val read = rereadFile()) {
-                    is ApiResult.Success -> host.rebuildEngine(playWhenReady = true)
+                    is ApiResult.Success -> host.rebuildEngineLate()
                     is ApiResult.Failure -> state = state.copy(
                         errorMessage = read.error.toFailureNotice("load the new version"),
                     )

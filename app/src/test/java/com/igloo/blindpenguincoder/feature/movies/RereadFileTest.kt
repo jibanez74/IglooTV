@@ -51,10 +51,10 @@ class RereadFileTest {
     fun `a chosen track that the new file lacks gives way to that file's default`() = runTest {
         val read = reread(
             playing(audio = 1, subtitle = 0),
-            technicalDetailsJson(audioStreams = listOf(french, english), subtitles = listOf(spanishText)),
+            technicalDetailsJson(audioStreams = listOf(english, french), subtitles = listOf(spanishText)),
         )
 
-        assertEquals(1, read.audioTypeIndex)
+        assertEquals(0, read.audioTypeIndex)
         assertNull("no subtitle is flagged as default", read.subtitleTypeIndex)
     }
 

@@ -44,6 +44,14 @@ internal class PlayerHostLifecycleState(intent: MutableState<Boolean>) {
         reloadKey += 1
     }
 
+    /**
+     * [rebuildEngine] with the current intent, for an answer that can come at any time: nothing plays
+     * behind another app, and a return from there rebuilds by itself.
+     */
+    fun rebuildEngineLate() {
+        if (!releasedForBackground) rebuildEngine(playWhenReady = playWhenReadyIntent && !lifecycleSilenced)
+    }
+
     internal fun onHostPause() {
         lifecycleSilenced = true
         hostPausePending = true

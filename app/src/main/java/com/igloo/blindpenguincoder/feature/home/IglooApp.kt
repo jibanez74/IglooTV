@@ -931,7 +931,10 @@ fun IglooApp(
                         handedOffEpisode = true
                     },
                     rereadFile = {
-                        rereadFile(videoPlayRequest ?: request).map { videoPlayRequest = it }
+                        rereadFile(videoPlayRequest ?: request).map {
+                            // Not over a player that closed in the same moment.
+                            if (videoPlayRequest?.media == it.media) videoPlayRequest = it
+                        }
                     },
                     room = watchRoom.toPlayerRoom(request, watchRoomActions).takeIf { request.watchRoomId != null },
                     topBarAccessory = if (request.watchRoomId != null) {
