@@ -19,6 +19,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -54,6 +55,7 @@ import com.igloo.blindpenguincoder.data.model.PlaybackMode
 import com.igloo.blindpenguincoder.feature.auth.toFailureNotice
 import com.igloo.blindpenguincoder.feature.shared.DetailsProgressSyncRetry
 import com.igloo.blindpenguincoder.playback.media3.VideoPlayerEngine
+import com.igloo.blindpenguincoder.playback.model.PLAYBACK_FILE_CHANGED_MESSAGE
 import com.igloo.blindpenguincoder.playback.model.PlaybackChapter
 import com.igloo.blindpenguincoder.playback.model.TrackOption
 import com.igloo.blindpenguincoder.playback.model.TransportCommand
@@ -70,6 +72,7 @@ import com.igloo.blindpenguincoder.playback.model.onEvent
 import com.igloo.blindpenguincoder.playback.model.upNextOffer
 import com.igloo.blindpenguincoder.playback.model.upNextOutsideLead
 import com.igloo.blindpenguincoder.playback.model.videoPlayerAnnouncement
+import kotlinx.coroutines.launch
 
 /** §11.8. In a watch room ([room], §11.10.2) the track menus and [viewModel] go unused. */
 @Composable
@@ -82,6 +85,8 @@ fun VideoPlayerScreen(
     engineFactory: (Context, VideoPlayRequest) -> VideoPlayerEngine,
     prepareUpNext: suspend (UpNextEpisode) -> ApiResult<VideoPlayRequest>,
     onAdvance: (VideoPlayRequest) -> Unit,
+    /** Gives [request] the tracks of the file that the server has now. */
+    rereadFile: suspend () -> ApiResult<Unit>,
     modifier: Modifier = Modifier,
     room: PlayerRoom? = null,
     topBarAccessory: (@Composable () -> Unit)? = null,
@@ -157,8 +162,13 @@ fun VideoPlayerScreen(
         }
     }
 
+    // This engine's tracks are those of a file that the server no longer has.
+    var tracksOutdated by remember(engine) { mutableStateOf(false) }
+    var rereading by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+
     val releaseEngine: () -> Unit = {
-        persistTrackSelection(engine)
+        if (!tracksOutdated) persistTrackSelection(engine)
         engine.release()
     }
     DisposableEffect(engine) {
@@ -167,6 +177,26 @@ fun VideoPlayerScreen(
     val closeAndRelease: () -> Unit = {
         releaseEngine()
         onClose()
+    }
+    val retry: () -> Unit = {
+        if (!tracksOutdated) persistTrackSelection(engine)
+        if (state.errorMessage == PLAYBACK_FILE_CHANGED_MESSAGE) tracksOutdated = true
+        if (!tracksOutdated) {
+            // A fresh Play intent: the failed engine's terminal boundary cleared every pending
+            // transport command.
+            host.rebuildEngine(playWhenReady = true)
+        } else if (!rereading) {
+            rereading = true
+            scope.launch {
+                when (val read = rereadFile()) {
+                    is ApiResult.Success -> host.rebuildEngine(playWhenReady = true)
+                    is ApiResult.Failure -> state = state.copy(
+                        errorMessage = read.error.toFailureNotice("load the new version"),
+                    )
+                }
+                rereading = false
+            }
+        }
     }
 
     // The exit save fires on *any* unmount; the ViewModel outlives this composable.
@@ -300,8 +330,9 @@ fun VideoPlayerScreen(
             paused = if (current.playhead == null) !state.playWhenReady else current.confirmed?.paused == true,
         )
     }
-    // A save is also how the owner repairs a room whose file was replaced, and may come while the
-    // source that then fails is still loading. The room may have moved on since: start where it is.
+    // The server refuses a room whose file was replaced by one with other tracks until the owner saves
+    // the settings again. That save may come while the source that then fails is still loading. The
+    // room may have moved on since: start where it is.
     // One that has yet to name the stream of its new settings has nothing to start: that would
     // spend the only try.
     val failed = state.phase == VideoPlayerPhase.Error
@@ -313,7 +344,7 @@ fun VideoPlayerScreen(
             chosenStartSec = it.positionAt(room.clock())
             lastPositionSec = 0.0
         }
-        room.onRepaired()
+        room.onRestarted()
         host.rebuildEngine(playWhenReady = room.confirmed?.paused != true)
     }
 
@@ -444,12 +475,7 @@ fun VideoPlayerScreen(
                 unauthorized = unauthorized,
                 mediaNoun = request.media.noun,
                 actionRequester = retryRequester,
-                onRetry = {
-                    // A fresh Play intent: the failed engine's terminal boundary cleared every
-                    // pending transport command.
-                    persistTrackSelection(engine)
-                    host.rebuildEngine(playWhenReady = true)
-                },
+                onRetry = retry,
                 onClose = closeAndRelease,
             )
         } else {

@@ -24,7 +24,7 @@ data class PlayerRoom(
     val stream: WatchRoomStream?,
     /** Moves whenever the player must check itself against the room. */
     val followGeneration: Long,
-    /** Grows with every save, also one that only repairs a room whose file was replaced. */
+    /** Grows with every save, also one that only moves the room to a replaced file's tracks. */
     val settingsVersion: Long,
     val notice: RoomNotice?,
     /** Read once at open; afterwards the room's state decides whether it plays. */
@@ -35,7 +35,7 @@ data class PlayerRoom(
     val onTransport: (command: TransportCommand, positionSec: Double) -> Unit,
     val onPlaybackStarted: (positionSec: Double) -> Unit,
     /** A failed player starts again at [confirmed], so this viewer's unanswered press is over, Watch too. */
-    val onRepaired: () -> Unit,
+    val onRestarted: () -> Unit,
 ) {
     val playback: RoomPlayback
         get() = RoomPlayback(

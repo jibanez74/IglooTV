@@ -286,7 +286,7 @@ class WatchRoomViewModelTest {
         viewModel.onTransport(TransportCommand.Play, 600.0)
         viewModel.onTransport(TransportCommand.SeekTo(3_600.0), 3_600.0)
 
-        viewModel.onPlayerRepaired()
+        viewModel.onPlayerRestarted()
         assertEquals(RoomPlayhead(true, 600.0, 0), viewModel.uiState.value.sync.playhead)
 
         advanceTimeBy(ROOM_SEEK_SETTLE_MS + 1)
@@ -339,7 +339,7 @@ class WatchRoomViewModelTest {
 
         val failed = viewModel.uiState.value.toPlayerRoom(playing, viewModel.actions())
         assertEquals(RoomPlayhead(true, 600.0, 0), failed.confirmed)
-        failed.onRepaired()
+        failed.onRestarted()
 
         assertEquals(failed.confirmed, viewModel.uiState.value.toPlayerRoom(playing, viewModel.actions()).playhead)
         viewModel.onPlaybackStarted(600.4)
@@ -358,7 +358,7 @@ class WatchRoomViewModelTest {
 
         val failed = viewModel.uiState.value.toPlayerRoom(playing, viewModel.actions())
         assertEquals(900.0, failed.playhead!!.positionSec, 0.0)
-        failed.onRepaired()
+        failed.onRestarted()
 
         assertEquals(failed.confirmed, viewModel.uiState.value.toPlayerRoom(playing, viewModel.actions()).playhead)
     }

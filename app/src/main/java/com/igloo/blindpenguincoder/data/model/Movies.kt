@@ -131,6 +131,7 @@ data class MovieTechnicalDetailsData(
 @Serializable
 data class MovieTechnicalFile(
     @SerialName("mime_type") val mimeType: String,
+    val duration: SqlNullFloat64? = null,
 )
 
 @Serializable

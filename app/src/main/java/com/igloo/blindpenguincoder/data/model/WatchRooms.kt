@@ -94,8 +94,8 @@ data class WatchRoomSettings(
     @SerialName("audio_track") val audioTrack: Long,
     @SerialName("subtitle_track") val subtitleTrack: Long?,
     /**
-     * The larger is the newer. A repair of a room whose file was replaced raises it and can leave
-     * the rest as it was. 0 from an older server, which cannot change settings.
+     * The larger is the newer. A save that only moves the room to a replaced file's tracks raises
+     * it and leaves the rest as it was. 0 from an older server, which cannot change settings.
      */
     val version: Long = 0,
 )
