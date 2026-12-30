@@ -60,6 +60,8 @@ import com.igloo.blindpenguincoder.moveTo
 import com.igloo.blindpenguincoder.playback.media3.FakeVideoPlayerEngine
 import com.igloo.blindpenguincoder.playback.media3.VideoPlayerEngine
 import com.igloo.blindpenguincoder.playback.model.EpisodeContext
+import com.igloo.blindpenguincoder.playback.model.PLAYBACK_FILE_CHANGED_MESSAGE
+import com.igloo.blindpenguincoder.playback.model.PlayableAudioTrack
 import com.igloo.blindpenguincoder.playback.model.PlayableSubtitleTrack
 import com.igloo.blindpenguincoder.playback.model.PlaybackChapter
 import com.igloo.blindpenguincoder.playback.model.PlaybackMediaRef
@@ -115,7 +117,7 @@ class VideoPlayerScreenTest {
     private var newestRoomGeneration: Long? = null
     private val roomReports = mutableListOf<Pair<TransportCommand, Double>>()
     private val roomStarts = mutableListOf<Double>()
-    private var roomRepairs = 0
+    private var roomRestarts = 0
     private var networkRecovery by mutableStateOf(0)
 
     private val advanced = mutableListOf<VideoPlayRequest>()
@@ -123,6 +125,9 @@ class VideoPlayerScreenTest {
     private var prepareUpNext: suspend (UpNextEpisode) -> ApiResult<VideoPlayRequest> = {
         ApiResult.Success(nextRequest)
     }
+
+    private var rereads = 0
+    private var rereadFile: suspend () -> ApiResult<Unit> = { ApiResult.Failure(AppError.Network) }
 
     private lateinit var lifecycleOwner: TestLifecycleOwner
 
@@ -176,6 +181,7 @@ class VideoPlayerScreenTest {
         advanced.clear()
         prepared.clear()
         prepareUpNext = { ApiResult.Success(nextRequest) }
+        rereads = 0
         viewModel = VideoPlayerViewModel(
             saveProgress = { _, body ->
                 savedRequests += body
@@ -286,6 +292,10 @@ class VideoPlayerScreenTest {
                         },
                         prepareUpNext = prepareUpNext,
                         onAdvance = onAdvance,
+                        rereadFile = {
+                            rereads += 1
+                            rereadFile()
+                        },
                         room = room,
                         topBarAccessory = room?.let { { Box(Modifier.testTag("room_badge")) } },
                     )
@@ -320,7 +330,7 @@ class VideoPlayerScreenTest {
             hasLeft = { seen, _ -> seen != (newestRoomGeneration ?: generation) },
             onTransport = { command, positionSec -> roomReports += command to positionSec },
             onPlaybackStarted = { roomStarts += it },
-            onRepaired = { roomRepairs++ },
+            onRestarted = { roomRestarts++ },
         )
 
     private fun setRoomContent(
@@ -331,7 +341,7 @@ class VideoPlayerScreenTest {
         roomClockMs = 0L
         roomReports.clear()
         roomStarts.clear()
-        roomRepairs = 0
+        roomRestarts = 0
         room = roomAt(playhead, generation = 1, startPlaying = startPlaying, stream = stream)
         setContent(roomRequest.copy(resumeAtSec = playhead?.positionSec))
     }
@@ -833,7 +843,7 @@ class VideoPlayerScreenTest {
 
         assertTrue(failed.released)
         assertEquals("start:900.0:false", engine.playbackCommands.first())
-        assertEquals("the unanswered seek is not followed", 1, roomRepairs)
+        assertEquals("the unanswered seek is not followed", 1, roomRestarts)
         composeRule.onNodeWithContentDescription("Retry playing movie").assertDoesNotExist()
         composeRule.onNodeWithTag("movie_play_pause").assertIsFocused()
 
@@ -1579,6 +1589,170 @@ class VideoPlayerScreenTest {
 
         assertTrue("the failed engine must be released", failedEngine.released)
         assertEquals(listOf("start:600.0:true"), engine.playbackCommands)
+        assertEquals("the file is the same", 0, rereads)
+    }
+
+    @Test
+    fun aChangedFileIsReadOnceBeforeRetryPlaysItAndKeepsItsOwnTracks() {
+        val read = failOnAChangedFile()
+        val failed = engine
+
+        engine = FakeVideoPlayerEngine()
+        val retry = composeRule.onNodeWithContentDescription("Retry playing movie")
+        repeat(2) { retry.performKeyInput { pressKey(Key.DirectionCenter) } }
+        composeRule.waitForIdle()
+        assertEquals("a second press waits for the first", 1, rereads)
+        assertFalse("nothing plays with the old tracks", failed.released)
+
+        read.complete(Unit)
+        composeRule.waitForIdle()
+
+        assertTrue(failed.released)
+        assertEquals(listOf("start:600.0:true"), engine.playbackCommands)
+        assertTheNewFilesTracksPlay()
+        composeRule.onNodeWithTag("movie_play_pause").assertIsFocused()
+    }
+
+    @Test
+    fun aChangedFileReadInTheBackgroundPlaysNothingThereAndWaitsPausedOnReturn() {
+        val read = failOnAChangedFile()
+        composeRule.onNodeWithContentDescription("Retry playing movie")
+            .performKeyInput { pressKey(Key.DirectionCenter) }
+        composeRule.waitForIdle()
+        val behind = FakeVideoPlayerEngine()
+        engine = behind
+        composeRule.runOnIdle {
+            lifecycleOwner.registry.handleLifecycleEvent(Lifecycle.Event.ON_PAUSE)
+            lifecycleOwner.registry.handleLifecycleEvent(Lifecycle.Event.ON_STOP)
+        }
+        read.complete(Unit)
+        composeRule.waitForIdle()
+        assertTrue("nothing starts behind another app", behind.playbackCommands.isEmpty())
+
+        composeRule.runOnIdle { lifecycleOwner.registry.handleLifecycleEvent(Lifecycle.Event.ON_RESUME) }
+        composeRule.waitForIdle()
+        assertEquals(listOf("start:600.0:false"), behind.playbackCommands)
+        assertTheNewFilesTracksPlay()
+    }
+
+    @Test
+    fun aChangedFileReadAfterTheReturnReplacesThePausedPlayerWithoutStartingIt() {
+        val read = failOnAChangedFile()
+        composeRule.onNodeWithContentDescription("Retry playing movie")
+            .performKeyInput { pressKey(Key.DirectionCenter) }
+        composeRule.waitForIdle()
+        val returned = FakeVideoPlayerEngine()
+        engine = returned
+        composeRule.runOnIdle {
+            lifecycleOwner.registry.handleLifecycleEvent(Lifecycle.Event.ON_PAUSE)
+            lifecycleOwner.registry.handleLifecycleEvent(Lifecycle.Event.ON_STOP)
+            lifecycleOwner.registry.handleLifecycleEvent(Lifecycle.Event.ON_RESUME)
+        }
+        composeRule.waitForIdle()
+        assertEquals(listOf("start:600.0:false"), returned.playbackCommands)
+
+        engine = FakeVideoPlayerEngine()
+        read.complete(Unit)
+        composeRule.waitForIdle()
+        assertTrue(returned.released)
+        assertEquals(listOf("start:600.0:false"), engine.playbackCommands)
+        assertTheNewFilesTracksPlay()
+    }
+
+    @Test
+    fun aNetworkRecoveryDuringTheReadOfAChangedFileDoesNotPlayTheOldTracks() {
+        val read = failOnAChangedFile()
+        composeRule.onNodeWithContentDescription("Retry playing movie")
+            .performKeyInput { pressKey(Key.DirectionCenter) }
+        composeRule.waitForIdle()
+        engine = FakeVideoPlayerEngine()
+        composeRule.runOnIdle { networkRecovery = 1 }
+        composeRule.waitForIdle()
+        assertTrue("the read decides what plays", engine.playbackCommands.isEmpty())
+
+        read.complete(Unit)
+        composeRule.waitForIdle()
+        assertEquals(listOf("start:600.0:true"), engine.playbackCommands)
+        assertTheNewFilesTracksPlay()
+    }
+
+    /** Completing the answer gives the request the new file's tracks. */
+    private fun failOnAChangedFile(): CompletableDeferred<Unit> {
+        fun tracks(vararg labels: String) = labels.map { PlayableAudioTrack(label = it, codec = "aac") }
+        setContent(
+            testVideoPlayRequest(
+                mode = PlaybackMode.Remux,
+                audioTypeIndex = 2,
+                subtitleTypeIndex = 1,
+                audioTracks = tracks("English", "French", "Spanish"),
+                subtitleTracks = mixedSubtitleTracks(),
+            ),
+        )
+        val read = CompletableDeferred<Unit>()
+        rereadFile = {
+            read.await()
+            currentRequest = requireNotNull(currentRequest).copy(
+                audioTypeIndex = 0,
+                subtitleTypeIndex = null,
+                audioTracks = tracks("Spanish"),
+                subtitleTracks = emptyList(),
+            )
+            ApiResult.Success(Unit)
+        }
+        startPlaying()
+        engine.emit(VideoPlayerEvent.Time(currentSec = 600.0, durationSec = 7200.0))
+        engine.emit(VideoPlayerEvent.Error(PLAYBACK_FILE_CHANGED_MESSAGE))
+        composeRule.waitForIdle()
+        return read
+    }
+
+    private fun assertTheNewFilesTracksPlay() {
+        val started = engineRequests.last()
+        assertEquals(0 to null, started.audioTypeIndex to started.subtitleTypeIndex)
+        val kept = requireNotNull(currentRequest)
+        assertEquals("the old file's tracks do not come back", 0 to null, kept.audioTypeIndex to kept.subtitleTypeIndex)
+    }
+
+    @Test
+    fun aChangedFileThatCannotBeReadSaysSoAndIsReadAgainByTheNextRetry() {
+        setContent(testVideoPlayRequest(mode = PlaybackMode.Remux))
+        rereadFile = { ApiResult.Failure(AppError.Network) }
+        val failed = engine
+        startPlaying()
+        engine.emit(VideoPlayerEvent.Error(PLAYBACK_FILE_CHANGED_MESSAGE))
+        composeRule.waitForIdle()
+
+        val retry = composeRule.onNodeWithContentDescription("Retry playing movie")
+        retry.performKeyInput { pressKey(Key.DirectionCenter) }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Couldn't load the new version:", substring = true).assertExists()
+        retry.assertIsFocused()
+        assertFalse(failed.released)
+
+        rereadFile = { ApiResult.Success(Unit) }
+        engine = FakeVideoPlayerEngine()
+        retry.performKeyInput { pressKey(Key.DirectionCenter) }
+        composeRule.waitForIdle()
+        assertEquals(2, rereads)
+        assertTrue(failed.released)
+        assertEquals(1, engine.playbackCommands.size)
+    }
+
+    @Test
+    fun aFailedReadOfAChangedFileLeavesNothingToPlayByItself() {
+        setContent(testVideoPlayRequest(mode = PlaybackMode.Remux))
+        startPlaying()
+        engine.emit(VideoPlayerEvent.Error(PLAYBACK_FILE_CHANGED_MESSAGE))
+        composeRule.waitForIdle()
+        composeRule.onNodeWithContentDescription("Retry playing movie")
+            .performKeyInput { pressKey(Key.DirectionCenter) }
+        composeRule.waitForIdle()
+
+        engine = FakeVideoPlayerEngine()
+        composeRule.runOnIdle { networkRecovery = 1 }
+        composeRule.waitForIdle()
+        val start = engine.playbackCommands.single()
+        assertTrue(start, start.endsWith(":false"))
     }
 
     @Test

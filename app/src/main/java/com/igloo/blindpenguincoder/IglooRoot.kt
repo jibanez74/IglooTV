@@ -50,6 +50,7 @@ import com.igloo.blindpenguincoder.feature.movies.MovieDetailsActions
 import com.igloo.blindpenguincoder.feature.movies.MovieDetailsViewModel
 import com.igloo.blindpenguincoder.feature.movies.TheaterMovieDetailsViewModel
 import com.igloo.blindpenguincoder.feature.movies.movieLibrarySource
+import com.igloo.blindpenguincoder.feature.movies.rereadFile
 import com.igloo.blindpenguincoder.feature.music.AlbumDetailsViewModel
 import com.igloo.blindpenguincoder.feature.music.MusicViewModel
 import com.igloo.blindpenguincoder.feature.music.MusicianDetailsViewModel
@@ -485,6 +486,7 @@ fun IglooRoot(container: IglooAppContainer) {
                         showPlayRequests = showDetailsViewModel.playRequests,
                         onPlayShowEpisode = showDetailsViewModel::playEpisode,
                         prepareUpNext = { next -> episodePreparer.prepare(next.id, promptForResume = false) },
+                        rereadFile = { it.rereadFile(container.movieRepository, container.showRepository) },
                         onPlayerLandedOnEpisode = showDetailsViewModel::landOnEpisode,
                         onCloseDetails = closeAllDetails,
                         onSwitchProfile = { scope.launch { sessionManager.switchProfile() } },

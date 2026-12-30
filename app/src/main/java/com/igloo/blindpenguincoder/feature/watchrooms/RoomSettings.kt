@@ -61,7 +61,7 @@ internal class RoomChoices(technical: MovieTechnicalDetailsData, private val set
             subtitle = subtitle?.let { SubtitleChoice.Track(it.id) } ?: SubtitleChoice.Off,
         )
 
-    /** What everyone in the room hears about a change to [next]; null after a repair alone. */
+    /** What everyone in the room hears about a change to [next]; null when only the file's tracks moved. */
     fun changeTo(next: RoomChoices): String? = listOfNotNull(
         ("Quality changed" + next.mode?.let { " to ${playbackModeLabel(it)}" }.orEmpty())
             .takeIf { settings.playbackMode != next.settings.playbackMode },

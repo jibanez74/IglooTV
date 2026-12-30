@@ -1,10 +1,15 @@
 package com.igloo.blindpenguincoder.feature.movies
 
+import com.igloo.blindpenguincoder.core.error.ApiResult
+import com.igloo.blindpenguincoder.core.error.map
 import com.igloo.blindpenguincoder.data.model.AudioStream
 import com.igloo.blindpenguincoder.data.model.Chapter
+import com.igloo.blindpenguincoder.data.model.SqlNullFloat64
 import com.igloo.blindpenguincoder.data.model.Subtitle
 import com.igloo.blindpenguincoder.data.model.VideoStream
 import com.igloo.blindpenguincoder.data.model.WatchProgress
+import com.igloo.blindpenguincoder.data.repository.MovieRepository
+import com.igloo.blindpenguincoder.data.repository.ShowRepository
 import com.igloo.blindpenguincoder.playback.model.PlayableAudioTrack
 import com.igloo.blindpenguincoder.playback.model.PlayableSubtitleTrack
 import com.igloo.blindpenguincoder.playback.model.PlaybackChapter
@@ -65,6 +70,68 @@ internal fun buildVideoPlayRequest(
             .sortedBy { it.startTime }
             .map { PlaybackChapter(title = it.title, startTimeSec = it.startTime.toDouble()) },
     )
+}
+
+/** For the file the server has now. A chosen track stays chosen if that file has it too. */
+internal suspend fun VideoPlayRequest.rereadFile(
+    movies: MovieRepository,
+    shows: ShowRepository,
+): ApiResult<VideoPlayRequest> = when (media) {
+    is PlaybackMediaRef.Movie -> movies.movieTechnicalDetails(media.id).map {
+        onFile(it.movie.mimeType, it.movie.duration, it.videoStreams, it.audioStreams, it.subtitles, it.chapters)
+    }
+    is PlaybackMediaRef.Episode -> shows.episodeTechnicalDetails(media.id).map {
+        onFile(it.file.mimeType, it.file.duration, it.videoStreams, it.audioStreams, it.subtitles, it.chapters)
+    }
+}
+
+private fun VideoPlayRequest.onFile(
+    mimeType: String,
+    duration: SqlNullFloat64?,
+    videoStreams: List<VideoStream>,
+    audioStreams: List<AudioStream>,
+    subtitles: List<Subtitle>,
+    chapters: List<Chapter>,
+): VideoPlayRequest {
+    val orderedAudio = audioStreams.sortedBy { it.streamIndex }
+    val orderedSubtitles = subtitles.sortedBy { it.streamIndex }
+    val audio = sameTrack(
+        effectiveAudioTypeIndex,
+        audioTracks.map { it.label },
+        orderedAudio.mapIndexed { index, stream -> audioTrackLabel(stream, index) },
+    )
+    val subtitle = sameTrack(
+        subtitleTypeIndex,
+        subtitleTracks.map { it.label },
+        orderedSubtitles.mapIndexed { index, track -> subtitleTrackLabel(track, index) },
+    )
+    return buildVideoPlayRequest(
+        media = media,
+        title = title,
+        posterUrl = posterUrl,
+        mimeType = mimeType,
+        videoStreams = videoStreams,
+        audioStreams = audioStreams,
+        subtitles = subtitles,
+        chapters = chapters,
+        progress = null,
+        fileDurationSec = duration?.orNull(),
+        selection = PlaybackSelection(
+            mode = mode,
+            audioStreamId = audio?.let { orderedAudio[it].id },
+            subtitle = when {
+                subtitleTypeIndex == null -> SubtitleChoice.Off
+                subtitle == null -> SubtitleChoice.Default
+                else -> SubtitleChoice.Track(orderedSubtitles[subtitle].id)
+            },
+        ),
+    ).copy(resumeAtSec = resumeAtSec, episode = episode, promptForResume = promptForResume)
+}
+
+/** Another file has other stream ids, so a track is known by its label, at its old place first. */
+private fun sameTrack(index: Int?, before: List<String>, now: List<String>): Int? {
+    val label = index?.let(before::getOrNull) ?: return null
+    return if (now.getOrNull(index) == label) index else now.indexOf(label).takeIf { it >= 0 }
 }
 
 /**

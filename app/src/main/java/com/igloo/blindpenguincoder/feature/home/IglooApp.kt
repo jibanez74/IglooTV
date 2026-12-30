@@ -53,6 +53,7 @@ import com.igloo.blindpenguincoder.core.design.IglooMotion
 import com.igloo.blindpenguincoder.core.design.IglooTheme
 import com.igloo.blindpenguincoder.core.design.iglooTween
 import com.igloo.blindpenguincoder.core.error.ApiResult
+import com.igloo.blindpenguincoder.core.error.map
 import com.igloo.blindpenguincoder.core.navigation.IglooDestination
 import com.igloo.blindpenguincoder.core.ui.AnnouncedSection
 import com.igloo.blindpenguincoder.core.ui.FocusHandoffs
@@ -289,6 +290,7 @@ fun IglooApp(
     showPlayRequests: Flow<VideoPlayRequest> = emptyFlow(),
     onPlayShowEpisode: (Long) -> Unit,
     prepareUpNext: suspend (UpNextEpisode) -> ApiResult<VideoPlayRequest>,
+    rereadFile: suspend (VideoPlayRequest) -> ApiResult<VideoPlayRequest>,
     onPlayerLandedOnEpisode: (seasonNumber: Long, episodeId: Long, site: EpisodeLaunchSite) -> Unit,
     onRetryRail: (HomeRail) -> Unit,
     onMovieSelected: (Long) -> Unit,
@@ -927,6 +929,12 @@ fun IglooApp(
                     onAdvance = { next ->
                         videoPlayRequest = next
                         handedOffEpisode = true
+                    },
+                    rereadFile = {
+                        rereadFile(videoPlayRequest ?: request).map {
+                            // Not over a player that closed in the same moment.
+                            if (videoPlayRequest?.media == it.media) videoPlayRequest = it
+                        }
                     },
                     room = watchRoom.toPlayerRoom(request, watchRoomActions).takeIf { request.watchRoomId != null },
                     topBarAccessory = if (request.watchRoomId != null) {

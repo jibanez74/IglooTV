@@ -105,7 +105,7 @@ data class WatchRoomActions(
     val onBackground: () -> Unit,
     val onTransport: (command: TransportCommand, positionSec: Double) -> Unit,
     val onPlaybackStarted: (positionSec: Double) -> Unit,
-    val onPlayerRepaired: () -> Unit,
+    val onPlayerRestarted: () -> Unit,
     val hasLeft: (seenGeneration: Long, positionSec: Double) -> Boolean,
     val clock: () -> Long,
 )
@@ -247,7 +247,7 @@ class WatchRoomViewModel(
         send(WatchRoomCommandType.Play, positionSec)
     }
 
-    fun onPlayerRepaired() = room.update { it.copy(sync = it.sync.copy(own = null), startingAlone = false) }
+    fun onPlayerRestarted() = room.update { it.copy(sync = it.sync.copy(own = null), startingAlone = false) }
 
     fun hasLeft(seenGeneration: Long, positionSec: Double): Boolean {
         val state = room.value
@@ -466,8 +466,8 @@ class WatchRoomViewModel(
     // Each new settings are followed by one read: they may be for a new file, with its own tracks.
     private fun hasOtherSettingsThan(known: WatchRoomSettings?) = known != null && room.value.sync.confirmed.settings != known
 
-    // After the read that follows a change, also a failed one: a repair of the room for a replaced
-    // file names that file's tracks.
+    // After the read that follows a change, also a failed one: a replaced file's tracks have other
+    // names.
     private fun announceSettings(technical: MovieTechnicalDetailsData) {
         val known = announcedSettings
         val next = room.value.sync.confirmed.settings ?: return
@@ -712,7 +712,7 @@ fun WatchRoomViewModel.actions() = WatchRoomActions(
     onBackground = ::onBackground,
     onTransport = ::onTransport,
     onPlaybackStarted = ::onPlaybackStarted,
-    onPlayerRepaired = ::onPlayerRepaired,
+    onPlayerRestarted = ::onPlayerRestarted,
     hasLeft = ::hasLeft,
     clock = clock,
 )
@@ -756,6 +756,6 @@ fun WatchRoomUiState.toPlayerRoom(playing: VideoPlayRequest, actions: WatchRoomA
         hasLeft = actions.hasLeft,
         onTransport = actions.onTransport,
         onPlaybackStarted = actions.onPlaybackStarted,
-        onRepaired = actions.onPlayerRepaired,
+        onRestarted = actions.onPlayerRestarted,
     )
 }

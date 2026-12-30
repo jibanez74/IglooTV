@@ -3104,8 +3104,12 @@ Continue Watching.
 
 **A replaced file.** The server answers 409 to an HLS manifest when the file is no longer the one that
 the playback began with. The error surface then says "This video's file was changed on the server, so
-playback stopped. Start it again to watch the new version." Its Retry starts a new playback, with a new
-`playback_session`, at the last played position. Direct play names no session, so it is not checked.
+playback stopped. Start it again to watch the new version." Its Retry reads the file's tracks again,
+then starts a new playback, with a new `playback_session`, at the last played position. A chosen audio
+or subtitle track stays chosen if the new file has one with the same name; otherwise that file's
+default plays, and subtitles that were off stay off. If the read fails, the surface says "Couldn't load
+the new version: …" and Retry reads again. Until a scan has stored the new file, the server still
+names the old one's tracks. Direct play names no session, so it is not checked.
 
 **Media3 does not go through the app's Ktor client**, so playback requests carry no
 `Authorization` header and their 401s never reach the session state machine. When the player
@@ -3417,9 +3421,9 @@ under a line that says who gets them, with **Cancel** and **Save for everyone** 
 choice changes nothing until the save, which sends quality, audio and subtitles together. Original
 quality is offered only where the server allows a direct room (§11.10.3), and it plays the first
 audio track, so the last choice made moves the other. Save is live without a change, because saving
-is also how a room whose movie file was replaced plays again. The movie's tracks are read again as
-the dialog opens and when the movie's file changes meanwhile, and other tracks replace its rows and
-choices.
+is also how a room plays again after a replaced file moved its tracks. The movie's tracks are read
+again as the dialog opens and when the movie's file changes meanwhile, and other tracks replace its
+rows and choices.
 "Saving settings…" stands in for the buttons meanwhile (§9.3). A failure closes the dialog and says
 why on the page ("Couldn't change the room's settings: …"); a server that has no such route is told
 from a closed room by reading the room again, and the page then says "This Igloo server can't change
@@ -3427,9 +3431,9 @@ a room's settings yet. Update the server, or close the room and create a new one
 every member's page and player (§11.10.2) whatever brings it first, the socket, a read of the room
 or the answer to the save: the server numbers a room's settings, and only a larger number counts
 (`ConfirmedRoom.told`). TalkBack hears what changed once the room has been read again, so
-the repair of a replaced file names that file's tracks. Under a screen reader no notice of the page
-is there as a dialog, or the player, closes: it would take TalkBack's cursor or go unread, so it
-comes once the cursor has found the page again.
+a change names the tracks of the file that the movie has now. Under a screen reader no notice of
+the page is there as a dialog, or the player, closes: it would take TalkBack's cursor or go unread,
+so it comes once the cursor has found the page again.
 
 **Leave room** asks first (§9.3 confirm, "Leave this watch room?", Destructive confirm "Leave
 room") and then leaves the room for good: it drops off the list on every device, and only the host
@@ -3530,8 +3534,8 @@ The room's player is §11.8's, given a `PlayerRoom`. What changes:
   found through a 404 opens them once the room itself has named it, since it can be of newer
   settings. A track that fails goes quiet with the player's usual message, for this TV alone and
   until the next window. A player that fails, or has failed, on older settings than the newest loads
-  the room again at the room's place, paused if the room is, once for each save: it may be the
-  repair of a replaced file, which names no change.
+  the room again at the room's place, paused if the room is, once for each save: it may only move the
+  room to a replaced file's tracks, which names no change.
 - **Every press is the viewer's command to everyone.** Play, pause and seek — from the chrome, the
   keys, and the system's media controls and Assistant, which the engine hands up to the screen
   (§11.8) — go to the room with where the player is. A run of seeks (a held Left or Right) goes out
@@ -3775,6 +3779,11 @@ forgot to change the code.**
 ---
 
 ## Changelog
+
+**2026-12-30 — Retry plays a replaced file with its own tracks (§11.8).**
+
+- **§11.8** — After "This video's file was changed on the server", Retry reads the new file's tracks
+  before it starts, and keeps the chosen ones that the file still has.
 
 **2026-12-29 — An emptied room keeps its position (§11.10.1).**
 

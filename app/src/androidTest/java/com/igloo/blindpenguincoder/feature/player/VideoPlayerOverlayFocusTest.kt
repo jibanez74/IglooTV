@@ -15,6 +15,7 @@ import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performKeyInput
@@ -41,6 +42,7 @@ import com.igloo.blindpenguincoder.isPoliteLiveRegion
 import com.igloo.blindpenguincoder.moveTo
 import com.igloo.blindpenguincoder.playback.media3.FakeVideoPlayerEngine
 import com.igloo.blindpenguincoder.playback.model.EpisodeContext
+import com.igloo.blindpenguincoder.playback.model.PLAYBACK_FILE_CHANGED_MESSAGE
 import com.igloo.blindpenguincoder.playback.model.UpNextEpisode
 import com.igloo.blindpenguincoder.playback.model.VideoPlayRequest
 import com.igloo.blindpenguincoder.playback.model.VideoPlayerEvent
@@ -57,6 +59,7 @@ import com.igloo.blindpenguincoder.testMovieDetails
 import com.igloo.blindpenguincoder.testShowDetailsState
 import com.igloo.blindpenguincoder.testVideoPlayRequest
 import com.igloo.blindpenguincoder.tvTestConfig
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.MutableSharedFlow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -109,6 +112,7 @@ class VideoPlayerOverlayFocusTest {
     private val engines = mutableListOf<FakeVideoPlayerEngine>()
     private val trailerEngine = FakeTrailerPlayerEngine()
     private val launched = mutableListOf<VideoPlayRequest>()
+    private var rereadGate = CompletableDeferred(Unit)
     private lateinit var playRequests: MutableSharedFlow<VideoPlayRequest>
     private lateinit var homePlayRequests: MutableSharedFlow<VideoPlayRequest>
     private lateinit var showPlayRequests: MutableSharedFlow<VideoPlayRequest>
@@ -179,6 +183,10 @@ class VideoPlayerOverlayFocusTest {
                                 episode = EpisodeContext(seasonNumber = next.seasonNumber),
                             ),
                         )
+                    },
+                    rereadFile = {
+                        rereadGate.await()
+                        ApiResult.Success(it.copy(audioTypeIndex = 1))
                     },
                     onPlayerLandedOnEpisode = { season, episode, site -> landed += Triple(season, episode, site) },
                     videoPlayerViewModel = progressViewModel,
@@ -258,6 +266,39 @@ class VideoPlayerOverlayFocusTest {
         composeRule.onNodeWithTag("movie_play_pause").assertIsFocused()
         assertEquals(1, engines.size)
         assertEquals(listOf("start:null:true"), engines.single().playbackCommands)
+    }
+
+    @Test
+    fun retryAfterTheFileChangedPlaysTheRequestReadAgain() {
+        setShellContent { playRequest }
+        pressPlay()
+        engines.single().emit(VideoPlayerEvent.Error(PLAYBACK_FILE_CHANGED_MESSAGE))
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithContentDescription("Retry playing movie")
+            .performKeyInput { pressKey(Key.DirectionCenter) }
+        composeRule.waitForIdle()
+
+        assertEquals(listOf<Int?>(0, 1), launched.map { it.audioTypeIndex })
+    }
+
+    @Test
+    fun aPlayerClosedWhileTheChangedFileIsReadStaysClosed() {
+        setShellContent { playRequest }
+        pressPlay()
+        engines.single().emit(VideoPlayerEvent.Error(PLAYBACK_FILE_CHANGED_MESSAGE))
+        composeRule.waitForIdle()
+        rereadGate = CompletableDeferred()
+        composeRule.onNodeWithContentDescription("Retry playing movie")
+            .performKeyInput { pressKey(Key.DirectionCenter) }
+        composeRule.waitForIdle()
+
+        composeRule.pressBack()
+        rereadGate.complete(Unit)
+        composeRule.waitForIdle()
+
+        assertTrue(engines.single().released)
+        composeRule.onNodeWithContentDescription("Retry playing movie").assertDoesNotExist()
     }
 
     @Test
