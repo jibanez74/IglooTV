@@ -312,7 +312,8 @@ fun VideoPlayerScreen(
 
     OnNetworkRecovered {
         persistTrackSelection(engine)
-        host.rebuildEngine(playWhenReady = host.playWhenReadyIntent)
+        // The answer to a pending read rebuilds, with the new file's tracks.
+        if (!rereading) host.rebuildEngine(playWhenReady = host.playWhenReadyIntent)
     }
 
     // Before any tick a restart falls back to the resume decision, the only resume point a mode

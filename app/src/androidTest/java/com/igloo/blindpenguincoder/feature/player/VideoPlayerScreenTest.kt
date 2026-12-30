@@ -1649,12 +1649,30 @@ class VideoPlayerScreenTest {
             lifecycleOwner.registry.handleLifecycleEvent(Lifecycle.Event.ON_RESUME)
         }
         composeRule.waitForIdle()
+        assertEquals(listOf("start:600.0:false"), returned.playbackCommands)
 
         engine = FakeVideoPlayerEngine()
         read.complete(Unit)
         composeRule.waitForIdle()
         assertTrue(returned.released)
         assertEquals(listOf("start:600.0:false"), engine.playbackCommands)
+        assertTheNewFilesTracksPlay()
+    }
+
+    @Test
+    fun aNetworkRecoveryDuringTheReadOfAChangedFileDoesNotPlayTheOldTracks() {
+        val read = failOnAChangedFile()
+        composeRule.onNodeWithContentDescription("Retry playing movie")
+            .performKeyInput { pressKey(Key.DirectionCenter) }
+        composeRule.waitForIdle()
+        engine = FakeVideoPlayerEngine()
+        composeRule.runOnIdle { networkRecovery = 1 }
+        composeRule.waitForIdle()
+        assertTrue("the read decides what plays", engine.playbackCommands.isEmpty())
+
+        read.complete(Unit)
+        composeRule.waitForIdle()
+        assertEquals(listOf("start:600.0:true"), engine.playbackCommands)
         assertTheNewFilesTracksPlay()
     }
 
