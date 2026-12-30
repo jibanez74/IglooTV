@@ -3468,7 +3468,7 @@ The app going to the background takes the link down — the others see this view
 web's page hide does — and the foreground brings it back. The server pauses a room that nobody is
 in and keeps its position; a viewer who comes back to such a room alone puts it back to the place
 and the play state of their own player. The sign is a paused room whose state carries no
-`changed_at`, when no other user is connected. With a `changed_at`, somebody changed the room since,
+`changed_at`, when this TV's own position is past the start and no other user is connected. With a `changed_at`, somebody changed the room since,
 and this TV follows.
 
 **Focus.** Watch is the entry anchor; under a screen reader the hero's summary stop takes it, as
