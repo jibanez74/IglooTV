@@ -202,10 +202,10 @@ class WatchRoomSyncTest {
     }
 
     @Test
-    fun `a room that forgot its place while this TV was away alone is put back`() {
+    fun `a room that paused because this TV lost the link alone plays on`() {
         val down = live(paused = false, position = 100.0, nowMs = 0, connected = listOf(me)).onDisconnected()
 
-        val step = down.onEvent(snapshot(paused = true, position = 0.0, connected = listOf(me)), 10_000)
+        val step = down.onEvent(snapshot(paused = true, position = 102.0, connected = listOf(me)), 10_000)
 
         assertEquals(WatchRoomClientEvent(WatchRoomCommandType.Play, 110.0), step.send)
         assertEquals(RoomPlayhead(false, 110.0, 10_000), step.sync.playhead)
@@ -228,7 +228,7 @@ class WatchRoomSyncTest {
     }
 
     @Test
-    fun `a reset room with others in it is theirs to follow`() {
+    fun `an emptied room with others in it is theirs to follow`() {
         val down = live(paused = false, position = 100.0).onDisconnected()
 
         val step = down.onEvent(snapshot(paused = true, position = 0.0, connected = listOf(me, 2)), 10_000)
@@ -474,18 +474,13 @@ class WatchRoomSyncTest {
     }
 
     @Test
-    fun `a room that stands before its stream's start is asked for one that holds it`() {
+    fun `the first visit to an emptied room finds it paused where it was left`() {
         val step = WatchRoomSync(selfId = me)
-            .onEvent(snapshot(paused = true, position = 0.0, connected = listOf(me), stream = second), 0)
+            .onEvent(snapshot(paused = true, position = 3_600.0, connected = listOf(me), stream = second), 0)
 
-        assertEquals(WatchRoomClientEvent(WatchRoomCommandType.Seek, 0.0), step.send)
-        assertNull("a player must not open a stream without the room's place", step.sync.confirmed.stream)
-        assertEquals("nothing to follow before the answer", 0L, step.sync.followGeneration)
-        assertEquals(RoomPlayhead(true, 0.0, 0), step.sync.playhead)
-        val third = WatchRoomStream(window = 12, startSec = 0)
-        val answered = step.sync.onEvent(changed(paused = true, position = 0.0, stream = third), 50).sync
-        assertEquals(third, answered.confirmed.stream)
-        assertNull(answered.notice)
+        assertNull(step.send)
+        assertEquals(RoomPlayhead(true, 3_600.0, 0), step.sync.playhead)
+        assertEquals(second, step.sync.confirmed.stream)
     }
 
     @Test

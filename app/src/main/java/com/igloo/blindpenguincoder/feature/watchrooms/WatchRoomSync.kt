@@ -188,38 +188,29 @@ data class WatchRoomSync(
         val known = playhead
         val next = confirmed.told(playback.at(nowMs), named, chosen)
         val live = copy(connection = RoomConnection.Live, connectedUserIds = connected, pendingEchoes = emptyList())
-        // Alone in a forgotten room; the answer to [command] names the stream, not this snapshot. The
-        // last one stays until then, unless it was made for other settings.
-        fun asking(command: WatchRoomClientEvent, own: RoomPlayhead?) = RoomSyncStep(
-            live.copy(
-                confirmed = next.copy(stream = confirmed.stream.takeIf { next.settings == confirmed.settings }),
-                own = own,
-                pendingEchoes = listOf(PendingEcho(command, nowMs)),
-            ),
-            send = command,
-        )
         val ownPosition = known?.positionAt(nowMs) ?: 0.0
-        // An emptied room (server restart, or this TV was the last link) resets to paused at 0;
-        // coming back alone, this TV puts it back where it is. With a changedAt somebody set it to
-        // 0. An older server sends none, so there the two look the same.
-        val forgotten = playback.changedAt == null &&
-            playback.paused && playback.positionSec == 0.0 && ownPosition > 0.0
+        // An emptied room (server restart, or this TV was the last link) is paused; coming back
+        // alone, this TV only lost the link, and the room goes on from its picture. With a
+        // changedAt somebody changed the room since.
+        val wasEmpty = playback.changedAt == null && playback.paused && ownPosition > 0.0
         // Not when a room read has overtaken this snapshot: somebody can have moved the room by now.
         val overtaken = named != null && named != next.stream || chosen != null && chosen != next.settings
-        if (known != null && forgotten && live.alone && !overtaken) {
+        if (known != null && wasEmpty && live.alone && !overtaken) {
             val kept = known.copy(positionSec = ownPosition, atMs = nowMs)
             val command = WatchRoomClientEvent(
                 if (kept.paused) WatchRoomCommandType.Pause else WatchRoomCommandType.Play,
                 ownPosition,
             )
-            return asking(command, own = kept)
-        }
-        // The forgotten room's last stream outlived it and starts after this position. Asking for
-        // the same position makes the server open one that holds it, named in the answer. With
-        // others here the first one back can be about to put the room where it was.
-        val outlived = named != null && playback.changedAt == null && playback.positionSec < named.startSec
-        if (outlived && live.alone && !overtaken) {
-            return asking(WatchRoomClientEvent(WatchRoomCommandType.Seek, playback.positionSec), own = null)
+            // The answer names the stream, not this snapshot. The last one stays until then, unless it
+            // was made for other settings.
+            return RoomSyncStep(
+                live.copy(
+                    confirmed = next.copy(stream = confirmed.stream.takeIf { next.settings == confirmed.settings }),
+                    own = kept,
+                    pendingEchoes = listOf(PendingEcho(command, nowMs)),
+                ),
+                send = command,
+            )
         }
         return RoomSyncStep(live.following(next))
     }

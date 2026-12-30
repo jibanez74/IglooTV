@@ -3465,13 +3465,11 @@ too, for an owner whose tracks the new file has moved, and a save then opens the
 it takes, re-checking membership before each attempt; OkHttp pings it every 25 s, because the
 server never sends a Close frame and a link that died silently would otherwise look open forever.
 The app going to the background takes the link down — the others see this viewer leave, as the
-web's page hide does — and the foreground brings it back. The server forgets an empty room's
-position and starts it again paused at 0
-([Igloo #529](https://github.com/jibanez74/Igloo/issues/529)); a viewer who comes back to such a
-room alone puts it back where it was. The sign is a room paused at 0 whose state carries no
-`changed_at`, when this TV's own position is later and no other user is connected. With a
-`changed_at`, somebody took the room back to the start, and this TV follows. A server older than the
-field never sends it, so there a room that somebody paused at 0 is still put back.
+web's page hide does — and the foreground brings it back. The server pauses a room that nobody is
+in and keeps its position; a viewer who comes back to such a room alone puts it back to the place
+and the play state of their own player. The sign is a paused room whose state carries no
+`changed_at`, when no other user is connected. With a `changed_at`, somebody changed the room since,
+and this TV follows.
 
 **Focus.** Watch is the entry anchor; under a screen reader the hero's summary stop takes it, as
 on every details page, with Watch one press down. The action row walks left and right between its
@@ -3517,11 +3515,8 @@ The room's player is §11.8's, given a `PlayerRoom`. What changes:
   room's place. This viewer's own seek moves the picture at once inside what is loaded; outside it
   the seek bar shows the target and the picture rests, buffering, until the room's answer says which
   window to play, or, while the link is down, until it is back. A 404 means the window is over: the
-  room is read for the current one, within the lost session's usual tries. A room the server forgot
-  can stand before the start of its last window. A viewer alone in it then sends a seek to that same
-  place, and the answer names a window that holds it; with others there the app sends nothing, since
-  one of them can be about to put the room back. A server that names no stream has one session from
-  0, and a far seek waits for its encoder.
+  room is read for the current one, within the lost session's usual tries. A server
+  that names no stream has one session from 0, and a far seek waits for its encoder.
 - **New settings.** Another quality or audio track is a newer window, or for a direct room its file.
   The player loads it with the room's subtitles in one step, where the server last said that the
   room is, playing or paused. A seek of this viewer's that the room has not answered yet is not that
@@ -3780,6 +3775,12 @@ forgot to change the code.**
 ---
 
 ## Changelog
+
+**2026-12-29 — An emptied room keeps its position (§11.10.1).**
+
+- **§11.10.1** — The server now pauses a room that nobody is in where it was left, instead of at 0.
+  A TV that comes back alone still puts it back to its own player's place, and no longer has to ask
+  for a stream that holds the start.
 
 **2026-12-29 — A replaced file stops playback with a message (§11.8, §11.10.1).**
 
