@@ -59,6 +59,7 @@ import com.igloo.blindpenguincoder.testMovieDetails
 import com.igloo.blindpenguincoder.testShowDetailsState
 import com.igloo.blindpenguincoder.testVideoPlayRequest
 import com.igloo.blindpenguincoder.tvTestConfig
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.MutableSharedFlow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -111,6 +112,7 @@ class VideoPlayerOverlayFocusTest {
     private val engines = mutableListOf<FakeVideoPlayerEngine>()
     private val trailerEngine = FakeTrailerPlayerEngine()
     private val launched = mutableListOf<VideoPlayRequest>()
+    private var rereadGate = CompletableDeferred(Unit)
     private lateinit var playRequests: MutableSharedFlow<VideoPlayRequest>
     private lateinit var homePlayRequests: MutableSharedFlow<VideoPlayRequest>
     private lateinit var showPlayRequests: MutableSharedFlow<VideoPlayRequest>
@@ -182,7 +184,10 @@ class VideoPlayerOverlayFocusTest {
                             ),
                         )
                     },
-                    rereadFile = { ApiResult.Success(it.copy(audioTypeIndex = 1)) },
+                    rereadFile = {
+                        rereadGate.await()
+                        ApiResult.Success(it.copy(audioTypeIndex = 1))
+                    },
                     onPlayerLandedOnEpisode = { season, episode, site -> landed += Triple(season, episode, site) },
                     videoPlayerViewModel = progressViewModel,
                     videoPlayerEngineFactory = { _, request ->
@@ -275,6 +280,25 @@ class VideoPlayerOverlayFocusTest {
         composeRule.waitForIdle()
 
         assertEquals(listOf<Int?>(0, 1), launched.map { it.audioTypeIndex })
+    }
+
+    @Test
+    fun aPlayerClosedWhileTheChangedFileIsReadStaysClosed() {
+        setShellContent { playRequest }
+        pressPlay()
+        engines.single().emit(VideoPlayerEvent.Error(PLAYBACK_FILE_CHANGED_MESSAGE))
+        composeRule.waitForIdle()
+        rereadGate = CompletableDeferred()
+        composeRule.onNodeWithContentDescription("Retry playing movie")
+            .performKeyInput { pressKey(Key.DirectionCenter) }
+        composeRule.waitForIdle()
+
+        composeRule.pressBack()
+        rereadGate.complete(Unit)
+        composeRule.waitForIdle()
+
+        assertTrue(engines.single().released)
+        composeRule.onNodeWithContentDescription("Retry playing movie").assertDoesNotExist()
     }
 
     @Test

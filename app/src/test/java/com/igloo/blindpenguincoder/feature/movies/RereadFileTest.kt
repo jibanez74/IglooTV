@@ -59,6 +59,22 @@ class RereadFileTest {
     }
 
     @Test
+    fun `the track that played by default goes on in a file with another default`() = runTest {
+        val read = reread(
+            playing(audio = null, subtitle = null),
+            technicalDetailsJson(
+                audioStreams = listOf(
+                    audioStreamJson(id = 15, language = "fre", isDefault = true),
+                    audioStreamJson(id = 16, language = "eng", isDefault = false),
+                ),
+                subtitles = emptyList(),
+            ),
+        )
+
+        assertEquals(1, read.audioTypeIndex)
+    }
+
+    @Test
     fun `subtitles that were off stay off`() = runTest {
         val read = reread(
             playing(audio = 0, subtitle = null),
@@ -120,7 +136,7 @@ class RereadFileTest {
         return (request.rereadFile(http.movieRepository, http.showRepository) as ApiResult.Success).value
     }
 
-    private fun playing(audio: Int, subtitle: Int?) = VideoPlayRequest(
+    private fun playing(audio: Int?, subtitle: Int?) = VideoPlayRequest(
         media = PlaybackMediaRef.Movie(7),
         title = "Heat",
         posterUrl = null,
