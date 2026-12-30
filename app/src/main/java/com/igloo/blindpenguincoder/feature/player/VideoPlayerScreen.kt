@@ -192,12 +192,15 @@ fun VideoPlayerScreen(
         } else if (!rereading) {
             rereading = true
             host.playWhenReadyIntent = true
+            val pressedAt = host.reloadKey
             scope.launch {
                 when (val read = rereadFile()) {
                     is ApiResult.Success -> host.rebuildEngineLate()
-                    is ApiResult.Failure -> state = state.copy(
-                        errorMessage = read.error.toFailureNotice("load the new version"),
-                    )
+                    is ApiResult.Failure -> {
+                        // The press is over; an engine rebuilt meanwhile has its own intent.
+                        if (host.reloadKey == pressedAt) host.playWhenReadyIntent = false
+                        state = state.copy(errorMessage = read.error.toFailureNotice("load the new version"))
+                    }
                 }
                 rereading = false
             }

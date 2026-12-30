@@ -1721,6 +1721,23 @@ class VideoPlayerScreenTest {
     }
 
     @Test
+    fun aFailedReadOfAChangedFileLeavesNothingToPlayByItself() {
+        setContent(testVideoPlayRequest(mode = PlaybackMode.Remux))
+        startPlaying()
+        engine.emit(VideoPlayerEvent.Error(PLAYBACK_FILE_CHANGED_MESSAGE))
+        composeRule.waitForIdle()
+        composeRule.onNodeWithContentDescription("Retry playing movie")
+            .performKeyInput { pressKey(Key.DirectionCenter) }
+        composeRule.waitForIdle()
+
+        engine = FakeVideoPlayerEngine()
+        composeRule.runOnIdle { networkRecovery = 1 }
+        composeRule.waitForIdle()
+        val start = engine.playbackCommands.single()
+        assertTrue(start, start.endsWith(":false"))
+    }
+
+    @Test
     fun unauthorizedErrorOffersCloseInsteadOfRetry() {
         setContent()
         engine.emit(
